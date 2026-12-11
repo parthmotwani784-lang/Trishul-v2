@@ -14,30 +14,42 @@ if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64
     throw 'The runtime is pinned for x86-64 hosts.'
 }
 if ($IsWindows) {
-    $platform = 'x86_64-pc-windows-msvc'
     $hash = '5247f95c0eb3fa100b7b74257a224e4a82678c3454f006128c52ddff3ac22b50'
     $binary = 'python/python.exe'
+    $url = "https://github.com/astral-sh/python-build-standalone/releases/download/$release/cpython-$version%2B$release-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
 } elseif ($IsLinux) {
-    $platform = 'x86_64-unknown-linux-gnu'
-    $hash = 'aaa35bdf0d0e1319bebdeb87b480c990ad47aecf3d76ac20bcfcb4f482907aaa'
+    $hash = '700b6544c39dab58dcde2d9358e77a3408995aa1bf9fa6eb51105432fe4e6335'
     $binary = 'python/bin/python3.14'
+    $url = "https://www.python.org/ftp/python/$version/Python-$version.tar.xz"
 } else {
     throw 'The pinned interpreter supports Windows and Linux.'
 }
 
-$destination = Join-Path $root ".foundation/cpython-$version-$release"
+$destination = Join-Path $root ".foundation/cpython-$version"
 if (Test-Path -LiteralPath $destination) {
     throw 'Provision the runtime into a fresh checkout or move the existing runtime directory.'
 }
 $null = New-Item -ItemType Directory -Path $destination -Force
-$archive = Join-Path $destination 'cpython.tar.gz'
-$url = "https://github.com/astral-sh/python-build-standalone/releases/download/$release/cpython-$version%2B$release-$platform-install_only_stripped.tar.gz"
+$archive = Join-Path $destination 'cpython.archive'
 Invoke-WebRequest -Uri $url -OutFile $archive
 if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $hash) {
-    throw "Pinned CPython archive SHA-256 mismatch for $platform."
+    throw 'Pinned CPython archive SHA-256 mismatch.'
 }
-tar -xzf $archive -C $destination
+Write-Host "Verified CPython archive SHA-256 $hash"
+tar -xf $archive -C $destination
+if ($IsLinux) {
+    # Build the standard interpreter before entering the offline namespace.
+    $prefix = Join-Path $destination 'python'
+    Push-Location (Join-Path $destination "Python-$version")
+    try {
+        ./configure "--prefix=$prefix" --enable-experimental-jit=no --with-ensurepip=no | Out-Host
+        make -j ([Environment]::ProcessorCount) | Out-Host
+        make altinstall | Out-Host
+    } finally {
+        Pop-Location
+    }
+}
 $python = Join-Path $destination $binary
 $runtime = & $python -I -B -c 'import sqlite3, sys, sysconfig; assert sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 11) and sys.version_info.releaselevel == "final" and not sysconfig.get_config_var("Py_GIL_DISABLED") and sys._is_gil_enabled() and not sys._jit.is_available(); print(sys.version.split()[0], sqlite3.sqlite_version)'
-Write-Host "Verified archive SHA-256 $hash. CPython and SQLite versions: $runtime"
+Write-Host "CPython and SQLite versions: $runtime"
 $python
