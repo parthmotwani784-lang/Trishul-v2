@@ -1,6 +1,6 @@
 # Phase 1 foundation specification
 
-**Status** Proposed for owner review
+**Status** Authorized for offline implementation
 
 **Authorization boundary** Phase 0.5 delivered this specification. Phase 1 begins only after the owner approves the applicable decisions and separately authorizes the work.
 
@@ -94,3 +94,8 @@ Create a scoped branch from verified `main`, record the authorization and ADR de
 For rollback after merge, create a reviewed revert commit or revert the scoped PR commits. Build and rerun the prior offline baseline, confirm audit and blueprint files are unchanged and record the outcome. Preserve remote history. If sensitive data is detected, halt the push and use the owner's authorized incident handling process.
 
 Phase 0.5 did not run this proposed workflow. Technology choices, exact versions, runner targets and gate thresholds remain pending owner review.
+
+
+## Owner authorization — 2026-12-11
+
+A01–A10 architecture directions approved. Phase 0 documentation gate accepted for limited Phase 1 offline foundation. Owner authorizes Python 3.12, src layout, uv, setuptools, pytest, Ruff, mypy, Windows/Linux CI and required foundation dependency installation. Exact compatible versions to be pinned and documented. No source ports until rights verified; synthetic fixtures only. Detailed risk policies, runtime evidence, storage selection, platform topology and deployment remain gated. No broker connections or orders. Phase 2 requires separate approval.
