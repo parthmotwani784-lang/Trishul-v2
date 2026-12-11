@@ -1,18 +1,19 @@
 # Project status
 
-Baseline 2026-12-11. Owner ratification pending.
+Baseline 2026-12-11. Phase 1 authorized.
 
 | Item | Status |
 |---|---|
 | Initial architecture | Proposed baseline; core owner decisions recorded |
 | Phase 0 Codex static audit | Reported complete; 12 reports accessible on GitHub |
-| Phase 0.5 source review | Second static inspection complete for D01–D16. Owner review and runtime verification pending. |
-| ADR A01–A10 | Individual proposals drafted. Owner approval pending. |
-| Phase 1–16 | Not authorized / not started in this baseline |
+| Phase 0.5 source review | Second static inspection complete for D01–D16. Documentation accepted; runtime verification pending. |
+| ADR A01–A10 | Directions approved; detailed gates pending. |
+| Phase 1 | Authorized; implementation pending |
+| Phase 2–16 | Not authorized |
 | Runtime tests / latency | Not measured in Phase 0 |
 | Demo/live execution | Not authorized |
 
-Current gate is owner review of the Phase 0 closure, applicable ADRs, fixture scope and migration rights. Phase 1 requires separate authorization. The repository was public at last access.
+Current gate is Phase 1 implementation and independent acceptance. The repository was public at last access.
 
 ## 2026-12-11 — Governance review
 
@@ -48,3 +49,8 @@ Owner authorized the second static pass, proposed architecture resolutions, Phas
 - Blockers / risks / deviations:
 - Gate status and owner approval:
 - Next proposed task:
+
+
+## Owner authorization — 2026-12-11
+
+A01–A10 architecture directions approved. Phase 0 documentation gate accepted for limited Phase 1 offline foundation. Owner authorizes Python 3.12, src layout, uv, setuptools, pytest, Ruff, mypy, Windows/Linux CI and required foundation dependency installation. Exact compatible versions to be pinned and documented. No source ports until rights verified; synthetic fixtures only. Detailed risk policies, runtime evidence, storage selection, platform topology and deployment remain gated. No broker connections or orders. Phase 2 requires separate approval.
