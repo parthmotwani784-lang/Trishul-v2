@@ -1,6 +1,6 @@
 # A02 — Account-affine execution topology
 
-**Status** PROPOSED
+**Status** DIRECTION APPROVED — 2026-12-11; detailed acceptance and implementation gates pending
 
 **Revision** 0.1, 2026-12-11
 
@@ -29,4 +29,4 @@ Process/session count affects host capacity. Identity and lease freshness checks
 
 Run two fake terminals with identical symbols and different accounts, simultaneous dispatch, reconnect to wrong account, stale worker fencing, delayed ACK, and recovery isolation. Demo topology requires separate owner approval and identity proof.
 
-Approval and effective date are pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
+Direction approved by owner on 2026-12-11. Detailed policy, acceptance evidence and dependent phase authorization remain pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
