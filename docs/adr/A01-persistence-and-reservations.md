@@ -1,6 +1,6 @@
 # A01 — Persistence and transactional risk
 
-**Status** PROPOSED
+**Status** DIRECTION APPROVED — 2026-12-11; detailed acceptance and implementation gates pending
 
 **Revision** 0.1, 2026-12-11
 
@@ -30,4 +30,4 @@ Persistent writes and shared budgets add contention. Adapters still have ambiguo
 
 Crash before/after commit and after submit, forced contention on two accounts, duplicate outbox delivery, event replay, partial fill and confirmed versus ambiguous cancellation. Approve durability and headroom conservation before store selection. P1–P3 apply.
 
-Approval and effective date are pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
+Direction approved by owner on 2026-12-11. Detailed policy, acceptance evidence and dependent phase authorization remain pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
