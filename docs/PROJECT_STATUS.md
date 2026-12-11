@@ -75,3 +75,7 @@ Owner accepted Phase 1 and authorized Phase 2 core contracts/events with Pydanti
 
 ## Owner acceptance — Phase 2 / Phase 3 authorization
 Owner accepted Phase 2 reviewed head 08a126148ab4ff1f95fabca5ec90d96ff56fab53, CI run 48851063867 passed both hosts, PR #2 merged at 8050b033e391ed712fd0de5631f7232be18f68ca. Owner authorized revised Phase 3 with DuckDB, PyArrow, Parquet, required dependencies, bounded Dukascopy pilot and offline MT5 collector testing. No actual MT5 connection, bulk download, trading, legacy ports or Phase 4 authorized. Hosted CI evidence pertains to reviewed head; merged tree not independently retested. Historical status statements superseded by this record.
+
+
+## Phase 2.5 — Runtime modernization
+Owner authorized candidate CPython 3.14.11 evaluation. P3 paused pending regression and owner review. Preliminary audit in specifications/PHASE_02_5_RUNTIME.md. Draft PR runs unchanged baseline CI; no runtime edits or tests completed yet. Main preserved.
