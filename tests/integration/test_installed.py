@@ -10,11 +10,12 @@ PROBE = Path(__file__).resolve().parents[1] / "support" / "import_probe.py"
 
 @pytest.mark.integration
 @pytest.mark.security
-def test_installed_wheel_imports_without_capabilities(tmp_path: Path) -> None:
+@pytest.mark.parametrize("surface", ["foundation", "contracts"])
+def test_installed_wheel_imports_without_capabilities(tmp_path: Path, surface: str) -> None:
     package = distribution("trishul-v2")
-    assert not package.requires
+    assert package.requires == ["pydantic==2.14.4"]
     result = subprocess.run(
-        [sys.executable, "-I", "-B", str(PROBE)],
+        [sys.executable, "-I", "-B", str(PROBE), surface],
         cwd=tmp_path,
         capture_output=True,
         text=True,

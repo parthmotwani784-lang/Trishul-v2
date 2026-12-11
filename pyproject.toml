@@ -7,7 +7,7 @@ name = "trishul-v2"
 version = "0.1.0"
 description = "Offline foundation for TRISHUL V2"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = ["pydantic==2.14.4"]
 classifiers = ["Private :: Do Not Upload"]
 
 [dependency-groups]

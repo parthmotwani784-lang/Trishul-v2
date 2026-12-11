@@ -45,3 +45,37 @@ def test_import_cycle_fixture(tmp_path: Path) -> None:
     )
     assert result.returncode == 1
     assert "Import cycle" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("file", "code", "expected", "message"),
+    [
+        ("contracts/model.py", "from pydantic import BaseModel", 0, "boundaries passed"),
+        ("outside.py", "import pydantic", 1, "forbidden import pydantic"),
+        ("ports/adapter.py", "import pydantic", 1, "forbidden import pydantic"),
+        ("contracts/model.py", "import pydantic_core", 1, "forbidden import pydantic_core"),
+        ("contracts/model.py", "from ..ports import adapter", 1, "forbidden layer import"),
+        ("outside.py", "from .contracts import model", 1, "forbidden layer import"),
+    ],
+)
+def test_phase_two_layer_fixture(
+    tmp_path: Path,
+    file: str,
+    code: str,
+    expected: int,
+    message: str,
+) -> None:
+    for path in ("__init__.py", "contracts/__init__.py", "ports/__init__.py", "ports/adapter.py"):
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("", encoding="utf-8")
+    (tmp_path / file).write_text(code, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-I", str(CHECK), str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == expected
+    assert message in result.stdout

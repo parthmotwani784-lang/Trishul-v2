@@ -1,4 +1,4 @@
-"""Run Phase 1 acceptance from a vetted wheel bundle and a fresh environment."""
+"""Run offline acceptance from a vetted wheel bundle and a fresh environment."""
 
 import argparse
 import hashlib
@@ -133,6 +133,11 @@ def main() -> None:
             [*uv_offline, "pip", "install", *selection, "--no-index", "--no-deps", str(builds[0])],
         )
         run("installed dependency check", [*uv_offline, "pip", "check", *selection])
+        run(
+            "installed schema reproducibility",
+            [*py, str(ROOT / "scripts/generate_contract_schemas.py"), "--check"],
+            work,
+        )
         run("test collection", [*py, "-m", "pytest", "--collect-only", str(ROOT / "tests")], work)
         run("installed wheel tests", [*py, "-m", "pytest", "-ra", str(ROOT / "tests")], work)
 
