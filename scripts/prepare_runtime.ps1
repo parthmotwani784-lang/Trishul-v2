@@ -52,4 +52,5 @@ if ($IsLinux) {
 $python = Join-Path $destination $binary
 $runtime = & $python -I -B -c 'import sqlite3, sys, sysconfig; assert sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 11) and sys.version_info.releaselevel == "final" and not sysconfig.get_config_var("Py_GIL_DISABLED") and sys._is_gil_enabled() and not sys._jit.is_available(); print(sys.version.split()[0], sqlite3.sqlite_version)'
 Write-Host "CPython and SQLite versions: $runtime"
+& $python -I -B -c 'import lzma; sample = b"BI5"; assert lzma.decompress(lzma.compress(sample)) == sample'
 $python
