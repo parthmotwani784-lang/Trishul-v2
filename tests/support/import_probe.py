@@ -58,3 +58,11 @@ finally:
 
 assert Path(str(trishul.__file__)).resolve().is_relative_to(Path(sys.prefix).resolve())
 assert not attempts, attempts
+assert "pydantic" not in sys.modules
+
+if sys.argv[1:] == ["contracts"]:
+    import trishul.contracts
+    import trishul.ports.clock
+    import trishul.ports.persistence
+
+    assert not attempts, attempts

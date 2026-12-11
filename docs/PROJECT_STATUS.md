@@ -1,6 +1,6 @@
 # Project status
 
-Baseline 2026-12-11. Phase 1 authorized.
+Baseline 2026-12-11. Phase 2 delivered for review.
 
 | Item | Status |
 |---|---|
@@ -9,12 +9,12 @@ Baseline 2026-12-11. Phase 1 authorized.
 | Phase 0.5 source review | Second static inspection complete for D01–D16. Documentation accepted; runtime verification pending. |
 | ADR A01–A10 | Directions approved; detailed gates pending. |
 | Phase 1 | Accepted and merged |
-| Phase 2 | Authorized; implementation pending |
+| Phase 2 | Delivered on review branch. Independent acceptance and exit approval pending. |
 | Phase 3–16 | Not authorized |
 | Runtime tests / latency | Not measured in Phase 0 |
 | Demo/live execution | Not authorized |
 
-Current gate is Phase 2 implementation and independent acceptance. The repository was public at last access.
+Current gate is independent Phase 2 review and owner exit approval. The repository was public at last access.
 
 ## 2026-12-11 — Governance review
 
@@ -45,6 +45,12 @@ Owner authorized the second static pass, proposed architecture resolutions, Phas
 Implemented the authorized offline package, locked toolchain, deterministic fixtures, handoff guide and Windows/Linux CI. The local Windows run verified dependency hashes, denied an empty wheelhouse, built the same wheel twice, and passed Ruff, mypy, import boundaries and all 19 installed-wheel tests with zero skips. The local environment did not apply OS-level network denial. Hosted runner isolation and build evidence are tracked by the PR checks. The detached rollback rehearsal verified the unchanged baseline. Original Trishul and ROLEX and the Phase 0 reports were preserved. The delivery record contains changed paths, commands, versions, hashes and outstanding acceptance evidence. [Delivery record](../tasks/completed/P1.md) · [Development guide](specifications/PHASE_01_DEVELOPMENT.md)
 
 Phase 1 exit approval and Phase 2 authorization remain pending.
+
+## 2026-12-12 — Phase 2 core contracts delivery
+
+Delivered the owner-authorized offline contracts, clock and persistence ports, versioned schema catalog and 15 synthetic examples. Locked Pydantic and its transitives, preserved the Phase 1 checks and added an installed schema reproducibility check. Local Windows acceptance passed Ruff, mypy, import boundaries, two identical builds, and all 98 installed-wheel tests with no skips. The empty bundle was rejected and the detached rollback baseline passed all 19 Phase 1 tests. The local run did not enable OS-level egress controls. Hosted Windows/Linux isolation and CI evidence are tracked in the PR checks. The delivery record includes commands, dependency provenance, digests and limits. [Contract specification](specifications/PHASE_02_CONTRACTS.md) · [Delivery record](../tasks/completed/P2.md)
+
+No runtime storage, risk rules, broker integrations or Phase 3 work were implemented. Phase 2 exit approval and Phase 3 authorization remain pending.
 
 ## Task log template
 - Phase/task ID and authorization:

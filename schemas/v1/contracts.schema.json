@@ -1,0 +1,1630 @@
+{
+  "$defs": {
+    "AccountIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Account Id",
+          "type": "string"
+        },
+        "broker_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Broker Id",
+          "type": "string"
+        },
+        "environment": {
+          "enum": [
+            "offline",
+            "demo",
+            "live"
+          ],
+          "title": "Environment",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "server_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Server Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "environment",
+        "broker_id",
+        "server_id",
+        "account_id"
+      ],
+      "title": "AccountIdentity",
+      "type": "object"
+    },
+    "AccountSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/AccountIdentity"
+        },
+        "available_margin": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Available Margin"
+        },
+        "balance": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Balance"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Currency"
+        },
+        "equity": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Equity"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "kind": {
+          "const": "account_snapshot",
+          "title": "Kind",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snapshot_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Snapshot Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "snapshot_id",
+        "account",
+        "session",
+        "observed_at",
+        "expires_at",
+        "currency",
+        "balance",
+        "equity",
+        "available_margin"
+      ],
+      "title": "AccountSnapshot",
+      "type": "object"
+    },
+    "ClosedBar": {
+      "additionalProperties": false,
+      "properties": {
+        "close": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Close",
+          "type": "string"
+        },
+        "high": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "High",
+          "type": "string"
+        },
+        "kind": {
+          "const": "bar",
+          "title": "Kind",
+          "type": "string"
+        },
+        "low": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Low",
+          "type": "string"
+        },
+        "open": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Open",
+          "type": "string"
+        },
+        "opens_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Opens At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "opens_at",
+        "open",
+        "high",
+        "low",
+        "close"
+      ],
+      "title": "ClosedBar",
+      "type": "object"
+    },
+    "EventEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "causation_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Causation Id"
+        },
+        "correlation_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Correlation Id",
+          "type": "string"
+        },
+        "environment": {
+          "enum": [
+            "offline",
+            "demo",
+            "live"
+          ],
+          "title": "Environment",
+          "type": "string"
+        },
+        "event_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Event At",
+          "type": "string"
+        },
+        "event_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "payload": {
+          "discriminator": {
+            "mapping": {
+              "account_snapshot": "#/$defs/AccountSnapshot",
+              "execution_report": "#/$defs/ExecutionReport",
+              "guardian_state": "#/$defs/GuardianState",
+              "market_event": "#/$defs/MarketEvent",
+              "order_intent": "#/$defs/OrderIntent",
+              "prediction": "#/$defs/Prediction",
+              "risk_decision": "#/$defs/RiskDecision",
+              "risk_reservation": "#/$defs/RiskReservation",
+              "trade_signal": "#/$defs/TradeSignal"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/MarketEvent"
+            },
+            {
+              "$ref": "#/$defs/TradeSignal"
+            },
+            {
+              "$ref": "#/$defs/Prediction"
+            },
+            {
+              "$ref": "#/$defs/AccountSnapshot"
+            },
+            {
+              "$ref": "#/$defs/RiskDecision"
+            },
+            {
+              "$ref": "#/$defs/RiskReservation"
+            },
+            {
+              "$ref": "#/$defs/OrderIntent"
+            },
+            {
+              "$ref": "#/$defs/ExecutionReport"
+            },
+            {
+              "$ref": "#/$defs/GuardianState"
+            }
+          ],
+          "title": "Payload"
+        },
+        "processing_duration_ns": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Processing Duration Ns"
+        },
+        "producer_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Producer Id",
+          "type": "string"
+        },
+        "received_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Received At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "environment",
+        "producer_id",
+        "event_id",
+        "correlation_id",
+        "causation_id",
+        "event_at",
+        "received_at",
+        "processing_duration_ns",
+        "payload"
+      ],
+      "title": "EventEnvelope",
+      "type": "object"
+    },
+    "ExecutionReport": {
+      "additionalProperties": false,
+      "properties": {
+        "broker_event_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Broker Event Id"
+        },
+        "broker_order_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Broker Order Id"
+        },
+        "cumulative_quantity": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cumulative Quantity"
+        },
+        "event_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Event At"
+        },
+        "fill_price": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fill Price"
+        },
+        "fill_quantity": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fill Quantity"
+        },
+        "instrument_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Instrument Id",
+          "type": "string"
+        },
+        "intent_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Intent Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "execution_report",
+          "title": "Kind",
+          "type": "string"
+        },
+        "received_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Received At",
+          "type": "string"
+        },
+        "report_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Report Id",
+          "type": "string"
+        },
+        "requested_quantity": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Requested Quantity",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionIdentity"
+        },
+        "side": {
+          "enum": [
+            "buy",
+            "sell"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "accepted",
+            "partial_fill",
+            "filled",
+            "canceled",
+            "rejected",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "report_id",
+        "intent_id",
+        "session",
+        "instrument_id",
+        "side",
+        "broker_order_id",
+        "broker_event_id",
+        "status",
+        "requested_quantity",
+        "fill_quantity",
+        "fill_price",
+        "cumulative_quantity",
+        "event_at",
+        "received_at"
+      ],
+      "title": "ExecutionReport",
+      "type": "object"
+    },
+    "GuardianState": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/AccountIdentity"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "guardian_state_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Guardian State Id",
+          "type": "string"
+        },
+        "kill_latched": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Kill Latched"
+        },
+        "kind": {
+          "const": "guardian_state",
+          "title": "Kind",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "missing_evidence",
+                "stale_evidence",
+                "account_mismatch",
+                "session_mismatch",
+                "policy_denied",
+                "guardian_blocked",
+                "insufficient_budget"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "rule_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rule Digest"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "clear",
+            "blocked",
+            "unknown"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "guardian_state_id",
+        "account",
+        "session",
+        "rule_digest",
+        "observed_at",
+        "expires_at",
+        "state",
+        "kill_latched",
+        "reason"
+      ],
+      "title": "GuardianState",
+      "type": "object"
+    },
+    "InstrumentSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "canonical_symbol": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Canonical Symbol",
+          "type": "string"
+        },
+        "display_pip": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Display Pip"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "instrument_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Instrument Id",
+          "type": "string"
+        },
+        "minimum_quantity": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum Quantity"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "point_size": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Point Size"
+        },
+        "quantity_step": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quantity Step"
+        },
+        "quote_currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quote Currency"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "tick_size": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tick Size"
+        },
+        "tick_value": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tick Value"
+        },
+        "tick_value_currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tick Value Currency"
+        },
+        "valuation_account": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AccountIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "instrument_id",
+        "canonical_symbol",
+        "valuation_account",
+        "observed_at",
+        "expires_at",
+        "quote_currency",
+        "tick_size",
+        "point_size",
+        "tick_value",
+        "tick_value_currency",
+        "quantity_step",
+        "minimum_quantity",
+        "display_pip"
+      ],
+      "title": "InstrumentSpec",
+      "type": "object"
+    },
+    "MarketEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "discriminator": {
+            "mapping": {
+              "bar": "#/$defs/ClosedBar",
+              "quote": "#/$defs/Quote",
+              "trade": "#/$defs/MarketTrade"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Quote"
+            },
+            {
+              "$ref": "#/$defs/MarketTrade"
+            },
+            {
+              "$ref": "#/$defs/ClosedBar"
+            }
+          ],
+          "title": "Data"
+        },
+        "environment": {
+          "enum": [
+            "offline",
+            "demo",
+            "live"
+          ],
+          "title": "Environment",
+          "type": "string"
+        },
+        "event_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Event At",
+          "type": "string"
+        },
+        "instrument_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Instrument Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "market_event",
+          "title": "Kind",
+          "type": "string"
+        },
+        "market_event_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Market Event Id",
+          "type": "string"
+        },
+        "received_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Received At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "market_event_id",
+        "environment",
+        "instrument_id",
+        "event_at",
+        "received_at",
+        "data"
+      ],
+      "title": "MarketEvent",
+      "type": "object"
+    },
+    "MarketTrade": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "trade",
+          "title": "Kind",
+          "type": "string"
+        },
+        "price": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Price",
+          "type": "string"
+        },
+        "quantity": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Quantity",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "price",
+        "quantity"
+      ],
+      "title": "MarketTrade",
+      "type": "object"
+    },
+    "OrderIntent": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "instrument_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Instrument Id",
+          "type": "string"
+        },
+        "intent_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Intent Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "order_intent",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limit_price": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Limit Price"
+        },
+        "order_type": {
+          "enum": [
+            "market",
+            "limit"
+          ],
+          "title": "Order Type",
+          "type": "string"
+        },
+        "protective_authorization_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Protective Authorization Id"
+        },
+        "purpose": {
+          "enum": [
+            "new_risk",
+            "protective"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "quantity": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Quantity",
+          "type": "string"
+        },
+        "reservation_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reservation Id"
+        },
+        "risk_decision_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Risk Decision Id"
+        },
+        "rule_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Rule Digest",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionIdentity"
+        },
+        "side": {
+          "enum": [
+            "buy",
+            "sell"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "signal_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Signal Id",
+          "type": "string"
+        },
+        "strategy": {
+          "$ref": "#/$defs/StrategyIdentity"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "intent_id",
+        "session",
+        "strategy",
+        "rule_digest",
+        "signal_id",
+        "instrument_id",
+        "side",
+        "quantity",
+        "order_type",
+        "limit_price",
+        "purpose",
+        "risk_decision_id",
+        "reservation_id",
+        "protective_authorization_id",
+        "created_at",
+        "expires_at"
+      ],
+      "title": "OrderIntent",
+      "type": "object"
+    },
+    "Prediction": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confidence"
+        },
+        "environment": {
+          "enum": [
+            "offline",
+            "demo",
+            "live"
+          ],
+          "title": "Environment",
+          "type": "string"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Estimate"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "feature_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Feature Digest",
+          "type": "string"
+        },
+        "horizon_end": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Horizon End",
+          "type": "string"
+        },
+        "instrument_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Instrument Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "prediction",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Model Digest",
+          "type": "string"
+        },
+        "prediction_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Prediction Id",
+          "type": "string"
+        },
+        "produced_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Produced At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "target_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "prediction_id",
+        "environment",
+        "model_digest",
+        "feature_digest",
+        "instrument_id",
+        "target_id",
+        "produced_at",
+        "horizon_end",
+        "expires_at",
+        "estimate",
+        "confidence"
+      ],
+      "title": "Prediction",
+      "type": "object"
+    },
+    "Quote": {
+      "additionalProperties": false,
+      "properties": {
+        "ask": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Ask",
+          "type": "string"
+        },
+        "bid": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Bid",
+          "type": "string"
+        },
+        "kind": {
+          "const": "quote",
+          "title": "Kind",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "bid",
+        "ask"
+      ],
+      "title": "Quote",
+      "type": "object"
+    },
+    "ReservationCommit": {
+      "additionalProperties": false,
+      "description": "Validated inputs for a future all-or-none ledger write.",
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/RiskDecision"
+        },
+        "intent": {
+          "$ref": "#/$defs/OrderIntent"
+        },
+        "outbox": {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        "reservation": {
+          "$ref": "#/$defs/RiskReservation"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "decision",
+        "reservation",
+        "intent",
+        "outbox"
+      ],
+      "title": "ReservationCommit",
+      "type": "object"
+    },
+    "RiskDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/AccountIdentity"
+        },
+        "approved_quantity": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Approved Quantity"
+        },
+        "decided_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Decided At",
+          "type": "string"
+        },
+        "decision_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "instrument": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstrumentSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "const": "risk_decision",
+          "title": "Kind",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "approved",
+            "denied"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "missing_evidence",
+                "stale_evidence",
+                "account_mismatch",
+                "session_mismatch",
+                "policy_denied",
+                "guardian_blocked",
+                "insufficient_budget"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "rule_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rule Digest"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signal": {
+          "$ref": "#/$defs/TradeSignal"
+        },
+        "snapshot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AccountSnapshot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "decision_id",
+        "account",
+        "session",
+        "signal",
+        "snapshot",
+        "instrument",
+        "rule_digest",
+        "decided_at",
+        "expires_at",
+        "outcome",
+        "reason",
+        "approved_quantity"
+      ],
+      "title": "RiskDecision",
+      "type": "object"
+    },
+    "RiskReservation": {
+      "additionalProperties": false,
+      "properties": {
+        "account_revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Account Revision",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "decision_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "kind": {
+          "const": "risk_reservation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "portfolio_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Portfolio Id",
+          "type": "string"
+        },
+        "portfolio_revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Portfolio Revision",
+          "type": "string"
+        },
+        "reservation_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Reservation Id",
+          "type": "string"
+        },
+        "reserved_amount": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Reserved Amount",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionIdentity"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "reservation_id",
+        "decision_id",
+        "session",
+        "portfolio_id",
+        "portfolio_revision",
+        "account_revision",
+        "currency",
+        "reserved_amount",
+        "created_at",
+        "expires_at"
+      ],
+      "title": "RiskReservation",
+      "type": "object"
+    },
+    "SessionIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/AccountIdentity"
+        },
+        "fencing_token": {
+          "exclusiveMinimum": 0,
+          "title": "Fencing Token",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "account",
+        "session_id",
+        "fencing_token"
+      ],
+      "title": "SessionIdentity",
+      "type": "object"
+    },
+    "StrategyIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Artifact Digest",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "strategy_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Strategy Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "strategy_id",
+        "revision",
+        "artifact_digest"
+      ],
+      "title": "StrategyIdentity",
+      "type": "object"
+    },
+    "TradeSignal": {
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "enum": [
+            "offline",
+            "demo",
+            "live"
+          ],
+          "title": "Environment",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "instrument_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Instrument Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "trade_signal",
+          "title": "Kind",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "side": {
+          "enum": [
+            "buy",
+            "sell"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "signal_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Signal Id",
+          "type": "string"
+        },
+        "strategy": {
+          "$ref": "#/$defs/StrategyIdentity"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "signal_id",
+        "environment",
+        "strategy",
+        "instrument_id",
+        "side",
+        "observed_at",
+        "expires_at"
+      ],
+      "title": "TradeSignal",
+      "type": "object"
+    }
+  },
+  "$id": "urn:trishul-v2:contracts:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/AccountIdentity"
+    },
+    {
+      "$ref": "#/$defs/InstrumentSpec"
+    },
+    {
+      "$ref": "#/$defs/MarketEvent"
+    },
+    {
+      "$ref": "#/$defs/StrategyIdentity"
+    },
+    {
+      "$ref": "#/$defs/TradeSignal"
+    },
+    {
+      "$ref": "#/$defs/Prediction"
+    },
+    {
+      "$ref": "#/$defs/RiskDecision"
+    },
+    {
+      "$ref": "#/$defs/RiskReservation"
+    },
+    {
+      "$ref": "#/$defs/AccountSnapshot"
+    },
+    {
+      "$ref": "#/$defs/OrderIntent"
+    },
+    {
+      "$ref": "#/$defs/ExecutionReport"
+    },
+    {
+      "$ref": "#/$defs/GuardianState"
+    },
+    {
+      "$ref": "#/$defs/EventEnvelope"
+    },
+    {
+      "$ref": "#/$defs/SessionIdentity"
+    },
+    {
+      "$ref": "#/$defs/ReservationCommit"
+    }
+  ],
+  "title": "TRISHUL V2 core contracts v1"
+}

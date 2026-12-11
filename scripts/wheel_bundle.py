@@ -1,4 +1,4 @@
-"""Prepare or verify the lock-addressed Phase 1 wheel bundle."""
+"""Prepare or verify the lock-addressed offline wheel bundle."""
 
 import argparse
 import hashlib
@@ -40,6 +40,8 @@ def locked_wheels() -> list[Wheel]:
     wheels: list[Wheel] = []
     for entry in tomllib.loads(LOCK.read_text(encoding="utf-8"))["package"]:
         if entry["source"] == {"editable": "."}:
+            if entry.get("dependencies") != [{"name": "pydantic"}]:
+                raise RuntimeError("Pydantic is the only approved direct runtime dependency")
             continue
         if entry["source"] != {"registry": "https://pypi.org/simple"}:
             raise RuntimeError(f"Unexpected dependency source for {entry['name']}")

@@ -1,0 +1,588 @@
+{
+  "AccountIdentity": {
+    "account_id": "fixture-account",
+    "broker_id": "fixture-broker",
+    "environment": "offline",
+    "schema_version": 1,
+    "server_id": "fixture-server"
+  },
+  "AccountSnapshot": {
+    "account": {
+      "account_id": "fixture-account",
+      "broker_id": "fixture-broker",
+      "environment": "offline",
+      "schema_version": 1,
+      "server_id": "fixture-server"
+    },
+    "available_margin": "75.00",
+    "balance": "100.00",
+    "currency": "USD",
+    "equity": "100.000001",
+    "expires_at": "2026-01-01T12:01:00Z",
+    "kind": "account_snapshot",
+    "observed_at": "2026-01-01T12:00:00Z",
+    "schema_version": 1,
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 3,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    },
+    "snapshot_id": "fixture-snapshot"
+  },
+  "EventEnvelope": {
+    "causation_id": null,
+    "correlation_id": "fixture-correlation",
+    "environment": "offline",
+    "event_at": "2026-01-01T12:00:02Z",
+    "event_id": "fixture-event",
+    "payload": {
+      "created_at": "2026-01-01T12:00:02Z",
+      "expires_at": "2026-01-01T12:01:00Z",
+      "instrument_id": "fixture-gold",
+      "intent_id": "fixture-intent",
+      "kind": "order_intent",
+      "limit_price": "2100.031",
+      "order_type": "limit",
+      "protective_authorization_id": null,
+      "purpose": "new_risk",
+      "quantity": "0.010",
+      "reservation_id": "fixture-reservation",
+      "risk_decision_id": "fixture-decision",
+      "rule_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema_version": 1,
+      "session": {
+        "account": {
+          "account_id": "fixture-account",
+          "broker_id": "fixture-broker",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture-server"
+        },
+        "fencing_token": 3,
+        "schema_version": 1,
+        "session_id": "fixture-session"
+      },
+      "side": "buy",
+      "signal_id": "fixture-signal",
+      "strategy": {
+        "artifact_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "revision": "fixture-revision",
+        "schema_version": 1,
+        "strategy_id": "fixture-strategy"
+      }
+    },
+    "processing_duration_ns": 125,
+    "producer_id": "fixture-producer",
+    "received_at": "2026-01-01T12:00:03Z",
+    "schema_version": 1
+  },
+  "ExecutionReport": {
+    "broker_event_id": "fixture-fill",
+    "broker_order_id": "fixture-order",
+    "cumulative_quantity": "0.002",
+    "event_at": "2026-01-01T12:00:02Z",
+    "fill_price": "2100.031",
+    "fill_quantity": "0.002",
+    "instrument_id": "fixture-gold",
+    "intent_id": "fixture-intent",
+    "kind": "execution_report",
+    "received_at": "2026-01-01T12:00:03Z",
+    "report_id": "fixture-report",
+    "requested_quantity": "0.010",
+    "schema_version": 1,
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 3,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    },
+    "side": "buy",
+    "status": "partial_fill"
+  },
+  "GuardianState": {
+    "account": {
+      "account_id": "fixture-account",
+      "broker_id": "fixture-broker",
+      "environment": "offline",
+      "schema_version": 1,
+      "server_id": "fixture-server"
+    },
+    "expires_at": "2026-01-01T12:01:00Z",
+    "guardian_state_id": "fixture-guardian",
+    "kill_latched": null,
+    "kind": "guardian_state",
+    "observed_at": "2026-01-01T12:00:00Z",
+    "reason": "missing_evidence",
+    "rule_digest": null,
+    "schema_version": 1,
+    "session": null,
+    "state": "unknown"
+  },
+  "InstrumentSpec": {
+    "canonical_symbol": "XAUUSD",
+    "display_pip": "0.10",
+    "expires_at": "2026-01-01T12:01:00Z",
+    "instrument_id": "fixture-gold",
+    "minimum_quantity": "0.002",
+    "observed_at": "2026-01-01T12:00:00Z",
+    "point_size": "0.001",
+    "quantity_step": "0.001",
+    "quote_currency": "USD",
+    "schema_version": 1,
+    "tick_size": "0.01",
+    "tick_value": "1.2500",
+    "tick_value_currency": "USD",
+    "valuation_account": {
+      "account_id": "fixture-account",
+      "broker_id": "fixture-broker",
+      "environment": "offline",
+      "schema_version": 1,
+      "server_id": "fixture-server"
+    }
+  },
+  "MarketEvent": {
+    "data": {
+      "ask": "2100.031",
+      "bid": "2100.030",
+      "kind": "quote",
+      "schema_version": 1
+    },
+    "environment": "offline",
+    "event_at": "2026-01-01T12:00:00Z",
+    "instrument_id": "fixture-gold",
+    "kind": "market_event",
+    "market_event_id": "fixture-market",
+    "received_at": "2026-01-01T12:00:01Z",
+    "schema_version": 1
+  },
+  "OrderIntent": {
+    "created_at": "2026-01-01T12:00:02Z",
+    "expires_at": "2026-01-01T12:01:00Z",
+    "instrument_id": "fixture-gold",
+    "intent_id": "fixture-intent",
+    "kind": "order_intent",
+    "limit_price": "2100.031",
+    "order_type": "limit",
+    "protective_authorization_id": null,
+    "purpose": "new_risk",
+    "quantity": "0.010",
+    "reservation_id": "fixture-reservation",
+    "risk_decision_id": "fixture-decision",
+    "rule_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "schema_version": 1,
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 3,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    },
+    "side": "buy",
+    "signal_id": "fixture-signal",
+    "strategy": {
+      "artifact_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "revision": "fixture-revision",
+      "schema_version": 1,
+      "strategy_id": "fixture-strategy"
+    }
+  },
+  "Prediction": {
+    "confidence": null,
+    "environment": "offline",
+    "estimate": null,
+    "expires_at": "2026-01-01T12:01:00Z",
+    "feature_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "horizon_end": "2026-01-01T12:01:00Z",
+    "instrument_id": "fixture-gold",
+    "kind": "prediction",
+    "model_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "prediction_id": "fixture-prediction",
+    "produced_at": "2026-01-01T12:00:00Z",
+    "schema_version": 1,
+    "target_id": "fixture-target"
+  },
+  "ReservationCommit": {
+    "decision": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "approved_quantity": "0.010",
+      "decided_at": "2026-01-01T12:00:01Z",
+      "decision_id": "fixture-decision",
+      "expires_at": "2026-01-01T12:01:00Z",
+      "instrument": {
+        "canonical_symbol": "XAUUSD",
+        "display_pip": "0.10",
+        "expires_at": "2026-01-01T12:01:00Z",
+        "instrument_id": "fixture-gold",
+        "minimum_quantity": "0.002",
+        "observed_at": "2026-01-01T12:00:00Z",
+        "point_size": "0.001",
+        "quantity_step": "0.001",
+        "quote_currency": "USD",
+        "schema_version": 1,
+        "tick_size": "0.01",
+        "tick_value": "1.2500",
+        "tick_value_currency": "USD",
+        "valuation_account": {
+          "account_id": "fixture-account",
+          "broker_id": "fixture-broker",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture-server"
+        }
+      },
+      "kind": "risk_decision",
+      "outcome": "approved",
+      "reason": null,
+      "rule_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema_version": 1,
+      "session": {
+        "account": {
+          "account_id": "fixture-account",
+          "broker_id": "fixture-broker",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture-server"
+        },
+        "fencing_token": 3,
+        "schema_version": 1,
+        "session_id": "fixture-session"
+      },
+      "signal": {
+        "environment": "offline",
+        "expires_at": "2026-01-01T12:01:00Z",
+        "instrument_id": "fixture-gold",
+        "kind": "trade_signal",
+        "observed_at": "2026-01-01T12:00:00Z",
+        "schema_version": 1,
+        "side": "buy",
+        "signal_id": "fixture-signal",
+        "strategy": {
+          "artifact_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": "fixture-revision",
+          "schema_version": 1,
+          "strategy_id": "fixture-strategy"
+        }
+      },
+      "snapshot": {
+        "account": {
+          "account_id": "fixture-account",
+          "broker_id": "fixture-broker",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture-server"
+        },
+        "available_margin": "75.00",
+        "balance": "100.00",
+        "currency": "USD",
+        "equity": "100.000001",
+        "expires_at": "2026-01-01T12:01:00Z",
+        "kind": "account_snapshot",
+        "observed_at": "2026-01-01T12:00:00Z",
+        "schema_version": 1,
+        "session": {
+          "account": {
+            "account_id": "fixture-account",
+            "broker_id": "fixture-broker",
+            "environment": "offline",
+            "schema_version": 1,
+            "server_id": "fixture-server"
+          },
+          "fencing_token": 3,
+          "schema_version": 1,
+          "session_id": "fixture-session"
+        },
+        "snapshot_id": "fixture-snapshot"
+      }
+    },
+    "intent": {
+      "created_at": "2026-01-01T12:00:02Z",
+      "expires_at": "2026-01-01T12:01:00Z",
+      "instrument_id": "fixture-gold",
+      "intent_id": "fixture-intent",
+      "kind": "order_intent",
+      "limit_price": "2100.031",
+      "order_type": "limit",
+      "protective_authorization_id": null,
+      "purpose": "new_risk",
+      "quantity": "0.010",
+      "reservation_id": "fixture-reservation",
+      "risk_decision_id": "fixture-decision",
+      "rule_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema_version": 1,
+      "session": {
+        "account": {
+          "account_id": "fixture-account",
+          "broker_id": "fixture-broker",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture-server"
+        },
+        "fencing_token": 3,
+        "schema_version": 1,
+        "session_id": "fixture-session"
+      },
+      "side": "buy",
+      "signal_id": "fixture-signal",
+      "strategy": {
+        "artifact_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "revision": "fixture-revision",
+        "schema_version": 1,
+        "strategy_id": "fixture-strategy"
+      }
+    },
+    "outbox": {
+      "causation_id": null,
+      "correlation_id": "fixture-correlation",
+      "environment": "offline",
+      "event_at": "2026-01-01T12:00:02Z",
+      "event_id": "fixture-event",
+      "payload": {
+        "created_at": "2026-01-01T12:00:02Z",
+        "expires_at": "2026-01-01T12:01:00Z",
+        "instrument_id": "fixture-gold",
+        "intent_id": "fixture-intent",
+        "kind": "order_intent",
+        "limit_price": "2100.031",
+        "order_type": "limit",
+        "protective_authorization_id": null,
+        "purpose": "new_risk",
+        "quantity": "0.010",
+        "reservation_id": "fixture-reservation",
+        "risk_decision_id": "fixture-decision",
+        "rule_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "schema_version": 1,
+        "session": {
+          "account": {
+            "account_id": "fixture-account",
+            "broker_id": "fixture-broker",
+            "environment": "offline",
+            "schema_version": 1,
+            "server_id": "fixture-server"
+          },
+          "fencing_token": 3,
+          "schema_version": 1,
+          "session_id": "fixture-session"
+        },
+        "side": "buy",
+        "signal_id": "fixture-signal",
+        "strategy": {
+          "artifact_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": "fixture-revision",
+          "schema_version": 1,
+          "strategy_id": "fixture-strategy"
+        }
+      },
+      "processing_duration_ns": 125,
+      "producer_id": "fixture-producer",
+      "received_at": "2026-01-01T12:00:03Z",
+      "schema_version": 1
+    },
+    "reservation": {
+      "account_revision": "fixture-a-rev",
+      "created_at": "2026-01-01T12:00:02Z",
+      "currency": "USD",
+      "decision_id": "fixture-decision",
+      "expires_at": "2026-01-01T12:01:00Z",
+      "kind": "risk_reservation",
+      "portfolio_id": "fixture-portfolio",
+      "portfolio_revision": "fixture-p-rev",
+      "reservation_id": "fixture-reservation",
+      "reserved_amount": "2.5700",
+      "schema_version": 1,
+      "session": {
+        "account": {
+          "account_id": "fixture-account",
+          "broker_id": "fixture-broker",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture-server"
+        },
+        "fencing_token": 3,
+        "schema_version": 1,
+        "session_id": "fixture-session"
+      }
+    },
+    "schema_version": 1
+  },
+  "RiskDecision": {
+    "account": {
+      "account_id": "fixture-account",
+      "broker_id": "fixture-broker",
+      "environment": "offline",
+      "schema_version": 1,
+      "server_id": "fixture-server"
+    },
+    "approved_quantity": "0.010",
+    "decided_at": "2026-01-01T12:00:01Z",
+    "decision_id": "fixture-decision",
+    "expires_at": "2026-01-01T12:01:00Z",
+    "instrument": {
+      "canonical_symbol": "XAUUSD",
+      "display_pip": "0.10",
+      "expires_at": "2026-01-01T12:01:00Z",
+      "instrument_id": "fixture-gold",
+      "minimum_quantity": "0.002",
+      "observed_at": "2026-01-01T12:00:00Z",
+      "point_size": "0.001",
+      "quantity_step": "0.001",
+      "quote_currency": "USD",
+      "schema_version": 1,
+      "tick_size": "0.01",
+      "tick_value": "1.2500",
+      "tick_value_currency": "USD",
+      "valuation_account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      }
+    },
+    "kind": "risk_decision",
+    "outcome": "approved",
+    "reason": null,
+    "rule_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "schema_version": 1,
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 3,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    },
+    "signal": {
+      "environment": "offline",
+      "expires_at": "2026-01-01T12:01:00Z",
+      "instrument_id": "fixture-gold",
+      "kind": "trade_signal",
+      "observed_at": "2026-01-01T12:00:00Z",
+      "schema_version": 1,
+      "side": "buy",
+      "signal_id": "fixture-signal",
+      "strategy": {
+        "artifact_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "revision": "fixture-revision",
+        "schema_version": 1,
+        "strategy_id": "fixture-strategy"
+      }
+    },
+    "snapshot": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "available_margin": "75.00",
+      "balance": "100.00",
+      "currency": "USD",
+      "equity": "100.000001",
+      "expires_at": "2026-01-01T12:01:00Z",
+      "kind": "account_snapshot",
+      "observed_at": "2026-01-01T12:00:00Z",
+      "schema_version": 1,
+      "session": {
+        "account": {
+          "account_id": "fixture-account",
+          "broker_id": "fixture-broker",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture-server"
+        },
+        "fencing_token": 3,
+        "schema_version": 1,
+        "session_id": "fixture-session"
+      },
+      "snapshot_id": "fixture-snapshot"
+    }
+  },
+  "RiskReservation": {
+    "account_revision": "fixture-a-rev",
+    "created_at": "2026-01-01T12:00:02Z",
+    "currency": "USD",
+    "decision_id": "fixture-decision",
+    "expires_at": "2026-01-01T12:01:00Z",
+    "kind": "risk_reservation",
+    "portfolio_id": "fixture-portfolio",
+    "portfolio_revision": "fixture-p-rev",
+    "reservation_id": "fixture-reservation",
+    "reserved_amount": "2.5700",
+    "schema_version": 1,
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 3,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    }
+  },
+  "SessionIdentity": {
+    "account": {
+      "account_id": "fixture-account",
+      "broker_id": "fixture-broker",
+      "environment": "offline",
+      "schema_version": 1,
+      "server_id": "fixture-server"
+    },
+    "fencing_token": 3,
+    "schema_version": 1,
+    "session_id": "fixture-session"
+  },
+  "StrategyIdentity": {
+    "artifact_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "revision": "fixture-revision",
+    "schema_version": 1,
+    "strategy_id": "fixture-strategy"
+  },
+  "TradeSignal": {
+    "environment": "offline",
+    "expires_at": "2026-01-01T12:01:00Z",
+    "instrument_id": "fixture-gold",
+    "kind": "trade_signal",
+    "observed_at": "2026-01-01T12:00:00Z",
+    "schema_version": 1,
+    "side": "buy",
+    "signal_id": "fixture-signal",
+    "strategy": {
+      "artifact_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "revision": "fixture-revision",
+      "schema_version": 1,
+      "strategy_id": "fixture-strategy"
+    }
+  }
+}
