@@ -1,6 +1,8 @@
 # P0.5 — Phase 0 closure
 
-Status: READY. Owner authorized documentation preparation and publication, not Phase 1 or ADR approval.
+Status: DELIVERED. Owner review and ADR approvals are pending. Phase 1 remains blocked.
+
+See the [delivery record](completed/P0.5.md) and the [Phase 0 closure package](../docs/migration/13_phase_zero_closure.md).
 
 Read AGENTS.md, all governance documents and 12 audit reports. Preserve reference repositories and existing reports. Verify pinned Trishul ffa5c16afaa405b4d8b0b82f664d92a33c4bacea and ROLEX afd70cbd031de741c72e7cb04969a99904ffc0ca. Reinspect D01–D16 at pinned revisions; record exact paths/lines, root cause, synthetic reproduction design, expected behavior, regression test and runtime gaps. Do not claim independent runtime proof.
 
