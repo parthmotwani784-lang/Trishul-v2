@@ -1,6 +1,6 @@
 # A03 — Versioned firm rules and instrument units
 
-**Status** PROPOSED
+**Status** DIRECTION APPROVED — 2026-12-11; detailed acceptance and implementation gates pending
 
 **Revision** 0.1, 2026-12-11
 
@@ -29,4 +29,4 @@ Policy quality depends on approval, provenance and clock data. Version activatio
 
 Golden instrument and cutoff fixtures, DST fold/gap and boundary replay, stale input denial, equality, cash flows and independent accounts. Risk owner approves exact rule basis, timeline and XAUUSD display contract.
 
-Approval and effective date are pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
+Direction approved by owner on 2026-12-11. Detailed policy, acceptance evidence and dependent phase authorization remain pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
