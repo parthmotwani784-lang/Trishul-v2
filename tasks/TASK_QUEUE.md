@@ -7,8 +7,8 @@ Only CURRENT_TASK.md may authorize work. Governance and owner approval gates tak
 | P0.5 | Audit closure and proposed ADRs | ACCEPTED — documentation |
 | P1 | Repository foundation | ACCEPTED — merged |
 | P2 | Core contracts | ACCEPTED — merged |
-| P2.5 | Standard CPython 3.14.11 runtime modernization | IN REVIEW — independent review and owner exit approval pending |
-| P3 | Data Factory — real Dukascopy and MT5 historical data | PAUSED — owner authorization required to resume |
+| P2.5 | Standard CPython 3.14.11 runtime modernization | ACCEPTED — merged |
+| P3 | Data Factory — real Dukascopy and MT5 historical data | READY — owner authorized |
 | P4–P16 | Remaining roadmap | BLOCKED: preceding gates |
 
 See docs/ROADMAP.md for scope. Architect publishes next task after owner authorization.
@@ -32,3 +32,7 @@ Owner accepted Phase 2 reviewed head 08a126148ab4ff1f95fabca5ec90d96ff56fab53, C
 ## Owner authorization — Phase 2.5
 
 The owner paused Phase 3 and authorized the runtime review corrections in PR #3. This supersedes the earlier Phase 3 execution authorization. See [CURRENT_TASK.md](CURRENT_TASK.md) for the active review gate and [P3_DATA_FACTORY.md](P3_DATA_FACTORY.md) for the preserved plan.
+
+
+## Owner acceptance — Phase 2.5 / Phase 3 resumption
+Owner explicitly accepted reviewed head bb1a2bb3a41a77bae28afa9fcf46e81b4d26b288; CI run 48882019375 passed Windows and Linux (98 tests each, zero skips, offline isolation). PR #3 merged at 1e38d65dcc686c2640f7b4d06bf546af5b7dc606. Standard CPython 3.14.11 and uv 0.13.14 are the accepted baseline; 3.12.16 rollback d879676bd9b669ea4b809def1bf67cf9284ccb01. R01 provisioning, R02 obsolete workflow, R03 premature dependency scope resolved. Review limitations: no independent local rerun or exhaustive lock/upstream audit; merged tree acceptance required before P3. Benchmark median 3.831s vs 3.642s (+5.2%, overlapping ranges, uncontrolled load); no production latency conclusion. SQLite Windows 3.55.0 vs Linux 3.45.1 requires review before ledger; LEAN engine runtime compatibility pending; platform-specific interpreter builds and executable-scoped Windows egress are not production sandbox guarantees. Owner resumes P3 under previously approved real-data scope only. No live MT5, bulk download, trading, legacy ports without rights or Phase 4. This record supersedes earlier paused/review status.
