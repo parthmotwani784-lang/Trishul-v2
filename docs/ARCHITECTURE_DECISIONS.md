@@ -1,8 +1,8 @@
 # Architecture decision register
 
-Confirmed by prior owner direction: separate new V2 repository; preserve Trishul and ROLEX; modular monolith first with future deployable services; reuse existing modules where suitable. Other decisions below are proposed, not approved. Record date, owner, alternatives, evidence, consequences and status for each ADR under docs/adr/ before implementation relying on it.
+Confirmed by prior owner direction: separate new V2 repository; preserve Trishul and ROLEX; modular monolith first with future deployable services; reuse existing modules where suitable. A01–A10 directions approved; detailed policies remain gated. Record date, owner, alternatives, evidence, consequences and status for each ADR under docs/adr/ before implementation relying on it.
 
-| ID | Proposed decision | Required evidence/approval |
+| ID | Approved direction | Required evidence/approval |
 |---|---|---|
 | A01 | Transactional account/portfolio ledger, atomic reservations and fencing; SQLite candidate | Durability, contention, ambiguous ACK/restart tests; owner approves store |
 | A02 | Account-affine terminal sessions, isolated workers | MT5 topology and credential isolation; demo scope approval |
@@ -16,3 +16,8 @@ Confirmed by prior owner direction: separate new V2 repository; preserve Trishul
 | A10 | Brahma disabled for execution until calibrated | Labels, quality, freshness, retraining and decision policy |
 
 Source: docs/migration/10_open_architecture_decisions.md. Additional proposed decisions: Python/Pydantic/FastAPI, Parquet/DuckDB, initial package layout, exact ten-gate taxonomy, roadmap phase ordering. Ratify or revise before dependent work. No unapproved ADR may silently become production policy.
+
+
+## Owner authorization — 2026-12-11
+
+A01–A10 architecture directions approved. Phase 0 documentation gate accepted for limited Phase 1 offline foundation. Owner authorizes Python 3.12, src layout, uv, setuptools, pytest, Ruff, mypy, Windows/Linux CI and required foundation dependency installation. Exact compatible versions to be pinned and documented. No source ports until rights verified; synthetic fixtures only. Detailed risk policies, runtime evidence, storage selection, platform topology and deployment remain gated. No broker connections or orders. Phase 2 requires separate approval.
