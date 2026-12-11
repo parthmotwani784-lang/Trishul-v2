@@ -1,0 +1,32 @@
+# TRISHUL V2 — Gated roadmap v0.1
+
+Every phase requires owner authorization, reviewed diff, relevant passing tests, documented limitations and explicit gate approval. Offline by default. A later phase may not bypass an earlier dependency. Phase 0 review remains open.
+
+| Phase | Deliverable | Exit gate |
+|---|---|---|
+| 0 | Independent audit review, source pins, migration matrix, decisions and benchmark design | Review all reports, verify critical source findings, approve applicable ADRs and fixtures; runtime gaps recorded |
+| 1 | Repository foundation, package boundaries, CI, secret hygiene, test harness | Clean reproducible offline build; dependency boundaries and CI verified |
+| 2 | Typed contracts, event identity, clock, persistence interfaces | Schema roundtrip/version tests, invalid inputs rejected, deterministic fixtures |
+| 3 | Data Factory and instrument registry | Causal data, immutable manifests, timezone/units/cost fixtures, quality rejection |
+| 4 | Firm Intelligence | Versioned rule schema, reset/DST/trailing/floating boundary tests; synthetic rules until verified |
+| 5 | Risk Authority and ledger | Golden sizing, below-minimum rejection, atomic account/portfolio reservation, crash/replay and concurrency tests |
+| 6 | Multi-Account Manager | Account eligibility, allocation, session lease/fencing, no cross-account leakage, independent budgets |
+| 7 | Account Guardian | Continuous account-wide state, stale/disconnect denial, persistent kill, protective path, restart and floating breach tests |
+| 8 | Shiva offline execution and reconciliation | Fake broker wrong-account denial, partial fill, duplicate, ambiguous ACK, cancel, restart, authentication and load tests |
+| 9 | Validation/backtesting adapters | Common immutable fixtures, causal parity, cost/rule realism, benchmark evidence and engine ADR |
+| 10 | Vishnu | Typed hypotheses, exact strategy mapping, deterministic signal generation, no direct broker access |
+| 11 | Brahma | Offline calibration, temporal validation, freshness, rollback and approved decision policy; otherwise disabled |
+| 12 | Research lifecycle and approval | Ten gates specified, locked holdout, immutable artifacts, revocation, no automatic promotion |
+| 13 | Control Plane/dashboard | Scoped authorization, audit, emergency controls, read-only monitoring cannot block hot path |
+| 14 | Integrated offline validation and release readiness | End-to-end fault injection, cold-path stress, recovery, security review, runbooks and owner signoff |
+| 15 | Separately authorized demo / paper / canary | Verified demo identity, bounded permissions, kill/cancel rehearsal, forward evidence; each promotion separately approved |
+| 16 | Live readiness review only | Independent risk/security/operations approval, documented limits and rollback; no automatic live enablement |
+
+## First functional milestone: Minimal Safe Execution Prototype
+Phases 2–8 produce synthetic signal -> account allocation -> guardians -> risk reservations -> concurrent fake broker -> reconciliation -> latency report. No Vishnu/Brahma or live broker required. Data and rules can use explicitly labeled synthetic fixtures. Real demo is a later separately authorized gate.
+
+## Benchmark protocol
+Freeze hardware/software versions, data, seeds, account counts and workload; measure monotonic timestamps for decision, risk, queue, submission, ACK and fill separately. Test 1/5/10/25/50/100 simulated accounts, normal/burst load, research contention, stale quotes, disconnect, wrong identity, partial fills and crash recovery. Report p50/p95/p99/max, first-last skew, slippage distribution, rejects, resource usage and failures. Do not confuse simulation with broker latency. No performance target is accepted until baseline reviewed.
+
+## Definition of done
+Tests actually executed with commands/results; source provenance; no unresolved critical safety defects in scope; limitations and rollback documented; status updated; owner gate approval recorded. No phase automatically advances.

@@ -1,0 +1,56 @@
+# TRISHUL V2 — Master blueprint v0.1
+
+Status: proposed baseline for owner ratification; implementation not authorized by this document. Date: 2026-12-11.
+
+## Mission and non-goals
+Build a modular autonomous quantitative research and controlled multi-account trading platform. Preserve original Trishul and ROLEX repositories; selectively port verified functionality into a clean V2. Start as a modular monolith with explicit interfaces and future independently deployable services. No profitability guarantee, unrestricted autonomous live execution, or premature distributed infrastructure.
+
+## System boundaries
+| Module | Responsibility |
+|---|---|
+| Control Plane | Configuration, approvals, dashboard, orchestration, emergency controls; never bypass risk |
+| Data Factory | Versioned ticks/bars, instrument metadata, sessions, calendars, costs, quality and provenance |
+| Vishnu / Research Factory | Typed hypotheses, strategy generation, screening and candidate signals |
+| Brahma | Independent prediction/regime evidence, calibration, freshness; no unvalidated execution influence |
+| Validation Factory | Chronological validation, engine parity, realistic costs, rule simulation and forward evidence |
+| Strategy Registry | Immutable strategy revisions, artifacts, evidence, approvals, revocation |
+| Decision Engine | Approved strategy-specific signal/prediction policy; reject stale or unsupported inputs |
+| Firm Intelligence | Canonical versioned rules and effective dates; propose changes, authorized humans publish |
+| Multi-Account Manager | Account registry, eligibility, allocation, verified session routing and leases |
+| Risk Authority / Portfolio Risk | Per-order sizing, account and shared budget checks, atomic reservations |
+| Account Guardian | Independent logical guardian per account; continuous equity, drawdown, exposure, margin, health and persistent kill latch |
+| Shiva | Concurrent account-affine execution, idempotent intents, bounded retries and protective operations |
+| Reconciliation / Monitoring | Broker event replay, drift detection, audit trail, metrics, alerts and recovery |
+
+## Execution flow
+Approved strategy signal -> Decision Engine -> eligible accounts -> account-specific risk and guardian checks -> atomic account/portfolio reservation -> durable order intent -> concurrent Shiva workers -> authenticated account-affine adapter -> broker -> reconciliation -> ledger and guardian updates. Recheck freshness, quote, session identity and authorization immediately before submission. Unknown ACK is an ambiguous state, not permission to retry blindly. Use idempotency and broker reconciliation; do not promise exactly-once external execution. Partial fills and cancellations update reservations transactionally. Independent guardian can block new risk even when research or dashboard fails. Protective exits/cancel have separate authority; flatten/retry policy requires approval.
+
+## Risk invariants
+Account identity is explicit in every intent, snapshot, reservation and broker event. No cross-account state leakage. Use broker-verified tick size/value, currency conversion, stop distance, fees, volume step and minimum; round down, reject below minimum or unknown inputs. XAUUSD display pip convention $0.10 is distinct from broker tick size. Evaluate daily/overall/trailing/floating loss, exposure, margin, strategy/instrument/firm/portfolio/global budgets; firm-specific timezone/DST and reset semantics are versioned, not guessed. Persist kill latches and reconcile before reactivation. No blindly copied lot sizes across accounts. Serialize conflicting account/shared-budget writes; fence stale workers. Keep native terminal safety enforcement as defense in depth.
+
+## Hot and cold paths
+Hot: cached approved rules, incremental state, bounded queues, in-process checks, durable reservations, concurrent persistent sessions and reconciliation. Cold: ingestion, research, model training, backtests, reports and dashboard; isolate CPU/I/O resources. Never skip safety for latency. Benchmark p50/p95/p99/max internal and broker spans, submission/fill skew, slippage, rejection, queue depth and cold-path contention at 1/5/10/25/50/100 simulated accounts. No measured SLO yet; set targets after baseline. Use quote freshness, spread, expiry, slippage and effective RR policy.
+
+## Research integrity
+Lifecycle: IDEA -> GENERATED -> SCREENING -> VALIDATING -> APPROVED -> PAPER_TRADING -> CANARY -> LIVE -> MONITORING; rejection, pause, revalidation and retirement supported. APPROVED means research approval only, not permission for broker execution. Bind strategy ID/revision, parameters, code hash, data manifest, engine version, costs, rule version and gate evidence. Proposed ten gates: schema/identity; data quality; causal/no leakage; fast screen; event replay; robustness; locked holdout; prop compliance; forward paper evidence; independent approval. Exact thresholds and paper duration pending. Legacy profitability is historical evidence only. Vectorized screening; benchmark NautilusTrader and LEAN before assigning final roles; native MT5/NT8 parity when authorized. MT5-first demo proposed, NT8 deferred until proven.
+
+## Contracts and persistence
+Typed versioned contracts: InstrumentSpec, MarketDataManifest, FirmRuleVersion, StrategyRevision, Signal, Prediction, AccountSnapshot, RiskDecision, Reservation, OrderIntent, ExecutionEvent, GuardianState, Approval, AuditEvent. Include schema version, correlation/causation IDs, UTC timestamps, identity and provenance as applicable. Proposed Python/Pydantic, FastAPI authenticated control plane, Parquet/DuckDB for research, SQLite transactional ledger initially subject to concurrency/durability tests; PostgreSQL when justified. Durable outbox and append-only audit events; no mandatory Kafka/Redis/gRPC internal hop. Secrets outside source, scoped credentials, authenticated adapters, least privilege, structured redacted logs.
+
+## Proposed repository layout
+```
+apps/{control_plane,api,dashboard,cli}/
+trishul/{core,contracts,events,vishnu,brahma,shiva,decision_engine,account_management,account_guardian,risk_authority,portfolio_management,data_factory,research_factory,validation_factory,strategy_registry,firm_intelligence,monitoring,reconciliation,security}/
+adapters/{mt5,nt8,nautilus,lean,market_data,economic_calendar}/
+workers/{execution,research,validation,prediction,data}/
+config/{firms,instruments,strategies,accounts,risk,environments}/
+infrastructure/{persistence,deployment,observability,migrations}/
+benchmarks/{execution_latency,multi_account,backtesting,stress_tests}/
+tests/{unit,integration,regression,contract,security,performance,end_to_end}/
+docs/{migration,adr,specifications,runbooks}/
+scripts/
+```
+Create only directories needed by the authorized phase. Dependencies point toward contracts/domain; adapters implement ports, research cannot invoke broker execution directly. No circular imports or shared mutable global account state.
+
+## Evidence baseline
+Codex static audit: 677 Trishul and 693 ROLEX tracked files; 14 verified and two partially verified findings reported, not independently reproduced. Source: docs/migration/00_audit_summary.md, 10_open_architecture_decisions.md, 11_phase_zero_recommendations.md. No runtime latency or broker safety proof yet. Audit reports remain intact.
