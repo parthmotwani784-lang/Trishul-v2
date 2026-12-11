@@ -1,6 +1,6 @@
 # A05 — Security, scoped access and environment promotion
 
-**Status** PROPOSED
+**Status** DIRECTION APPROVED — 2026-12-11; detailed acceptance and implementation gates pending
 
 **Revision** 0.1, 2026-12-11
 
@@ -29,4 +29,4 @@ Separate identities and deployment roots increase operational administration. Do
 
 Threat-model review, configuration denial, wrong-environment, stale/revoked scope and account mismatch tests, research isolation and redacted logging. Approve promotion criteria and emergency authorization before connecting any platform.
 
-Approval and effective date are pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
+Direction approved by owner on 2026-12-11. Detailed policy, acceptance evidence and dependent phase authorization remain pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
