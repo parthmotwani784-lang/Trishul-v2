@@ -1,12 +1,13 @@
 # TRISHUL V2 — Gated roadmap v0.1
 
-Every phase requires owner authorization, reviewed diff, relevant passing tests, documented limitations and explicit gate approval. Offline by default. A later phase may not bypass an earlier dependency. Phases 0–2 accepted; Phase 3 authorized.
+Every phase requires owner authorization, reviewed diff, relevant passing tests, documented limitations and explicit gate approval. Offline by default. A later phase may not bypass an earlier dependency. Phases 0–2 are accepted. Phase 2.5 awaits independent review and owner exit approval. The owner has paused Phase 3.
 
 | Phase | Deliverable | Exit gate |
 |---|---|---|
 | 0 | Independent audit review, source pins, migration matrix, decisions and benchmark design | Review all reports, verify critical source findings, approve applicable ADRs and fixtures; runtime gaps recorded |
 | 1 | Repository foundation, package boundaries, CI, secret hygiene, test harness | Clean reproducible offline build; dependency boundaries and CI verified |
 | 2 | Typed contracts, event identity, clock, persistence interfaces | Schema roundtrip/version tests, invalid inputs rejected, deterministic fixtures |
+| 2.5 | Standard CPython 3.14.11 runtime modernization | Hosted offline regression on Windows and Linux, deterministic comparison against Python 3.12.16, and independent review |
 | 3 | Data Factory, real historical acquisition and instrument registry | Causal data, immutable manifests, timezone/units/cost fixtures, quality rejection |
 | 4 | Firm Intelligence | Versioned rule schema, reset/DST/trailing/floating boundary tests; synthetic rules until verified |
 | 5 | Risk Authority and ledger | Golden sizing, below-minimum rejection, atomic account/portfolio reservation, crash/replay and concurrency tests |

@@ -13,12 +13,7 @@ PROBE = Path(__file__).resolve().parents[1] / "support" / "import_probe.py"
 @pytest.mark.parametrize("surface", ["foundation", "contracts"])
 def test_installed_wheel_imports_without_capabilities(tmp_path: Path, surface: str) -> None:
     package = distribution("trishul-v2")
-    assert sorted(package.requires or []) == [
-        "duckdb==2.0.1",
-        "pyarrow==26.0.1",
-        "pydantic==2.14.4",
-        "tzdata==2026.6",
-    ]
+    assert package.requires == ["pydantic==2.14.4"]
     result = subprocess.run(
         [sys.executable, "-I", "-B", str(PROBE), surface],
         cwd=tmp_path,

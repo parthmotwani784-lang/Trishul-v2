@@ -1,4 +1,4 @@
-"""Check the inward import surface through the authorized Data Factory."""
+"""Check the inward import surface authorized for the foundation and Phase 2."""
 
 import argparse
 import ast
@@ -28,13 +28,12 @@ LAYERS = {
     "foundation": {"foundation"},
     "contracts": {"contracts"},
     "ports": {"contracts", "ports"},
-    "data_factory": {"contracts", "data_factory"},
 }
 
 
 def layer(module: str) -> str:
     part = module.split(".")[1:2]
-    return part[0] if part and part[0] in LAYERS else "foundation"
+    return part[0] if part and part[0] in {"contracts", "ports"} else "foundation"
 
 
 def module_name(root: Path, path: Path) -> str:
@@ -88,8 +87,6 @@ def validate(root: Path) -> list[str]:
                     ):
                         issues.append(f"{path.name}:{node.lineno}: unknown local module {target}")
                 elif top == "pydantic" and layer(module) == "contracts":
-                    continue
-                elif top in {"duckdb", "pyarrow"} and module == "trishul.data_factory.store":
                     continue
                 elif top in UNAVAILABLE or top not in sys.stdlib_module_names:
                     issues.append(f"{path.name}:{node.lineno}: forbidden import {top}")
