@@ -1,8 +1,11 @@
 """Generate or check the installed Phase 2 version-1 JSON Schema and examples."""
 
 import argparse
+import hashlib
 import json
+import sqlite3
 from pathlib import Path
+from time import perf_counter_ns
 from typing import Any
 
 from pydantic.json_schema import models_json_schema
@@ -23,6 +26,7 @@ from trishul.contracts import (
     SessionIdentity,
     StrategyIdentity,
     TradeSignal,
+    canonical_bytes,
     decode_contract,
 )
 
@@ -242,10 +246,41 @@ def encoded(document: object) -> bytes:
     return (json.dumps(document, sort_keys=True, indent=2, ensure_ascii=True) + "\n").encode()
 
 
+def benchmark() -> None:
+    fixture = ROOT / "tests/fixtures/contracts/v1/examples.json"
+    examples = json.loads(fixture.read_bytes())
+    workload = [(model, encoded(examples[model.__name__])) for model in MODELS]
+    for _ in range(100):
+        for model, document in workload:
+            canonical_bytes(decode_contract(model, document))
+
+    digest = hashlib.sha256()
+    start = perf_counter_ns()
+    for _ in range(1_000):
+        for model, document in workload:
+            digest.update(canonical_bytes(decode_contract(model, document)))
+    elapsed = perf_counter_ns() - start
+    print(
+        json.dumps(
+            {
+                "contracts": 1_000 * len(workload),
+                "elapsed_ns": elapsed,
+                "sha256": digest.hexdigest(),
+                "sqlite": sqlite3.sqlite_version,
+            }
+        )
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--benchmark", action="store_true")
     args = parser.parse_args()
+    if args.benchmark:
+        benchmark()
+        return
 
     refs, definitions = models_json_schema([(model, "validation") for model in MODELS])
     schema = {

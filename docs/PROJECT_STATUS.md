@@ -1,6 +1,6 @@
 # Project status
 
-Baseline 2026-12-11. Phase 2 delivered for review.
+Updated 2026-12-12. Phase 2.5 awaits independent review.
 
 | Item | Status |
 |---|---|
@@ -9,12 +9,14 @@ Baseline 2026-12-11. Phase 2 delivered for review.
 | Phase 0.5 source review | Second static inspection complete for D01–D16. Documentation accepted; runtime verification pending. |
 | ADR A01–A10 | Directions approved; detailed gates pending. |
 | Phase 1 | Accepted and merged |
-| Phase 2 | Delivered on review branch. Independent acceptance and exit approval pending. |
-| Phase 3–16 | Not authorized |
-| Runtime tests / latency | Not measured in Phase 0 |
+| Phase 2 | Accepted and merged through PR #2 |
+| Phase 2.5 | Runtime modernization corrections in PR #3 |
+| Phase 3 | Paused by owner |
+| Phases 4–16 | Blocked by preceding gates |
+| Runtime tests / latency | Offline contract workload measured in Phase 2.5 |
 | Demo/live execution | Not authorized |
 
-Current gate is independent Phase 2 review and owner exit approval. The repository was public at last access.
+Current gate is independent review of Phase 2.5 and explicit owner exit approval. The repository was public at last access.
 
 ## 2026-12-11 — Governance review
 
@@ -75,3 +77,21 @@ Owner accepted Phase 1 and authorized Phase 2 core contracts/events with Pydanti
 
 ## Owner acceptance — Phase 2 / Phase 3 authorization
 Owner accepted Phase 2 reviewed head 08a126148ab4ff1f95fabca5ec90d96ff56fab53, CI run 48851063867 passed both hosts, PR #2 merged at 8050b033e391ed712fd0de5631f7232be18f68ca. Owner authorized revised Phase 3 with DuckDB, PyArrow, Parquet, required dependencies, bounded Dukascopy pilot and offline MT5 collector testing. No actual MT5 connection, bulk download, trading, legacy ports or Phase 4 authorized. Hosted CI evidence pertains to reviewed head; merged tree not independently retested. Historical status statements superseded by this record.
+
+
+## 2026-12-12 — Phase 2.5 runtime modernization delivery
+
+The owner authorized corrections on PR #3 and paused Phase 3. The correction pins standard CPython 3.14.11 and uv 0.13.14 with platform-specific archive hashes. It removes the obsolete workflow and staging script, restores the approved Pydantic-only runtime and import policy, and regenerates the lock for Python 3.14. The reviewed lock retains the Phase 2 package versions. The contract sources, schemas, fixtures and acceptance controls match the accepted scope.
+
+**Local Windows evidence.** The pinned archive passed SHA-256 verification, and the standard interpreter reported SQLite 3.55.0. The fresh acceptance environment verified 19 candidate wheel hashes, rejected an empty wheelhouse, installed only hashed binaries offline, and passed Ruff formatting/lint, strict mypy on 17 files, import boundaries, reproducible wheel builds and installed schema generation. The installed suite collected and passed all 98 tests with zero skips. The local command used uv offline flags. The hosted Windows egress and Linux namespace results belong to the exact PR head and are linked from the PR's delivery evidence.
+
+**Deterministic benchmark.** On one Windows 11 x86-64 host (Intel Core i5-9300H), run `<venv-python> -I -B scripts/generate_contract_schemas.py --benchmark` against the installed Phase 2 and Phase 2.5 wheels with Pydantic 2.14.4 and pydantic-core 2.50.5. Seven alternating pairs used fresh processes, 100 warmup passes and 1,000 timed passes over the same 15 fixtures. Each timed sample validated, serialized and hashed 15,000 contracts. Startup, fixture reads and warmup were outside the timer. Every run produced SHA-256 `bc13e1ba47b25017310d67b46f9e6244bfcff7ee22d3be17e9133cd343a98486`.
+
+| Runtime | Median | Range | Elapsed seconds in sample order | Bundled SQLite |
+|---|---:|---:|---|---|
+| 3.12.16 | 3.642 s | 3.331–3.820 s | 3.642, 3.331, 3.820, 3.648, 3.640, 3.654, 3.481 | 3.53.1 |
+| 3.14.11 | 3.831 s | 3.703–4.902 s | 3.703, 4.902, 3.710, 3.831, 4.013, 3.805, 4.292 | 3.55.0 |
+
+The 3.14.11 median was 5.2% higher on this workload. The ranges overlap. CPU frequency and background load were uncontrolled, and each interpreter uses its own native Pydantic core build. This measures local synthetic contract handling and does not establish production or end-to-end latency.
+
+**Review and rollback.** Main's accepted 3.12.16 baseline is `d879676bd9b669ea4b809def1bf67cf9284ccb01`. Use an isolated checkout at that commit and its own lock and toolchain to rehearse rollback. Further stack evaluation, distribution-specific security updates and Linux benchmark measurements remain outside the executed local evidence. The PR remains in independent review, and Phase 3 stays paused. [Compatibility audit and rollback](specifications/PHASE_02_5_RUNTIME.md) · [PR #3 and hosted checks](https://github.com/parthmotwani784-lang/Trishul-v2/pull/3/checks)

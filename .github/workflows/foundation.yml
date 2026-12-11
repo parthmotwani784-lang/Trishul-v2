@@ -18,7 +18,6 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, windows-2025]
     env:
-      UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/.foundation/python
       UV_CACHE_DIR: ${{ github.workspace }}/.foundation/download-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,15 +25,15 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.7"
+          version: "0.13.14"
+          checksum: ${{ runner.os == 'Windows' && '6590eab7ee7abf178b34ac8213e3b9ecff61c79c04a4f84cc381481cd0269113' || '7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595' }}
+          require-checksums: true
           enable-cache: false
       - name: Prepare pinned interpreter and verify dependency wheels
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $version = (Get-Content .python-version).Trim()
-          uv python install --no-bin $version
-          $python = uv python find --managed-python --no-python-downloads $version
+          $python = ./scripts/prepare_runtime.ps1
           & $python -I -B scripts/wheel_bundle.py prepare .foundation/bundle
           uv venv --offline --no-python-downloads --python $python .foundation/acceptance
 
