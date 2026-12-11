@@ -8,12 +8,12 @@ Baseline 2026-12-11. Phase 1 authorized.
 | Phase 0 Codex static audit | Reported complete; 12 reports accessible on GitHub |
 | Phase 0.5 source review | Second static inspection complete for D01–D16. Documentation accepted; runtime verification pending. |
 | ADR A01–A10 | Directions approved; detailed gates pending. |
-| Phase 1 | Authorized; implementation pending |
+| Phase 1 | Delivered on review branch. Independent acceptance and exit approval pending. |
 | Phase 2–16 | Not authorized |
 | Runtime tests / latency | Not measured in Phase 0 |
 | Demo/live execution | Not authorized |
 
-Current gate is Phase 1 implementation and independent acceptance. The repository was public at last access.
+Current gate is independent Phase 1 review and owner exit approval. The repository was public at last access.
 
 ## 2026-12-11 — Governance review
 
@@ -38,6 +38,12 @@ Owner authorized the second static pass, proposed architecture resolutions, Phas
 - **Source checks run.** Read-only `git status`, `git rev-parse`, `git ls-tree`, `git cat-file --batch`, `git show` and scoped `git grep` verified both clean pinned reference checkouts, exact source ranges and selected licensing notices. Before/after SHA-256 fingerprints over relative paths and file contents matched. Neither source repository was changed.
 - **Documentation and synthetic checks run.** Standalone Python assertions verified 14 new documents, internal links, ten PROPOSED markers and 16 defect entries. Arithmetic/data examples for D01, D02, D03, D04, D07, D08, D09, D13 and D15 passed as written. No reference code, application suite, platform, broker connection or benchmark ran. The second source review produced 14 verified and two partially verified findings. [Verification](migration/12_phase_zero_verification.md)
 - **Blockers and next gate.** Owner approval and applicable ADR/fixture ratification are pending. Confirm component-specific rights before copying Trishul or ROLEX code or data. Broker semantics, platform identity, authorized runtime recovery, contention and latency still require evidence. The XAUUSD display rule, atomic dispatch transaction, workload grid and deployment/validation resolutions are proposals. Phase 1 remains unauthorized. [Closure](migration/13_phase_zero_closure.md) · [Foundation specification](specifications/PHASE_01_FOUNDATION.md) · [Benchmark protocol](benchmarks/BENCHMARK_PROTOCOL.md)
+
+## 2026-12-11 — Phase 1 foundation delivery
+
+Implemented the authorized offline package, locked toolchain, deterministic fixtures, handoff guide and Windows/Linux CI. The local Windows run verified dependency hashes, denied an empty wheelhouse, built the same wheel twice, and passed Ruff, mypy, import boundaries and all 19 installed-wheel tests with zero skips. The local environment did not apply OS-level network denial. Hosted runner isolation and build evidence are tracked by the PR checks. The detached rollback rehearsal verified the unchanged baseline. Original Trishul and ROLEX and the Phase 0 reports were preserved. The delivery record contains changed paths, commands, versions, hashes and outstanding acceptance evidence. [Delivery record](../tasks/completed/P1.md) · [Development guide](specifications/PHASE_01_DEVELOPMENT.md)
+
+Phase 1 exit approval and Phase 2 authorization remain pending.
 
 ## Task log template
 - Phase/task ID and authorization:

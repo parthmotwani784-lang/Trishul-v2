@@ -1,0 +1,4 @@
+/.python-version text eol=lf
+/pyproject.toml text eol=lf
+/uv.lock text eol=lf
+/src/trishul/**/*.py text eol=lf

@@ -39,6 +39,10 @@ env/
 virtualenv/
 __pycache__/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.foundation/
+*.egg-info/
 node_modules/
 bin/
 obj/
@@ -80,3 +84,4 @@ history/
 # Local reference checkouts
 [Tt][Rr][Ii][Ss][Hh][Uu][Ll]/
 [Rr][Oo][Ll][Ee][Xx]/
+!/src/trishul/
