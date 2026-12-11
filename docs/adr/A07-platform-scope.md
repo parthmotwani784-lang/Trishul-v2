@@ -1,6 +1,6 @@
 # A07 — Platform and adapter scope
 
-**Status** PROPOSED
+**Status** DIRECTION APPROVED — 2026-12-11; detailed acceptance and implementation gates pending
 
 **Revision** 0.1, 2026-12-11
 
@@ -29,4 +29,4 @@ Platform-specific install and GUI behavior may impose test limitations. A benchm
 
 Approve offline contract suite, clean platform build provenance, operational separation and common replay evidence. Any real terminal, demo order, canary promotion or live review requires its own authorization.
 
-Approval and effective date are pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
+Direction approved by owner on 2026-12-11. Detailed policy, acceptance evidence and dependent phase authorization remain pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
