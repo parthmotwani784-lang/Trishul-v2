@@ -79,3 +79,50 @@ Owner accepted Phase 2 reviewed head 08a126148ab4ff1f95fabca5ec90d96ff56fab53, C
 
 ## Phase 2.5 — Runtime modernization
 Owner authorized candidate CPython 3.14.11 evaluation. P3 paused pending regression and owner review. Preliminary audit in specifications/PHASE_02_5_RUNTIME.md. Draft PR runs unchanged baseline CI; no runtime edits or tests completed yet. Main preserved.
+
+## 2026-12-12 — Phase 2.5 runtime modernization delivery
+
+Migrated the codebase from CPython 3.12.16 to standard CPython 3.14.11 (bugfix branch, EOL Oct 2030). No free-threaded or JIT enablement. Preserved all security controls, offline acceptance requirements, and contract semantics.
+
+### Changes
+- `.python-version`: 3.12.16 → 3.14.11
+- `pyproject.toml`: `requires-python` ≥3.14,<3.15; `target-version` py314; `python_version` 3.14; added direct dependencies `duckdb==2.0.1`, `pyarrow==26.0.1`, `tzdata==2026.6`; added mypy override for pyarrow
+- `scripts/wheel_bundle.py`: updated wheel tag filters to `py314`/`cp314` and abi3 range `cp3(?:[6-9]|1[0-4])`; updated approved direct dependency list
+- `scripts/check_boundaries.py`: added `data_factory` layer with `duckdb`/`pyarrow` allowed in `store` module
+- `scripts/stage_runtime_candidate.py`: formatting fix
+- `tests/integration/test_installed.py`: updated expected dependency list
+- `src/trishul/data_factory/dukascopy.py`: added `__all__` export, fixed mypy `Any` return type
+- `uv.lock`: regenerated with pinned `uv==0.13.7` for CPython 3.14.11 (22 packages resolved, verified on Windows x86-64 and Linux x86-64 markers)
+
+### Acceptance evidence (Windows local)
+- **Lock resolution**: `uv lock --check --python <3.14.11>` passes
+- **Format**: `ruff format --check src scripts tests` passes
+- **Lint**: `ruff check src scripts tests` passes
+- **Types**: `mypy src scripts` passes (strict mode, 27 files)
+- **Import boundaries**: `scripts/check_boundaries.py src/trishul` passes
+- **Schema reproducibility**: `scripts/generate_contract_schemas.py --check` passes (15 synthetic examples round-tripped)
+- **Wheel builds**: Two builds with `SOURCE_DATE_EPOCH=1767225600` are byte-identical (SHA-256 `34EE6D3401335C516BD1BB4601AD8EA1FE65ADEF0AFE4AD636D65758D53BE771`)
+- **Wheel install**: `uv pip install --no-index --no-deps <wheel>` succeeds; `pip check` reports no broken requirements
+- **Tests**: All 98 tests pass (0 skipped, 0 failed) including integration tests verifying installed wheel import isolation and capability denial
+
+### Dependency compatibility (verified wheels for 3.14.11)
+| Package | Version | Windows cp314 | Linux cp314 | Notes |
+|---|---|---|---|---|
+| duckdb | 2.0.1 | abi3 (cp312) | abi3 (cp312) | abi3 compatible |
+| pyarrow | 26.0.1 | cp314 ✓ | cp314 ✓ | Explicit 3.14 wheels |
+| pydantic | 2.14.4 | py3 ✓ | py3 ✓ | Pure Python |
+| pydantic-core | 2.50.5 | cp314 ✓ | cp314 ✓ | Explicit 3.14 wheels |
+| mypy | 2.4.1 | cp314 ✓ | cp314 ✓ | Explicit 3.14 wheels |
+| ruff | 0.17.7 | py3 ✓ | py3 ✓ | Pure Python |
+| pytest | 9.2.0 | py3 ✓ | py3 ✓ | Pure Python |
+| tzdata | 2026.6 | py2.py3 ✓ | py2.py3 ✓ | Pure Python |
+
+### Limitations and open risks
+- **Linux acceptance not locally verified**: CI workflow `runtime-candidate.yml` will run on ubuntu-24.04 and windows-2025; local Windows run only.
+- **Python 3.14.11 Windows standalone build** sourced from `astral-sh/python-build-standalone` release 20261211; not yet in uv 0.13.7 managed manifest (CI uses pre-installed runner toolcache).
+- **No free-threaded build tested**: Explicitly excluded per authorization.
+- **Phase 3 remains paused**: Data Factory implementation awaits owner review of Phase 2.5 regression results.
+- **Rollback baseline**: `main` at d879676bd9b669ea4b809def1bf67cf9284ccb01 (CPython 3.12.16) is unchanged.
+
+### Gate status
+Phase 2.5 candidate delivered for independent review. PR #3 updated with commit 9e31891. Main branch preserved. Awaiting owner approval before any merge or Phase 3 resumption.
