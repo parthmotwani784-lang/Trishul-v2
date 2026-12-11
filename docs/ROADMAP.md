@@ -1,13 +1,13 @@
 # TRISHUL V2 — Gated roadmap v0.1
 
-Every phase requires owner authorization, reviewed diff, relevant passing tests, documented limitations and explicit gate approval. Offline by default. A later phase may not bypass an earlier dependency. Phase 0 review remains open.
+Every phase requires owner authorization, reviewed diff, relevant passing tests, documented limitations and explicit gate approval. Offline by default. A later phase may not bypass an earlier dependency. Phases 0–2 accepted; Phase 3 authorized.
 
 | Phase | Deliverable | Exit gate |
 |---|---|---|
 | 0 | Independent audit review, source pins, migration matrix, decisions and benchmark design | Review all reports, verify critical source findings, approve applicable ADRs and fixtures; runtime gaps recorded |
 | 1 | Repository foundation, package boundaries, CI, secret hygiene, test harness | Clean reproducible offline build; dependency boundaries and CI verified |
 | 2 | Typed contracts, event identity, clock, persistence interfaces | Schema roundtrip/version tests, invalid inputs rejected, deterministic fixtures |
-| 3 | Data Factory and instrument registry | Causal data, immutable manifests, timezone/units/cost fixtures, quality rejection |
+| 3 | Data Factory, real historical acquisition and instrument registry | Causal data, immutable manifests, timezone/units/cost fixtures, quality rejection |
 | 4 | Firm Intelligence | Versioned rule schema, reset/DST/trailing/floating boundary tests; synthetic rules until verified |
 | 5 | Risk Authority and ledger | Golden sizing, below-minimum rejection, atomic account/portfolio reservation, crash/replay and concurrency tests |
 | 6 | Multi-Account Manager | Account eligibility, allocation, session lease/fencing, no cross-account leakage, independent budgets |
@@ -30,3 +30,7 @@ Freeze hardware/software versions, data, seeds, account counts and workload; mea
 
 ## Definition of done
 Tests actually executed with commands/results; source provenance; no unresolved critical safety defects in scope; limitations and rollback documented; status updated; owner gate approval recorded. No phase automatically advances.
+
+
+## Owner acceptance — Phase 2 / Phase 3 authorization
+Owner accepted Phase 2 reviewed head 08a126148ab4ff1f95fabca5ec90d96ff56fab53, CI run 48851063867 passed both hosts, PR #2 merged at 8050b033e391ed712fd0de5631f7232be18f68ca. Owner authorized revised Phase 3 with DuckDB, PyArrow, Parquet, required dependencies, bounded Dukascopy pilot and offline MT5 collector testing. No actual MT5 connection, bulk download, trading, legacy ports or Phase 4 authorized. Hosted CI evidence pertains to reviewed head; merged tree not independently retested. Historical status statements superseded by this record.
