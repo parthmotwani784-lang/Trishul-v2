@@ -40,8 +40,15 @@ def locked_wheels() -> list[Wheel]:
     wheels: list[Wheel] = []
     for entry in tomllib.loads(LOCK.read_text(encoding="utf-8"))["package"]:
         if entry["source"] == {"editable": "."}:
-            if entry.get("dependencies") != [{"name": "pydantic"}]:
-                raise RuntimeError("Pydantic is the only approved direct runtime dependency")
+            if entry.get("dependencies") != [
+                {"name": "duckdb"},
+                {"name": "pyarrow"},
+                {"name": "pydantic"},
+                {"name": "tzdata"},
+            ]:
+                raise RuntimeError(
+                    "Direct runtime dependencies differ from the approved lock scope"
+                )
             continue
         if entry["source"] != {"registry": "https://pypi.org/simple"}:
             raise RuntimeError(f"Unexpected dependency source for {entry['name']}")
@@ -57,8 +64,8 @@ def locked_wheels() -> list[Wheel]:
                 raise RuntimeError("Unexpected wheel provenance or filename")
             python_tags, abi_tags, platforms = filename[:-4].rsplit("-", 3)[-3:]
             supported_python = any(
-                tag in {"py3", "py312", "cp312"}
-                or ("abi3" in abi_tags.split(".") and re.fullmatch(r"cp3(?:[6-9]|1[01])", tag))
+                tag in {"py3", "py314", "cp314"}
+                or ("abi3" in abi_tags.split(".") and re.fullmatch(r"cp3(?:[6-9]|1[0-4])", tag))
                 for tag in python_tags.split(".")
             )
             supported_platform = (

@@ -1,4 +1,5 @@
 """Stage the explicitly authorized runtime candidate in a disposable CI checkout."""
+
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
