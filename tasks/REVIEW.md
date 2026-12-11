@@ -1,3 +1,8 @@
 # Review register
 
-P0.5: awaiting delivery. No phase approval granted. Reviewer records commit, evidence, findings, blockers and recommendation here. Owner explicitly approves phase promotion. Codex must not approve its own work.
+P0.5: documentation reviewed and accepted for limited foundation scope. 14 verified and 2 partially verified static findings reported; nine synthetic assertions reported passed. No independent runtime verification. P1 awaiting delivery.
+
+
+## Owner authorization — 2026-12-11
+
+A01–A10 architecture directions approved. Phase 0 documentation gate accepted for limited Phase 1 offline foundation. Owner authorizes Python 3.12, src layout, uv, setuptools, pytest, Ruff, mypy, Windows/Linux CI and required foundation dependency installation. Exact compatible versions to be pinned and documented. No source ports until rights verified; synthetic fixtures only. Detailed risk policies, runtime evidence, storage selection, platform topology and deployment remain gated. No broker connections or orders. Phase 2 requires separate approval.
