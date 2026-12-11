@@ -40,7 +40,12 @@ def locked_wheels() -> list[Wheel]:
     wheels: list[Wheel] = []
     for entry in tomllib.loads(LOCK.read_text(encoding="utf-8"))["package"]:
         if entry["source"] == {"editable": "."}:
-            if entry.get("dependencies") != [{"name": "pydantic"}]:
+            if entry.get("dependencies") != [
+                {"name": "duckdb"},
+                {"name": "pyarrow"},
+                {"name": "pydantic"},
+                {"name": "tzdata"},
+            ]:
                 raise RuntimeError(
                     "Direct runtime dependencies differ from the approved lock scope"
                 )

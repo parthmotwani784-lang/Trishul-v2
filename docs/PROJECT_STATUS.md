@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-12. Phase 2.5 awaits independent review.
+Updated 2026-12-12. Phase 3 offline implementation awaits independent review. The real-data pilot is gated.
 
 | Item | Status |
 |---|---|
@@ -10,13 +10,13 @@ Updated 2026-12-12. Phase 2.5 awaits independent review.
 | ADR A01–A10 | Directions approved; detailed gates pending. |
 | Phase 1 | Accepted and merged |
 | Phase 2 | Accepted and merged through PR #2 |
-| Phase 2.5 | Runtime modernization corrections in PR #3 |
-| Phase 3 | Paused by owner |
+| Phase 2.5 | Accepted and merged through PR #3 |
+| Phase 3 | Offline delivery in review. Dukascopy pilot gated on source and billing evidence. |
 | Phases 4–16 | Blocked by preceding gates |
 | Runtime tests / latency | Offline contract workload measured in Phase 2.5 |
 | Demo/live execution | Not authorized |
 
-Current gate is independent review of Phase 2.5 and explicit owner exit approval. The repository was public at last access.
+Current gate is independent review of Phase 3 and resolution of the pilot prerequisites before owner exit approval.
 
 ## 2026-12-11 — Governance review
 
@@ -99,3 +99,11 @@ The 3.14.11 median was 5.2% higher on this workload. The ranges overlap. CPU fre
 
 ## Owner acceptance — Phase 2.5 / Phase 3 resumption
 Owner explicitly accepted reviewed head bb1a2bb3a41a77bae28afa9fcf46e81b4d26b288; CI run 48882019375 passed Windows and Linux (98 tests each, zero skips, offline isolation). PR #3 merged at 1e38d65dcc686c2640f7b4d06bf546af5b7dc606. Standard CPython 3.14.11 and uv 0.13.14 are the accepted baseline; 3.12.16 rollback d879676bd9b669ea4b809def1bf67cf9284ccb01. R01 provisioning, R02 obsolete workflow, R03 premature dependency scope resolved. Review limitations: no independent local rerun or exhaustive lock/upstream audit; merged tree acceptance required before P3. Benchmark median 3.831s vs 3.642s (+5.2%, overlapping ranges, uncontrolled load); no production latency conclusion. SQLite Windows 3.55.0 vs Linux 3.45.1 requires review before ledger; LEAN engine runtime compatibility pending; platform-specific interpreter builds and executable-scoped Windows egress are not production sandbox guarantees. Owner resumes P3 under previously approved real-data scope only. No live MT5, bulk download, trading, legacy ports without rights or Phase 4. This record supersedes earlier paused/review status.
+
+## 2026-12-12 — Phase 3 Data Factory implementation
+
+Phase 3 adds a bounded Dukascopy archive coordinator and private operator command, a mock-only MT5 history port, exact quote normalization and source mapping, a content-addressed Parquet store with offline DuckDB queries, causal session bars, feed comparisons and incremental recovery. The new test suite covers acquisition limits, quote and session quality, deterministic publication and storage recovery with synthetic fixtures. The Phase 2 contracts and original migration reports are preserved. The unfinished Phase 3 files were inventoried and integrated by copy from the original checkout.
+
+**Baseline and local acceptance.** Before implementation, the merged-main tree at `1b2ddc5a807d7ec880fb564e61dcce160f3197a6` passed all 98 installed-wheel tests with the accepted CPython 3.14.11 and uv 0.13.14. The candidate passed all 132 installed-wheel tests with zero skips in a fresh Windows environment. It verified 22 wheel hashes, rejected the empty wheelhouse, synchronized hashed binary-only dependencies offline, and passed Ruff, strict mypy, import boundaries and schema verification. The two Windows builds produced SHA-256 `a5aafce80676213536e4396734a8dee030e4f71938b6d23f57d25e33c475c6c4`. The local run used uv offline options. Hosted Windows executable egress and Ubuntu network namespace evidence will be recorded on the PR for its exact head.
+
+**Real-data gate.** The provider guide establishes a Requester Pays route. Project-use and storage rights, attribution, billing authorization, actual date coverage and the gold encoding scale remain open. The task performed zero market-data requests and no terminal connections. Real coverage, gaps, throughput and disk estimates await a permitted pilot. Offline implementation delivery does not constitute Phase 3 exit approval. Phase 4 remains blocked. [Implementation, pilot limits and rollback](specifications/PHASE_03_DATA_FACTORY.md)
