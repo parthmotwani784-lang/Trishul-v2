@@ -1,6 +1,6 @@
 # A04 — Account Guardian and protective authority
 
-**Status** PROPOSED
+**Status** DIRECTION APPROVED — 2026-12-11; detailed acceptance and implementation gates pending
 
 **Revision** 0.1, 2026-12-11
 
@@ -29,4 +29,4 @@ New-risk denial can reduce availability during outages. Unconfirmed protective o
 
 Inject floating-only breach, stale feed, wrong identity, malformed response, disconnection, partial close, lost acknowledgement, crash and operator reset. Confirm denies and emergency rights are independent and evidence is durable.
 
-Approval and effective date are pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
+Direction approved by owner on 2026-12-11. Detailed policy, acceptance evidence and dependent phase authorization remain pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
