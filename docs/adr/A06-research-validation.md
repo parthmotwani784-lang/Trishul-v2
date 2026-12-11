@@ -1,6 +1,6 @@
 # A06 — Research provenance and chronological validation
 
-**Status** PROPOSED
+**Status** DIRECTION APPROVED — 2026-12-11; detailed acceptance and implementation gates pending
 
 **Revision** 0.1, 2026-12-11
 
@@ -30,4 +30,4 @@ Repeatable manifests and holdout governance constrain ad hoc exploration. Open d
 
 Reject overlap and stale evidence, verify prefix invariance, exact mapping and output identity, and prohibit promotion with missing required gates. Research owner approves gate mapping, thresholds, folds and paper evidence.
 
-Approval and effective date are pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
+Direction approved by owner on 2026-12-11. Detailed policy, acceptance evidence and dependent phase authorization remain pending. This record proposes the contract and acceptance evidence. It grants no implementation or trading authorization.
