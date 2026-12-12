@@ -1,0 +1,147 @@
+rule_id,firm,program_id,rule_family,verification_status,source_ids,evaluation_mapping,limitation,approved_policy
+R001,FTMO,FTMO-1,drawdown,documented,FTO,supported_primitive,"Static/anchor drawdown or fixed initial-balance allowance. Clock, capital anchor, and fee treatment must be verified.",false
+R002,FTMO,FTMO-1,drawdown,documented,FTO,unsupported_semantics,"Separate equity enforcement, EOD anchor, cap/lock, or agreement-linked state transition exceeds the current drawdown shape.",false
+R003,FTMO,FTMO-1,consistency,documented,FTO,supported_primitive,Positive-day or cycle-net consistency ratio. Confirm cycle and denominator before selecting.,false
+R004,FTMO,FTMO-1,evaluation,documented,FTO,supported_primitive,"Amount or initial-fraction profit target, or separately verified day count. Other qualification state remains unresolved.",false
+R005,FTMO,FTMO-2,drawdown,documented,FTO,supported_primitive,"Static/anchor drawdown or fixed initial-balance allowance. Clock, capital anchor, and fee treatment must be verified.",false
+R006,FTMO,FTMO-2,evaluation,partial,FTO,supported_primitive,"Amount or initial-fraction profit target, or separately verified day count. Other qualification state remains unresolved.",false
+R007,FTMO,FTMO-2,strategy_continuity,partial,FTX,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R008,FTMO,FTMO-2,portfolio_risk,partial,FTR,unknown,"Exact venue/carry-over, group evidence, cycle boundaries, withdrawal, or source applicability remain unresolved.",false
+R009,FTMO,FTMO-2,automation,documented,FTX,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R010,FTMO,FTMO-2,identity_compliance,documented,FTX,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R011,FundedNext,FN-2,evaluation,documented,FN,supported_primitive,"Amount or initial-fraction profit target, or separately verified day count. Other qualification state remains unresolved.",false
+R012,FundedNext,FN-2,drawdown,documented,FND;FNC,unknown,"Exact venue/carry-over, group evidence, cycle boundaries, withdrawal, or source applicability remain unresolved.",false
+R013,FundedNext,FN-2,drawdown,documented,FN,supported_primitive,"Static/anchor drawdown or fixed initial-balance allowance. Clock, capital anchor, and fee treatment must be verified.",false
+R014,FundedNext,FN-2,costs_adjustments,documented,FNN,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R015,FundedNext,FN-2,automation,documented,FN,supported_primitive,"Scoped behavior permission. Tool, owner, direction, and agreement applicability must be established before evaluating.",false
+R016,FundedNext,FN-2,multi_account,documented,FN,supported_primitive,"Scoped behavior permission. Tool, owner, direction, and agreement applicability must be established before evaluating.",false
+R017,FundingPips,FP-2,policy_governance,documented,FP,unknown,"Exact venue/carry-over, group evidence, cycle boundaries, withdrawal, or source applicability remain unresolved.",false
+R018,FundingPips,FP-2,drawdown,partial,FP,supported_primitive,"Static/anchor drawdown or fixed initial-balance allowance. Clock, capital anchor, and fee treatment must be verified.",false
+R019,FundingPips,FP-2,news,partial,FP,unknown,"Exact venue/carry-over, group evidence, cycle boundaries, withdrawal, or source applicability remain unresolved.",false
+R020,FundingPips,FP-2,sessions,documented,FP,supported_primitive,"Scoped behavior permission. Tool, owner, direction, and agreement applicability must be established before evaluating.",false
+R021,FundingPips,FP-2,lifecycle,documented,FP,supported_primitive,Inactivity elapsed-time limit with an independently verified lifecycle origin.,false
+R022,The5ers,T5-HS,drawdown,partial,T5;T5D,supported_primitive,"Static/anchor drawdown or fixed initial-balance allowance. Clock, capital anchor, and fee treatment must be verified.",false
+R023,The5ers,T5-HS,evaluation,documented,T5,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R024,The5ers,T5-HS,news,documented,T5G,supported_primitive,"Release window with verified calendar coverage, action, and product scope.",false
+R025,The5ers,T5-HS,scaling,documented,T5,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R026,The5ers,T5-HS,lifecycle,documented,T5G,supported_primitive,Inactivity elapsed-time limit with an independently verified lifecycle origin.,false
+R027,Alpha Capital Group,AC-8,drawdown,partial,AC;ACD,supported_primitive,"Static/anchor drawdown or fixed initial-balance allowance. Clock, capital anchor, and fee treatment must be verified.",false
+R028,Alpha Capital Group,AC-8,evaluation,documented,AC,supported_primitive,"Amount or initial-fraction profit target, or separately verified day count. Other qualification state remains unresolved.",false
+R029,Alpha Capital Group,AC-10,drawdown,partial,AC;ACD,supported_primitive,"Static/anchor drawdown or fixed initial-balance allowance. Clock, capital anchor, and fee treatment must be verified.",false
+R030,Alpha Capital Group,AC-10,evaluation,documented,AC,supported_primitive,"Amount or initial-fraction profit target, or separately verified day count. Other qualification state remains unresolved.",false
+R031,E8 Markets,E8-S,evaluation,documented,E8,supported_primitive,"Amount or initial-fraction profit target, or separately verified day count. Other qualification state remains unresolved.",false
+R032,E8 Markets,E8-S,drawdown,partial,E8;E8D,unsupported_semantics,"Separate equity enforcement, EOD anchor, cap/lock, or agreement-linked state transition exceeds the current drawdown shape.",false
+R033,E8 Markets,E8-S,enforcement,documented,E8,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R034,E8 Markets,E8-S,payout,documented,E8,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R035,E8 Markets,E8-S,consistency,documented,E8,supported_primitive,Positive-day or cycle-net consistency ratio. Confirm cycle and denominator before selecting.,false
+R036,Goat Funded Trader,GO-2,drawdown,partial,GO,supported_primitive,"Static/anchor drawdown or fixed initial-balance allowance. Clock, capital anchor, and fee treatment must be verified.",false
+R037,Goat Funded Trader,GO-2,evaluation,documented,GO,supported_primitive,"Amount or initial-fraction profit target, or separately verified day count. Other qualification state remains unresolved.",false
+R038,Goat Funded Trader,GO-2,enforcement,documented,GO;GOG,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R039,Goat Funded Trader,GO-2,payout,documented,GO,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R040,Blue Guardian,BG-I,drawdown,partial,BG,unsupported_semantics,"Separate equity enforcement, EOD anchor, cap/lock, or agreement-linked state transition exceeds the current drawdown shape.",false
+R041,Blue Guardian,BG-I,enforcement,partial,BG,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R042,Blue Guardian,BG-I,multi_account,documented,BG,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R043,Blue Guardian,BG-I,consistency,documented,BG,supported_primitive,Positive-day or cycle-net consistency ratio. Confirm cycle and denominator before selecting.,false
+R044,Blue Guardian,BG-I,payout,documented,BG,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R045,Alpha Capital Group,AC-8,position_risk,documented,AC,supported_primitive,Account-scoped fractional lot or whole-contract cap given verified live membership and units.,false
+R046,Funded Trading Plus,FTP-E,evaluation,documented,FTP,inactive_research,Outside the 11-firm launch scope.,false
+R047,Funded Trading Plus,FTP-E,drawdown,documented,FTP;FTPD,inactive_research,Outside the 11-firm launch scope.,false
+R048,Funded Trading Plus,FTP-E,drawdown,partial,FTP;FTPD,inactive_research,Outside the 11-firm launch scope.,false
+R049,Funded Trading Plus,FTP-E,scaling,documented,FTP,inactive_research,Outside the 11-firm launch scope.,false
+R050,FXIFY,FX-2,evaluation,documented,FXD,supported_primitive,"Amount or initial-fraction profit target, or separately verified day count. Other qualification state remains unresolved.",false
+R051,FXIFY,FX-2,drawdown,partial,FXD,supported_primitive,"Static/anchor drawdown or fixed initial-balance allowance. Clock, capital anchor, and fee treatment must be verified.",false
+R052,FXIFY,FX-P,evaluation,partial,FX,unknown,"Exact venue/carry-over, group evidence, cycle boundaries, withdrawal, or source applicability remain unresolved.",false
+R053,City Traders Imperium,CT-2,evaluation,documented,CT,inactive_research,Outside the 11-firm launch scope.,false
+R054,City Traders Imperium,CT-2,drawdown,conflict,CT;CTD,inactive_research,Outside the 11-firm launch scope.,false
+R055,City Traders Imperium,CT-2,drawdown,partial,CT;CTD,inactive_research,Outside the 11-firm launch scope.,false
+R056,City Traders Imperium,CT-2,prohibited_strategies,documented,CT,inactive_research,Outside the 11-firm launch scope.,false
+R057,The Trading Pit,TP-P,drawdown,partial,TP;TPP,inactive_research,Outside the 11-firm launch scope.,false
+R058,The Trading Pit,TP-P,consistency,conflict,TP,inactive_research,Outside the 11-firm launch scope.,false
+R059,The Trading Pit,TP-P,news,documented,TP,inactive_research,Outside the 11-firm launch scope.,false
+R060,The Trading Pit,TP-P,scaling,partial,TPP,inactive_research,Outside the 11-firm launch scope.,false
+R061,BrightFunded,BF-B,drawdown,partial,BR;BFD,inactive_research,Outside the 11-firm launch scope.,false
+R062,BrightFunded,BF-B,evaluation,documented,BR;BRH,inactive_research,Outside the 11-firm launch scope.,false
+R063,BrightFunded,BF-B,news,documented,BR,inactive_research,Outside the 11-firm launch scope.,false
+R064,BrightFunded,BF-B,automation,documented,BR,inactive_research,Outside the 11-firm launch scope.,false
+R065,BrightFunded,BF-B,identity_compliance,documented,BR;BRH,inactive_research,Outside the 11-firm launch scope.,false
+R066,BrightFunded,BF-B,lifecycle,documented,BR,inactive_research,Outside the 11-firm launch scope.,false
+R067,BrightFunded,BF-C,policy_governance,historical,BF;BFD,inactive_research,Outside the 11-firm launch scope.,false
+R068,ThinkCapital,TC-I,drawdown,partial,TC;TCD,inactive_research,Outside the 11-firm launch scope.,false
+R069,ThinkCapital,TC-I,evaluation,documented,TC,inactive_research,Outside the 11-firm launch scope.,false
+R070,ThinkCapital,TC-S,drawdown,partial,TC,inactive_research,Outside the 11-firm launch scope.,false
+R071,Maven Trading,MV-2,drawdown,partial,MV;MVF,supported_primitive,"Static/anchor drawdown or fixed initial-balance allowance. Clock, capital anchor, and fee treatment must be verified.",false
+R072,Maven Trading,MV-2,evaluation,documented,MV;MVF,supported_primitive,"Amount or initial-fraction profit target, or separately verified day count. Other qualification state remains unresolved.",false
+R073,Maven Trading,MV-2,order_execution,documented,MVF,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R074,Maven Trading,MV-2,news,documented,MVF,supported_primitive,"Release window with verified calendar coverage, action, and product scope.",false
+R075,Topstep,TS-C,drawdown,documented,TS;TSD,inactive_research,Outside the 11-firm launch scope.,false
+R076,Topstep,TS-C,consistency,partial,TS;TSC,inactive_research,Outside the 11-firm launch scope.,false
+R077,Topstep,TS-C,instruments,documented,TSS,inactive_research,Outside the 11-firm launch scope.,false
+R078,Topstep,TS-C,sessions,documented,TSS,inactive_research,Outside the 11-firm launch scope.,false
+R079,Topstep,TS-X,payout,documented,TSC,inactive_research,Outside the 11-firm launch scope.,false
+R080,Apex Trader Funding,AX-E,drawdown,documented,AX;AXD,unsupported_semantics,"Separate equity enforcement, EOD anchor, cap/lock, or agreement-linked state transition exceeds the current drawdown shape.",false
+R081,Apex Trader Funding,AX-E,evaluation,documented,AX,supported_primitive,"Amount or initial-fraction profit target, or separately verified day count. Other qualification state remains unresolved.",false
+R082,Apex Trader Funding,AX-E,position_risk,partial,AX,supported_primitive,Account-scoped fractional lot or whole-contract cap given verified live membership and units.,false
+R083,Apex Trader Funding,AX-E,enforcement,documented,AX,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R084,Apex Trader Funding,AX-P,drawdown,documented,AXP;AXD,unsupported_semantics,"Separate equity enforcement, EOD anchor, cap/lock, or agreement-linked state transition exceeds the current drawdown shape.",false
+R085,Apex Trader Funding,AX-P,multi_account,documented,AXP,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R086,Apex Trader Funding,AX-P,scaling,partial,AXP,unknown,"Exact venue/carry-over, group evidence, cycle boundaries, withdrawal, or source applicability remain unresolved.",false
+R087,TradeDay,TD-Q,drawdown,partial,TD;TDD,inactive_research,Outside the 11-firm launch scope.,false
+R088,TradeDay,TD-Q,consistency,documented,TD,inactive_research,Outside the 11-firm launch scope.,false
+R089,TradeDay,TD-F,consistency,documented,TD,inactive_research,Outside the 11-firm launch scope.,false
+R090,Take Profit Trader,TPT-E,drawdown,partial,TPT;TPTC,inactive_research,Outside the 11-firm launch scope.,false
+R091,Take Profit Trader,TPT-E,evaluation,documented,TPT,inactive_research,Outside the 11-firm launch scope.,false
+R092,Take Profit Trader,TPT-E,position_risk,partial,TPT,inactive_research,Outside the 11-firm launch scope.,false
+R093,Take Profit Trader,TPT-E,payout,documented,TPT,inactive_research,Outside the 11-firm launch scope.,false
+R094,Take Profit Trader,TPT-C,drawdown,partial,TPTC,inactive_research,Outside the 11-firm launch scope.,false
+R095,My Funded Futures,MF-E,drawdown,partial,MF;MFD,inactive_research,Outside the 11-firm launch scope.,false
+R096,My Funded Futures,MF-E,consistency,partial,MF,inactive_research,Outside the 11-firm launch scope.,false
+R097,My Funded Futures,MF-E,payout,documented,MF,inactive_research,Outside the 11-firm launch scope.,false
+R098,My Funded Futures,MF-E,news,conflict,MF;MFD,inactive_research,Outside the 11-firm launch scope.,false
+R099,My Funded Futures,MF-D,enforcement,documented,MFD,inactive_research,Outside the 11-firm launch scope.,false
+R100,FTMO,FTMO-2,multi_account,documented,FTC,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R101,FTMO,FTMO-2,sessions,documented,FTS,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R102,FXIFY,FX-2,costs_adjustments,partial,FXW,unknown,"Exact venue/carry-over, group evidence, cycle boundaries, withdrawal, or source applicability remain unresolved.",false
+R103,Take Profit Trader,TPT-E,enforcement,documented,TPTL,inactive_research,Outside the 11-firm launch scope.,false
+R104,FTMO,FTMO-1,order_execution,partial,FTX,unknown,"Exact venue/carry-over, group evidence, cycle boundaries, withdrawal, or source applicability remain unresolved.",false
+R105,FTMO,FTMO-1,prohibited_strategies,documented,FTX,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R106,FundedNext,FN-2,multi_account,documented,AR02,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R107,FundingPips,FP-2,automation,documented,AR03,supported_primitive,"Scoped behavior permission. Tool, owner, direction, and agreement applicability must be established before evaluating.",false
+R108,FundingPips,FP-2,portfolio_risk,partial,AR21,unknown,"Exact venue/carry-over, group evidence, cycle boundaries, withdrawal, or source applicability remain unresolved.",false
+R109,The5ers,T5-HS,automation,documented,AR04,supported_primitive,"Scoped behavior permission. Tool, owner, direction, and agreement applicability must be established before evaluating.",false
+R110,Alpha Capital Group,AC-8,multi_account,documented,AR05,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R111,Alpha Capital Group,AC-8,portfolio_risk,documented,AR22,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R112,Alpha Capital Group,AC-10,portfolio_risk,documented,AR22,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R113,E8 Markets,E8-S,multi_account,documented,AR06,supported_primitive,"Scoped behavior permission. Tool, owner, direction, and agreement applicability must be established before evaluating.",false
+R114,Goat Funded Trader,GO-2,multi_account,documented,AR07,supported_primitive,"Scoped behavior permission. Tool, owner, direction, and agreement applicability must be established before evaluating.",false
+R115,Blue Guardian,BG-I,prohibited_strategies,documented,AR08,supported_primitive,"Scoped behavior permission. Tool, owner, direction, and agreement applicability must be established before evaluating.",false
+R116,Blue Guardian,BG-I,order_execution,documented,AR08,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R117,Funded Trading Plus,FTP-E,multi_account,documented,AR09,inactive_research,Outside the 11-firm launch scope.,false
+R118,FXIFY,FX-P,automation,documented,AR10,supported_primitive,"Scoped behavior permission. Tool, owner, direction, and agreement applicability must be established before evaluating.",false
+R119,FXIFY,FX-P,multi_account,partial,AR10,unknown,"Exact venue/carry-over, group evidence, cycle boundaries, withdrawal, or source applicability remain unresolved.",false
+R120,City Traders Imperium,CT-2,automation,documented,AR11,inactive_research,Outside the 11-firm launch scope.,false
+R121,City Traders Imperium,CT-2,order_execution,partial,AR11,inactive_research,Outside the 11-firm launch scope.,false
+R122,The Trading Pit,TP-P,multi_account,documented,TP,inactive_research,Outside the 11-firm launch scope.,false
+R123,The Trading Pit,TP-P,order_execution,partial,TP,inactive_research,Outside the 11-firm launch scope.,false
+R124,The Trading Pit,TP-P,lifecycle,partial,TP,inactive_research,Outside the 11-firm launch scope.,false
+R125,The Trading Pit,TP-P,strategy_continuity,partial,TP,inactive_research,Outside the 11-firm launch scope.,false
+R126,BrightFunded,BF-B,portfolio_risk,documented,AR13,inactive_research,Outside the 11-firm launch scope.,false
+R127,ThinkCapital,TC-I,automation,documented,AR14,inactive_research,Outside the 11-firm launch scope.,false
+R128,ThinkCapital,TC-S,automation,documented,AR14,inactive_research,Outside the 11-firm launch scope.,false
+R129,Maven Trading,MV-2,multi_account,documented,MVF,supported_primitive,"Scoped behavior permission. Tool, owner, direction, and agreement applicability must be established before evaluating.",false
+R130,Topstep,TS-C,automation,documented,AR16,inactive_research,Outside the 11-firm launch scope.,false
+R131,Topstep,TS-C,portfolio_risk,documented,AR23,inactive_research,Outside the 11-firm launch scope.,false
+R132,Apex Trader Funding,AX-E,automation,documented,AR17,supported_primitive,"Scoped behavior permission. Tool, owner, direction, and agreement applicability must be established before evaluating.",false
+R133,Apex Trader Funding,AX-P,prohibited_strategies,documented,AR17,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R134,Apex Trader Funding,AX-P,payout,documented,AR27,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R135,TradeDay,TD-Q,automation,documented,AR18,inactive_research,Outside the 11-firm launch scope.,false
+R136,TradeDay,TD-Q,multi_account,documented,AR24,inactive_research,Outside the 11-firm launch scope.,false
+R137,TradeDay,TD-F,automation,documented,AR18,inactive_research,Outside the 11-firm launch scope.,false
+R138,Take Profit Trader,TPT-E,automation,partial,AR19;AR25,inactive_research,Outside the 11-firm launch scope.,false
+R139,Take Profit Trader,TPT-E,news,documented,AR19,inactive_research,Outside the 11-firm launch scope.,false
+R140,Take Profit Trader,TPT-C,lifecycle,partial,AR19,inactive_research,Outside the 11-firm launch scope.,false
+R141,My Funded Futures,MF-E,multi_account,documented,AR20;AR26,inactive_research,Outside the 11-firm launch scope.,false
+R142,My Funded Futures,MF-D,prohibited_strategies,documented,AR26,inactive_research,Outside the 11-firm launch scope.,false
+R143,My Funded Futures,MF-D,lifecycle,partial,MFD,inactive_research,Outside the 11-firm launch scope.,false
+R144,My Funded Futures,MF-D,payout,documented,MFD,inactive_research,Outside the 11-firm launch scope.,false
+R145,Apex Trader Funding,AX-P,scaling,documented,AR28,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false
+R146,Apex Trader Funding,AX-P,position_risk,documented,AR28,unsupported_semantics,"Discretionary review, enforcement trigger history, quotas or provider operational workflows are outside the pure checks.",false

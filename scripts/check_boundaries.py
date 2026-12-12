@@ -1,4 +1,4 @@
-"""Check the inward import surface authorized through Phase 6.5B."""
+"""Check the inward import surface authorized through Phase 6.5C."""
 
 import argparse
 import ast
@@ -80,7 +80,11 @@ def validate(root: Path) -> list[str]:
                     if target in sources and target != "trishul":
                         graph.add(module, target)
                         shared_calendar = (
-                            module == "trishul.firm_intelligence"
+                            module
+                            in {
+                                "trishul.firm_intelligence",
+                                "trishul.rule_evidence.evaluate",
+                            }
                             and target == "trishul.data_factory.calendar"
                         )
                         if layer(target) not in LAYERS[layer(module)] and not shared_calendar:
@@ -100,6 +104,7 @@ def validate(root: Path) -> list[str]:
                 elif top == "sqlite3" and module in {
                     "trishul.risk_authority.ledger",
                     "trishul.rule_evidence.store",
+                    "trishul.rule_evidence.policies",
                 }:
                     continue
                 elif top in {"duckdb", "pyarrow"} and module == "trishul.data_factory.store":
