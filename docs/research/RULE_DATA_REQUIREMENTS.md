@@ -33,3 +33,21 @@
    process. Bind decisions to digests and scope, invalidate stale approvals,
    retain reproducible checkpoints, and leave access to protective workflows
    separately authorized.
+
+## A-R ingestion and evidence extensions
+
+Keep an allowed-origin profile, source-policy revision, issuer locale and
+capture rights on each collection record. Retain bounded health and attempt
+metadata, original and canonical content identities when lawful, and
+timestamps for collection and effective applicability. A status or content
+hash cannot substitute for field-level evidence. An extracted proposal must
+refer back to its capture and anchors and carry reviewer-approved scope
+before any publication.
+
+Record copy direction, actual account/control evidence, vendor and platform
+capabilities, tool approval and provenance, stage pair, verified trade-idea
+grouping, accepted broker event time, modification and pending-order lineage,
+and net payout/scale transition history. Keep these in the later controlled
+store, with redacted references in logs and research. Do not collect a
+login, billing, or account secret in the public-source cold path.
+[Capture, review, monitoring, access and retention proposal](RULESWATCHER_V2_DESIGN.md)

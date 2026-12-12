@@ -50,3 +50,12 @@ authorization and confirmation.
   inert until validated. Check stale sessions, duplicate events, shared
   capacity, failed commits, reconciliation and the independent
   protective path. Guardian remains separately gated.
+
+## A-R revised sequencing
+
+The previous B–D proposal is retained above as Phase A history. The owner’s
+current ordering is **B typed schema/versioned store**, **C deterministic
+evaluator**, **D background RulesWatcher**, **E integration and compatibility
+validation**, then the separate Guardian gate. The current proposal covers
+documented admission, publication, and verified protective independence.
+[Proposed B–E acceptance and interface boundaries](RULESWATCHER_V2_DESIGN.md)

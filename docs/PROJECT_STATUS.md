@@ -266,3 +266,22 @@ Phase 6.5A awaits independent review and explicit owner acceptance. Phase
 ## RulesWatcher V2 — owner-approved revised gates
 Owner authorizes P6.5A-R research and design only. P6.5A PR #8 remains unaccepted/unmerged pending expansion. Revised gates: A initial research; A-R legacy RulesWatcher audit and targeted expansion; B universal typed schema/versioned store; C deterministic evaluator; D RulesWatcher V2 background implementation; E integration/compatibility/validation; P7 Guardian thereafter. Each implementation gate requires explicit owner approval. No automatic policy activation or risk increases; preserve P3-D and pre-P8 storage performance and all prior safety gates.
 RulesWatcher is a cold-path background module: official-source discovery, scheduled fetch, content/version diff, untrusted AI extraction into proposals, evidence validation, account impact assessment, manual approval and immutable publication. Trading reads local approved revisions only. Material uncertainty blocks new risk without removing protective authority. Configurable proposed schedules: active accounts 6h, other firms daily, discovery weekly, audit monthly; no monitoring started by this authorization.
+
+## 2026-12-13 Phase 6.5A-R RulesWatcher research delivery
+
+PR #8 preserves the Phase 6.5A evidence and the subsequent owner-approved
+revised gates. This release adds a static audit of pinned TRISHUL, a
+cold-path RulesWatcher design and a targeted expansion to 146 rule
+observations, 78 source entries and 67 planned
+acceptance cases. All 20 firms have added evidence. The audit verifies
+source paths and defects only. No legacy operations, rule activation or
+monitoring were performed.
+[Research and coverage delta](research/RULE_COVERAGE_AND_UNKNOWNS.md)
+
+The merged authorization baseline passed 255 local offline installed-wheel
+tests with zero skips. Structural checks cover traceability, coverage
+recomputation, planned test references, preserved Phase A rows and local
+links. Hosted evidence belongs to PR #8. Private account terms, applicability
+and identified policy conflicts require review. Phase B and each later gate
+require separate owner approval. The historical data and pre-P8 storage
+gates remain applicable.

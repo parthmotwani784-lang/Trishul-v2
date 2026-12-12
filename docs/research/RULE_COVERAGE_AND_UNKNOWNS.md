@@ -112,3 +112,58 @@ BrightFunded Classic content was kept as historical evidence.
 Phase 6.5A ends with source review and acceptance by the owner. The proposed
 B, C and D gates in the enforcement matrix require separate review and
 authorization. Guardian and all live policy decisions remain outside scope.
+
+## Phase 6.5A-R coverage delta
+
+The opening metrics above are the preserved Phase A snapshot. A-R adds
+43 observations across all 20 firms, 25
+official sources and 26 planned cases. Program count remains
+30. Baseline to A-R totals are 103 to 146 rule
+rows, 53 to 78 source entries, and 41
+to 67 planned cases. Populated program-family
+cells increase from 99 to 140 of 600,
+and populated firm-family cells from 90 to 126 of
+400. A cell counts scoped documented, partial,
+conflicting or historical evidence only. Coverage never grants authority.
+
+| Issuer | Phase A rows | A-R rows total | Baseline families | A-R families total |
+| --- | --- | --- | --- | --- |
+| FTMO | 12 | 14 | 9 | 11 |
+| FundedNext | 6 | 7 | 5 | 5 |
+| FundingPips | 5 | 7 | 5 | 7 |
+| The5ers | 5 | 6 | 5 | 6 |
+| Alpha Capital Group | 5 | 8 | 3 | 5 |
+| E8 Markets | 5 | 6 | 5 | 6 |
+| Goat Funded Trader | 4 | 5 | 4 | 5 |
+| Blue Guardian | 5 | 7 | 5 | 7 |
+| Funded Trading Plus | 4 | 5 | 3 | 4 |
+| FXIFY | 4 | 6 | 3 | 5 |
+| City Traders Imperium | 4 | 6 | 3 | 5 |
+| The Trading Pit | 4 | 8 | 4 | 8 |
+| BrightFunded | 7 | 8 | 7 | 8 |
+| ThinkCapital | 3 | 5 | 2 | 3 |
+| Maven Trading | 4 | 5 | 4 | 5 |
+| Topstep | 5 | 7 | 5 | 7 |
+| Apex Trader Funding | 7 | 12 | 6 | 9 |
+| TradeDay | 3 | 6 | 2 | 4 |
+| Take Profit Trader | 6 | 9 | 5 | 8 |
+| My Funded Futures | 5 | 9 | 5 | 8 |
+
+A-R prioritizes scoped automation and actual platform capability, permitted
+copy direction, correlated trade ideas, request/fill boundaries, hedging,
+inactivity, session tiers and payout state. Verify exact event, relationship,
+instrument and account evidence rather than extrapolating to another plan.
+Numeric guidance is distinct from limits. Terms without a proven account or
+issuer clock remain unknown, and absent evidence does not mean the activity
+is permitted or inapplicable.
+
+Highest-priority remaining gaps include source hierarchy for the existing
+denominator/equality conflicts, exact equity/reset and activation clocks;
+actual account agreements, checkout options and machine eligibility; precise
+broker event and failed-request counting, provider correlation grouping,
+platform-specific instrument conversions, thin coverage of payout/scaling
+and currency/vendor variants, and any outside the selected public plans.
+Any future publication requires separately verified scope and approval.
+
+[Legacy audit](RULESWATCHER_LEGACY_AUDIT.md)
+[Design and B?E acceptance proposal](RULESWATCHER_V2_DESIGN.md)

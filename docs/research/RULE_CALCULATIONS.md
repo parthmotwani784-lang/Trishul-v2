@@ -117,3 +117,21 @@ no guarantee of a future maximum.
 Full compatibility evaluation belongs to P9/P12. The later review must cover
 causal execution and feature availability, locked holdouts, regime stress and
 independently approved performance evidence before publication.
+
+## A-R execution and compatibility refinements
+
+Provider guidance distinguishes quota units (requests versus fills), distinct
+activities (copying, originating an order, position management), and ownership
+vs correlated trade-idea exposure. A numeric guideline conveys no automatic
+breach authority. Record scope, numerator, denominator, timestamps and
+observed/confirmed event for every quantity. Example source contrasts are
+FundingPips' trade-idea guidance and Alpha's separate qualified household and
+strategy caps. [FundingPips policy](https://help.fundingpips.com/hc/en-us/articles/47328410434065-Responsible-Trading-Policy)
+[Alpha capital allocation](https://help.alphacapitalgroup.uk/en/articles/8804535-how-many-accounts-can-i-have-what-is-the-maximum-allocation-per-strategy)
+
+The later compatibility candidate must first bind exact program, stage, age,
+vendor, routed tool and origin. Unsupported or unknown routes prevent new
+risk even when estimated drawdown and marked capacity fit. Scope any
+authorized copy edge by ownership, lead/follower direction, provider,
+stage pair, product and approved platform. Avoid inferring approval from
+both endpoints simply being individually eligible. P9/P12 remain required.

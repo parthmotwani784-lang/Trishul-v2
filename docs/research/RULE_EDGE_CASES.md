@@ -65,3 +65,24 @@
 - A compliance classifier can return a discretionary-review item even when
   deterministic calculations pass. It must never turn ambiguous provider
   wording or missing legal/ownership evidence into a permissive Boolean.
+
+## A-R execution, scope and precedence cases
+
+- A pending entry's placement time and fill time can belong to different
+  news windows. Some policies also require the full absence of working
+  orders and positions. Attribute by the exact applicable condition.
+  [Prime CFD rules](https://www.thetradingpit.com/trading-rules)
+  [Take Profit Trader PRO rules](https://takeprofittraderhelp.zendesk.com/hc/en-us/articles/15171769361053-PRO-Account-Rules)
+- An EA can be allowed in principle but unsupported by the current platform.
+  Copy permission can also depend on source direction, tool and acquisition
+  date. Keep origin and capability separate from entitlement.
+  [ThinkCapital EA FAQ](https://www.thinkcapital.com/tc-faqs/general-faqs/are-expert-advisors-eas-allowed-at-thinkcapital/)
+  [GOAT copier policy](https://help.goatfundedtrader.com/en/articles/15945071-copy-trading-and-signals)
+- Exactly 50% of the current approved Apex EOD PA payout-cycle profit is
+  ineligible under the cited payout wording. The cycle boundary uses the
+  last approved payout, which may differ from the request timestamp.
+  [EOD payout eligibility](https://apextraderfunding.com/help-center/eod-payouts/eod-payouts/)
+- Contrasting permitted CFD and restricted futures hedging does not resolve
+  the applicable contract, instrument equivalence or owner. Material
+  unknowns remain logged and block affected new risk.
+  [Blue Guardian conduct rules](https://blueguardian.com/faq/articles/18426719-prohibited-trading-strategies)
