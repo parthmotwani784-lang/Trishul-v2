@@ -11,7 +11,7 @@ Updated 2026-12-12. Phase 3 offline implementation awaits independent review. Th
 | Phase 1 | Accepted and merged |
 | Phase 2 | Accepted and merged through PR #2 |
 | Phase 2.5 | Accepted and merged through PR #3 |
-| Phase 3 | Five-year acquisition planning. One-day pilot gated on a compatible source and verified rights. |
+| Phase 3 | XAUUSD pilot complete. Bulk budget and provider verification pending. |
 | Phases 4–16 | Blocked by preceding gates |
 | Runtime tests / latency | Offline contract workload measured in Phase 2.5 |
 | Demo/live execution | Not authorized |
@@ -123,3 +123,9 @@ Public provider material documents historical export and legacy hourly format. I
 Integrated the owner's 2021–2025 acquisition direction. Verified 60 listed HistData months for each of XAUUSD, EURUSD, GBPUSD and USDJPY. HistData's separate XAUUSD December 2025 gap report was accessible, but full tick files are monthly and exceed the authorized pilot's one-day source window. Exness returned HTTP 403 from this workspace, and its public day selection applies to the current month rather than the requested history. The local sample candidates identified were labelled bars. No market-data bytes were fetched. Exact volume, normalization footprint and throughput await a permitted pilot, and no bulk budget has been authorized.
 
 The [acquisition and validation plan](specifications/PHASE_03_HISTORICAL_ACQUISITION.md) records provider findings, UTC boundary handling, resume checkpoints, measurement and approval criteria. Local pytest on the installed candidate passed all 147 tests with zero skips. This step changed documentation only. Phase 3 remains open and Phase 4 is gated.
+
+## 2026-12-12 — Bounded XAUUSD pilot
+
+With the owner's one-archive exception, the free HistData form delivered one XAUUSD December 2025 archive of 57,230,364 bytes in 46.93 seconds. The total acquisition took 48.68 seconds. The private validator selected 2025-12-10 UTC and found 342,432 uncrossed quotes, one internal gap over 60 seconds, and no observations in UTC hour 22. Exact-price Parquet round-trip, Data Factory schema match and a causal DuckDB query passed. The archive, report and Parquet remain in ignored local storage. All 147 existing tests passed locally with zero skips.
+
+Projected XAUUSD transfer and retained disk are 3.25 GiB and 9.46 GiB. Requested operational ceilings are 6 GiB transfer, 16 GiB peak disk and 8 hours for XAUUSD only, conditional on verification of the supported bulk method and limits. Other symbols remain unmeasured. No bulk transfer started. [Measured evidence, assumptions and ceilings](specifications/PHASE_03_HISTORICAL_ACQUISITION.md)
