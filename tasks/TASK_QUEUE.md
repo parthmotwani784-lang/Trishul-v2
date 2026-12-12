@@ -8,7 +8,7 @@ Only CURRENT_TASK.md may authorize work. Governance and owner approval gates tak
 | P1 | Repository foundation | ACCEPTED — merged |
 | P2 | Core contracts | ACCEPTED — merged |
 | P2.5 | Standard CPython 3.14.11 runtime modernization | ACCEPTED — merged |
-| P3 | Data Factory — real Dukascopy and MT5 historical data | READY — owner authorized |
+| P3 | Data Factory — real Dukascopy and MT5 historical data | IN REVIEW — offline delivery; real-data pilot gated |
 | P4–P16 | Remaining roadmap | BLOCKED: preceding gates |
 
 See docs/ROADMAP.md for scope. Architect publishes next task after owner authorization.

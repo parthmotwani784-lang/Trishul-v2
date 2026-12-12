@@ -72,6 +72,7 @@ data/
 datasets/
 history/
 *.parquet
+*.bi5
 *.feather
 *.arrow
 *.h5

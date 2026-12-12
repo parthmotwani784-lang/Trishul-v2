@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-12. Phase 2.5 awaits independent review.
+Updated 2026-12-12. Phase 3 offline implementation awaits independent review. The real-data pilot is gated.
 
 | Item | Status |
 |---|---|
@@ -10,13 +10,13 @@ Updated 2026-12-12. Phase 2.5 awaits independent review.
 | ADR A01–A10 | Directions approved; detailed gates pending. |
 | Phase 1 | Accepted and merged |
 | Phase 2 | Accepted and merged through PR #2 |
-| Phase 2.5 | Runtime modernization corrections in PR #3 |
-| Phase 3 | Paused by owner |
+| Phase 2.5 | Accepted and merged through PR #3 |
+| Phase 3 | Manual HistData acquisition and offline XAUUSD import. Sixty source archives remain to be saved. |
 | Phases 4–16 | Blocked by preceding gates |
 | Runtime tests / latency | Offline contract workload measured in Phase 2.5 |
 | Demo/live execution | Not authorized |
 
-Current gate is independent review of Phase 2.5 and explicit owner exit approval. The repository was public at last access.
+Current gate is independent review of Phase 3 and resolution of the pilot prerequisites before owner exit approval.
 
 ## 2026-12-11 — Governance review
 
@@ -99,3 +99,49 @@ The 3.14.11 median was 5.2% higher on this workload. The ranges overlap. CPU fre
 
 ## Owner acceptance — Phase 2.5 / Phase 3 resumption
 Owner explicitly accepted reviewed head bb1a2bb3a41a77bae28afa9fcf46e81b4d26b288; CI run 48882019375 passed Windows and Linux (98 tests each, zero skips, offline isolation). PR #3 merged at 1e38d65dcc686c2640f7b4d06bf546af5b7dc606. Standard CPython 3.14.11 and uv 0.13.14 are the accepted baseline; 3.12.16 rollback d879676bd9b669ea4b809def1bf67cf9284ccb01. R01 provisioning, R02 obsolete workflow, R03 premature dependency scope resolved. Review limitations: no independent local rerun or exhaustive lock/upstream audit; merged tree acceptance required before P3. Benchmark median 3.831s vs 3.642s (+5.2%, overlapping ranges, uncontrolled load); no production latency conclusion. SQLite Windows 3.55.0 vs Linux 3.45.1 requires review before ledger; LEAN engine runtime compatibility pending; platform-specific interpreter builds and executable-scoped Windows egress are not production sandbox guarantees. Owner resumes P3 under previously approved real-data scope only. No live MT5, bulk download, trading, legacy ports without rights or Phase 4. This record supersedes earlier paused/review status.
+
+## 2026-12-12 — Phase 3 Data Factory implementation
+
+Phase 3 adds a bounded Dukascopy archive coordinator and private operator command, a mock-only MT5 history port, exact quote normalization and source mapping, a content-addressed Parquet store with offline DuckDB queries, causal session bars, feed comparisons and incremental recovery. The new test suite covers acquisition limits, quote and session quality, deterministic publication and storage recovery with synthetic fixtures. The Phase 2 contracts and original migration reports are preserved. The unfinished Phase 3 files were inventoried and integrated by copy from the original checkout.
+
+**Baseline and local acceptance.** Before implementation, the merged-main tree at `1b2ddc5a807d7ec880fb564e61dcce160f3197a6` passed all 98 installed-wheel tests with the accepted CPython 3.14.11 and uv 0.13.14. The candidate passed all 132 installed-wheel tests with zero skips in a fresh Windows environment. It verified 22 wheel hashes, rejected the empty wheelhouse, synchronized hashed binary-only dependencies offline, and passed Ruff, strict mypy, import boundaries and schema verification. The two Windows builds produced SHA-256 `a5aafce80676213536e4396734a8dee030e4f71938b6d23f57d25e33c475c6c4`. The local run used uv offline options. Hosted Windows executable egress and Ubuntu network namespace evidence will be recorded on the PR for its exact head.
+
+**Real-data gate.** The provider guide establishes a Requester Pays route. Project-use and storage rights, attribution, billing authorization, actual date coverage and the gold encoding scale remain open. The task performed zero market-data requests and no terminal connections. Real coverage, gaps, throughput and disk estimates await a permitted pilot. Offline implementation delivery does not constitute Phase 3 exit approval. Phase 4 remains blocked. [Implementation, pilot limits and rollback](specifications/PHASE_03_DATA_FACTORY.md)
+
+## 2026-12-12 — Phase 3 HTTPS correction
+
+Integrated GitHub main's owner instruction and acquisition audit into the existing PR #4 branch. Inspected Trishul at `ffa5c16afaa405b4d8b0b82f664d92a33c4bacea`, including `bridges/mt5/data_pipeline/dukascopy_downloader.py`, `backfill_historical.py` and `daily_update.py`. Inspected ROLEX at `afd70cbd031de741c72e7cb04969a99904ffc0ca`, including the Stage 9 CSV exporter and the Stage 10 and Engine 6 history fetchers. Both reference checkouts were clean. The external `Downloads/DUKASCOPY_ALL_MARKETS_M1` path was absent. Searches of the local profile and relevant locations found neither the external directory nor `download_all_dukascopy.py`, so its version and behavior remain unknown. No source code was copied. [Pinned acquisition audit](migration/12_legacy_data_acquisition_audit.md)
+
+The refactor defaults to the historical hourly HTTPS route and keeps daily Requester Pays explicitly selectable and inactive. The audit identifies incorrect decompression and time decoding in the old Trishul downloader and incomplete gap and identity checks in the ROLEX readers. The V2 path uses bounded hourly LZMA decoding, exact sourced price scales, stable hour-specific quote IDs, explicit coverage and a shared durable attempt budget. Synthetic tests exercise interior and end gaps, corrupted offsets, conflicting identities, causal closed bars, Parquet handoff and rejected access.
+
+The Windows installed-wheel acceptance passed all 147 tests with zero skips, including the previous 132, plus Ruff, strict mypy, boundary checks, schema reproducibility, 22 verified wheel hashes, hashed binary-only offline sync, empty wheelhouse rejection and repeated identical wheel builds. Hosted run evidence is recorded at the PR's exact head. The dependency lock and existing OS-level egress controls were preserved.
+
+Public provider material documents historical export and legacy hourly format. It does not verify continued supported unattended access to the legacy endpoint or grant the planned storage and normalization rights. The upstream dukascopy-node tool has moved to JSON API retrieval. No toolchain was installed for it. This correction made zero market-data requests and no MT5 connection. Coverage, gaps, throughput, sizing and attribution for the real dataset remain unmeasured. Independent review is pending, and the pilot and Phase 4 remain gated. [Source access evidence, delivery and rollback](specifications/PHASE_03_DATA_FACTORY.md) · [PR #4](https://github.com/parthmotwani784-lang/Trishul-v2/pull/4)
+
+## 2026-12-12 — Five-year tick acquisition readiness
+
+Integrated the owner's 2021–2025 acquisition direction. Verified 60 listed HistData months for each of XAUUSD, EURUSD, GBPUSD and USDJPY. HistData's separate XAUUSD December 2025 gap report was accessible, but full tick files are monthly and exceed the authorized pilot's one-day source window. Exness returned HTTP 403 from this workspace, and its public day selection applies to the current month rather than the requested history. The local sample candidates identified were labelled bars. No market-data bytes were fetched. Exact volume, normalization footprint and throughput await a permitted pilot, and no bulk budget has been authorized.
+
+The [acquisition and validation plan](specifications/PHASE_03_HISTORICAL_ACQUISITION.md) records provider findings, UTC boundary handling, resume checkpoints, measurement and approval criteria. Local pytest on the installed candidate passed all 147 tests with zero skips. This step changed documentation only. Phase 3 remains open and Phase 4 is gated.
+
+## 2026-12-12 — Bounded XAUUSD pilot
+
+With the owner's one-archive exception, the free HistData form delivered one XAUUSD December 2025 archive of 57,230,364 bytes in 46.93 seconds. The total acquisition took 48.68 seconds. The private validator selected 2025-12-10 UTC and found 342,432 uncrossed quotes, one internal gap over 60 seconds, and no observations in UTC hour 22. Exact-price Parquet round-trip, Data Factory schema match and a causal DuckDB query passed. The archive, report and Parquet remain in ignored local storage. All 147 existing tests passed locally with zero skips.
+
+Projected XAUUSD transfer and retained disk are 3.25 GiB and 9.46 GiB. Requested operational ceilings are 6 GiB transfer, 16 GiB peak disk and 8 hours for XAUUSD only, conditional on verification of the supported bulk method and limits. Other symbols remain unmeasured. No bulk transfer started. [Measured evidence, assumptions and ceilings](specifications/PHASE_03_HISTORICAL_ACQUISITION.md)
+
+## 2026-12-12 — HistData production importer and bulk gate
+
+The owner approved the five-year XAUUSD scope with 6 GiB transfer, 16 GiB peak disk, eight hours and zero provider fees. HistData documents free per-file web downloads and a paid FTP/SFTP bulk option. No supported zero-fee batch procedure or applicable quantitative limits were found in the provider material. No additional market-data request or paid action was taken.
+
+The offline importer verifies archive hashes and CRC, streams exact bid/ask into immutable UTC day partitions, records absent source months and unpublished observations, and supports checkpoint replay and verified prior-version recovery. Candle and integrity-checked DuckDB query validation use the existing Data Factory. The 12 new tests cover source timezone, split-month UTC boundaries, repeated timestamps, corrupted rows and ZIP files, revision continuity and recovery. All 159 local installed-wheel tests passed with zero skips, including all previous 147. Offline wheel hash checks, binary-only sync, empty wheelhouse rejection, Ruff, strict mypy, import boundaries, schema verification and build reproducibility passed. [Acquisition gate, importer commands and validation](specifications/PHASE_03_HISTORICAL_ACQUISITION.md)
+
+The cached December 2025 archive produced 7,471,965 quotes in 26 Parquet partitions. Four days with available source inputs had no observations, and 1,796 of the requested UTC days still lack required input archives. A controlled stop and restart preserved seven checkpoint hashes. A subsequent replay verified all outputs without creating new partitions. The live-data check generated both candle sides at all seven requested periods and timed checksum-verified DuckDB queries. Both hosted platforms passed on the implementation commit. [Implementation CI](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/48974531068)
+
+## 2026-12-12 — Manual XAUUSD workflow and query benchmark
+
+The [manual checklist](specifications/XAUUSD_HISTDATA_CHECKLIST.md) lists all 60 missing official monthly download pages. One verified source archive and the existing 26 daily Parquet partitions were copied to the permanent local data root outside Git. The offline command scans completed inbox ZIPs, pins digests, updates the coverage inventory and reuses checked checkpoints. No historical downloader or network activity was added.
+
+The real December 10 full-row query reproduced the earlier latency at a median 11.454 seconds. Digest verification and Parquet/schema checks took about 0.12 seconds combined, while producing Python results accounted for most of the time. The experimental Arrow result path returned identical ticks but took 13.077 seconds end-to-end, so the existing query was kept. [Workflow, benchmark and operator commands](specifications/PHASE_03_HISTORICAL_ACQUISITION.md)
+
+The configured-root and default-root invocations agreed on the coverage path. The migrated store retained the same 26 Parquet hashes across replay and matched all 60 missing month keys to the checklist. Local offline installed-wheel acceptance passed all 161 tests, including the original 159. The two new tests cover archive discovery, partial downloads, checkpoint skipping, duplicate copies and changed archive rejection.

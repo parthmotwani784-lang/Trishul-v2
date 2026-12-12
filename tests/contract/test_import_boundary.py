@@ -56,6 +56,24 @@ def test_import_cycle_fixture(tmp_path: Path) -> None:
         ("contracts/model.py", "import pydantic_core", 1, "forbidden import pydantic_core"),
         ("contracts/model.py", "from ..ports import adapter", 1, "forbidden layer import"),
         ("outside.py", "from .contracts import model", 1, "forbidden layer import"),
+        ("data_factory/store.py", "import duckdb; import pyarrow", 0, "boundaries passed"),
+        ("data_factory/ticks.py", "import duckdb", 1, "forbidden import duckdb"),
+        ("data_factory/store.py", "import MetaTrader5", 1, "forbidden import MetaTrader5"),
+        ("data_factory/store.py", "import socket", 1, "forbidden import socket"),
+        (
+            "data_factory/calendar.py",
+            "from importlib.resources import files",
+            0,
+            "boundaries passed",
+        ),
+        ("data_factory/calendar.py", "import importlib", 1, "forbidden import importlib"),
+        (
+            "data_factory/ticks.py",
+            "from importlib.resources import files",
+            1,
+            "forbidden import importlib",
+        ),
+        ("contracts/model.py", "from ..data_factory import store", 1, "forbidden layer import"),
     ],
 )
 def test_phase_two_layer_fixture(
@@ -65,7 +83,14 @@ def test_phase_two_layer_fixture(
     expected: int,
     message: str,
 ) -> None:
-    for path in ("__init__.py", "contracts/__init__.py", "ports/__init__.py", "ports/adapter.py"):
+    for path in (
+        "__init__.py",
+        "contracts/__init__.py",
+        "ports/__init__.py",
+        "ports/adapter.py",
+        "data_factory/__init__.py",
+        "data_factory/store.py",
+    ):
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("", encoding="utf-8")
