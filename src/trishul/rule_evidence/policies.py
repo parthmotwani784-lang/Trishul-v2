@@ -311,6 +311,67 @@ class PolicyStore(EvidenceStore):
             for requirement in manifest.requirements
         )
 
+    @staticmethod
+    def _baseline_revisions(
+        db: sqlite3.Connection,
+        scope: PolicyScope,
+        known: datetime,
+    ) -> tuple[tuple[BaselinePolicy, PolicyRevision, str], ...]:
+        rows = []
+        for digest, approval in db.execute("SELECT baseline,approved FROM policy_baselines"):
+            revision = _find(db, approval, PolicyRevision)
+            baseline = _find(db, digest, BaselinePolicy)
+            if (
+                revision is None
+                or baseline is None
+                or revision.change.baseline_digest != digest
+                or revision.change.scope != baseline.scope
+            ):
+                raise ValueError("Missing or inconsistent approved baseline")
+            if baseline.scope == scope and revision.known_at <= known:
+                rows.append((baseline, revision, approval))
+        return tuple(sorted(rows, key=lambda item: item[1].change.effective_at))
+
+    @staticmethod
+    def _applicable_baseline(
+        db: sqlite3.Connection,
+        scope: PolicyScope,
+        effective: datetime,
+        known: datetime,
+    ) -> BaselinePolicy | None:
+        visible = [
+            (baseline, revision)
+            for baseline, revision, _ in PolicyStore._baseline_revisions(db, scope, known)
+            if revision.change.effective_at <= effective
+        ]
+        if not visible:
+            return None
+        if (
+            len(visible) > 1
+            and visible[-2][1].change.effective_at == visible[-1][1].change.effective_at
+        ):
+            raise ValueError("Ambiguous baseline revision")
+        baseline, _ = visible[-1]
+        return baseline if baseline.interval.covers(effective) else None
+
+    def baseline_at(
+        self,
+        scope: PolicyScope,
+        *,
+        effective: datetime,
+        known: datetime,
+    ) -> BaselinePolicy | None:
+        try:
+            with self._connect("ro") as db:
+                db.execute("BEGIN")
+                self._check(db)
+                _policy_version(db)
+                return self._applicable_baseline(
+                    db, scope, utc_datetime(effective), utc_datetime(known)
+                )
+        except sqlite3.Error, ValueError:
+            return None
+
     def _approved_baseline(
         self,
         db: sqlite3.Connection,
@@ -319,17 +380,10 @@ class PolicyStore(EvidenceStore):
         effect: datetime,
         known: datetime,
     ) -> BaselinePolicy | None:
-        pair = db.execute(
-            "SELECT approved FROM policy_baselines WHERE baseline=?", (digest,)
-        ).fetchone()
-        evidence = _find(db, pair[0], PolicyRevision) if pair else None
-        baseline = _find(db, digest, BaselinePolicy)
+        baseline = self._applicable_baseline(db, draft.scope, effect, known)
         if (
             baseline is None
-            or evidence is None
-            or evidence.known_at > known
-            or evidence.change.effective_at > effect
-            or baseline.scope != draft.scope
+            or record_digest(baseline) != digest
             or baseline.manifest_digest != draft.manifest_digest
             or not baseline.interval.includes(draft.interval)
         ):
@@ -413,7 +467,7 @@ class PolicyStore(EvidenceStore):
                 (approval.approval_id,),
             ).fetchone():
                 return WriteResult("denied", "review_already_used")
-            if change.action == "approve_baseline":
+            if change.action in {"approve_baseline", "supersede_baseline"}:
                 return self._approve_baseline(db, change, approval, now)
             return self._transition(db, change, approval, now)
 
@@ -474,7 +528,7 @@ class PolicyStore(EvidenceStore):
         result = _write_record(db, revision, change.change_id, at)
         if result.status != "committed" or result.digest is None:
             raise ValueError("Policy revision write conflict")
-        if change.action == "approve_baseline":
+        if change.action in {"approve_baseline", "supersede_baseline"}:
             db.execute(
                 "INSERT INTO policy_baselines VALUES(?,?)",
                 (change.baseline_digest, result.digest),
@@ -507,15 +561,27 @@ class PolicyStore(EvidenceStore):
             (change.baseline_digest,),
         ).fetchone():
             return WriteResult("conflict", "baseline_already_approved")
-        for (prior_digest,) in db.execute("SELECT baseline FROM policy_baselines"):
-            prior = _find(db, prior_digest, BaselinePolicy)
-            if prior is None:
-                raise ValueError("Missing approved baseline")
-            if prior.scope == baseline.scope and (
-                prior.interval.covers(baseline.interval.start)
-                or baseline.interval.covers(prior.interval.start)
+        history = self._baseline_revisions(
+            db, baseline.scope, datetime.max.replace(tzinfo=now.tzinfo)
+        )
+        if any(revision.known_at > now for _, revision, _ in history):
+            return WriteResult("denied", "baseline_clock_regressed")
+        if change.action == "supersede_baseline":
+            if not history or history[-1][2] != change.predecessor:
+                return WriteResult("conflict", "baseline_predecessor_mismatch")
+            prior, prior_revision, _ = history[-1]
+            if (
+                change.effective_at != baseline.interval.start
+                or change.effective_at <= prior_revision.change.effective_at
+                or (prior.interval.end is not None and change.effective_at > prior.interval.end)
             ):
-                return WriteResult("conflict", "approved_baseline_overlap")
+                return WriteResult("denied", "invalid_baseline_transition")
+        elif any(
+            prior.interval.covers(baseline.interval.start)
+            or baseline.interval.covers(prior.interval.start)
+            for prior, _, _ in history
+        ):
+            return WriteResult("conflict", "approved_baseline_overlap")
         manifest = self._manifest(db, baseline.manifest_digest, baseline.scope)
         if manifest is None or not self._coverage(
             db,

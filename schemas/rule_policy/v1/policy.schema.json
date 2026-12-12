@@ -100,6 +100,7 @@
           "enum": [
             "pass",
             "breach",
+            "pending",
             "unknown",
             "unsupported",
             "not_applicable"
@@ -1662,7 +1663,8 @@
             "replace",
             "revoke",
             "rollback",
-            "approve_baseline"
+            "approve_baseline",
+            "supersede_baseline"
           ],
           "title": "Action",
           "type": "string"

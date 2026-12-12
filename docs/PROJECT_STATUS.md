@@ -372,3 +372,36 @@ review and owner acceptance. Phase 6.5D, E, Guardian, the dashboard, Phase
 ## P6.5C acceptance and D authorization
 Owner accepted P6.5C offline only; PR10 head 2094bd0c678f082af89e7fd6d990091f00d585c4, CI 49030462079 331 tests each OS, merged c784c83ada33c5dd7fe54611c1fbb43aec097346. Authorize P6.5D RulesWatcher V2 offline implementation and Scrapling compatibility evaluation only. Preserve manual/automatic/hybrid policies, 11 selected firms/43 seed URLs, 9 inactive firms/35 sources, all 146 unapproved observations, independent protective authority, P3-D audit pending (owner reports download complete), pre-P8 storage performance gate, production identity/signing/recovery gates. No live firm fetch, paid AI, broker access, historical data modification, automatic policy activation or phase advance.
 Review corrections and explicit dependency approval gate are specified in CURRENT_TASK; incremental drawdown and exposure verification mandatory before Guardian integration.
+
+
+## 2026-12-13 Phase 6.5D offline RulesWatcher delivery
+
+Branch `phase-065d-ruleswatcher` adds the offline source registry, UTC
+scheduler, durable leases and budgets, controlled fake transport, inert
+fixture extraction, capture and outbox transactions, and scoped review
+history. The 43 launch references and 35 inactive references remain inert
+and all 146 observations remain unapproved. The Phase 6.5C corrections
+reject unexpected provider rules, report pending qualification separately
+and support explicit bitemporal baseline supersession. No account policy
+was automatically activated.
+
+The merged baseline `c3d80496636d8aca74450058655970710df354a6` passed 331
+local offline installed-wheel tests with zero skips. Delivery passed 380
+with zero skips. Ruff, strict mypy, import boundaries, verified binary-only
+dependency installation, empty-wheelhouse rejection, reproducible wheels,
+installed schemas and canonical examples passed. The 43- and 78-source
+fixture workloads each stopped at 100 attempts and 20 extractions. See
+the [specification and benchmark](specifications/PHASE_06_5D_RULESWATCHER.md)
+for scope, limits, threat model, rollback and follow-up owners. The
+delivery commit and hosted acceptance are recorded on the draft PR.
+
+The [Scrapling evaluation](research/SCRAPLING_CANDIDATE.md) records a
+candidate artifact, hashes, license and platform metadata. Required
+orjson advisories and the installation approval gate leave compatibility
+and performance unmeasured. No dependency or lock change was made.
+Production rights, authentication, signing, tamper resistance, audit
+retention, independently verified exposure, incremental drawdown
+checkpoint parity and benchmarks remain gated before integration or
+Guardian. Phase 3-D historical verification and pre-Phase-8 storage
+performance remain separate. Await independent review and explicit owner
+approval before another phase.

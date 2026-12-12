@@ -1082,7 +1082,7 @@ def test_grouped_idea_risk_requires_complete_exact_currency_scope():
         GroupedExposure.model_validate(group.model_copy(update={"members": group.members * 2}))
 
 
-@pytest.mark.parametrize(("comparator", "outcome"), [("ge", "pass"), ("gt", "breach")])
+@pytest.mark.parametrize(("comparator", "outcome"), [("ge", "pass"), ("gt", "pending")])
 def test_qualifying_days_equality_and_unknown_cycle(comparator, outcome):
     at = NOW + HOUR
     sc = scope()
@@ -1238,3 +1238,84 @@ def test_revision_cutoff_uses_prior_anchor_without_retroactive_breaches():
     assert evaluate(revised, changed).assessments[0].reason == "missing_current_revision_equity"
     revised_breach = valid.model_copy(update={"equity": (*before, point(sc, 3, at, "945"))})
     assert evaluate(revised, revised_breach).assessments[0].outcome == "breach"
+
+
+def test_unexpected_provider_rule_is_explicitly_unavailable():
+    sc = scope()
+    required = entry(drawdown())
+    extra = required.model_copy(
+        update={
+            "requirement": required.requirement.model_copy(
+                update={"rule_id": "extra-risk"},
+            )
+        }
+    )
+    coverage = manifest(sc, required)
+    at = NOW + HOUR
+    data = inputs(sc, at=at, equity=(point(sc, 1, NOW, "1000"), point(sc, 2, at, "999")))
+    result = evaluate(ResolvedPolicy("resolved", coverage, (required, extra)), data)
+    assert result.blocks_new_risk and not result.authorizes_new_risk
+    assert any(
+        a.reason == "unexpected_provider_rule" and a.rule_id == "extra-risk"
+        for a in result.assessments
+    )
+
+
+def test_superseding_baseline_bitemporal_without_automatic_activation(tmp_path):
+    clock = Clock()
+    sc = scope()
+    rule = entry(drawdown())
+    required = manifest(sc, rule)
+    auth, capture, linked = provenance(sc, (rule,), "official_baseline")
+    db = repository(tmp_path / "baseline-supersede.sqlite", required, (auth,), clock=clock)
+    seed(db, required, auth, capture)
+    original = BaselinePolicy(
+        **V,
+        baseline_id="original-baseline",
+        scope=sc,
+        manifest_digest=record_digest(required),
+        interval=interval(),
+        proposer="owner-proposer",
+        entries=linked,
+    )
+    assert db.save_baseline(original).status == "committed"
+    original_approved = change(db, request(sc, action="approve_baseline", baseline=original))
+    assert original_approved.status == "committed"
+    local = entry(
+        drawdown(
+            limit=Money(**V, unit="cash", currency="USD", amount="14"),
+        ),
+        provenance="internal_limit",
+    )
+    old_draft = draft(required, (local,), mode="hybrid", baseline_digest=record_digest(original))
+    assert db.save_draft(old_draft).status == "committed"
+    initial = change(db, request(sc, proposed=old_draft, key="old-draft"))
+    assert initial.status == "committed"
+    boundary = NOW + HOUR
+    clock.at = NOW + timedelta(minutes=5)
+    successor = original.model_copy(
+        update={"baseline_id": "next-baseline", "interval": interval(boundary)}
+    )
+    assert db.save_baseline(successor).status == "committed"
+    req = request(
+        sc,
+        action="supersede_baseline",
+        baseline=successor,
+        predecessor=original_approved.digest,
+        at=boundary,
+        key="fresh-baseline",
+    )
+    assert change(db, req).status == "committed"
+    assert db.baseline_at(sc, effective=boundary, known=NOW) == original
+    assert (
+        db.baseline_at(sc, effective=boundary - timedelta(microseconds=1), known=clock.at)
+        == original
+    )
+    assert db.baseline_at(sc, effective=boundary, known=clock.at) == successor
+    assert db.baseline_at(scope("fixture-foreign"), effective=boundary, known=clock.at) is None
+    old = db.historical_at(sc, effective=boundary, known=clock.at).revision
+    assert old.draft == old_draft and old.draft.entries == (local,)
+    assert db.resolve_at(sc, effective=boundary, known=clock.at).status == "unavailable"
+    assert db.resolve_at(sc, effective=boundary, known=NOW).status == "resolved"
+    stale_req = req.model_copy(update={"change_id": "obsolete-cas", "baseline_digest": "c" * 64})
+    assert change(db, stale_req).status != "committed"
