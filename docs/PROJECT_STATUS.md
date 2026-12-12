@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-12. Phase 3 offline implementation awaits independent review. The real-data pilot is gated.
+Updated 2026-12-12. Phases 0–5 accepted (Phase 5 offline prototype); Phase 6 authorized. Historical data acquisition remains separately gated.
 
 | Item | Status |
 |---|---|
@@ -11,12 +11,15 @@ Updated 2026-12-12. Phase 3 offline implementation awaits independent review. Th
 | Phase 1 | Accepted and merged |
 | Phase 2 | Accepted and merged through PR #2 |
 | Phase 2.5 | Accepted and merged through PR #3 |
-| Phase 3 | Manual HistData acquisition and offline XAUUSD import. Sixty source archives remain to be saved. |
-| Phases 4–16 | Blocked by preceding gates |
+| Phase 3 | Software accepted and merged; P3-D historical acquisition remains open |
+| Phase 4 | Accepted and merged |
+| Phase 5 | Accepted offline prototype and merged |
+| Phase 6 | Authorized offline |
+| Phases 7–16 | Blocked by preceding gates |
 | Runtime tests / latency | Offline contract workload measured in Phase 2.5 |
 | Demo/live execution | Not authorized |
 
-Current gate is independent review of Phase 3 and resolution of the pilot prerequisites before owner exit approval.
+Current gate is Phase 6 offline development and review; P3-D continues independently.
 
 ## 2026-12-11 — Governance review
 
@@ -202,3 +205,7 @@ The synthetic Windows trial committed 500/500 calls with one worker
 production resilience, live reconciliation and protective authority still need
 separate acceptance. Phase 5 awaits independent review and explicit owner
 approval before Phase 6. Phase 3-D retains its separate gate.
+
+
+## Owner acceptance — Phase 5 / Phase 6 authorization
+Owner acceptance 2026-12-12: Phase 5 accepted as offline prototype at 9a580762d96866a2faaadc344700192e34b996e8; CI 49002449887 passed 235 tests each Windows/Linux; PR #6 merged ddcb9b50b0f0b8b0a66cd28ce6f3965e12cffbab. No independent local rerun or merged-tree regression yet. SQLite remains candidate, not production selection. Single worker 500/500 p50/p95/p99/max 16.428/20.924/24.467/27.156 ms; four workers 486/500, 14 busy (2.8%), 17.230/297.651/673.154/766.070 ms, synthetic Windows benchmark, 500ms busy timeout. Require bounded serialized-writer comparison and multi-account workload evidence before integrated execution acceptance; no durability weakening or production SLO claim. Outstanding safety gates: reconcile financial values of snapshot and firm evidence (not timestamp alone); calculate proposed margin; reprice actual fill risk; release committed exposure only on verified position closure; persistent guardian and protective authority; verified firm policies, reset snapshots and continuous evidence; session evolution/fencing; power-loss/disk-fault/backup restoration. Also ensure unknown ACK cannot be cleared by stale or ambiguous reports, replayed intent is not dispatch authority, and conflicting broker evidence blocks new risk until reconciled. Owner authorizes Phase 6 offline only; P3-D remains independent. No downloads, dataset modifications, broker connections, trading, unauthorized dependencies or legacy copying, Phase 7 or automatic promotion.
