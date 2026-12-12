@@ -367,3 +367,8 @@ identity, signatures, key custody, tamper resistance, backup recovery and
 storage performance require separate proof. Advance only after independent
 review and owner acceptance. Phase 6.5D, E, Guardian, the dashboard, Phase
 3-D and pre-Phase-8 storage performance remain separate gates.
+
+
+## P6.5C acceptance and D authorization
+Owner accepted P6.5C offline only; PR10 head 2094bd0c678f082af89e7fd6d990091f00d585c4, CI 49030462079 331 tests each OS, merged c784c83ada33c5dd7fe54611c1fbb43aec097346. Authorize P6.5D RulesWatcher V2 offline implementation and Scrapling compatibility evaluation only. Preserve manual/automatic/hybrid policies, 11 selected firms/43 seed URLs, 9 inactive firms/35 sources, all 146 unapproved observations, independent protective authority, P3-D audit pending (owner reports download complete), pre-P8 storage performance gate, production identity/signing/recovery gates. No live firm fetch, paid AI, broker access, historical data modification, automatic policy activation or phase advance.
+Review corrections and explicit dependency approval gate are specified in CURRENT_TASK; incremental drawdown and exposure verification mandatory before Guardian integration.
