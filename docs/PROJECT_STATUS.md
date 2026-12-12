@@ -209,3 +209,28 @@ approval before Phase 6. Phase 3-D retains its separate gate.
 
 ## Owner acceptance — Phase 5 / Phase 6 authorization
 Owner acceptance 2026-12-12: Phase 5 accepted as offline prototype at 9a580762d96866a2faaadc344700192e34b996e8; CI 49002449887 passed 235 tests each Windows/Linux; PR #6 merged ddcb9b50b0f0b8b0a66cd28ce6f3965e12cffbab. No independent local rerun or merged-tree regression yet. SQLite remains candidate, not production selection. Single worker 500/500 p50/p95/p99/max 16.428/20.924/24.467/27.156 ms; four workers 486/500, 14 busy (2.8%), 17.230/297.651/673.154/766.070 ms, synthetic Windows benchmark, 500ms busy timeout. Require bounded serialized-writer comparison and multi-account workload evidence before integrated execution acceptance; no durability weakening or production SLO claim. Outstanding safety gates: reconcile financial values of snapshot and firm evidence (not timestamp alone); calculate proposed margin; reprice actual fill risk; release committed exposure only on verified position closure; persistent guardian and protective authority; verified firm policies, reset snapshots and continuous evidence; session evolution/fencing; power-loss/disk-fault/backup restoration. Also ensure unknown ACK cannot be cleared by stale or ambiguous reports, replayed intent is not dispatch authority, and conflicting broker evidence blocks new risk until reconciled. Owner authorizes Phase 6 offline only; P3-D remains independent. No downloads, dataset modifications, broker connections, trading, unauthorized dependencies or legacy copying, Phase 7 or automatic promotion.
+
+## 2026-12-12 Phase 6 Multi-Account Manager delivery
+
+Branch `phase-06-multi-account-manager` adds the immutable synthetic registry,
+account-specific allocation and durable session leases. Managed reservations
+check the current fence and budget in one transaction. Previous-session
+intents stay available for reconciliation with their original identity.
+Snapshot financial values must reconcile to firm evidence, and stale ACKs or
+contradictory execution reports hold or quarantine exposure. The migration
+adds schema-2 records without changing Phase 2 wire contracts or the lockfile.
+
+Merged baseline `7b1a622fdb9a304c88ec6af32f9027fbbed0a0c8` passed 235 installed-wheel
+tests before editing. The delivery candidate passed 255 locally with zero
+skips. Ruff, strict mypy, import checks, hashed binary-only offline install,
+empty-wheelhouse rejection, reproducible wheels and installed schemas passed.
+Hosted evidence is recorded on the delivery pull request.
+
+The 64-scenario benchmark covered 1 to 100 accounts and 3,696 calls.
+At 100 accounts sharing one portfolio, the concurrent burst committed 151 of 200 requests with 49 busy returns and a committed-call p99 of 3032.307 ms. The bounded writer committed 9 with 191 busy returns and a committed-call p99 of 200.456 ms. At normal pacing the same writers committed 160 and 149, respectively. The serialized burst shed most offered work, which materially affects its latency percentiles.
+[Specification, migration, rollback and full results](specifications/PHASE_06_MULTI_ACCOUNT_MANAGER.md)
+
+SQLite remains a candidate. Production margin, fill repricing, position
+closure, Guardian, protective authority and storage resilience remain gated.
+Phase 6 awaits independent review and explicit owner acceptance. Phase 3-D
+remains a separate historical data gate.

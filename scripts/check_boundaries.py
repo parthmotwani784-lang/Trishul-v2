@@ -1,4 +1,4 @@
-"""Check the inward import surface authorized through Phase 5."""
+"""Check the inward import surface authorized through Phase 6."""
 
 import argparse
 import ast
@@ -31,6 +31,7 @@ LAYERS = {
     "data_factory": {"contracts", "data_factory"},
     "firm_intelligence": {"contracts", "firm_intelligence"},
     "risk_authority": {"contracts", "firm_intelligence", "ports", "risk_authority"},
+    "account_management": {"contracts", "risk_authority", "account_management"},
 }
 
 
