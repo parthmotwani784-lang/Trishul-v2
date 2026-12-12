@@ -240,7 +240,48 @@ remains a separate historical data gate.
 Owner acceptance: Phase 6 offline accepted at 1a84f44383eb6f5011261e80b85e8bf3730c920c, CI 49009793644 passed 255 tests on each OS, PR7 merged 7d9620f9c97502ff61baa463bcae3197551a0059. No independent local rerun or merged-tree CI yet. Mandatory storage performance gate before Phase 8 acceptance: 100-account shared burst concurrent 151/200 committed, 49 busy, successful p99 3032.307ms; serialized 9/200, 191 busy, p99 200.456ms; no production storage selection. Preserve all prior safety gates. Owner authorizes Phase 6.5A research only before B schema, C evaluation, D integration and Phase7 Guardian. P3-D remains separate.
 Phase 6.5A official research; B universal typed rule schema; C deterministic evaluation; D integration with P4–6, Guardian and backtesting interfaces. Each separately reviewed. Strategy-to-account compatibility is a logical Decision Engine/Risk Authority component, with validated account-specific risk profiles, accept/resize/reject/unknown, no unvalidated scaling; full validation P9/P12. See tasks/CURRENT_TASK.md for research scope.
 
+## 2026-12-13 Phase 6.5A public prop firm research delivery
+
+Branch `phase-065a-prop-firm-research` records 103 source-backed
+observations for 20 firms and 30 scoped
+variants, across 20 rule families. The source register records
+53 reviewed official pages or documents. The comparison and
+coverage files expose unknowns by program and preserve conflicting or
+historical evidence. Calculation, enforcement, edge-case and data notes
+separate observations from proposed controls and include 41 planned tests.
+[Research coverage and artifacts](research/RULE_COVERAGE_AND_UNKNOWNS.md)
+
+The merged baseline `77387842b45812d24885a810587c8e9bf4fd8cf4` passed all
+255 Windows installed-wheel tests with zero skips before editing. The
+delivery changes documentation only. Structural CSV, source-reference,
+coverage and worked-example checks run against the research artifacts.
+Hosted acceptance evidence belongs to the delivery pull request.
+
+Public sources do not establish private contract authority or actual firm
+operation. Unresolved denominators, threshold equality, provider time
+zones, effective dates and program entitlements block policy publication.
+Phase 6.5A awaits independent review and explicit owner acceptance. Phase
+6.5B, evaluation, integration and Guardian remain separately gated.
 
 ## RulesWatcher V2 — owner-approved revised gates
 Owner authorizes P6.5A-R research and design only. P6.5A PR #8 remains unaccepted/unmerged pending expansion. Revised gates: A initial research; A-R legacy RulesWatcher audit and targeted expansion; B universal typed schema/versioned store; C deterministic evaluator; D RulesWatcher V2 background implementation; E integration/compatibility/validation; P7 Guardian thereafter. Each implementation gate requires explicit owner approval. No automatic policy activation or risk increases; preserve P3-D and pre-P8 storage performance and all prior safety gates.
 RulesWatcher is a cold-path background module: official-source discovery, scheduled fetch, content/version diff, untrusted AI extraction into proposals, evidence validation, account impact assessment, manual approval and immutable publication. Trading reads local approved revisions only. Material uncertainty blocks new risk without removing protective authority. Configurable proposed schedules: active accounts 6h, other firms daily, discovery weekly, audit monthly; no monitoring started by this authorization.
+
+## 2026-12-13 Phase 6.5A-R RulesWatcher research delivery
+
+PR #8 preserves the Phase 6.5A evidence and the subsequent owner-approved
+revised gates. This release adds a static audit of pinned TRISHUL, a
+cold-path RulesWatcher design and a targeted expansion to 146 rule
+observations, 78 source entries and 67 planned
+acceptance cases. All 20 firms have added evidence. The audit verifies
+source paths and defects only. No legacy operations, rule activation or
+monitoring were performed.
+[Research and coverage delta](research/RULE_COVERAGE_AND_UNKNOWNS.md)
+
+The merged authorization baseline passed 255 local offline installed-wheel
+tests with zero skips. Structural checks cover traceability, coverage
+recomputation, planned test references, preserved Phase A rows and local
+links. Hosted evidence belongs to PR #8. Private account terms, applicability
+and identified policy conflicts require review. Phase B and each later gate
+require separate owner approval. The historical data and pre-P8 storage
+gates remain applicable.
