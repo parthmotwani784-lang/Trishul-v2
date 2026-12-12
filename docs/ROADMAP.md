@@ -1,6 +1,6 @@
 # TRISHUL V2 — Gated roadmap v0.1
 
-Every phase requires owner authorization, reviewed diff, relevant passing tests, documented limitations and explicit gate approval. Offline by default. A later phase may not bypass an earlier dependency. Phases 0–2 are accepted. Phase 2.5 awaits independent review and owner exit approval. The owner has paused Phase 3.
+Every phase requires owner authorization, reviewed diff, relevant passing tests, documented limitations and explicit gate approval. Offline by default. A later phase may not bypass an earlier dependency. Phases 0–2.5 and Phase 3 software are accepted. Phase 4 is authorized. Historical data remains a separate mandatory gate.
 
 | Phase | Deliverable | Exit gate |
 |---|---|---|
@@ -8,7 +8,8 @@ Every phase requires owner authorization, reviewed diff, relevant passing tests,
 | 1 | Repository foundation, package boundaries, CI, secret hygiene, test harness | Clean reproducible offline build; dependency boundaries and CI verified |
 | 2 | Typed contracts, event identity, clock, persistence interfaces | Schema roundtrip/version tests, invalid inputs rejected, deterministic fixtures |
 | 2.5 | Standard CPython 3.14.11 runtime modernization | Hosted offline regression on Windows and Linux, deterministic comparison against Python 3.12.16, and independent review |
-| 3 | Data Factory, real historical acquisition and instrument registry | Causal data, immutable manifests, timezone/units/cost fixtures, quality rejection |
+| 3 | Data Factory software and instrument registry | Accepted: causal data, immutable manifests, offline tests and real sample |
+| 3-D | Historical acquisition and full real-data validation (parallel) | Mandatory before real-data strategy research/backtesting validation and release readiness; does not block offline Phases 4–8 |
 | 4 | Firm Intelligence | Versioned rule schema, reset/DST/trailing/floating boundary tests; synthetic rules until verified |
 | 5 | Risk Authority and ledger | Golden sizing, below-minimum rejection, atomic account/portfolio reservation, crash/replay and concurrency tests |
 | 6 | Multi-Account Manager | Account eligibility, allocation, session lease/fencing, no cross-account leakage, independent budgets |
@@ -39,3 +40,8 @@ Owner accepted Phase 2 reviewed head 08a126148ab4ff1f95fabca5ec90d96ff56fab53, C
 
 ## Owner acceptance — Phase 2.5 / Phase 3 resumption
 Owner explicitly accepted reviewed head bb1a2bb3a41a77bae28afa9fcf46e81b4d26b288; CI run 48882019375 passed Windows and Linux (98 tests each, zero skips, offline isolation). PR #3 merged at 1e38d65dcc686c2640f7b4d06bf546af5b7dc606. Standard CPython 3.14.11 and uv 0.13.14 are the accepted baseline; 3.12.16 rollback d879676bd9b669ea4b809def1bf67cf9284ccb01. R01 provisioning, R02 obsolete workflow, R03 premature dependency scope resolved. Review limitations: no independent local rerun or exhaustive lock/upstream audit; merged tree acceptance required before P3. Benchmark median 3.831s vs 3.642s (+5.2%, overlapping ranges, uncontrolled load); no production latency conclusion. SQLite Windows 3.55.0 vs Linux 3.45.1 requires review before ledger; LEAN engine runtime compatibility pending; platform-specific interpreter builds and executable-scoped Windows egress are not production sandbox guarantees. Owner resumes P3 under previously approved real-data scope only. No live MT5, bulk download, trading, legacy ports without rights or Phase 4. This record supersedes earlier paused/review status.
+
+
+## Owner-approved parallel development
+Owner acceptance 2026-12-12: Phase 3 software accepted separately at reviewed head 224f5ce5411c0eb598f784abbbb415918a6e5b34, CI 48976459531 (161 tests each Windows/Linux), merged PR #4 b8f0f53d513b8b05a595534dcbdf68fce010ac2a. Phase 3-D historical acquisition remains mandatory before real-data strategy research/backtesting validation and release readiness; not a prerequisite for offline Phases 4–8. No data rights, quality or safety gate waived. XAUUSD 60 archives missing at last report; 7,471,965 quotes/26 partitions reported, private files not independently inspected. Other FX symbols pending separate budgets. Query Python materialization 11.454s median for 342432 ticks, session gap classification and cross-source validation pending. No independent local rerun or merged-tree CI yet. Owner authorizes Phase 4 offline Firm Intelligence only; later phases require explicit approval.
+See tasks/P3_HISTORICAL_DATA.md and tasks/CURRENT_TASK.md. This supersedes prior conflicting gate status.
