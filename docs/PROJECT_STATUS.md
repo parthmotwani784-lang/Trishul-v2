@@ -239,3 +239,26 @@ remains a separate historical data gate.
 ## Phase 6 acceptance and Phase 6.5 extension (supersedes earlier gates)
 Owner acceptance: Phase 6 offline accepted at 1a84f44383eb6f5011261e80b85e8bf3730c920c, CI 49009793644 passed 255 tests on each OS, PR7 merged 7d9620f9c97502ff61baa463bcae3197551a0059. No independent local rerun or merged-tree CI yet. Mandatory storage performance gate before Phase 8 acceptance: 100-account shared burst concurrent 151/200 committed, 49 busy, successful p99 3032.307ms; serialized 9/200, 191 busy, p99 200.456ms; no production storage selection. Preserve all prior safety gates. Owner authorizes Phase 6.5A research only before B schema, C evaluation, D integration and Phase7 Guardian. P3-D remains separate.
 Phase 6.5A official research; B universal typed rule schema; C deterministic evaluation; D integration with P4–6, Guardian and backtesting interfaces. Each separately reviewed. Strategy-to-account compatibility is a logical Decision Engine/Risk Authority component, with validated account-specific risk profiles, accept/resize/reject/unknown, no unvalidated scaling; full validation P9/P12. See tasks/CURRENT_TASK.md for research scope.
+
+## 2026-12-13 Phase 6.5A public prop firm research delivery
+
+Branch `phase-065a-prop-firm-research` records 103 source-backed
+observations for 20 firms and 30 scoped
+variants, across 20 rule families. The source register records
+53 reviewed official pages or documents. The comparison and
+coverage files expose unknowns by program and preserve conflicting or
+historical evidence. Calculation, enforcement, edge-case and data notes
+separate observations from proposed controls and include 41 planned tests.
+[Research coverage and artifacts](research/RULE_COVERAGE_AND_UNKNOWNS.md)
+
+The merged baseline `77387842b45812d24885a810587c8e9bf4fd8cf4` passed all
+255 Windows installed-wheel tests with zero skips before editing. The
+delivery changes documentation only. Structural CSV, source-reference,
+coverage and worked-example checks run against the research artifacts.
+Hosted acceptance evidence belongs to the delivery pull request.
+
+Public sources do not establish private contract authority or actual firm
+operation. Unresolved denominators, threshold equality, provider time
+zones, effective dates and program entitlements block policy publication.
+Phase 6.5A awaits independent review and explicit owner acceptance. Phase
+6.5B, evaluation, integration and Guardian remain separately gated.
