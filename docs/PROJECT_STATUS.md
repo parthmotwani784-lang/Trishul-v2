@@ -324,3 +324,9 @@ remain open. Phase 6.5B awaits independent review and explicit owner
 acceptance. The C, D, E and Guardian gates, independent protective
 authority, Phase 3-D and the mandatory pre-Phase-8 storage performance
 gate still apply.
+
+The first hosted Windows run (49026516259) caught CRLF conversion
+of the generated JSON at checkout. A targeted .gitattributes update
+pins LF for both new artifacts. A fresh checkout with core.autocrlf
+enabled preserved both canonical byte streams, and the installed
+generator check verified the schema and 13 examples.
