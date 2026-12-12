@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from importlib.metadata import PackageNotFoundError, version
 from importlib.resources import files
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -24,10 +25,14 @@ PERIOD_MINUTES: dict[Period, int] = {
 }
 
 
-def local_utc(day: date, wall_time: time, zone: str, *, fold: int | None = None) -> datetime:
-    if wall_time.tzinfo is not None or fold not in {None, 0, 1}:
-        raise ValueError("Use local wall time and an explicit fold only when needed")
-    local = datetime.combine(day, wall_time)
+def pinned_zone(zone: str, *, tzdata_version: str | None = None) -> ZoneInfo:
+    if tzdata_version is not None:
+        try:
+            installed_version = version("tzdata")
+        except PackageNotFoundError as exc:
+            raise ValueError("The pinned tzdata release is unavailable") from exc
+        if installed_version != tzdata_version:
+            raise ValueError("Installed tzdata does not match the pinned release")
     parts = zone.split("/")
     if any(
         not part or not all(char.isascii() and (char.isalnum() or char in "_+-") for char in part)
@@ -36,9 +41,19 @@ def local_utc(day: date, wall_time: time, zone: str, *, fold: int | None = None)
         raise ValueError("Expected an IANA zone key")
     try:
         with files("tzdata.zoneinfo").joinpath(*parts).open("rb") as source:
-            tz = ZoneInfo.from_file(source, key=zone)
+            return ZoneInfo.from_file(source, key=zone)
     except (FileNotFoundError, IsADirectoryError) as exc:
         raise ZoneInfoNotFoundError(zone) from exc
+
+
+def local_utc(day: date, wall_time: time, zone: str, *, fold: int | None = None) -> datetime:
+    return wall_utc(day, wall_time, pinned_zone(zone), fold=fold)
+
+
+def wall_utc(day: date, wall_time: time, tz: ZoneInfo, *, fold: int | None = None) -> datetime:
+    if wall_time.tzinfo is not None or fold not in {None, 0, 1}:
+        raise ValueError("Use local wall time and an explicit fold only when needed")
+    local = datetime.combine(day, wall_time)
     candidates = {}
     for value in (0, 1):
         candidate = local.replace(tzinfo=tz, fold=value).astimezone(UTC)
