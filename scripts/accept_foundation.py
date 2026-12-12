@@ -143,6 +143,11 @@ def main() -> None:
             [*py, str(ROOT / "scripts/generate_rule_evidence.py"), "--check"],
             work,
         )
+        run(
+            "installed rule policy schema",
+            [*py, str(ROOT / "scripts/generate_rule_policy.py"), "--check"],
+            work,
+        )
         run("test collection", [*py, "-m", "pytest", "--collect-only", str(ROOT / "tests")], work)
         run("installed wheel tests", [*py, "-m", "pytest", "-ra", str(ROOT / "tests")], work)
 

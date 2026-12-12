@@ -1,0 +1,617 @@
+{
+  "CaptureExcerpt": {
+    "authority_digest": "ee31d821e5be50aa132a688c60d3b399bb04c9f1cf24dadfd6805d36989668ba",
+    "content_sha256": "91f00ce10e31ba94b33e8fc0ac4f0687adba328f27eb9317c8a055c626cdaaa1",
+    "destination": null,
+    "fresh_until": "2026-01-06T12:00:00Z",
+    "observed_at": "2026-01-04T12:00:00Z",
+    "received_at": "2026-01-04T12:00:00Z",
+    "retained_ascii": "{\"clauses\":[{\"claim\":{\"check\":{\"anchor_basis\":\"equity\",\"basis\":\"equity\",\"breach_when\":\"ge\",\"cash_flow\":\"neutralize\",\"fees\":\"net\",\"limit\":{\"amount\":\"50.125\",\"currency\":\"USD\",\"schema_version\":1,\"unit\":\"cash\"},\"period\":\"overall\",\"reset\":null,\"schema_version\":1,\"tracking\":\"static\",\"type\":\"drawdown\"},\"provider_consequence\":\"hard_breach\",\"schema_version\":1,\"state\":\"known\"},\"field\":\"fixture-overall-dd\",\"locator\":\"example-section-1\",\"schema_version\":1}],\"issuer\":\"fixture-firm\",\"schema_version\":1,\"scope\":{\"binding\":{\"account\":{\"account_id\":\"fixture-a\",\"broker_id\":\"fixture\",\"environment\":\"offline\",\"schema_version\":1,\"server_id\":\"fixture\"},\"purchased_at\":\"2026-01-04T12:00:00Z\",\"schema_version\":1,\"scope\":{\"addons\":[],\"currency\":\"USD\",\"firm\":\"fixture-firm\",\"nominal_size\":\"1000\",\"program\":\"example\",\"region\":\"fixture-region\",\"schema_version\":1,\"stage\":\"example-stage\",\"tier\":\"example-tier\",\"vendor\":\"fixture-vendor\"}},\"cohort\":{\"cohort_id\":\"fixture-cohort\",\"purchased\":{\"end\":\"2026-01-05T12:00:00Z\",\"schema_version\":1,\"start\":\"2026-01-04T12:00:00Z\"},\"schema_version\":1},\"schema_version\":1}}",
+    "schema_version": 1
+  },
+  "CoverageManifest": {
+    "effective": {
+      "end": null,
+      "schema_version": 1,
+      "start": "2026-01-05T12:00:00Z"
+    },
+    "manifest_id": "fixture-required-rules",
+    "requirements": [
+      {
+        "family": "drawdown",
+        "rule_id": "fixture-overall-dd",
+        "rule_type": "overall_drawdown",
+        "schema_version": 1
+      }
+    ],
+    "schema_version": 1,
+    "scope": {
+      "binding": {
+        "account": {
+          "account_id": "fixture-a",
+          "broker_id": "fixture",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture"
+        },
+        "purchased_at": "2026-01-04T12:00:00Z",
+        "schema_version": 1,
+        "scope": {
+          "addons": [],
+          "currency": "USD",
+          "firm": "fixture-firm",
+          "nominal_size": "1000",
+          "program": "example",
+          "region": "fixture-region",
+          "schema_version": 1,
+          "stage": "example-stage",
+          "tier": "example-tier",
+          "vendor": "fixture-vendor"
+        }
+      },
+      "cohort": {
+        "cohort_id": "fixture-cohort",
+        "purchased": {
+          "end": "2026-01-05T12:00:00Z",
+          "schema_version": 1,
+          "start": "2026-01-04T12:00:00Z"
+        },
+        "schema_version": 1
+      },
+      "schema_version": 1
+    }
+  },
+  "EvaluationInput": {
+    "behaviors": [],
+    "cycles": [],
+    "equity": [
+      {
+        "cash_flow": "0",
+        "currency": "USD",
+        "event_at": "2026-01-05T12:00:00Z",
+        "fees": "0",
+        "floating_pnl": "0",
+        "gross_balance": "1000",
+        "received_at": "2026-01-05T12:00:00Z",
+        "schema_version": 1,
+        "scope": {
+          "binding": {
+            "account": {
+              "account_id": "fixture-a",
+              "broker_id": "fixture",
+              "environment": "offline",
+              "schema_version": 1,
+              "server_id": "fixture"
+            },
+            "purchased_at": "2026-01-04T12:00:00Z",
+            "schema_version": 1,
+            "scope": {
+              "addons": [],
+              "currency": "USD",
+              "firm": "fixture-firm",
+              "nominal_size": "1000",
+              "program": "example",
+              "region": "fixture-region",
+              "schema_version": 1,
+              "stage": "example-stage",
+              "tier": "example-tier",
+              "vendor": "fixture-vendor"
+            }
+          },
+          "cohort": {
+            "cohort_id": "fixture-cohort",
+            "purchased": {
+              "end": "2026-01-05T12:00:00Z",
+              "schema_version": 1,
+              "start": "2026-01-04T12:00:00Z"
+            },
+            "schema_version": 1
+          },
+          "schema_version": 1
+        },
+        "sequence": 1
+      }
+    ],
+    "exposures": [],
+    "known_at": "2026-01-05T12:00:00Z",
+    "max_equity_age_seconds": 60,
+    "measurements": [],
+    "news": [],
+    "observed_at": "2026-01-05T12:00:00Z",
+    "opened_at": "2026-01-05T12:00:00Z",
+    "schema_version": 1,
+    "scope": {
+      "binding": {
+        "account": {
+          "account_id": "fixture-a",
+          "broker_id": "fixture",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture"
+        },
+        "purchased_at": "2026-01-04T12:00:00Z",
+        "schema_version": 1,
+        "scope": {
+          "addons": [],
+          "currency": "USD",
+          "firm": "fixture-firm",
+          "nominal_size": "1000",
+          "program": "example",
+          "region": "fixture-region",
+          "schema_version": 1,
+          "stage": "example-stage",
+          "tier": "example-tier",
+          "vendor": "fixture-vendor"
+        }
+      },
+      "cohort": {
+        "cohort_id": "fixture-cohort",
+        "purchased": {
+          "end": "2026-01-05T12:00:00Z",
+          "schema_version": 1,
+          "start": "2026-01-04T12:00:00Z"
+        },
+        "schema_version": 1
+      },
+      "schema_version": 1
+    }
+  },
+  "PolicyChange": {
+    "action": "publish",
+    "baseline_digest": null,
+    "change_id": "fixture-publish",
+    "draft_digest": "6f54fdbe996e2d4261a7bd45f1133b83f4bba3cca899cab6c1c99a7252f6255e",
+    "effective_at": "2026-01-05T12:00:00Z",
+    "predecessor": null,
+    "proposer": "fixture-proposer",
+    "rollback_target": null,
+    "schema_version": 1,
+    "scope": {
+      "binding": {
+        "account": {
+          "account_id": "fixture-a",
+          "broker_id": "fixture",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture"
+        },
+        "purchased_at": "2026-01-04T12:00:00Z",
+        "schema_version": 1,
+        "scope": {
+          "addons": [],
+          "currency": "USD",
+          "firm": "fixture-firm",
+          "nominal_size": "1000",
+          "program": "example",
+          "region": "fixture-region",
+          "schema_version": 1,
+          "stage": "example-stage",
+          "tier": "example-tier",
+          "vendor": "fixture-vendor"
+        }
+      },
+      "cohort": {
+        "cohort_id": "fixture-cohort",
+        "purchased": {
+          "end": "2026-01-05T12:00:00Z",
+          "schema_version": 1,
+          "start": "2026-01-04T12:00:00Z"
+        },
+        "schema_version": 1
+      },
+      "schema_version": 1
+    }
+  },
+  "PolicyDraft": {
+    "author": "fixture-proposer",
+    "baseline_digest": null,
+    "draft_id": "fixture-manual-draft",
+    "entries": [
+      {
+        "claim": {
+          "check": {
+            "anchor_basis": "equity",
+            "basis": "equity",
+            "breach_when": "ge",
+            "cash_flow": "neutralize",
+            "fees": "net",
+            "limit": {
+              "amount": "50.125",
+              "currency": "USD",
+              "schema_version": 1,
+              "unit": "cash"
+            },
+            "period": "overall",
+            "reset": null,
+            "schema_version": 1,
+            "tracking": "static",
+            "type": "drawdown"
+          },
+          "provider_consequence": "hard_breach",
+          "schema_version": 1,
+          "state": "known"
+        },
+        "evidence": {
+          "capture_digest": "61c410085f3eed991d33ed53baf2cbdbac12d0e3e94694485ed635013fcf70fd",
+          "locator": "example-section-1",
+          "schema_version": 1
+        },
+        "provenance": "user_attested",
+        "requirement": {
+          "family": "drawdown",
+          "rule_id": "fixture-overall-dd",
+          "rule_type": "overall_drawdown",
+          "schema_version": 1
+        },
+        "schema_version": 1
+      }
+    ],
+    "interval": {
+      "end": null,
+      "schema_version": 1,
+      "start": "2026-01-05T12:00:00Z"
+    },
+    "manifest_digest": "1960a8f24ec68f53e8a8e8fa1ab7076e7c7c4ba5260286de3cf552d478bb768d",
+    "mode": "manual",
+    "previous_draft": null,
+    "schema_version": 1,
+    "scope": {
+      "binding": {
+        "account": {
+          "account_id": "fixture-a",
+          "broker_id": "fixture",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture"
+        },
+        "purchased_at": "2026-01-04T12:00:00Z",
+        "schema_version": 1,
+        "scope": {
+          "addons": [],
+          "currency": "USD",
+          "firm": "fixture-firm",
+          "nominal_size": "1000",
+          "program": "example",
+          "region": "fixture-region",
+          "schema_version": 1,
+          "stage": "example-stage",
+          "tier": "example-tier",
+          "vendor": "fixture-vendor"
+        }
+      },
+      "cohort": {
+        "cohort_id": "fixture-cohort",
+        "purchased": {
+          "end": "2026-01-05T12:00:00Z",
+          "schema_version": 1,
+          "start": "2026-01-04T12:00:00Z"
+        },
+        "schema_version": 1
+      },
+      "schema_version": 1
+    }
+  },
+  "PolicyRevision": {
+    "approval_digest": "bed268ed68bdeb640ea1f3a73439e590e96d2bec9488303a6ae261d657ad4159",
+    "authorizes_new_risk": false,
+    "change": {
+      "action": "publish",
+      "baseline_digest": null,
+      "change_id": "fixture-publish",
+      "draft_digest": "6f54fdbe996e2d4261a7bd45f1133b83f4bba3cca899cab6c1c99a7252f6255e",
+      "effective_at": "2026-01-05T12:00:00Z",
+      "predecessor": null,
+      "proposer": "fixture-proposer",
+      "rollback_target": null,
+      "schema_version": 1,
+      "scope": {
+        "binding": {
+          "account": {
+            "account_id": "fixture-a",
+            "broker_id": "fixture",
+            "environment": "offline",
+            "schema_version": 1,
+            "server_id": "fixture"
+          },
+          "purchased_at": "2026-01-04T12:00:00Z",
+          "schema_version": 1,
+          "scope": {
+            "addons": [],
+            "currency": "USD",
+            "firm": "fixture-firm",
+            "nominal_size": "1000",
+            "program": "example",
+            "region": "fixture-region",
+            "schema_version": 1,
+            "stage": "example-stage",
+            "tier": "example-tier",
+            "vendor": "fixture-vendor"
+          }
+        },
+        "cohort": {
+          "cohort_id": "fixture-cohort",
+          "purchased": {
+            "end": "2026-01-05T12:00:00Z",
+            "schema_version": 1,
+            "start": "2026-01-04T12:00:00Z"
+          },
+          "schema_version": 1
+        },
+        "schema_version": 1
+      }
+    },
+    "draft": {
+      "author": "fixture-proposer",
+      "baseline_digest": null,
+      "draft_id": "fixture-manual-draft",
+      "entries": [
+        {
+          "claim": {
+            "check": {
+              "anchor_basis": "equity",
+              "basis": "equity",
+              "breach_when": "ge",
+              "cash_flow": "neutralize",
+              "fees": "net",
+              "limit": {
+                "amount": "50.125",
+                "currency": "USD",
+                "schema_version": 1,
+                "unit": "cash"
+              },
+              "period": "overall",
+              "reset": null,
+              "schema_version": 1,
+              "tracking": "static",
+              "type": "drawdown"
+            },
+            "provider_consequence": "hard_breach",
+            "schema_version": 1,
+            "state": "known"
+          },
+          "evidence": {
+            "capture_digest": "61c410085f3eed991d33ed53baf2cbdbac12d0e3e94694485ed635013fcf70fd",
+            "locator": "example-section-1",
+            "schema_version": 1
+          },
+          "provenance": "user_attested",
+          "requirement": {
+            "family": "drawdown",
+            "rule_id": "fixture-overall-dd",
+            "rule_type": "overall_drawdown",
+            "schema_version": 1
+          },
+          "schema_version": 1
+        }
+      ],
+      "interval": {
+        "end": null,
+        "schema_version": 1,
+        "start": "2026-01-05T12:00:00Z"
+      },
+      "manifest_digest": "1960a8f24ec68f53e8a8e8fa1ab7076e7c7c4ba5260286de3cf552d478bb768d",
+      "mode": "manual",
+      "previous_draft": null,
+      "schema_version": 1,
+      "scope": {
+        "binding": {
+          "account": {
+            "account_id": "fixture-a",
+            "broker_id": "fixture",
+            "environment": "offline",
+            "schema_version": 1,
+            "server_id": "fixture"
+          },
+          "purchased_at": "2026-01-04T12:00:00Z",
+          "schema_version": 1,
+          "scope": {
+            "addons": [],
+            "currency": "USD",
+            "firm": "fixture-firm",
+            "nominal_size": "1000",
+            "program": "example",
+            "region": "fixture-region",
+            "schema_version": 1,
+            "stage": "example-stage",
+            "tier": "example-tier",
+            "vendor": "fixture-vendor"
+          }
+        },
+        "cohort": {
+          "cohort_id": "fixture-cohort",
+          "purchased": {
+            "end": "2026-01-05T12:00:00Z",
+            "schema_version": 1,
+            "start": "2026-01-04T12:00:00Z"
+          },
+          "schema_version": 1
+        },
+        "schema_version": 1
+      }
+    },
+    "known_at": "2026-01-05T12:00:00Z",
+    "schema_version": 1
+  },
+  "PolicyScope": {
+    "binding": {
+      "account": {
+        "account_id": "fixture-a",
+        "broker_id": "fixture",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture"
+      },
+      "purchased_at": "2026-01-04T12:00:00Z",
+      "schema_version": 1,
+      "scope": {
+        "addons": [],
+        "currency": "USD",
+        "firm": "fixture-firm",
+        "nominal_size": "1000",
+        "program": "example",
+        "region": "fixture-region",
+        "schema_version": 1,
+        "stage": "example-stage",
+        "tier": "example-tier",
+        "vendor": "fixture-vendor"
+      }
+    },
+    "cohort": {
+      "cohort_id": "fixture-cohort",
+      "purchased": {
+        "end": "2026-01-05T12:00:00Z",
+        "schema_version": 1,
+        "start": "2026-01-04T12:00:00Z"
+      },
+      "schema_version": 1
+    },
+    "schema_version": 1
+  },
+  "RetainedExcerpt": {
+    "clauses": [
+      {
+        "claim": {
+          "check": {
+            "anchor_basis": "equity",
+            "basis": "equity",
+            "breach_when": "ge",
+            "cash_flow": "neutralize",
+            "fees": "net",
+            "limit": {
+              "amount": "50.125",
+              "currency": "USD",
+              "schema_version": 1,
+              "unit": "cash"
+            },
+            "period": "overall",
+            "reset": null,
+            "schema_version": 1,
+            "tracking": "static",
+            "type": "drawdown"
+          },
+          "provider_consequence": "hard_breach",
+          "schema_version": 1,
+          "state": "known"
+        },
+        "field": "fixture-overall-dd",
+        "locator": "example-section-1",
+        "schema_version": 1
+      }
+    ],
+    "issuer": "fixture-firm",
+    "schema_version": 1,
+    "scope": {
+      "binding": {
+        "account": {
+          "account_id": "fixture-a",
+          "broker_id": "fixture",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture"
+        },
+        "purchased_at": "2026-01-04T12:00:00Z",
+        "schema_version": 1,
+        "scope": {
+          "addons": [],
+          "currency": "USD",
+          "firm": "fixture-firm",
+          "nominal_size": "1000",
+          "program": "example",
+          "region": "fixture-region",
+          "schema_version": 1,
+          "stage": "example-stage",
+          "tier": "example-tier",
+          "vendor": "fixture-vendor"
+        }
+      },
+      "cohort": {
+        "cohort_id": "fixture-cohort",
+        "purchased": {
+          "end": "2026-01-05T12:00:00Z",
+          "schema_version": 1,
+          "start": "2026-01-04T12:00:00Z"
+        },
+        "schema_version": 1
+      },
+      "schema_version": 1
+    }
+  },
+  "ReviewApproval": {
+    "approval_id": "fixture-approval",
+    "expires_at": "2026-01-06T12:00:00Z",
+    "issued_at": "2026-01-05T12:00:00Z",
+    "kind": "review_approval",
+    "provenance": "synthetic_fixture",
+    "request_digest": "881085776868b3fdd809e3f260e0fc5f242e79b2376772141bdd67b5cd6d39b1",
+    "reviewer": "fixture-reviewer",
+    "schema_version": 1,
+    "scope_digest": "d036022151b239ce87689a09df17a4d7232ab6b1726fbb1d36733769e7913821"
+  },
+  "SourceAuthority": {
+    "authority_id": "fixture-agreement",
+    "destination": null,
+    "effective": {
+      "end": null,
+      "schema_version": 1,
+      "start": "2026-01-04T12:00:00Z"
+    },
+    "issuer": "fixture-firm",
+    "kind": "account_agreement",
+    "permitted_content": "91f00ce10e31ba94b33e8fc0ac4f0687adba328f27eb9317c8a055c626cdaaa1",
+    "retention": "synthetic_excerpt_permitted",
+    "schema_version": 1,
+    "scope": {
+      "binding": {
+        "account": {
+          "account_id": "fixture-a",
+          "broker_id": "fixture",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture"
+        },
+        "purchased_at": "2026-01-04T12:00:00Z",
+        "schema_version": 1,
+        "scope": {
+          "addons": [],
+          "currency": "USD",
+          "firm": "fixture-firm",
+          "nominal_size": "1000",
+          "program": "example",
+          "region": "fixture-region",
+          "schema_version": 1,
+          "stage": "example-stage",
+          "tier": "example-tier",
+          "vendor": "fixture-vendor"
+        }
+      },
+      "cohort": {
+        "cohort_id": "fixture-cohort",
+        "purchased": {
+          "end": "2026-01-05T12:00:00Z",
+          "schema_version": 1,
+          "start": "2026-01-04T12:00:00Z"
+        },
+        "schema_version": 1
+      },
+      "schema_version": 1
+    }
+  },
+  "UnsupportedClaim": {
+    "check": {
+      "capability": "highwater_lock",
+      "reason": "Provider-specific lock condition requires additional evidence",
+      "required_version": 2,
+      "schema_version": 1,
+      "type": "unsupported"
+    },
+    "provider_consequence": null,
+    "schema_version": 1,
+    "state": "unsupported"
+  },
+  "ValidatedSize": {
+    "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "quantity": "0.125",
+    "schema_version": 1,
+    "units": "lots"
+  }
+}

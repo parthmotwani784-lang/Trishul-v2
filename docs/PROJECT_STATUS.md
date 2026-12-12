@@ -335,3 +335,35 @@ generator check verified the schema and 13 examples.
 ## P6.5B acceptance and C authorization
 Owner accepted P6.5B offline foundation only; PR9 head e8db622da73b59966690d331f8e18b5fd41c95d6, CI 49026783294 283 tests each OS, merge 41cf6f18900b93a29dbb8c9ff6ab715d5246dd12. Authorize P6.5C deterministic evaluator and manual/automatic/hybrid account rule configuration backend only. Mandatory completeness, evidence binding, source authority, revision transitions, fractional lots, compatibility units/account identity and rejected approval audit corrections required. Production authentication/signing and storage resilience remain gates before operational activation. Preserve 11-firm scope, Scrapling candidate in D, 146 unapproved observations, P3-D, pre-P8 storage performance, independent protective authority, manual approval and all prior gates. D/E/P7 separately authorized; dashboard P13.
 Manual account policies support explicit enabled/disabled/unknown, account-specific verified terms and stricter internal constraints; automatic/manual/hybrid modes share deterministic evaluator. No silent loosening or omission. See CURRENT_TASK for exact scope.
+
+
+## 2026-12-13 Phase 6.5C evaluator and account policy delivery
+
+Branch `phase-065c-rule-evaluator` adds the versioned rule-policy contracts,
+offline evaluator, synthetic policy store and manual, automatic and hybrid
+configuration API. The draft, source, capture, coverage, approval and
+revision paths bind exact account scope. Phase 6.5B archived evidence
+remains readable. Phase 4–6 runtime contracts, risk authority and the
+dependency lock were preserved.
+
+The [specification](specifications/PHASE_06_5C_RULE_POLICY.md) describes
+verification, parity, schema versioning and rollback. The research matrix
+covers all 146 observations and 20 families. Of the 83 observations for the
+11 selected firms, 40 contain supported primitives, 33 require unsupported
+semantics, and 10 remain unknown. The 63 remaining observations stay
+inactive. All observations remain unapproved.
+
+Merged authorization baseline `ca25653637a4fa4d39128ed2f00eba3beaf2df15`
+passed 283 local offline installed-wheel tests with zero skips. Delivery
+passed 331 with zero skips, including 48 new cases. Ruff, strict mypy,
+import boundaries, hashed binary-only installation, empty-wheelhouse
+rejection, reproducible wheel builds, installed schemas and canonical
+examples passed. Fresh Windows checkout checks preserved the generated
+JSON bytes. The exact commit and hosted Windows and Linux acceptance
+evidence are recorded on the draft pull request.
+
+SQLite remains an offline candidate. Private account terms, production
+identity, signatures, key custody, tamper resistance, backup recovery and
+storage performance require separate proof. Advance only after independent
+review and owner acceptance. Phase 6.5D, E, Guardian, the dashboard, Phase
+3-D and pre-Phase-8 storage performance remain separate gates.

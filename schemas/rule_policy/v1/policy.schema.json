@@ -1,0 +1,2820 @@
+{
+  "$defs": {
+    "AccountBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/AccountIdentity"
+        },
+        "purchased_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Purchased At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/ProductScope"
+        }
+      },
+      "required": [
+        "schema_version",
+        "account",
+        "scope",
+        "purchased_at"
+      ],
+      "title": "AccountBinding",
+      "type": "object"
+    },
+    "AccountIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Account Id",
+          "type": "string"
+        },
+        "broker_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Broker Id",
+          "type": "string"
+        },
+        "environment": {
+          "enum": [
+            "offline",
+            "demo",
+            "live"
+          ],
+          "title": "Environment",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "server_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Server Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "environment",
+        "broker_id",
+        "server_id",
+        "account_id"
+      ],
+      "title": "AccountIdentity",
+      "type": "object"
+    },
+    "Assessment": {
+      "additionalProperties": false,
+      "properties": {
+        "capability_version": {
+          "exclusiveMinimum": 0,
+          "title": "Capability Version",
+          "type": "integer"
+        },
+        "evidence_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Evidence Digest",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "provider",
+            "user_attested",
+            "internal_limit",
+            "missing"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "pass",
+            "breach",
+            "unknown",
+            "unsupported",
+            "not_applicable"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "provider_consequence": {
+          "anyOf": [
+            {
+              "enum": [
+                "hard_breach",
+                "soft_pause",
+                "deny_order",
+                "review",
+                "none"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider Consequence"
+        },
+        "reason": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Reason",
+          "type": "string"
+        },
+        "rule_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "rule_id",
+        "origin",
+        "capability_version",
+        "outcome",
+        "provider_consequence",
+        "evidence_digest",
+        "reason"
+      ],
+      "title": "Assessment",
+      "type": "object"
+    },
+    "BaselinePolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "baseline_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Baseline Id",
+          "type": "string"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/PolicyRule"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "title": "Entries",
+          "type": "array"
+        },
+        "interval": {
+          "$ref": "#/$defs/Interval"
+        },
+        "manifest_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Manifest Digest",
+          "type": "string"
+        },
+        "proposer": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Proposer",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        }
+      },
+      "required": [
+        "schema_version",
+        "baseline_id",
+        "scope",
+        "manifest_digest",
+        "interval",
+        "proposer",
+        "entries"
+      ],
+      "title": "BaselinePolicy",
+      "type": "object"
+    },
+    "BehaviorFact": {
+      "additionalProperties": false,
+      "properties": {
+        "behavior": {
+          "enum": [
+            "session",
+            "instrument",
+            "automation",
+            "copy",
+            "hedge",
+            "overnight",
+            "weekend"
+          ],
+          "title": "Behavior",
+          "type": "string"
+        },
+        "evidence_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Evidence Digest",
+          "type": "string"
+        },
+        "fresh_until": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Fresh Until",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "occurs": {
+          "title": "Occurs",
+          "type": "boolean"
+        },
+        "received_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Received At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        },
+        "target": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "behavior",
+        "target",
+        "occurs",
+        "observed_at",
+        "received_at",
+        "fresh_until",
+        "evidence_digest"
+      ],
+      "title": "BehaviorFact",
+      "type": "object"
+    },
+    "CaptureExcerpt": {
+      "additionalProperties": false,
+      "properties": {
+        "authority_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Authority Digest",
+          "type": "string"
+        },
+        "content_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "destination": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "pattern": "^https://[A-Za-z0-9][A-Za-z0-9.-]*(?::443)?(?:[/?#][^\\s]*)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Destination"
+        },
+        "fresh_until": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Fresh Until",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "received_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Received At",
+          "type": "string"
+        },
+        "retained_ascii": {
+          "maxLength": 65536,
+          "minLength": 1,
+          "title": "Retained Ascii",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "authority_digest",
+        "destination",
+        "observed_at",
+        "received_at",
+        "fresh_until",
+        "content_sha256",
+        "retained_ascii"
+      ],
+      "title": "CaptureExcerpt",
+      "type": "object"
+    },
+    "Clause": {
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "$ref": "#/$defs/RuleClaim"
+        },
+        "field": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Field",
+          "type": "string"
+        },
+        "locator": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Locator",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "locator",
+        "field",
+        "claim"
+      ],
+      "title": "Clause",
+      "type": "object"
+    },
+    "Cohort": {
+      "additionalProperties": false,
+      "properties": {
+        "cohort_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Cohort Id",
+          "type": "string"
+        },
+        "purchased": {
+          "$ref": "#/$defs/Interval"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "cohort_id",
+        "purchased"
+      ],
+      "title": "Cohort",
+      "type": "object"
+    },
+    "Compatibility": {
+      "additionalProperties": false,
+      "properties": {
+        "actual_headroom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "authorizes_new_risk": {
+          "const": false,
+          "title": "Authorizes New Risk",
+          "type": "boolean"
+        },
+        "order_risk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        },
+        "selected_size": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ValidatedSize"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "accept",
+            "resize",
+            "reject",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "strategy": {
+          "$ref": "#/$defs/StrategyIdentity"
+        },
+        "stress_drawdown": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "validated_sizes": {
+          "items": {
+            "$ref": "#/$defs/ValidatedSize"
+          },
+          "title": "Validated Sizes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "strategy",
+        "status",
+        "stress_drawdown",
+        "actual_headroom",
+        "order_risk",
+        "validated_sizes",
+        "selected_size",
+        "authorizes_new_risk"
+      ],
+      "title": "Compatibility",
+      "type": "object"
+    },
+    "ConsistencyCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "breach_when": {
+          "enum": [
+            "ge",
+            "gt"
+          ],
+          "title": "Breach When",
+          "type": "string"
+        },
+        "cycle": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Cycle",
+          "type": "string"
+        },
+        "limit": {
+          "$ref": "#/$defs/Rate"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "type": {
+          "const": "consistency",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "limit",
+        "cycle",
+        "breach_when"
+      ],
+      "title": "ConsistencyCheck",
+      "type": "object"
+    },
+    "CoverageManifest": {
+      "additionalProperties": false,
+      "properties": {
+        "effective": {
+          "$ref": "#/$defs/Interval"
+        },
+        "manifest_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Manifest Id",
+          "type": "string"
+        },
+        "requirements": {
+          "items": {
+            "$ref": "#/$defs/Requirement"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "title": "Requirements",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        }
+      },
+      "required": [
+        "schema_version",
+        "manifest_id",
+        "scope",
+        "effective",
+        "requirements"
+      ],
+      "title": "CoverageManifest",
+      "type": "object"
+    },
+    "CycleEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "completed_days": {
+          "items": {
+            "$ref": "#/$defs/ProfitDay"
+          },
+          "maxItems": 3660,
+          "title": "Completed Days",
+          "type": "array"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "cycle": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Cycle",
+          "type": "string"
+        },
+        "fresh_until": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Fresh Until",
+          "type": "string"
+        },
+        "journal_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Journal Digest",
+          "type": "string"
+        },
+        "opened_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Opened At",
+          "type": "string"
+        },
+        "received_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Received At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        },
+        "through": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Through",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "cycle",
+        "currency",
+        "completed_days",
+        "opened_at",
+        "through",
+        "received_at",
+        "fresh_until",
+        "complete",
+        "journal_digest"
+      ],
+      "title": "CycleEvidence",
+      "type": "object"
+    },
+    "DrawdownCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor_basis": {
+          "enum": [
+            "balance",
+            "equity",
+            "higher_balance_equity"
+          ],
+          "title": "Anchor Basis",
+          "type": "string"
+        },
+        "basis": {
+          "enum": [
+            "balance",
+            "equity",
+            "higher_balance_equity"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "breach_when": {
+          "enum": [
+            "ge",
+            "gt"
+          ],
+          "title": "Breach When",
+          "type": "string"
+        },
+        "cash_flow": {
+          "enum": [
+            "include",
+            "neutralize"
+          ],
+          "title": "Cash Flow",
+          "type": "string"
+        },
+        "fees": {
+          "enum": [
+            "gross",
+            "net"
+          ],
+          "title": "Fees",
+          "type": "string"
+        },
+        "limit": {
+          "discriminator": {
+            "mapping": {
+              "cash": "#/$defs/Money",
+              "fraction": "#/$defs/Rate"
+            },
+            "propertyName": "unit"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "$ref": "#/$defs/Rate"
+            }
+          ],
+          "title": "Limit"
+        },
+        "period": {
+          "enum": [
+            "daily",
+            "overall"
+          ],
+          "title": "Period",
+          "type": "string"
+        },
+        "reset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResetClock"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "tracking": {
+          "enum": [
+            "static",
+            "intraday",
+            "end_of_day"
+          ],
+          "title": "Tracking",
+          "type": "string"
+        },
+        "type": {
+          "const": "drawdown",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "period",
+        "tracking",
+        "basis",
+        "anchor_basis",
+        "limit",
+        "breach_when",
+        "reset",
+        "fees",
+        "cash_flow"
+      ],
+      "title": "DrawdownCheck",
+      "type": "object"
+    },
+    "EquityPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "cash_flow": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cash Flow"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "event_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Event At",
+          "type": "string"
+        },
+        "fees": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fees"
+        },
+        "floating_pnl": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Floating Pnl"
+        },
+        "gross_balance": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gross Balance"
+        },
+        "received_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Received At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        },
+        "sequence": {
+          "exclusiveMinimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "sequence",
+        "scope",
+        "currency",
+        "event_at",
+        "received_at",
+        "gross_balance",
+        "floating_pnl",
+        "fees",
+        "cash_flow"
+      ],
+      "title": "EquityPoint",
+      "type": "object"
+    },
+    "EvaluationInput": {
+      "additionalProperties": false,
+      "properties": {
+        "behaviors": {
+          "items": {
+            "$ref": "#/$defs/BehaviorFact"
+          },
+          "maxItems": 1000,
+          "title": "Behaviors",
+          "type": "array"
+        },
+        "cycles": {
+          "items": {
+            "$ref": "#/$defs/CycleEvidence"
+          },
+          "maxItems": 100,
+          "title": "Cycles",
+          "type": "array"
+        },
+        "equity": {
+          "items": {
+            "$ref": "#/$defs/EquityPoint"
+          },
+          "maxItems": 50000,
+          "title": "Equity",
+          "type": "array"
+        },
+        "exposures": {
+          "items": {
+            "$ref": "#/$defs/GroupedExposure"
+          },
+          "maxItems": 100,
+          "title": "Exposures",
+          "type": "array"
+        },
+        "known_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Known At",
+          "type": "string"
+        },
+        "max_equity_age_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 86400,
+          "title": "Max Equity Age Seconds",
+          "type": "integer"
+        },
+        "measurements": {
+          "items": {
+            "$ref": "#/$defs/MeasuredValue"
+          },
+          "maxItems": 1000,
+          "title": "Measurements",
+          "type": "array"
+        },
+        "news": {
+          "items": {
+            "$ref": "#/$defs/NewsEvidence"
+          },
+          "maxItems": 100,
+          "title": "News",
+          "type": "array"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "opened_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Opened At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "observed_at",
+        "known_at",
+        "opened_at",
+        "max_equity_age_seconds",
+        "equity",
+        "measurements",
+        "exposures",
+        "behaviors",
+        "cycles",
+        "news"
+      ],
+      "title": "EvaluationInput",
+      "type": "object"
+    },
+    "EventWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "after_seconds": {
+          "minimum": 0,
+          "title": "After Seconds",
+          "type": "integer"
+        },
+        "applies_to": {
+          "items": {
+            "enum": [
+              "entry",
+              "exit",
+              "pending_order",
+              "modification",
+              "open_position"
+            ],
+            "type": "string"
+          },
+          "title": "Applies To",
+          "type": "array"
+        },
+        "before_seconds": {
+          "minimum": 0,
+          "title": "Before Seconds",
+          "type": "integer"
+        },
+        "end_included": {
+          "title": "End Included",
+          "type": "boolean"
+        },
+        "event": {
+          "enum": [
+            "news_release",
+            "speech",
+            "market_close",
+            "position_open",
+            "last_trade",
+            "session_end"
+          ],
+          "title": "Event",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "start_included": {
+          "title": "Start Included",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "event_window",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "event",
+        "before_seconds",
+        "after_seconds",
+        "start_included",
+        "end_included",
+        "applies_to"
+      ],
+      "title": "EventWindow",
+      "type": "object"
+    },
+    "EvidenceLink": {
+      "additionalProperties": false,
+      "properties": {
+        "capture_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Capture Digest",
+          "type": "string"
+        },
+        "locator": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Locator",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "capture_digest",
+        "locator"
+      ],
+      "title": "EvidenceLink",
+      "type": "object"
+    },
+    "ExposureMember": {
+      "additionalProperties": false,
+      "properties": {
+        "attribution_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Attribution Digest",
+          "type": "string"
+        },
+        "cash": {
+          "$ref": "#/$defs/Money"
+        },
+        "group": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Group",
+          "type": "string"
+        },
+        "obligation": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Obligation",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "obligation",
+        "group",
+        "cash",
+        "attribution_digest"
+      ],
+      "title": "ExposureMember",
+      "type": "object"
+    },
+    "GroupedExposure": {
+      "additionalProperties": false,
+      "properties": {
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "fresh_until": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Fresh Until",
+          "type": "string"
+        },
+        "group": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Group",
+          "type": "string"
+        },
+        "members": {
+          "items": {
+            "$ref": "#/$defs/ExposureMember"
+          },
+          "maxItems": 4000,
+          "title": "Members",
+          "type": "array"
+        },
+        "membership_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Membership Digest",
+          "type": "string"
+        },
+        "metric": {
+          "enum": [
+            "trade_risk",
+            "day_risk",
+            "idea_risk",
+            "portfolio_risk"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "received_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Received At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "metric",
+        "group",
+        "currency",
+        "observed_at",
+        "received_at",
+        "fresh_until",
+        "complete",
+        "membership_digest",
+        "members"
+      ],
+      "title": "GroupedExposure",
+      "type": "object"
+    },
+    "Interval": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "start": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "start",
+        "end"
+      ],
+      "title": "Interval",
+      "type": "object"
+    },
+    "Lots": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Amount",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "unit": {
+          "const": "lots",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "unit",
+        "amount"
+      ],
+      "title": "Lots",
+      "type": "object"
+    },
+    "MeasuredValue": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Currency"
+        },
+        "events_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Events Digest",
+          "type": "string"
+        },
+        "fresh_until": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Fresh Until",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "received_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Received At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        },
+        "target": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "topic": {
+          "enum": [
+            "trade_risk",
+            "day_risk",
+            "idea_risk",
+            "portfolio_risk",
+            "lots",
+            "contracts",
+            "positions",
+            "profit_target",
+            "inactivity_seconds",
+            "payout",
+            "qualifying_days",
+            "custom"
+          ],
+          "title": "Topic",
+          "type": "string"
+        },
+        "unit": {
+          "enum": [
+            "cash",
+            "lots",
+            "contracts",
+            "positions",
+            "days",
+            "seconds"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "topic",
+        "target",
+        "unit",
+        "currency",
+        "value",
+        "events_digest",
+        "observed_at",
+        "received_at",
+        "fresh_until"
+      ],
+      "title": "MeasuredValue",
+      "type": "object"
+    },
+    "MeasurementCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "breach_when": {
+          "enum": [
+            "lt",
+            "le",
+            "eq",
+            "ge",
+            "gt"
+          ],
+          "title": "Breach When",
+          "type": "string"
+        },
+        "limit": {
+          "discriminator": {
+            "mapping": {
+              "cash": "#/$defs/Money",
+              "contracts": "#/$defs/QuantityCount",
+              "days": "#/$defs/QuantityCount",
+              "fraction": "#/$defs/Rate",
+              "lots": "#/$defs/Lots",
+              "positions": "#/$defs/QuantityCount",
+              "seconds": "#/$defs/QuantityCount"
+            },
+            "propertyName": "unit"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "$ref": "#/$defs/Rate"
+            },
+            {
+              "$ref": "#/$defs/Lots"
+            },
+            {
+              "$ref": "#/$defs/QuantityCount"
+            }
+          ],
+          "title": "Limit"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "target": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "topic": {
+          "enum": [
+            "trade_risk",
+            "day_risk",
+            "idea_risk",
+            "portfolio_risk",
+            "lots",
+            "contracts",
+            "positions",
+            "profit_target",
+            "inactivity_seconds",
+            "payout",
+            "qualifying_days",
+            "custom"
+          ],
+          "title": "Topic",
+          "type": "string"
+        },
+        "type": {
+          "const": "measurement",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "topic",
+        "target",
+        "limit",
+        "breach_when"
+      ],
+      "title": "MeasurementCheck",
+      "type": "object"
+    },
+    "Money": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Amount",
+          "type": "string"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "unit": {
+          "const": "cash",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "unit",
+        "currency",
+        "amount"
+      ],
+      "title": "Money",
+      "type": "object"
+    },
+    "NewsCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "calendar": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Calendar",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "target": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "type": {
+          "const": "news",
+          "title": "Type",
+          "type": "string"
+        },
+        "window": {
+          "$ref": "#/$defs/EventWindow"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "calendar",
+        "target",
+        "window"
+      ],
+      "title": "NewsCheck",
+      "type": "object"
+    },
+    "NewsEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "entry",
+            "exit",
+            "pending_order",
+            "modification",
+            "open_position"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "calendar": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Calendar",
+          "type": "string"
+        },
+        "calendar_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Calendar Digest",
+          "type": "string"
+        },
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Interval"
+        },
+        "event": {
+          "enum": [
+            "news_release",
+            "speech"
+          ],
+          "title": "Event",
+          "type": "string"
+        },
+        "event_times": {
+          "items": {
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+            "type": "string"
+          },
+          "maxItems": 2000,
+          "title": "Event Times",
+          "type": "array"
+        },
+        "fresh_until": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Fresh Until",
+          "type": "string"
+        },
+        "received_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Received At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        },
+        "target": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "calendar",
+        "target",
+        "event",
+        "action",
+        "event_times",
+        "coverage",
+        "received_at",
+        "fresh_until",
+        "complete",
+        "calendar_digest"
+      ],
+      "title": "NewsEvidence",
+      "type": "object"
+    },
+    "PermissionCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed": {
+          "title": "Allowed",
+          "type": "boolean"
+        },
+        "behavior": {
+          "enum": [
+            "session",
+            "instrument",
+            "automation",
+            "copy",
+            "hedge",
+            "overnight",
+            "weekend"
+          ],
+          "title": "Behavior",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "target": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "type": {
+          "const": "permission",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "behavior",
+        "target",
+        "allowed"
+      ],
+      "title": "PermissionCheck",
+      "type": "object"
+    },
+    "PolicyChange": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "publish",
+            "replace",
+            "revoke",
+            "rollback",
+            "approve_baseline"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "baseline_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Baseline Digest"
+        },
+        "change_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Change Id",
+          "type": "string"
+        },
+        "draft_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Draft Digest"
+        },
+        "effective_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Effective At",
+          "type": "string"
+        },
+        "predecessor": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Predecessor"
+        },
+        "proposer": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Proposer",
+          "type": "string"
+        },
+        "rollback_target": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rollback Target"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        }
+      },
+      "required": [
+        "schema_version",
+        "change_id",
+        "scope",
+        "proposer",
+        "action",
+        "draft_digest",
+        "baseline_digest",
+        "predecessor",
+        "rollback_target",
+        "effective_at"
+      ],
+      "title": "PolicyChange",
+      "type": "object"
+    },
+    "PolicyDraft": {
+      "additionalProperties": false,
+      "properties": {
+        "author": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Author",
+          "type": "string"
+        },
+        "baseline_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Baseline Digest"
+        },
+        "draft_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Draft Id",
+          "type": "string"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/PolicyRule"
+          },
+          "maxItems": 200,
+          "title": "Entries",
+          "type": "array"
+        },
+        "interval": {
+          "$ref": "#/$defs/Interval"
+        },
+        "manifest_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Manifest Digest",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "manual",
+            "automatic",
+            "hybrid"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "previous_draft": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Previous Draft"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        }
+      },
+      "required": [
+        "schema_version",
+        "draft_id",
+        "scope",
+        "manifest_digest",
+        "mode",
+        "baseline_digest",
+        "interval",
+        "author",
+        "previous_draft",
+        "entries"
+      ],
+      "title": "PolicyDraft",
+      "type": "object"
+    },
+    "PolicyEvaluation": {
+      "additionalProperties": false,
+      "properties": {
+        "assessments": {
+          "items": {
+            "$ref": "#/$defs/Assessment"
+          },
+          "title": "Assessments",
+          "type": "array"
+        },
+        "authorizes_new_risk": {
+          "const": false,
+          "title": "Authorizes New Risk",
+          "type": "boolean"
+        },
+        "blocks_new_risk": {
+          "title": "Blocks New Risk",
+          "type": "boolean"
+        },
+        "input_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Input Digest",
+          "type": "string"
+        },
+        "known_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Known At",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "policy_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Policy Digest"
+        },
+        "protective_authority": {
+          "const": "independent",
+          "title": "Protective Authority",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "observed_at",
+        "known_at",
+        "policy_digest",
+        "input_digest",
+        "assessments",
+        "blocks_new_risk",
+        "protective_authority",
+        "authorizes_new_risk"
+      ],
+      "title": "PolicyEvaluation",
+      "type": "object"
+    },
+    "PolicyRevision": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Approval Digest",
+          "type": "string"
+        },
+        "authorizes_new_risk": {
+          "const": false,
+          "title": "Authorizes New Risk",
+          "type": "boolean"
+        },
+        "change": {
+          "$ref": "#/$defs/PolicyChange"
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PolicyDraft"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "known_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Known At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "change",
+        "approval_digest",
+        "draft",
+        "known_at",
+        "authorizes_new_risk"
+      ],
+      "title": "PolicyRevision",
+      "type": "object"
+    },
+    "PolicyRule": {
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "$ref": "#/$defs/RuleClaim"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceLink"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provenance": {
+          "enum": [
+            "provider",
+            "user_attested",
+            "internal_limit"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "requirement": {
+          "$ref": "#/$defs/Requirement"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "requirement",
+        "claim",
+        "provenance",
+        "evidence"
+      ],
+      "title": "PolicyRule",
+      "type": "object"
+    },
+    "PolicyScope": {
+      "additionalProperties": false,
+      "properties": {
+        "binding": {
+          "$ref": "#/$defs/AccountBinding"
+        },
+        "cohort": {
+          "$ref": "#/$defs/Cohort"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "binding",
+        "cohort"
+      ],
+      "title": "PolicyScope",
+      "type": "object"
+    },
+    "ProductScope": {
+      "additionalProperties": false,
+      "properties": {
+        "addons": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Addons",
+          "type": "array"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "firm": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Firm",
+          "type": "string"
+        },
+        "nominal_size": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Nominal Size",
+          "type": "string"
+        },
+        "program": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Program",
+          "type": "string"
+        },
+        "region": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Region",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "stage": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Stage",
+          "type": "string"
+        },
+        "tier": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Tier",
+          "type": "string"
+        },
+        "vendor": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Vendor",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "firm",
+        "program",
+        "stage",
+        "tier",
+        "nominal_size",
+        "vendor",
+        "region",
+        "currency",
+        "addons"
+      ],
+      "title": "ProductScope",
+      "type": "object"
+    },
+    "ProfitDay": {
+      "additionalProperties": false,
+      "properties": {
+        "closes_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Closes At",
+          "type": "string"
+        },
+        "net_profit": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Net Profit",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "closes_at",
+        "net_profit"
+      ],
+      "title": "ProfitDay",
+      "type": "object"
+    },
+    "QualifyingDaysCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "cycle": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Cycle",
+          "type": "string"
+        },
+        "daily_profit": {
+          "$ref": "#/$defs/Money"
+        },
+        "minimum_days": {
+          "exclusiveMinimum": 0,
+          "title": "Minimum Days",
+          "type": "integer"
+        },
+        "qualifies_when": {
+          "enum": [
+            "ge",
+            "gt"
+          ],
+          "title": "Qualifies When",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "type": {
+          "const": "qualifying_days",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "cycle",
+        "daily_profit",
+        "qualifies_when",
+        "minimum_days"
+      ],
+      "title": "QualifyingDaysCheck",
+      "type": "object"
+    },
+    "QuantityCount": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "unit": {
+          "enum": [
+            "contracts",
+            "positions",
+            "days",
+            "seconds"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "unit",
+        "count"
+      ],
+      "title": "QuantityCount",
+      "type": "object"
+    },
+    "Rate": {
+      "additionalProperties": false,
+      "properties": {
+        "denominator": {
+          "enum": [
+            "anchor",
+            "initial_balance",
+            "cycle_net",
+            "positive_days"
+          ],
+          "title": "Denominator",
+          "type": "string"
+        },
+        "fraction": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Fraction",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "unit": {
+          "const": "fraction",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "unit",
+        "fraction",
+        "denominator"
+      ],
+      "title": "Rate",
+      "type": "object"
+    },
+    "Requirement": {
+      "additionalProperties": false,
+      "properties": {
+        "family": {
+          "enum": [
+            "drawdown",
+            "evaluation",
+            "position_risk",
+            "portfolio_risk",
+            "consistency",
+            "news",
+            "sessions",
+            "order_execution",
+            "prohibited_strategies",
+            "automation",
+            "strategy_continuity",
+            "multi_account",
+            "instruments",
+            "payout",
+            "scaling",
+            "lifecycle",
+            "identity_compliance",
+            "costs_adjustments",
+            "enforcement",
+            "policy_governance"
+          ],
+          "title": "Family",
+          "type": "string"
+        },
+        "rule_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "rule_type": {
+          "enum": [
+            "daily_drawdown",
+            "overall_drawdown",
+            "trade_risk",
+            "day_risk",
+            "idea_risk",
+            "portfolio_risk",
+            "quantity",
+            "profit_target",
+            "consistency",
+            "qualifying_days",
+            "inactivity",
+            "payout",
+            "news",
+            "session",
+            "instrument",
+            "automation",
+            "copy",
+            "hedge",
+            "overnight",
+            "weekend",
+            "custom"
+          ],
+          "title": "Rule Type",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "rule_id",
+        "family",
+        "rule_type"
+      ],
+      "title": "Requirement",
+      "type": "object"
+    },
+    "ResetClock": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "fixed_utc",
+            "iana_wall"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "cutoff_minute": {
+          "exclusiveMaximum": 1440,
+          "minimum": 0,
+          "title": "Cutoff Minute",
+          "type": "integer"
+        },
+        "fold": {
+          "enum": [
+            "first",
+            "second",
+            "reject"
+          ],
+          "title": "Fold",
+          "type": "string"
+        },
+        "gap": {
+          "enum": [
+            "reject",
+            "external_checkpoint"
+          ],
+          "title": "Gap",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "tzdata_revision": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tzdata Revision"
+        },
+        "zone": {
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*$",
+          "title": "Zone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "zone",
+        "cutoff_minute",
+        "basis",
+        "tzdata_revision",
+        "fold",
+        "gap"
+      ],
+      "title": "ResetClock",
+      "type": "object"
+    },
+    "RetainedExcerpt": {
+      "additionalProperties": false,
+      "properties": {
+        "clauses": {
+          "items": {
+            "$ref": "#/$defs/Clause"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "title": "Clauses",
+          "type": "array"
+        },
+        "issuer": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Issuer",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "issuer",
+        "clauses"
+      ],
+      "title": "RetainedExcerpt",
+      "type": "object"
+    },
+    "ReviewApproval": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "issued_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Issued At",
+          "type": "string"
+        },
+        "kind": {
+          "const": "review_approval",
+          "title": "Kind",
+          "type": "string"
+        },
+        "provenance": {
+          "const": "synthetic_fixture",
+          "title": "Provenance",
+          "type": "string"
+        },
+        "request_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Request Digest",
+          "type": "string"
+        },
+        "reviewer": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Reviewer",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Scope Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "approval_id",
+        "reviewer",
+        "request_digest",
+        "scope_digest",
+        "issued_at",
+        "expires_at",
+        "provenance"
+      ],
+      "title": "ReviewApproval",
+      "type": "object"
+    },
+    "RuleClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "consistency": "#/$defs/ConsistencyCheck",
+                  "drawdown": "#/$defs/DrawdownCheck",
+                  "measurement": "#/$defs/MeasurementCheck",
+                  "news": "#/$defs/NewsCheck",
+                  "permission": "#/$defs/PermissionCheck",
+                  "qualifying_days": "#/$defs/QualifyingDaysCheck",
+                  "unsupported": "#/$defs/UnsupportedCheck"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/DrawdownCheck"
+                },
+                {
+                  "$ref": "#/$defs/MeasurementCheck"
+                },
+                {
+                  "$ref": "#/$defs/ConsistencyCheck"
+                },
+                {
+                  "$ref": "#/$defs/PermissionCheck"
+                },
+                {
+                  "$ref": "#/$defs/QualifyingDaysCheck"
+                },
+                {
+                  "$ref": "#/$defs/NewsCheck"
+                },
+                {
+                  "$ref": "#/$defs/UnsupportedCheck"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Check"
+        },
+        "provider_consequence": {
+          "anyOf": [
+            {
+              "enum": [
+                "hard_breach",
+                "soft_pause",
+                "deny_order",
+                "review",
+                "none"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider Consequence"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "known",
+            "disabled",
+            "not_applicable",
+            "unknown",
+            "unsupported"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "state",
+        "check",
+        "provider_consequence"
+      ],
+      "title": "RuleClaim",
+      "type": "object"
+    },
+    "SourceAuthority": {
+      "additionalProperties": false,
+      "properties": {
+        "authority_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Authority Id",
+          "type": "string"
+        },
+        "destination": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "pattern": "^https://[A-Za-z0-9][A-Za-z0-9.-]*(?::443)?(?:[/?#][^\\s]*)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Destination"
+        },
+        "effective": {
+          "$ref": "#/$defs/Interval"
+        },
+        "issuer": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Issuer",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "official_baseline",
+            "account_agreement",
+            "owner_attestation"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "permitted_content": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Permitted Content",
+          "type": "string"
+        },
+        "retention": {
+          "const": "synthetic_excerpt_permitted",
+          "title": "Retention",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        }
+      },
+      "required": [
+        "schema_version",
+        "authority_id",
+        "scope",
+        "issuer",
+        "kind",
+        "destination",
+        "permitted_content",
+        "retention",
+        "effective"
+      ],
+      "title": "SourceAuthority",
+      "type": "object"
+    },
+    "StrategyIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Artifact Digest",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "strategy_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Strategy Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "strategy_id",
+        "revision",
+        "artifact_digest"
+      ],
+      "title": "StrategyIdentity",
+      "type": "object"
+    },
+    "UnsupportedCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Capability",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "required_version": {
+          "exclusiveMinimum": 0,
+          "title": "Required Version",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "type": {
+          "const": "unsupported",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "capability",
+        "required_version",
+        "reason"
+      ],
+      "title": "UnsupportedCheck",
+      "type": "object"
+    },
+    "ValidatedSize": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_digest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Evidence Digest",
+          "type": "string"
+        },
+        "quantity": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Quantity",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "units": {
+          "enum": [
+            "lots",
+            "contracts"
+          ],
+          "title": "Units",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "units",
+        "quantity",
+        "evidence_digest"
+      ],
+      "title": "ValidatedSize",
+      "type": "object"
+    }
+  },
+  "$id": "urn:trishul-v2:rule-policy:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/PolicyScope"
+    },
+    {
+      "$ref": "#/$defs/CoverageManifest"
+    },
+    {
+      "$ref": "#/$defs/SourceAuthority"
+    },
+    {
+      "$ref": "#/$defs/CaptureExcerpt"
+    },
+    {
+      "$ref": "#/$defs/RetainedExcerpt"
+    },
+    {
+      "$ref": "#/$defs/BaselinePolicy"
+    },
+    {
+      "$ref": "#/$defs/PolicyDraft"
+    },
+    {
+      "$ref": "#/$defs/PolicyChange"
+    },
+    {
+      "$ref": "#/$defs/ReviewApproval"
+    },
+    {
+      "$ref": "#/$defs/PolicyRevision"
+    },
+    {
+      "$ref": "#/$defs/EvaluationInput"
+    },
+    {
+      "$ref": "#/$defs/PolicyEvaluation"
+    },
+    {
+      "$ref": "#/$defs/Compatibility"
+    }
+  ],
+  "title": "TRISHUL V2 offline rule policy"
+}
