@@ -74,6 +74,15 @@ def test_import_cycle_fixture(tmp_path: Path) -> None:
             "forbidden import importlib",
         ),
         ("contracts/model.py", "from ..data_factory import store", 1, "forbidden layer import"),
+        ("risk_authority/ledger.py", "import sqlite3", 0, "boundaries passed"),
+        ("risk_authority/sizing.py", "import sqlite3", 1, "forbidden import sqlite3"),
+        ("risk_authority/ledger.py", "import socket", 1, "forbidden import socket"),
+        (
+            "risk_authority/sizing.py",
+            "from ..data_factory.store import read",
+            1,
+            "forbidden layer import",
+        ),
         (
             "firm_intelligence.py",
             "from .data_factory.calendar import wall_utc",
@@ -110,6 +119,7 @@ def test_phase_two_layer_fixture(
         "data_factory/store.py",
         "data_factory/calendar.py",
         "firm_intelligence.py",
+        "risk_authority/__init__.py",
     ):
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)

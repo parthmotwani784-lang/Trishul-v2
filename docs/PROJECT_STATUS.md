@@ -178,3 +178,27 @@ and owner acceptance before any subsequent phase.
 
 ## Owner acceptance — Phase 4 / Phase 5 authorization
 Owner acceptance 2026-12-12: Phase 4 offline Firm Intelligence accepted at reviewed head 798122124aa3024569995bdca7f6001f103ca613; CI 49000177639 passed 196 tests on each Windows/Linux; PR #5 merged at 6469c841343522801752889a02274b9d36fa14f0. No independent local rerun or merged-tree CI yet. Synthetic rules only; exact reset snapshots, continuous evidence, incremental durable state, revision transitions and verified firm policies remain gated. Owner authorizes Phase 5 Risk Authority and ledger offline only. P3-D remains separate; no historical downloads or local dataset modifications, broker connections, trading, legacy copying without rights, or Phase 6.
+
+## 2026-12-12 Phase 5 Risk Authority delivery
+
+Branch `phase-05-risk-authority` adds synthetic position sizing and risk
+approval, exact account and portfolio exposure, and a local SQLite candidate.
+The contract additions are in `contracts/risk.py`, with sizing, authorization
+and storage in `risk_authority/`. The import checker permits SQLite only in
+the ledger. Regression and import tests cover rule pinning, sizing and fees,
+transaction failures, contention, process restart, idempotency, partial fills,
+unknown acknowledgements and cancellation. The dependency lock and offline
+workflow were preserved. [Specification, benchmark and rollback](specifications/PHASE_05_RISK_AUTHORITY.md)
+
+Merged-main `30e3d9f89d491f69af8dcf0af92a3c222c43679e` passed 196 installed-wheel
+tests before editing. The local delivery candidate passed 235 with zero skips.
+Ruff, strict mypy, import boundaries, lock and wheel hash verification, binary-only
+offline install, empty wheelhouse rejection, repeated builds and Phase 2 schema
+checks passed. Hosted verification is recorded on the delivery pull request.
+
+The synthetic Windows trial committed 500/500 calls with one worker
+(p50 16.428 ms, p99 24.467 ms). Four workers committed 486/500 with
+14 busy outcomes (p50 17.230 ms, p99 673.154 ms). Storage selection,
+production resilience, live reconciliation and protective authority still need
+separate acceptance. Phase 5 awaits independent review and explicit owner
+approval before Phase 6. Phase 3-D retains its separate gate.
