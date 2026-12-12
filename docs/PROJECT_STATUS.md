@@ -174,3 +174,7 @@ verification, continuous evidence, revision transitions and protective authority
 remain open. Phase 3 historical acquisition retains its separate gate for
 real-data research, validation and release. Phase 4 awaits independent review
 and owner acceptance before any subsequent phase.
+
+
+## Owner acceptance — Phase 4 / Phase 5 authorization
+Owner acceptance 2026-12-12: Phase 4 offline Firm Intelligence accepted at reviewed head 798122124aa3024569995bdca7f6001f103ca613; CI 49000177639 passed 196 tests on each Windows/Linux; PR #5 merged at 6469c841343522801752889a02274b9d36fa14f0. No independent local rerun or merged-tree CI yet. Synthetic rules only; exact reset snapshots, continuous evidence, incremental durable state, revision transitions and verified firm policies remain gated. Owner authorizes Phase 5 Risk Authority and ledger offline only. P3-D remains separate; no historical downloads or local dataset modifications, broker connections, trading, legacy copying without rights, or Phase 6.
