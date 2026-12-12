@@ -1,0 +1,131 @@
+{
+  "Budget": {
+    "attempts_per_day": 100,
+    "currency_microunits_per_day": 0,
+    "extracts_per_day": 20,
+    "schema_version": 1,
+    "tokens_per_day": 0
+  },
+  "CaptureRecord": {
+    "final_url": "https://issuer.fixture.test/terms",
+    "format": "text",
+    "kind": "watch_capture",
+    "observed_at": "2026-12-13T00:00:00Z",
+    "previous_capture": null,
+    "raw_sha256": "198f703ea006a2f4815420dd1a3542592ca585434012baebafdd478ac25b46c4",
+    "reason": "canonical_semantics",
+    "result": "changed",
+    "retained": true,
+    "schema_version": 1,
+    "semantic_sha256": "df4287fa8f27146799db3e7dac4e19ac725acfbc364151fa3e19c99dae76ed28",
+    "slot_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source_digest": "4f8d85b0358534b94881d086f7862968f3a47b00b4f3e9bb549955cda29295cd",
+    "status_code": 200
+  },
+  "ChangeSet": {
+    "authorizes_new_risk": false,
+    "capture_digest": "0b94e2f56f4a9c71b1f23230173689ad41629a22ce91ebd46cdbbe3a044e6db1",
+    "extracted": {
+      "claims": [
+        {
+          "end": 34,
+          "field": "amount",
+          "rule_type": "daily_drawdown",
+          "schema_version": 1,
+          "start": 0,
+          "value": "50.00"
+        }
+      ],
+      "document_digest": "198f703ea006a2f4815420dd1a3542592ca585434012baebafdd478ac25b46c4",
+      "schema_version": 1
+    },
+    "hold_recommended": true,
+    "impact": [],
+    "previous_capture": null,
+    "schema_version": 1,
+    "semantic_digest": "df4287fa8f27146799db3e7dac4e19ac725acfbc364151fa3e19c99dae76ed28",
+    "source_digest": "4f8d85b0358534b94881d086f7862968f3a47b00b4f3e9bb549955cda29295cd"
+  },
+  "Extraction": {
+    "claims": [
+      {
+        "end": 34,
+        "field": "amount",
+        "rule_type": "daily_drawdown",
+        "schema_version": 1,
+        "start": 0,
+        "value": "50.00"
+      }
+    ],
+    "document_digest": "198f703ea006a2f4815420dd1a3542592ca585434012baebafdd478ac25b46c4",
+    "schema_version": 1
+  },
+  "Source": {
+    "authored_by": "fixture-author",
+    "destinations": [
+      {
+        "allow_descendants": false,
+        "host": "issuer.fixture.test",
+        "path": "/terms",
+        "query_keys": [],
+        "schema_version": 1
+      }
+    ],
+    "effective": {
+      "end": null,
+      "schema_version": 1,
+      "start": "2026-12-13T00:00:00Z"
+    },
+    "enabled": true,
+    "format": "text",
+    "fresh_seconds": 21600,
+    "predecessor": null,
+    "priority": "active_mandatory",
+    "revision": 1,
+    "rights": "synthetic_bytes",
+    "role": "terms",
+    "schema_version": 1,
+    "scope": {
+      "issuer": "Fixture Firm",
+      "locale": "en",
+      "policy_scope": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "rights_id": "fixture-rights",
+      "schema_version": 1
+    },
+    "source_id": "example-source",
+    "url": "https://issuer.fixture.test/terms"
+  },
+  "WatchDecision": {
+    "authorizes_new_risk": false,
+    "decided_at": "2026-12-13T00:00:00Z",
+    "review": {
+      "action": "approve",
+      "expires_at": "2026-12-13T01:00:00Z",
+      "issued_at": "2026-12-13T00:00:00Z",
+      "operation": "example-review",
+      "predecessor": null,
+      "proposer": "fixture-author",
+      "request_digest": "6e2b1ed05b72da83125bcd7855bd81c8e000b97e7df7cf3b9ed5c40c19b2c2dc",
+      "reviewer": "fixture-reviewer",
+      "rollback_target": null,
+      "schema_version": 1,
+      "scope": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "subject": "5dc5518b6f12a7cd47c4232538ae31834d777e2b5486cc49ab0a1e8de0d47ce1"
+    },
+    "schema_version": 1
+  },
+  "WatchReview": {
+    "action": "approve",
+    "expires_at": "2026-12-13T01:00:00Z",
+    "issued_at": "2026-12-13T00:00:00Z",
+    "operation": "example-review",
+    "predecessor": null,
+    "proposer": "fixture-author",
+    "request_digest": "6e2b1ed05b72da83125bcd7855bd81c8e000b97e7df7cf3b9ed5c40c19b2c2dc",
+    "reviewer": "fixture-reviewer",
+    "rollback_target": null,
+    "schema_version": 1,
+    "scope": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "subject": "5dc5518b6f12a7cd47c4232538ae31834d777e2b5486cc49ab0a1e8de0d47ce1"
+  }
+}

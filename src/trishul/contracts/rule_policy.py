@@ -406,7 +406,9 @@ class PolicyChange(Contract):
     change_id: Identifier
     scope: PolicyScope
     proposer: Identifier
-    action: Literal["publish", "replace", "revoke", "rollback", "approve_baseline"]
+    action: Literal[
+        "publish", "replace", "revoke", "rollback", "approve_baseline", "supersede_baseline"
+    ]
     draft_digest: Digest | None
     baseline_digest: Digest | None
     predecessor: Digest | None
@@ -430,6 +432,7 @@ class PolicyChange(Contract):
             "revoke": (False, False, True, False),
             "rollback": (False, False, True, True),
             "approve_baseline": (False, True, False, False),
+            "supersede_baseline": (False, True, True, False),
         }
         if arguments != expected[self.action]:
             raise ValueError("Policy action and its arguments disagree")
@@ -592,7 +595,7 @@ class Assessment(Contract):
     rule_id: Identifier
     origin: Literal["provider", "user_attested", "internal_limit", "missing"]
     capability_version: Fence
-    outcome: Literal["pass", "breach", "unknown", "unsupported", "not_applicable"]
+    outcome: Literal["pass", "breach", "pending", "unknown", "unsupported", "not_applicable"]
     provider_consequence: ProviderConsequence | None
     evidence_digest: Digest
     reason: Identifier

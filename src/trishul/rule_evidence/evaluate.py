@@ -39,7 +39,7 @@ CAPABILITIES = {
     "qualifying_days": 1,
     "news": 1,
 }
-Outcome = Literal["pass", "breach", "unknown", "unsupported", "not_applicable"]
+Outcome = Literal["pass", "breach", "pending", "unknown", "unsupported", "not_applicable"]
 
 
 def _visible(
@@ -267,7 +267,9 @@ def _qualifying_days(check: QualifyingDaysCheck, data: EvaluationInput) -> tuple
         qualifies(Fraction(day.net_profit), Fraction(check.daily_profit.amount))
         for day in cycle.completed_days
     )
-    return _result(days < check.minimum_days, "qualifying_days")
+    if days < check.minimum_days:
+        return "pending", "qualifying_days_pending"
+    return "pass", "qualifying_days_clear"
 
 
 def _consistency(check: ConsistencyCheck, data: EvaluationInput) -> tuple[Outcome, str]:
@@ -384,6 +386,20 @@ def evaluate(policy: ResolvedPolicy, supplied: EvaluationInput) -> PolicyEvaluat
     if valid and policy.manifest is not None:
         expected = policy.manifest.requirements
         provider = {r.requirement.rule_id: r for r in policy.provider}
+        extra = sorted(provider.keys() - {r.rule_id for r in expected})
+        for rule_id in extra:
+            assessments.append(
+                Assessment(
+                    schema_version=1,
+                    rule_id=rule_id,
+                    origin=provider[rule_id].provenance,
+                    capability_version=1,
+                    outcome="unknown",
+                    provider_consequence=None,
+                    evidence_digest=proof,
+                    reason="unexpected_provider_rule",
+                )
+            )
         for requirement in expected:
             candidate = provider.get(requirement.rule_id)
             if candidate is None or candidate.requirement != requirement:
@@ -436,6 +452,15 @@ def _assess(
     effective_from: datetime,
 ) -> Assessment:
     outcome, reason = _rule(rule, data, effective_from)
+    consequence = rule.claim.provider_consequence
+    qualification = rule.requirement.rule_type in {"profit_target", "qualifying_days", "payout"}
+    if outcome == "breach" and (
+        qualification
+        or (rule.requirement.rule_type == "consistency" and consequence in {None, "none"})
+    ):
+        outcome, reason = "pending", "qualification_pending"
+    if outcome == "pending":
+        consequence = None
     check = rule.claim.check
     return Assessment(
         schema_version=1,
@@ -443,7 +468,7 @@ def _assess(
         origin=rule.provenance,
         capability_version=CAPABILITIES.get(check.type, 1) if check else 1,
         outcome=outcome,
-        provider_consequence=rule.claim.provider_consequence,
+        provider_consequence=consequence,
         evidence_digest=sha256(
             (record_digest(rule) + proof + effective_from.isoformat()).encode("ascii")
         ).hexdigest(),

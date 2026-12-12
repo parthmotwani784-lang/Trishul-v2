@@ -1,4 +1,4 @@
-"""Check the inward import surface authorized through Phase 6.5C."""
+"""Check the inward import surface authorized through Phase 6.5D."""
 
 import argparse
 import ast
@@ -33,6 +33,7 @@ LAYERS = {
     "risk_authority": {"contracts", "firm_intelligence", "ports", "risk_authority"},
     "account_management": {"contracts", "risk_authority", "account_management"},
     "rule_evidence": {"contracts", "ports", "rule_evidence"},
+    "ruleswatcher": {"contracts", "ports", "rule_evidence", "ruleswatcher"},
 }
 
 
@@ -105,6 +106,7 @@ def validate(root: Path) -> list[str]:
                     "trishul.risk_authority.ledger",
                     "trishul.rule_evidence.store",
                     "trishul.rule_evidence.policies",
+                    "trishul.ruleswatcher.store",
                 }:
                     continue
                 elif top in {"duckdb", "pyarrow"} and module == "trishul.data_factory.store":
@@ -117,6 +119,13 @@ def validate(root: Path) -> list[str]:
                         ("importlib.resources", ("files",)),
                         ("importlib.metadata", ("PackageNotFoundError", "version")),
                     }
+                ):
+                    continue
+                elif (
+                    module in {"trishul.ruleswatcher.transport", "trishul.ruleswatcher.content"}
+                    and isinstance(node, ast.ImportFrom)
+                    and node.module == "urllib.parse"
+                    and all(alias.name in {"urljoin", "urlsplit"} for alias in node.names)
                 ):
                     continue
                 elif top in UNAVAILABLE or top not in sys.stdlib_module_names:
