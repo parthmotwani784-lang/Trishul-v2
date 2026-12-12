@@ -1,7 +1,8 @@
-"""Local SQLite candidate schema, version 1."""
+"""Local SQLite candidate schemas and additive account-management migration."""
 
 APPLICATION_ID = 0x54525632
 SCHEMA_VERSION = 1
+MANAGED_VERSION = 2
 
 SCHEMA = (
     """
@@ -83,4 +84,33 @@ SCHEMA = (
         PRIMARY KEY (account, kind, key, digest)
     ) STRICT
     """,
+)
+
+
+MANAGED_SCHEMA = (
+    """
+    CREATE TABLE account_profiles (
+        account TEXT NOT NULL REFERENCES accounts(id),
+        revision INTEGER NOT NULL CHECK (revision > 0),
+        payload BLOB NOT NULL,
+        PRIMARY KEY (account, revision)
+    ) STRICT
+    """,
+    """
+    CREATE TABLE session_leases (
+        account TEXT NOT NULL REFERENCES accounts(id),
+        fence INTEGER NOT NULL CHECK (fence > 0),
+        payload BLOB NOT NULL,
+        revoked_at TEXT,
+        PRIMARY KEY (account, fence)
+    ) STRICT
+    """,
+    """
+    CREATE TABLE legacy_signals (
+        account TEXT NOT NULL REFERENCES accounts(id),
+        signal TEXT NOT NULL,
+        PRIMARY KEY (account, signal)
+    ) STRICT
+    """,
+    "CREATE INDEX broker_events_by_intent ON broker_events(account, intent)",
 )

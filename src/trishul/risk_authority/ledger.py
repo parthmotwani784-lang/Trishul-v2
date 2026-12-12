@@ -5,6 +5,7 @@ import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Context, Decimal, localcontext
 from fractions import Fraction
 from hashlib import sha256
@@ -12,13 +13,15 @@ from math import ceil
 from pathlib import Path
 from typing import Literal
 
+from ..contracts.accounts import AccountProfile, LeaseClaim, SessionLease
 from ..contracts.execution import ExecutionReport, OrderIntent, RiskReservation
-from ..contracts.identity import AccountIdentity
+from ..contracts.identity import AccountIdentity, SessionIdentity
 from ..contracts.risk import BudgetConfig, RiskRequest
 from ..contracts.types import canonical_bytes, decode_contract, exact_decimal, utc_datetime
 from ..ports.clock import Clock
 from .authorization import authorize
-from .ledger_schema import APPLICATION_ID, SCHEMA, SCHEMA_VERSION
+from .eligibility import allocation_intent_id
+from .ledger_schema import APPLICATION_ID, MANAGED_SCHEMA, MANAGED_VERSION, SCHEMA, SCHEMA_VERSION
 from .sizing import MONEY_SCALE, money_from_units
 
 Outcome = Literal["committed", "replayed", "conflict", "denied", "busy", "unknown", "absent"]
@@ -29,6 +32,7 @@ class LedgerResult:
     status: Outcome
     reason: str
     intent: OrderIntent | None = None
+    lease: SessionLease | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,8 +109,21 @@ class CandidateLedger:
 
     @classmethod
     def _check(cls, db: sqlite3.Connection) -> None:
-        if cls._version(db) != (APPLICATION_ID, SCHEMA_VERSION):
-            raise UnsupportedLedger("Unsupported ledger identity or schema version")
+        identity, version = cls._version(db)
+        if identity == APPLICATION_ID and version == SCHEMA_VERSION:
+            return
+        if identity == APPLICATION_ID and version == MANAGED_VERSION:
+            count = db.execute(
+                "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN "
+                "('account_profiles', 'session_leases', 'legacy_signals')"
+            ).fetchone()[0]
+            if count == 3:
+                return
+        raise UnsupportedLedger("Unsupported ledger identity or schema version")
+
+    @classmethod
+    def _managed(cls, db: sqlite3.Connection) -> bool:
+        return cls._version(db)[1] == MANAGED_VERSION
 
     def initialize(self) -> None:
         """Create only an empty candidate file. Existing formats are never upgraded."""
@@ -140,6 +157,239 @@ class CandidateLedger:
         except ValueError, OverflowError:
             return LedgerResult("unknown", "invalid_storage_or_clock")
 
+    def enable_account_management(self) -> LedgerResult:
+        """Upgrade a stopped candidate ledger in one additive transaction."""
+
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            if self._managed(db):
+                return LedgerResult("replayed", "managed_schema_present")
+            for statement in MANAGED_SCHEMA:
+                db.execute(statement)
+            for row in db.execute("SELECT account, intent, request, status FROM reservations"):
+                request = decode_contract(RiskRequest, row["request"])
+                db.execute(
+                    "INSERT OR IGNORE INTO legacy_signals VALUES (?, ?)",
+                    (row["account"], request.signal.signal_id),
+                )
+                if row["status"] == "unknown":
+                    continue
+                reports = self._reports(db, row["account"], row["intent"])
+                receipt = max(
+                    (report.received_at for report in reports if report.status == "unknown"),
+                    default=None,
+                )
+                if receipt is not None and not any(
+                    report.status != "unknown"
+                    and report.event_at is not None
+                    and report.event_at > receipt
+                    for report in reports
+                ):
+                    db.execute(
+                        "INSERT OR IGNORE INTO conflicts VALUES (?, 'legacy_ack', ?, ?)",
+                        (row["account"], row["intent"], sha256(row["request"]).hexdigest()),
+                    )
+            db.execute(f"PRAGMA user_version = {MANAGED_VERSION}")
+            return LedgerResult("committed", "managed_schema_enabled")
+
+        return self._write(write)
+
+    @staticmethod
+    def _profile(db: sqlite3.Connection, account: str) -> AccountProfile | None:
+        row = db.execute(
+            "SELECT payload FROM account_profiles WHERE account = ? ORDER BY revision DESC LIMIT 1",
+            (account,),
+        ).fetchone()
+        return None if row is None else decode_contract(AccountProfile, row["payload"])
+
+    @staticmethod
+    def _lease(db: sqlite3.Connection, account: str) -> tuple[SessionLease, bool] | None:
+        row = db.execute(
+            "SELECT payload, revoked_at FROM session_leases WHERE account = ? ORDER BY fence DESC LIMIT 1",
+            (account,),
+        ).fetchone()
+        if row is None:
+            return None
+        return decode_contract(SessionLease, row["payload"]), row["revoked_at"] is not None
+
+    def register_profile(self, profile: AccountProfile) -> LedgerResult:
+        try:
+            profile = AccountProfile.model_validate(profile)
+            key = _account_key(profile.account)
+            payload = canonical_bytes(profile)
+        except ValueError:
+            return LedgerResult("denied", "invalid_profile")
+
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            if not self._managed(db):
+                return LedgerResult("denied", "managed_schema_required")
+            prior = self._profile(db, key)
+            if prior is not None and profile.revision <= prior.revision:
+                if payload == canonical_bytes(prior):
+                    return LedgerResult("replayed", "same_profile")
+                return LedgerResult("conflict", "profile_revision_not_increasing")
+            account = db.execute("SELECT config FROM accounts WHERE id = ?", (key,)).fetchone()
+            if account is None:
+                seed = SessionIdentity(
+                    schema_version=1,
+                    account=profile.account,
+                    session_id="registry-seed",
+                    fencing_token=1,
+                )
+                created = self._register_config(db, profile.budget_for(seed))
+                if created.status != "committed":
+                    return created
+            else:
+                config = decode_contract(BudgetConfig, account["config"])
+                if profile.budget_for(config.session) != config:
+                    return LedgerResult("conflict", "budget_or_rule_change_requires_review")
+            if prior is not None and profile.firm_scope != prior.firm_scope:
+                return LedgerResult("conflict", "firm_scope_change_requires_review")
+            now = utc_datetime(self._clock.now_utc())
+            db.execute(
+                "UPDATE session_leases SET revoked_at = ? WHERE account = ? AND revoked_at IS NULL",
+                (now.isoformat(), key),
+            )
+            db.execute(
+                "INSERT INTO account_profiles VALUES (?, ?, ?)", (key, profile.revision, payload)
+            )
+            return LedgerResult("committed", "profile_pinned")
+
+        return self._write(write)
+
+    def claim_lease(self, claim: LeaseClaim) -> LedgerResult:
+        try:
+            claim = LeaseClaim.model_validate(claim)
+            key = _account_key(claim.account)
+        except ValueError:
+            return LedgerResult("denied", "invalid_claim")
+
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            if not self._managed(db):
+                return LedgerResult("denied", "managed_schema_required")
+            profile = self._profile(db, key)
+            if profile is None or not profile.enabled:
+                return LedgerResult("denied", "account_ineligible")
+            at = utc_datetime(self._clock.now_utc())
+            if at >= claim.expires_at:
+                return LedgerResult("denied", "lease_expired")
+            current = self._lease(db, key)
+            if current is None:
+                rows = self._budget_rows(db, key)
+                if rows is None:
+                    raise ValueError("Missing managed account budget")
+                fence = decode_contract(BudgetConfig, rows[0]["config"]).session.fencing_token
+            else:
+                lease, revoked = current
+                fence = lease.session.fencing_token
+                if at < lease.issued_at:
+                    return LedgerResult("denied", "clock_regressed")
+                if not revoked and at < lease.claim.expires_at:
+                    if claim == lease.claim:
+                        return LedgerResult("replayed", "same_lease", lease=lease)
+                    return LedgerResult("busy", "lease_held")
+            if fence >= 9223372036854775807:
+                return LedgerResult("denied", "fence_exhausted")
+            session = SessionIdentity(
+                schema_version=1,
+                account=claim.account,
+                session_id=claim.session_id,
+                fencing_token=fence + 1,
+            )
+            lease = SessionLease(schema_version=1, claim=claim, session=session, issued_at=at)
+            db.execute(
+                "INSERT INTO session_leases VALUES (?, ?, ?, NULL)",
+                (key, session.fencing_token, canonical_bytes(lease)),
+            )
+            return LedgerResult("committed", "lease_claimed", lease=lease)
+
+        return self._write(write)
+
+    def revoke_lease(self, lease: SessionLease) -> LedgerResult:
+        try:
+            lease = SessionLease.model_validate(lease)
+            key = _account_key(lease.session.account)
+        except ValueError:
+            return LedgerResult("denied", "invalid_lease")
+
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            if not self._managed(db):
+                return LedgerResult("denied", "managed_schema_required")
+            current = self._lease(db, key)
+            if current is None or current[0] != lease:
+                return LedgerResult("denied", "lease_mismatch")
+            if current[1]:
+                return LedgerResult("replayed", "lease_revoked")
+            at = utc_datetime(self._clock.now_utc())
+            if at < lease.issued_at:
+                return LedgerResult("denied", "clock_regressed")
+            db.execute(
+                "UPDATE session_leases SET revoked_at = ? WHERE account = ? AND fence = ?",
+                (at.isoformat(), key, lease.session.fencing_token),
+            )
+            return LedgerResult("committed", "lease_revoked")
+
+        return self._write(write)
+
+    def _managed_eligibility(
+        self,
+        db: sqlite3.Connection,
+        key: str,
+        request: RiskRequest,
+        at: datetime,
+    ) -> tuple[SessionLease | None, str]:
+        profile = self._profile(db, key)
+        if profile is None or not profile.enabled:
+            return None, "account_ineligible"
+        current = self._lease(db, key)
+        if current is None:
+            return None, "lease_required"
+        lease, revoked = current
+        if (
+            revoked
+            or request.session != lease.session
+            or not lease.issued_at <= at < lease.claim.expires_at
+        ):
+            return None, "stale_fence"
+        if (
+            request.binding.scope != profile.firm_scope
+            or request.binding.rule_digest != profile.rule_digest
+            or request.binding.currency != profile.currency
+            or request.risk_ceiling > profile.risk_ceiling
+            or not any(
+                (grant.strategy, grant.instrument_id)
+                == (request.signal.strategy, request.signal.instrument_id)
+                for grant in profile.grants
+            )
+        ):
+            return None, "registry_scope_mismatch"
+        if (
+            db.execute(
+                "SELECT 1 FROM conflicts WHERE account = ? AND kind IN ('event', 'legacy_ack', 'exposure_conflict') LIMIT 1",
+                (key,),
+            ).fetchone()
+            is not None
+        ):
+            return None, "unresolved_broker_conflict"
+        if (
+            db.execute(
+                """SELECT 1 FROM conflicts JOIN accounts ON conflicts.account = accounts.id
+               WHERE accounts.portfolio_id = ? AND conflicts.kind IN ('legacy_ack', 'exposure_conflict')
+               LIMIT 1""",
+                (profile.portfolio_id,),
+            ).fetchone()
+            is not None
+        ):
+            return None, "unresolved_portfolio_exposure"
+        if (
+            db.execute(
+                "SELECT 1 FROM legacy_signals WHERE account = ? AND signal = ?",
+                (key, request.signal.signal_id),
+            ).fetchone()
+            is not None
+        ):
+            return None, "legacy_signal_already_used"
+        return lease, "eligible"
+
     def register(self, config: BudgetConfig) -> LedgerResult:
         """Pin one offline account and portfolio configuration, with no reset path."""
         try:
@@ -148,34 +398,40 @@ class CandidateLedger:
             return LedgerResult("denied", "invalid_config")
         if config.session.account.environment != "offline":
             return LedgerResult("denied", "offline_only")
-        account = _account_key(config.session.account)
-        payload = canonical_bytes(config)
 
         def write(db: sqlite3.Connection) -> LedgerResult:
-            previous = db.execute("SELECT config FROM accounts WHERE id = ?", (account,)).fetchone()
-            if previous is not None:
-                if previous["config"] == payload:
-                    return LedgerResult("replayed", "same_config")
-                return LedgerResult("conflict", "account_already_pinned")
-            portfolio = db.execute(
-                "SELECT revision, currency, ceiling FROM portfolios WHERE id = ?",
-                (config.portfolio_id,),
-            ).fetchone()
-            expected = (config.portfolio_revision, config.currency, _wire(config.portfolio_limit))
-            if portfolio is None:
-                db.execute(
-                    "INSERT INTO portfolios VALUES (?, ?, ?, ?, '0', '0')",
-                    (config.portfolio_id, *expected),
-                )
-            elif tuple(portfolio) != expected:
-                return LedgerResult("conflict", "portfolio_already_pinned")
-            db.execute(
-                "INSERT INTO accounts VALUES (?, ?, ?, '0', '0')",
-                (account, payload, config.portfolio_id),
-            )
-            return LedgerResult("committed", "config_pinned")
+            if self._managed(db):
+                return LedgerResult("denied", "managed_profile_required")
+            return self._register_config(db, config)
 
         return self._write(write)
+
+    @staticmethod
+    def _register_config(db: sqlite3.Connection, config: BudgetConfig) -> LedgerResult:
+        account = _account_key(config.session.account)
+        payload = canonical_bytes(config)
+        previous = db.execute("SELECT config FROM accounts WHERE id = ?", (account,)).fetchone()
+        if previous is not None:
+            if previous["config"] == payload:
+                return LedgerResult("replayed", "same_config")
+            return LedgerResult("conflict", "account_already_pinned")
+        portfolio = db.execute(
+            "SELECT revision, currency, ceiling FROM portfolios WHERE id = ?",
+            (config.portfolio_id,),
+        ).fetchone()
+        expected = (config.portfolio_revision, config.currency, _wire(config.portfolio_limit))
+        if portfolio is None:
+            db.execute(
+                "INSERT INTO portfolios VALUES (?, ?, ?, ?, '0', '0')",
+                (config.portfolio_id, *expected),
+            )
+        elif tuple(portfolio) != expected:
+            return LedgerResult("conflict", "portfolio_already_pinned")
+        db.execute(
+            "INSERT INTO accounts VALUES (?, ?, ?, '0', '0')",
+            (account, payload, config.portfolio_id),
+        )
+        return LedgerResult("committed", "config_pinned")
 
     @staticmethod
     def _budget_rows(db: sqlite3.Connection, key: str) -> tuple[sqlite3.Row, sqlite3.Row] | None:
@@ -225,6 +481,12 @@ class CandidateLedger:
         return str(row["request_digest"]) if row is not None else None
 
     def reserve(self, request: RiskRequest) -> LedgerResult:
+        return self._reserve(request, require_managed=False)
+
+    def reserve_managed(self, request: RiskRequest) -> LedgerResult:
+        return self._reserve(request, require_managed=True)
+
+    def _reserve(self, request: RiskRequest, *, require_managed: bool) -> LedgerResult:
         try:
             request = RiskRequest.model_validate(request)
             payload = canonical_bytes(request)
@@ -235,11 +497,16 @@ class CandidateLedger:
         digest = sha256(payload).hexdigest()
 
         def write(db: sqlite3.Connection) -> LedgerResult:
+            managed = self._managed(db)
+            if require_managed and not managed:
+                return LedgerResult("denied", "managed_schema_required")
             previous = self._stored_digest(db, key, intent_id)
             if previous is not None:
                 if previous == digest:
                     return LedgerResult(
-                        "replayed", "same_request", self._related_intent(db, key, intent_id)
+                        "replayed",
+                        "same_request",
+                        None if managed else self._related_intent(db, key, intent_id),
                     )
                 db.execute(
                     "INSERT OR IGNORE INTO conflicts VALUES (?, 'intent', ?, ?)",
@@ -260,8 +527,23 @@ class CandidateLedger:
                 return LedgerResult("denied", "unresolved_ack")
             budget = decode_contract(BudgetConfig, account["config"])
             at = utc_datetime(self._clock.now_utc())
+            lease = None
+            if managed:
+                if request.intent_id != allocation_intent_id(
+                    request.signal, request.session.account
+                ):
+                    return LedgerResult("denied", "allocation_id_required")
+                lease, reason = self._managed_eligibility(db, key, request, at)
+                if lease is None:
+                    return LedgerResult("denied", reason)
+                budget = budget.model_copy(update={"session": lease.session})
             result = authorize(
-                request, budget, _exposure(account).total, _exposure(portfolio).total, at
+                request,
+                budget,
+                _exposure(account).total,
+                _exposure(portfolio).total,
+                at,
+                authority_until=lease.claim.expires_at if lease is not None else None,
             )
             commit = result.commit
             if commit is None:
@@ -333,6 +615,16 @@ class CandidateLedger:
         except sqlite3.Error, ValueError:
             return None
 
+    @staticmethod
+    def _reports(db: sqlite3.Connection, account: str, intent: str) -> tuple[ExecutionReport, ...]:
+        return tuple(
+            decode_contract(ExecutionReport, row["payload"])
+            for row in db.execute(
+                "SELECT payload FROM broker_events WHERE account = ? AND intent = ?",
+                (account, intent),
+            )
+        )
+
     def apply_report(self, report: ExecutionReport) -> LedgerResult:
         """Reconcile an offline execution observation without any external action."""
         try:
@@ -368,37 +660,73 @@ class CandidateLedger:
                 report.validate_for(intent)
             except ValueError:
                 return LedgerResult("denied", "scope_mismatch")
+            managed = self._managed(db)
+            terminal = state["status"] in {"filled", "canceled", "rejected"}
+
+            def contradict(reason: str, *, duplicate: bool = False) -> LedgerResult:
+                if not managed and not duplicate:
+                    return LedgerResult("denied", reason)
+                kind = (
+                    "exposure_conflict"
+                    if managed and state["status"] in {"canceled", "rejected"}
+                    else "event"
+                )
+                db.execute(
+                    "INSERT OR IGNORE INTO conflicts VALUES (?, ?, ?, ?)",
+                    (key, kind, event_key, digest),
+                )
+                return LedgerResult("conflict", reason)
+
             previous = db.execute(
                 "SELECT digest FROM broker_events WHERE account = ? AND event = ?", (key, event_key)
             ).fetchone()
             if previous is not None:
                 if previous["digest"] == digest:
                     return LedgerResult("replayed", "same_report", intent)
-                db.execute(
-                    "INSERT OR IGNORE INTO conflicts VALUES (?, 'event', ?, ?)",
-                    (key, event_key, digest),
-                )
-                return LedgerResult("conflict", "broker_event_payload_changed")
+                return contradict("broker_event_payload_changed", duplicate=True)
             if not intent.created_at <= report.received_at <= utc_datetime(self._clock.now_utc()):
                 return LedgerResult("denied", "report_time")
-            if state["status"] in {"filled", "canceled", "rejected"}:
-                return LedgerResult("denied", "terminal_intent")
             event_at = report.event_at
             broker_order = state["broker_order"]
             last_event = state["last_event"]
+            filled = exact_decimal(state["filled"])
+            if terminal:
+                if (
+                    managed
+                    and report.status != "unknown"
+                    and event_at is not None
+                    and last_event is not None
+                    and event_at >= utc_datetime(last_event)
+                    and report.cumulative_quantity is not None
+                    and report.broker_order_id is not None
+                    and (
+                        report.cumulative_quantity != filled
+                        or report.broker_order_id != broker_order
+                    )
+                ):
+                    return contradict("terminal_exposure_conflict")
+                return LedgerResult("denied", "terminal_intent")
+            if managed and state["status"] == "unknown" and report.status != "unknown":
+                receipts = self._reports(db, key, report.intent_id)
+                last_unknown = max(
+                    (item.received_at for item in receipts if item.status == "unknown"),
+                    default=None,
+                )
+                if last_unknown is None or event_at is None or event_at <= last_unknown:
+                    return LedgerResult("denied", "ack_requires_fresh_confirmation")
             before = _exposure(state)
             reserved, committed = before.reserved, before.committed
-            filled = exact_decimal(state["filled"])
             if report.status != "unknown":
                 if (
                     event_at is None
                     or event_at < intent.created_at
                     or (last_event is not None and event_at < utc_datetime(last_event))
                     or report.broker_order_id is None
-                    or (broker_order is not None and report.broker_order_id != broker_order)
                     or report.cumulative_quantity is None
                 ):
                     return LedgerResult("denied", "unconfirmed_event")
+                if broker_order is not None and report.broker_order_id != broker_order:
+                    return contradict("unconfirmed_event")
                 last_event = event_at.isoformat()
                 broker_order = report.broker_order_id
                 if report.status in {"partial_fill", "filled"}:
@@ -408,7 +736,7 @@ class CandidateLedger:
                         or report.fill_price <= 0
                         or filled + report.fill_quantity != report.cumulative_quantity
                     ):
-                        return LedgerResult("denied", "inconsistent_fill")
+                        return contradict("inconsistent_fill")
                     filled = report.cumulative_quantity
                     original = decode_contract(
                         RiskReservation, state["reservation"]
@@ -422,7 +750,7 @@ class CandidateLedger:
                 elif report.cumulative_quantity != filled or (
                     report.status == "rejected" and filled != 0
                 ):
-                    return LedgerResult("denied", "unreconciled_cumulative_fill")
+                    return contradict("unreconciled_cumulative_fill")
                 elif report.status in {"canceled", "rejected"}:
                     reserved = Decimal(0)
             elif report.broker_order_id is not None and broker_order not in {

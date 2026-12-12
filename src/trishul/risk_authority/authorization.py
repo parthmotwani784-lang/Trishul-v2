@@ -12,11 +12,13 @@ from ..contracts.execution import OrderIntent, RiskReservation
 from ..contracts.risk import BudgetConfig, RiskRequest
 from ..contracts.types import canonical_bytes, classify_window
 from ..firm_intelligence import evaluate
+from .eligibility import matches_firm_finances
 from .sizing import size_position
 
 Reason = Literal[
     "clear",
     "invalid_evidence",
+    "inconsistent_firm_finances",
     "scope_mismatch",
     "stale_evidence",
     "firm_unavailable",
@@ -40,6 +42,8 @@ def authorize(
     account_used: Decimal,
     portfolio_used: Decimal,
     at: datetime,
+    *,
+    authority_until: datetime | None = None,
 ) -> Authorization:
     session = request.session
     signal = request.signal
@@ -81,6 +85,8 @@ def authorize(
     latest = max(item.event_at for item in request.observations if item.received_at <= at)
     if snapshot.observed_at != latest:
         return Authorization(None, "stale_evidence")
+    if authority_until is not None and not matches_firm_finances(request, at):
+        return Authorization(None, "inconsistent_firm_finances")
 
     with localcontext(Context(prec=512)):
         cap = min(
@@ -118,6 +124,8 @@ def authorize(
         instrument.expires_at,
         request.sizing.expires_at,
     )
+    if authority_until is not None:
+        expiry = min(expiry, authority_until)
     conversion = request.sizing.conversion
     if conversion is not None:
         expiry = min(expiry, conversion.expires_at)
