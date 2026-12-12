@@ -6,8 +6,15 @@ from zipfile import ZIP_STORED, ZipFile
 
 import pytest
 
+from trishul.data_factory import histdata
 from trishul.data_factory.files import file_sha256
-from trishul.data_factory.histdata import Archive, import_window, utc_stamp, validate_day
+from trishul.data_factory.histdata import (
+    Archive,
+    import_downloads,
+    import_window,
+    utc_stamp,
+    validate_day,
+)
 from trishul.data_factory.store import DatasetStore, Partition
 
 JAN1 = date(2021, 1, 1)
@@ -120,3 +127,45 @@ def test_incremental_revision_and_stale_checkpoint_recover(tmp_path):
     path.write_text(json.dumps(checkpoint), encoding="utf-8")
     with pytest.raises(ValueError, match="checkpoint"):
         import_window(store, [dec, jan], JAN1, JAN2)
+
+
+def test_manual_download_detection_updates_coverage_and_skips_published_days(tmp_path, monkeypatch):
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    dec = make_archive(tmp_path, DEC, b"20201231 190000000,1900,1901,0\n")
+    dec.path.replace(inbox / "HISTDATA_COM_ASCII_XAUUSD_T202012.zip")
+    (inbox / "HISTDATA_COM_ASCII_XAUUSD_T_202101.zip.crdownload").touch()
+    first = import_downloads(tmp_path, JAN1, JAN3)
+    assert first["missing_archive_months"] == ["2021-01"]
+    assert first["published"] == {}
+    jan = make_archive(
+        tmp_path, JAN1, b"20210101 000000000,1900,1901,0\n20210102 000000000,1901,1902,0\n"
+    )
+    finished = inbox / "HISTDATA_COM_ASCII_XAUUSD_T_202101.zip"
+    jan.path.replace(finished)
+    (inbox / "HISTDATA_COM_ASCII_XAUUSD_T_202101 (1).zip").write_bytes(finished.read_bytes())
+    second = import_downloads(tmp_path, JAN1, JAN3)
+    assert second["missing_archive_months"] == []
+    assert list(second["published"]) == ["2021-01-01", "2021-01-02"]
+    assert (tmp_path / "store" / "coverage-2021-01-01-2021-01-03.json").is_file()
+
+    def do_not_parse(*args, **kwargs):
+        pytest.fail("Already imported archives must not be reprocessed")
+
+    monkeypatch.setattr(histdata, "read_quotes", do_not_parse)
+    assert import_downloads(tmp_path, JAN1, JAN3) == second
+    (inbox / "HISTDATA_COM_ASCII_XAUUSD_T_202101 (1).zip").write_bytes(b"different")
+    with pytest.raises(ValueError, match="Conflicting copies"):
+        import_downloads(tmp_path, JAN1, JAN3)
+
+
+def test_changed_manual_archive_cannot_replace_verified_catalog(tmp_path):
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    archive = make_archive(tmp_path, JAN1, b"20210102 000000000,1900,1901,0\n")
+    path = archive.path.replace(inbox / "HISTDATA_COM_ASCII_XAUUSD_T_202101.zip")
+    import_downloads(tmp_path, JAN2, JAN3)
+    replacement = make_archive(tmp_path, JAN1, b"20210102 000000000,1900,1902,0\n")
+    replacement.path.replace(path)
+    with pytest.raises(ValueError, match="SHA-256"):
+        import_downloads(tmp_path, JAN2, JAN3)

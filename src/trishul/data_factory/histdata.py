@@ -24,6 +24,10 @@ MAX_STATUS_BYTES = 4 * 1024**2
 MAX_LINE_BYTES = 256
 PRICE = re.compile(rb"[0-9]{1,20}(?:\.[0-9]{1,18})?")
 STAMP = re.compile(rb"[0-9]{8} [0-9]{9}")
+DOWNLOAD_NAME = re.compile(
+    r"HISTDATA_COM_ASCII_XAUUSD_T_?([0-9]{4})(0[1-9]|1[0-2])(?: \([1-9][0-9]*\))?\.zip",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +80,73 @@ def months_needed(day: date) -> tuple[date, ...]:
     if day.day == 1:
         return (day - DAY).replace(day=1), current
     return (current,)
+
+
+def import_downloads(root: Path, start: date, stop: date) -> dict[str, object]:
+    """Import official downloads from a local inbox, pinning each first successful digest."""
+    if not start < stop:
+        raise ValueError("Expected a nonempty half-open UTC day window")
+    root = root.resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    lock = root / ".histdata-inbox-sync"
+    lock.mkdir()
+    try:
+        return _import_downloads(root, start, stop)
+    finally:
+        lock.rmdir()
+
+
+def _import_downloads(root: Path, start: date, stop: date) -> dict[str, object]:
+    inventory_path = root / "archive-inventory.json"
+    hashes: dict[str, str] = {}
+    if inventory_path.is_file():
+        inventory = json.loads(inventory_path.read_bytes())
+        if inventory["version"] != 1:
+            raise ValueError("Unsupported HistData archive inventory")
+        hashes = {
+            month: checked_digest(digest) for month, digest in inventory["raw_sha256"].items()
+        }
+
+    required = [months_needed(start + offset * DAY) for offset in range((stop - start).days)]
+    months = set(chain.from_iterable(required))
+    inbox = root / "inbox"
+    store_path = root / "store"
+    if inbox.resolve() != inbox or store_path.resolve() != store_path:
+        raise ValueError("Use real inbox and store directories inside the market-data root")
+    inbox.mkdir(exist_ok=True)
+    archives: dict[date, Archive] = {}
+    names: dict[str, str] = {}
+    for path in sorted(inbox.iterdir()):
+        match = DOWNLOAD_NAME.fullmatch(path.name)
+        if match is None:
+            continue
+        month = date(int(match[1]), int(match[2]), 1)
+        if month not in months:
+            continue
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Expected a regular HistData download: {path.name}")
+        key = month.strftime("%Y-%m")
+        if month in archives:
+            if file_sha256(path) != file_sha256(archives[month].path):
+                raise ValueError(f"Conflicting copies of the HistData {key} archive")
+            continue
+        digest = hashes.get(key) or file_sha256(path)
+        archives[month] = Archive(month, path, digest)
+        names[key] = path.name
+
+    used = set(chain.from_iterable(group for group in required if set(group) <= archives.keys()))
+    for month in archives.keys() - used:
+        archives[month].verify()
+    store = DatasetStore(store_path)
+    report = import_window(store, archives.values(), start, stop)
+    hashes.update({month.strftime("%Y-%m"): archive.sha256 for month, archive in archives.items()})
+    atomic_bytes(inventory_path, json_bytes({"version": 1, "raw_sha256": hashes}))
+    report["archives_in_inbox"] = names
+    report["missing_archive_months"] = [
+        month.strftime("%Y-%m") for month in sorted(months - archives.keys())
+    ]
+    atomic_bytes(store.root / f"coverage-{start}-{stop}.json", json_bytes(report))
+    return report
 
 
 def read_quotes(

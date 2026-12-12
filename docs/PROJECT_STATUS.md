@@ -11,7 +11,7 @@ Updated 2026-12-12. Phase 3 offline implementation awaits independent review. Th
 | Phase 1 | Accepted and merged |
 | Phase 2 | Accepted and merged through PR #2 |
 | Phase 2.5 | Accepted and merged through PR #3 |
-| Phase 3 | XAUUSD bulk budget approved. Offline HistData importer delivered. Zero-fee bulk route remains unverified. |
+| Phase 3 | Manual HistData acquisition and offline XAUUSD import. Sixty source archives remain to be saved. |
 | Phases 4–16 | Blocked by preceding gates |
 | Runtime tests / latency | Offline contract workload measured in Phase 2.5 |
 | Demo/live execution | Not authorized |
@@ -137,3 +137,11 @@ The owner approved the five-year XAUUSD scope with 6 GiB transfer, 16 GiB peak d
 The offline importer verifies archive hashes and CRC, streams exact bid/ask into immutable UTC day partitions, records absent source months and unpublished observations, and supports checkpoint replay and verified prior-version recovery. Candle and integrity-checked DuckDB query validation use the existing Data Factory. The 12 new tests cover source timezone, split-month UTC boundaries, repeated timestamps, corrupted rows and ZIP files, revision continuity and recovery. All 159 local installed-wheel tests passed with zero skips, including all previous 147. Offline wheel hash checks, binary-only sync, empty wheelhouse rejection, Ruff, strict mypy, import boundaries, schema verification and build reproducibility passed. [Acquisition gate, importer commands and validation](specifications/PHASE_03_HISTORICAL_ACQUISITION.md)
 
 The cached December 2025 archive produced 7,471,965 quotes in 26 Parquet partitions. Four days with available source inputs had no observations, and 1,796 of the requested UTC days still lack required input archives. A controlled stop and restart preserved seven checkpoint hashes. A subsequent replay verified all outputs without creating new partitions. The live-data check generated both candle sides at all seven requested periods and timed checksum-verified DuckDB queries. Both hosted platforms passed on the implementation commit. [Implementation CI](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/48974531068)
+
+## 2026-12-12 — Manual XAUUSD workflow and query benchmark
+
+The [manual checklist](specifications/XAUUSD_HISTDATA_CHECKLIST.md) lists all 60 missing official monthly download pages. One verified source archive and the existing 26 daily Parquet partitions were copied to the permanent local data root outside Git. The offline command scans completed inbox ZIPs, pins digests, updates the coverage inventory and reuses checked checkpoints. No historical downloader or network activity was added.
+
+The real December 10 full-row query reproduced the earlier latency at a median 11.454 seconds. Digest verification and Parquet/schema checks took about 0.12 seconds combined, while producing Python results accounted for most of the time. The experimental Arrow result path returned identical ticks but took 13.077 seconds end-to-end, so the existing query was kept. [Workflow, benchmark and operator commands](specifications/PHASE_03_HISTORICAL_ACQUISITION.md)
+
+The configured-root and default-root invocations agreed on the coverage path. The migrated store retained the same 26 Parquet hashes across replay and matched all 60 missing month keys to the checklist. Local offline installed-wheel acceptance passed all 161 tests, including the original 159. The two new tests cover archive discovery, partial downloads, checkpoint skipping, duplicate copies and changed archive rejection.

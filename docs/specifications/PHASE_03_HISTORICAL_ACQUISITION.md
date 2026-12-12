@@ -56,14 +56,18 @@ The owner approved January 2021 through December 2025 XAUUSD only with 6 GiB net
 
 ## Production offline importer
 
-Place the verified monthly ZIPs and a JSON plan under ignored `.foundation/` storage. Each plan object has `month` in `YYYY-MM` format, `path` relative to the plan directory, and the expected raw `sha256`. Use fully downloaded, immutable archive paths. Label the source `histdata` and retain provider attribution with the local dataset.
+Use the [60-archive download checklist](XAUUSD_HISTDATA_CHECKLIST.md) to save the original Generic ASCII Tick ZIP files from HistData's official download pages. Save each completed file to the permanent data root's `inbox` directory. The Windows default root is `%USERPROFILE%\MarketData\TRISHUL-V2`. A different root can be supplied with `--data-root` or the `TRISHUL_MARKET_DATA_ROOT` environment variable. The root must be outside Git. Keep HistData attribution with the local dataset.
 
 ```powershell
-& $python -I -B scripts/import_histdata.py --store .foundation/xauusd-histdata `
-  import --plan .foundation/histdata-plan.json --start 2021-01-01 --stop 2026-01-01
-& $python -I -B scripts/import_histdata.py --store .foundation/xauusd-histdata `
-  validate --day 2025-12-10
+& $python -I -B scripts/import_histdata.py import
+& $python -I -B scripts/import_histdata.py validate --day 2025-12-10
 ```
+
+Here `$python` is the accepted project virtual environment with TRISHUL V2 installed. `import` defaults to January 2021 through December 2025 UTC. Its output lists missing months and the exact coverage report path. For a custom window, use `--start` and exclusive `--stop` on the `import` subcommand.
+
+The importer discovers XAUUSD monthly ZIPs by their official filenames and ignores unrelated files and partially named browser downloads. It records local SHA-256 digests in `archive-inventory.json`, rejects different copies of the same month and rejects a changed archive previously pinned in the inventory. The initial digest records the acquired bytes and is not a vendor signature. Keep the original ZIPs in the inbox so replay can verify source integrity. The normalized store, coverage reports and candle files live under `store`. Rerunning the same command checks input and output hashes and reuses completed day checkpoints without decoding or rewriting them. After a crash, confirm no importer is active before removing stale empty local locks, including `.histdata-inbox-sync` when present.
+
+The legacy `--store` and `import --plan` form remains available for explicitly pinned archives in ignored repository storage. Each plan entry provides a `YYYY-MM` source month, a ZIP path relative to the plan, and the expected raw `sha256`.
 
 The importer has no network transport. It verifies raw hashes and ZIP CRC, validates archive members without extracting the CSV, and checks ordered millisecond timestamps, positive exact bid/ask, crossed quotes and malformed rows. The source has no independent per-tick receipt timestamp or reliable quote size. Row ordinals form stable identities within the source month. Repeated prices at the same timestamp are reported and retained when identity does not establish a replay.
 
@@ -78,3 +82,18 @@ The full 2021–2025 UTC inventory used the previously downloaded December 2025 
 After a controlled interruption, seven durable day checkpoints retained identical hashes and the final importer resumed the remaining days. A complete replay verified the raw and Parquet digests, reproduced the coverage report byte for byte and created no new Parquet files in 3.01 seconds. The first run before interruption took 207.10 seconds. The resumed import took 333.93 seconds, including a second archive scan and checksum verification. These mixed-version, interrupted timings do not establish that the complete five-year workload will finish inside eight hours. The exact limits still apply to any future run.
 
 On December 10 UTC, the complete integrity-checked DuckDB query returned 342,432 ticks in 11.39 seconds. Three noon queries returned the same 137,364 ticks in 4.57, 4.60 and 5.10 seconds. The observed spread ranged from 0.100 to 5.804 USD. For each of bid and ask, the candle counts were M1 1,380, M5 276, M15 92, M30 46, H1 23, H4 6 and D1 1. The largest interior gap that day was 3,612.323 seconds. Real quotes, checkpoints and candle values remain in ignored local storage.
+
+## December 10 query profile
+
+Profiled the same 342,432-row partition on the local Windows machine using the accepted CPython 3.14.11 and DuckDB 2.0.1. Both full-result paths verified the manifest and Parquet SHA-256, read and checked the expected Arrow schema and row count, used the identical two UTC cutoff predicates and sort keys, and materialized identical ordered `Tick` tuples. Each path ran three times in alternating order with a fresh single-threaded connection and external access disabled. The filesystem cache was uncontrolled.
+
+| Stage | Existing DB-API median | Experimental Arrow result median |
+|---|---:|---:|
+| Manifest and Parquet checksum | 0.019 s | 0.017 s |
+| Parquet read and schema/row checks | 0.103 s | 0.105 s |
+| DuckDB connect and register | 0.043 s | 0.043 s |
+| Execute and fetch result | 6.462 s | 0.290 s |
+| Convert result to Python ticks | 4.827 s | 12.568 s |
+| Median end-to-end | **11.454 s** | **13.077 s** |
+
+A count-only query with the same cutoff and checks took 0.159 s end-to-end, including 0.008 s for SQL and its single result row. The full-row benchmark is dominated by returning and constructing Python objects. The Arrow experiment moved time into Python conversion and increased total latency, so the production query and integrity controls were retained. [DuckDB result conversion reference](https://duckdb.org/docs/current/clients/python/conversion)
