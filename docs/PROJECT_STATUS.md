@@ -11,7 +11,7 @@ Updated 2026-12-12. Phase 3 offline implementation awaits independent review. Th
 | Phase 1 | Accepted and merged |
 | Phase 2 | Accepted and merged through PR #2 |
 | Phase 2.5 | Accepted and merged through PR #3 |
-| Phase 3 | HTTPS-first offline correction in review. Pilot gated on provider access and rights. |
+| Phase 3 | Five-year acquisition planning. One-day pilot gated on a compatible source and verified rights. |
 | Phases 4–16 | Blocked by preceding gates |
 | Runtime tests / latency | Offline contract workload measured in Phase 2.5 |
 | Demo/live execution | Not authorized |
@@ -117,3 +117,9 @@ The refactor defaults to the historical hourly HTTPS route and keeps daily Reque
 The Windows installed-wheel acceptance passed all 147 tests with zero skips, including the previous 132, plus Ruff, strict mypy, boundary checks, schema reproducibility, 22 verified wheel hashes, hashed binary-only offline sync, empty wheelhouse rejection and repeated identical wheel builds. Hosted run evidence is recorded at the PR's exact head. The dependency lock and existing OS-level egress controls were preserved.
 
 Public provider material documents historical export and legacy hourly format. It does not verify continued supported unattended access to the legacy endpoint or grant the planned storage and normalization rights. The upstream dukascopy-node tool has moved to JSON API retrieval. No toolchain was installed for it. This correction made zero market-data requests and no MT5 connection. Coverage, gaps, throughput, sizing and attribution for the real dataset remain unmeasured. Independent review is pending, and the pilot and Phase 4 remain gated. [Source access evidence, delivery and rollback](specifications/PHASE_03_DATA_FACTORY.md) · [PR #4](https://github.com/parthmotwani784-lang/Trishul-v2/pull/4)
+
+## 2026-12-12 — Five-year tick acquisition readiness
+
+Integrated the owner's 2021–2025 acquisition direction. Verified 60 listed HistData months for each of XAUUSD, EURUSD, GBPUSD and USDJPY. HistData's separate XAUUSD December 2025 gap report was accessible, but full tick files are monthly and exceed the authorized pilot's one-day source window. Exness returned HTTP 403 from this workspace, and its public day selection applies to the current month rather than the requested history. The local sample candidates identified were labelled bars. No market-data bytes were fetched. Exact volume, normalization footprint and throughput await a permitted pilot, and no bulk budget has been authorized.
+
+The [acquisition and validation plan](specifications/PHASE_03_HISTORICAL_ACQUISITION.md) records provider findings, UTC boundary handling, resume checkpoints, measurement and approval criteria. Local pytest on the installed candidate passed all 147 tests with zero skips. This step changed documentation only. Phase 3 remains open and Phase 4 is gated.
