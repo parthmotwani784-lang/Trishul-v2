@@ -150,3 +150,27 @@ The configured-root and default-root invocations agreed on the coverage path. Th
 ## Owner-approved parallel development
 Owner acceptance 2026-12-12: Phase 3 software accepted separately at reviewed head 224f5ce5411c0eb598f784abbbb415918a6e5b34, CI 48976459531 (161 tests each Windows/Linux), merged PR #4 b8f0f53d513b8b05a595534dcbdf68fce010ac2a. Phase 3-D historical acquisition remains mandatory before real-data strategy research/backtesting validation and release readiness; not a prerequisite for offline Phases 4–8. No data rights, quality or safety gate waived. XAUUSD 60 archives missing at last report; 7,471,965 quotes/26 partitions reported, private files not independently inspected. Other FX symbols pending separate budgets. Query Python materialization 11.454s median for 342432 ticks, session gap classification and cross-source validation pending. No independent local rerun or merged-tree CI yet. Owner authorizes Phase 4 offline Firm Intelligence only; later phases require explicit approval.
 See tasks/P3_HISTORICAL_DATA.md and tasks/CURRENT_TASK.md. This supersedes prior conflicting gate status.
+
+## 2026-12-12 Phase 4 Firm Intelligence delivery
+
+The offline implementation on `phase-04-firm-intelligence` adds immutable
+firm rule and observation contracts and deterministic replay for synthetic
+policies. It pins account identity, program, revision, currency and timezone
+release, and evaluates static and trailing drawdowns with exact thresholds.
+The shared calendar and import checks permit only the required reset helpers.
+The specification describes accounting, replay, rollback and the next gate.
+[Phase 4 specification](specifications/PHASE_04_FIRM_INTELLIGENCE.md)
+
+The merged baseline `aa9e16a8ff49a0baebbc8679ff7d1f1b16ef72a3` passed all
+161 Windows installed-wheel tests before editing. The delivery commit passed
+196 Windows installed-wheel tests with zero skips, including 35 new replay
+and import-boundary cases. Ruff formatting and lint, strict mypy, import
+boundaries, the locked hash-verified binary wheel install, empty wheelhouse
+rejection, repeated wheel builds and installed contract schema verification
+passed locally. Hosted platform evidence is recorded on the pull request.
+
+The reviewed scope uses synthetic fixtures only. Real firm schedules and source
+verification, continuous evidence, revision transitions and protective authority
+remain open. Phase 3 historical acquisition retains its separate gate for
+real-data research, validation and release. Phase 4 awaits independent review
+and owner acceptance before any subsequent phase.

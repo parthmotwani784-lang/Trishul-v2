@@ -74,6 +74,24 @@ def test_import_cycle_fixture(tmp_path: Path) -> None:
             "forbidden import importlib",
         ),
         ("contracts/model.py", "from ..data_factory import store", 1, "forbidden layer import"),
+        (
+            "firm_intelligence.py",
+            "from .data_factory.calendar import wall_utc",
+            0,
+            "boundaries passed",
+        ),
+        (
+            "firm_intelligence.py",
+            "from .data_factory.store import open_store",
+            1,
+            "forbidden layer import",
+        ),
+        (
+            "data_factory/store.py",
+            "from ..firm_intelligence import evaluate",
+            1,
+            "forbidden layer import",
+        ),
     ],
 )
 def test_phase_two_layer_fixture(
@@ -90,6 +108,8 @@ def test_phase_two_layer_fixture(
         "ports/adapter.py",
         "data_factory/__init__.py",
         "data_factory/store.py",
+        "data_factory/calendar.py",
+        "firm_intelligence.py",
     ):
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)

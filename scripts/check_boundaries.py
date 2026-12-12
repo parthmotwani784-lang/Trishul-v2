@@ -1,4 +1,4 @@
-"""Check the inward import surface authorized through Phase 3."""
+"""Check the inward import surface authorized through Phase 4."""
 
 import argparse
 import ast
@@ -29,6 +29,7 @@ LAYERS = {
     "contracts": {"contracts"},
     "ports": {"contracts", "ports"},
     "data_factory": {"contracts", "data_factory"},
+    "firm_intelligence": {"contracts", "firm_intelligence"},
 }
 
 
@@ -75,7 +76,11 @@ def validate(root: Path) -> list[str]:
                 if top == "trishul":
                     if target in sources and target != "trishul":
                         graph.add(module, target)
-                        if layer(target) not in LAYERS[layer(module)]:
+                        shared_calendar = (
+                            module == "trishul.firm_intelligence"
+                            and target == "trishul.data_factory.calendar"
+                        )
+                        if layer(target) not in LAYERS[layer(module)] and not shared_calendar:
                             issues.append(
                                 f"{path.name}:{node.lineno}: forbidden layer import {target}"
                             )
@@ -94,8 +99,11 @@ def validate(root: Path) -> list[str]:
                 elif (
                     module == "trishul.data_factory.calendar"
                     and isinstance(node, ast.ImportFrom)
-                    and node.module == "importlib.resources"
-                    and [alias.name for alias in node.names] == ["files"]
+                    and (node.module, tuple(alias.name for alias in node.names))
+                    in {
+                        ("importlib.resources", ("files",)),
+                        ("importlib.metadata", ("PackageNotFoundError", "version")),
+                    }
                 ):
                     continue
                 elif top in UNAVAILABLE or top not in sys.stdlib_module_names:
