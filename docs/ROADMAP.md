@@ -1,6 +1,6 @@
 # TRISHUL V2 — Gated roadmap v0.1
 
-Every phase requires owner authorization, reviewed diff, relevant passing tests, documented limitations and explicit gate approval. Offline by default. A later phase may not bypass an earlier dependency. Phases 0–2.5 and Phase 3 software are accepted. Phase 4 is authorized. Historical data remains a separate mandatory gate.
+Every phase requires owner authorization, reviewed diff, relevant passing tests, documented limitations and explicit gate approval. Offline by default. A later phase may not bypass an earlier dependency. Phases 0–2.5 and Phase 3 software are accepted. Phase 4 is accepted; Phase 5 is authorized. Historical data remains a separate mandatory gate.
 
 | Phase | Deliverable | Exit gate |
 |---|---|---|
@@ -45,3 +45,7 @@ Owner explicitly accepted reviewed head bb1a2bb3a41a77bae28afa9fcf46e81b4d26b288
 ## Owner-approved parallel development
 Owner acceptance 2026-12-12: Phase 3 software accepted separately at reviewed head 224f5ce5411c0eb598f784abbbb415918a6e5b34, CI 48976459531 (161 tests each Windows/Linux), merged PR #4 b8f0f53d513b8b05a595534dcbdf68fce010ac2a. Phase 3-D historical acquisition remains mandatory before real-data strategy research/backtesting validation and release readiness; not a prerequisite for offline Phases 4–8. No data rights, quality or safety gate waived. XAUUSD 60 archives missing at last report; 7,471,965 quotes/26 partitions reported, private files not independently inspected. Other FX symbols pending separate budgets. Query Python materialization 11.454s median for 342432 ticks, session gap classification and cross-source validation pending. No independent local rerun or merged-tree CI yet. Owner authorizes Phase 4 offline Firm Intelligence only; later phases require explicit approval.
 See tasks/P3_HISTORICAL_DATA.md and tasks/CURRENT_TASK.md. This supersedes prior conflicting gate status.
+
+
+## Owner acceptance — Phase 4 / Phase 5 authorization
+Owner acceptance 2026-12-12: Phase 4 offline Firm Intelligence accepted at reviewed head 798122124aa3024569995bdca7f6001f103ca613; CI 49000177639 passed 196 tests on each Windows/Linux; PR #5 merged at 6469c841343522801752889a02274b9d36fa14f0. No independent local rerun or merged-tree CI yet. Synthetic rules only; exact reset snapshots, continuous evidence, incremental durable state, revision transitions and verified firm policies remain gated. Owner authorizes Phase 5 Risk Authority and ledger offline only. P3-D remains separate; no historical downloads or local dataset modifications, broker connections, trading, legacy copying without rights, or Phase 6.
