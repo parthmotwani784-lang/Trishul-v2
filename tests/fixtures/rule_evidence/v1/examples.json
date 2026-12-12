@@ -1,0 +1,398 @@
+{
+  "Capture": {
+    "capture_id": "fixture-capture",
+    "content_digest": "ea8ead92c9a0f989414f3a64216b01a34364d8f4c87b87c2f7c8004df65a4314",
+    "kind": "capture",
+    "media_type": "text",
+    "observed_at": "2026-01-05T11:58:00Z",
+    "previous_capture": null,
+    "received_at": "2026-01-05T11:59:00Z",
+    "resolved_url": "https://fixture.example/rules",
+    "schema_version": 1,
+    "size_bytes": 25,
+    "source_digest": "bedc16d8e60e67fd0d0486267fdfd63f6166a5123cc79fe91b2bf0dc7b1418e8",
+    "state": "available",
+    "validator": null
+  },
+  "MonitoringBudget": {
+    "attempts_per_day": 100,
+    "extracts_per_day": 20,
+    "kind": "monitoring_budget",
+    "retries_per_request": 2,
+    "schema_version": 1
+  },
+  "MonitoringCadence": {
+    "active_hours": 6,
+    "audit_days": 30,
+    "discovery_days": 7,
+    "kind": "monitoring_cadence",
+    "other_hours": 24,
+    "schema_version": 1
+  },
+  "ResearchObservation": {
+    "approved": false,
+    "cells": [
+      {
+        "column": "rule_id",
+        "schema_version": 1,
+        "value": "fixture-research"
+      },
+      {
+        "column": "threshold_equality",
+        "schema_version": 1,
+        "value": "unknown"
+      }
+    ],
+    "corpus_digest": "ebf39afbf25047177da0f90fab3302ae84d21c9694c2bb49ae51d1d66cd1b9e3",
+    "kind": "research_observation",
+    "observation_id": "fixture-research",
+    "schema_version": 1
+  },
+  "ReviewApproval": {
+    "approval_id": "fixture-approval",
+    "expires_at": "2026-01-05T13:00:00Z",
+    "issued_at": "2026-01-05T12:00:00Z",
+    "kind": "review_approval",
+    "provenance": "synthetic_fixture",
+    "request_digest": "9c3917d931657d2c08733d7eb01c49cb00864a5e5943be0c437df8cb9b9fa142",
+    "reviewer": "fixture-reviewer",
+    "schema_version": 1,
+    "scope_digest": "6e9c547e294a611d67a9c48c034acc76f1a32d091eedcfaf45a6f05eaf9f0eeb"
+  },
+  "RevisionRequest": {
+    "action": "publish",
+    "binding": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "purchased_at": "2026-01-04T12:00:00Z",
+      "schema_version": 1,
+      "scope": {
+        "addons": [
+          "fixture-addon"
+        ],
+        "currency": "USD",
+        "firm": "fixture-firm",
+        "nominal_size": "50000",
+        "program": "fixture-program",
+        "region": "fixture-region",
+        "schema_version": 1,
+        "stage": "fixture-stage",
+        "tier": "50k",
+        "vendor": "fixture-vendor"
+      }
+    },
+    "interval": {
+      "end": "2026-01-07T12:00:00Z",
+      "schema_version": 1,
+      "start": "2026-01-06T12:00:00Z"
+    },
+    "kind": "revision_request",
+    "operation_id": "fixture-op-1",
+    "predecessor": null,
+    "proposal_digest": "a25457b8e7b278815bf9b76af577135a761652f02dfacd74ec22500f00c7983b",
+    "proposer": "fixture-proposer",
+    "rationale": "Synthetic acceptance fixture",
+    "rollback_target": null,
+    "schema_version": 1
+  },
+  "RuleProposal": {
+    "cohort": {
+      "cohort_id": "fixture-cohort",
+      "purchased": {
+        "end": null,
+        "schema_version": 1,
+        "start": "2026-01-04T12:00:00Z"
+      },
+      "schema_version": 1
+    },
+    "kind": "rule_proposal",
+    "known_at": "2026-01-05T12:00:00Z",
+    "proposal_id": "fixture-proposal",
+    "proposer": "fixture-proposer",
+    "provenance": "synthetic_fixture",
+    "provider_effective": {
+      "end": null,
+      "schema_version": 1,
+      "start": "2026-01-04T12:00:00Z"
+    },
+    "rules": [
+      {
+        "evidence": [
+          {
+            "assertion_digest": "89c2b1eed9cadad2c9f40b9dc1438c74c5f612cc2df38597971f8134b0038de8",
+            "capture_digest": "edc72c0f3fd1c321ac83c9a77f25199f06bce95227ced88be0c8156477582bcc",
+            "evidence_class": "deterministic",
+            "field": "parameters",
+            "locator": "fixture-section-1",
+            "schema_version": 1
+          },
+          {
+            "assertion_digest": "7708dbb7b4f1b283a9b28d761d1f95dce66640286a30a5afa046ffd5cf04d8ee",
+            "capture_digest": "edc72c0f3fd1c321ac83c9a77f25199f06bce95227ced88be0c8156477582bcc",
+            "evidence_class": "deterministic",
+            "field": "provider_consequence",
+            "locator": "fixture-section-2",
+            "schema_version": 1
+          }
+        ],
+        "exceptions": [],
+        "family": "drawdown",
+        "internal_admission": "not_authorized",
+        "mandatory": true,
+        "observation_clock": "continuous",
+        "parameters": {
+          "amount": "100.2500",
+          "basis": "equity",
+          "comparator": "le",
+          "currency": "USD",
+          "denominator": "fixed_cash",
+          "schema_version": 1,
+          "type": "cash_limit"
+        },
+        "provider_consequence": "hard_breach",
+        "reset": null,
+        "rule_type": "fixture-threshold",
+        "schema_version": 1,
+        "status": "known"
+      }
+    ],
+    "schema_version": 1,
+    "scope": {
+      "addons": [
+        "fixture-addon"
+      ],
+      "currency": "USD",
+      "firm": "fixture-firm",
+      "nominal_size": "50000",
+      "program": "fixture-program",
+      "region": "fixture-region",
+      "schema_version": 1,
+      "stage": "fixture-stage",
+      "tier": "50k",
+      "vendor": "fixture-vendor"
+    }
+  },
+  "RuleRevision": {
+    "approval_digest": "f744b5b554c059d363088ddacfa0cc4682f818d36bcceff39da98d342025b569",
+    "authorizes_new_risk": false,
+    "kind": "rule_revision",
+    "known_at": "2026-01-05T12:00:00Z",
+    "request": {
+      "action": "publish",
+      "binding": {
+        "account": {
+          "account_id": "fixture-account",
+          "broker_id": "fixture-broker",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture-server"
+        },
+        "purchased_at": "2026-01-04T12:00:00Z",
+        "schema_version": 1,
+        "scope": {
+          "addons": [
+            "fixture-addon"
+          ],
+          "currency": "USD",
+          "firm": "fixture-firm",
+          "nominal_size": "50000",
+          "program": "fixture-program",
+          "region": "fixture-region",
+          "schema_version": 1,
+          "stage": "fixture-stage",
+          "tier": "50k",
+          "vendor": "fixture-vendor"
+        }
+      },
+      "interval": {
+        "end": "2026-01-07T12:00:00Z",
+        "schema_version": 1,
+        "start": "2026-01-06T12:00:00Z"
+      },
+      "kind": "revision_request",
+      "operation_id": "fixture-op-1",
+      "predecessor": null,
+      "proposal_digest": "a25457b8e7b278815bf9b76af577135a761652f02dfacd74ec22500f00c7983b",
+      "proposer": "fixture-proposer",
+      "rationale": "Synthetic acceptance fixture",
+      "rollback_target": null,
+      "schema_version": 1
+    },
+    "resolved_proposal": "a25457b8e7b278815bf9b76af577135a761652f02dfacd74ec22500f00c7983b",
+    "schema_version": 1,
+    "synthetic_only": true
+  },
+  "SourceHealth": {
+    "checked_at": "2026-01-05T12:00:00Z",
+    "fresh_until": null,
+    "kind": "source_health",
+    "last_validated_at": null,
+    "schema_version": 1,
+    "source_digest": "bedc16d8e60e67fd0d0486267fdfd63f6166a5123cc79fe91b2bf0dc7b1418e8",
+    "state": "unknown"
+  },
+  "SourceRevision": {
+    "enabled_for_fetch": false,
+    "issuer": "fixture-firm",
+    "kind": "source_revision",
+    "known_at": "2026-01-04T12:00:00Z",
+    "locale": "en",
+    "predecessor": null,
+    "provenance": "synthetic_fixture",
+    "public_url": "https://fixture.example/rules",
+    "retention": "fingerprint_permitted",
+    "revision": 1,
+    "schema_version": 1,
+    "scope": {
+      "addons": [
+        "fixture-addon"
+      ],
+      "currency": "USD",
+      "firm": "fixture-firm",
+      "nominal_size": "50000",
+      "program": "fixture-program",
+      "region": "fixture-region",
+      "schema_version": 1,
+      "stage": "fixture-stage",
+      "tier": "50k",
+      "vendor": "fixture-vendor"
+    },
+    "source_id": "fixture-source"
+  },
+  "StrategyCompatibility": {
+    "actual_headroom": null,
+    "authorizes_new_risk": false,
+    "kind": "strategy_compatibility",
+    "outcome": "unknown",
+    "proposed_order_risk": null,
+    "reason": "fixture-unverified",
+    "schema_version": 1,
+    "scope": {
+      "addons": [
+        "fixture-addon"
+      ],
+      "currency": "USD",
+      "firm": "fixture-firm",
+      "nominal_size": "50000",
+      "program": "fixture-program",
+      "region": "fixture-region",
+      "schema_version": 1,
+      "stage": "fixture-stage",
+      "tier": "50k",
+      "vendor": "fixture-vendor"
+    },
+    "selected_validated_size": null,
+    "strategy_profile_digest": null,
+    "stress_drawdown_estimate": null
+  },
+  "UnsupportedProposal": {
+    "cohort": {
+      "cohort_id": "fixture-cohort",
+      "purchased": {
+        "end": null,
+        "schema_version": 1,
+        "start": "2026-01-04T12:00:00Z"
+      },
+      "schema_version": 1
+    },
+    "kind": "rule_proposal",
+    "known_at": "2026-01-05T12:00:00Z",
+    "proposal_id": "fixture-unsupported-proposal",
+    "proposer": "fixture-proposer",
+    "provenance": "synthetic_fixture",
+    "provider_effective": {
+      "end": null,
+      "schema_version": 1,
+      "start": "2026-01-04T12:00:00Z"
+    },
+    "rules": [
+      {
+        "evidence": [
+          {
+            "assertion_digest": "f65bb3e1202b49988cbc71c55c88161129c5c7be9c5679431ed9b9093dc1a98f",
+            "capture_digest": "edc72c0f3fd1c321ac83c9a77f25199f06bce95227ced88be0c8156477582bcc",
+            "evidence_class": "discretionary",
+            "field": "provider_wording",
+            "locator": "fixture-section-3",
+            "schema_version": 1
+          }
+        ],
+        "exceptions": [],
+        "family": "strategy_continuity",
+        "internal_admission": "not_authorized",
+        "mandatory": true,
+        "observation_clock": "unknown",
+        "parameters": {
+          "capability_id": "behavior-review",
+          "reason": "No approved behavior evaluator",
+          "required_version": "1",
+          "schema_version": 1,
+          "type": "unsupported"
+        },
+        "provider_consequence": "unknown",
+        "reset": null,
+        "rule_type": "fixture-discretion",
+        "schema_version": 1,
+        "status": "unknown"
+      }
+    ],
+    "schema_version": 1,
+    "scope": {
+      "addons": [
+        "fixture-addon"
+      ],
+      "currency": "USD",
+      "firm": "fixture-firm",
+      "nominal_size": "50000",
+      "program": "fixture-program",
+      "region": "fixture-region",
+      "schema_version": 1,
+      "stage": "fixture-stage",
+      "tier": "50k",
+      "vendor": "fixture-vendor"
+    }
+  },
+  "UnsupportedRule": {
+    "affected_accounts": [
+      {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      }
+    ],
+    "authorizes_new_risk": false,
+    "entry_id": "fixture-unsupported",
+    "family": "strategy_continuity",
+    "kind": "unsupported_rule",
+    "proposal_digest": "b76bdf2556becf4459b203b4b61bfcb30ec73c744681d659476ea0589b36bbed",
+    "reason": "Discretionary behavior",
+    "required_capability": "behavior-review",
+    "required_evidence": "Owner-reviewed behavior definition",
+    "required_version": "1",
+    "review_state": "needs_evidence",
+    "rule_type": "fixture-discretion",
+    "schema_version": 1,
+    "scope": {
+      "addons": [
+        "fixture-addon"
+      ],
+      "currency": "USD",
+      "firm": "fixture-firm",
+      "nominal_size": "50000",
+      "program": "fixture-program",
+      "region": "fixture-region",
+      "schema_version": 1,
+      "stage": "fixture-stage",
+      "tier": "50k",
+      "vendor": "fixture-vendor"
+    },
+    "source_capture": "edc72c0f3fd1c321ac83c9a77f25199f06bce95227ced88be0c8156477582bcc"
+  }
+}

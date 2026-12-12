@@ -294,3 +294,39 @@ B includes unsupported-rule registry, typed evidence and immutable policy store,
 
 ## Owner-approved initial firm scope and Scrapling candidate
 Initial RulesWatcher support is limited to Apex Trader Funding, FTMO, FundedNext, FundingPips, Alpha Capital Group, FXIFY, The5ers, E8 Markets, Goat Funded Trader, Blue Guardian, Maven Trading (43 of 78 registered source entries). Retain other nine firms and 35 entries as inactive research; no scheduled monitoring or account activation for them initially. Generic schema remains extensible; adding firms requires verified sources, coverage and authorized configuration, not core code changes. Discover official root directories, help centers, terms and new program pages for selected firms in D, respecting access restrictions. Scrapling (D4Vinci/Scrapling) preferred candidate behind replaceable adapter, pinned external dependency rather than fork; evaluate exact Python 3.14.11, Windows/Linux, licenses/transitive dependencies, SSRF/redirect controls, resource budgets, offline fixtures and performance in D before adoption. No bypass of access controls. PDF extraction separate. B remains offline, no Scrapling install or network/scheduler implementation; capacity analysis uses 43 selected entries with deduplication, retries, discovery and active cadence, plus 78-entry expansion scenario. Preserve all existing safety, manual approval, historical and storage performance gates.
+
+
+## 2026-12-13 Phase 6.5B rule evidence delivery
+
+Branch `phase-065b-rule-schema` adds the typed rule and evidence contracts,
+isolated SQLite candidate, pinned-corpus reader, schema generator and
+canonical fixtures, acceptance and import checks, and offline tests. The
+[specification](specifications/PHASE_06_5B_RULE_EVIDENCE.md) records all 20
+research families, unsupported examples, migration and rollback, and the
+43-source launch and 78-source expansion capacity scenarios. No dependency
+or lockfile change was required. Research remains unapproved evidence.
+
+The merged baseline `bf19aef352aef50182b9d2cdf42d79f1bb67cce2` passed 255
+offline Windows installed-wheel tests with zero skips. The delivery passed
+283 offline Windows installed-wheel tests with zero skips on Python
+3.14.11 and uv 0.13.14. Ruff, strict mypy, import boundaries, verified
+binary-only installation, empty-wheelhouse rejection, reproducible wheels
+and installed schema checks passed. Structural checks verified 13 canonical
+examples, the 20-family mapping, eight capacity rows and specification
+links. Hosted offline acceptance evidence and the delivery commit ID are
+recorded on the draft pull request.
+
+The modeled launch exceeds the proposed 100-attempt and 20-extraction
+budgets at 15 six-hour sources under the documented retry and change
+assumptions. Real change rates, source eligibility, retention and
+production identity, signing, backup recovery and storage performance
+remain open. Phase 6.5B awaits independent review and explicit owner
+acceptance. The C, D, E and Guardian gates, independent protective
+authority, Phase 3-D and the mandatory pre-Phase-8 storage performance
+gate still apply.
+
+The first hosted Windows run (49026516259) caught CRLF conversion
+of the generated JSON at checkout. A targeted .gitattributes update
+pins LF for both new artifacts. A fresh checkout with core.autocrlf
+enabled preserved both canonical byte streams, and the installed
+generator check verified the schema and 13 examples.
