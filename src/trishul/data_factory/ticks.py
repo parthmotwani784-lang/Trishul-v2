@@ -8,7 +8,7 @@ from typing import Literal
 
 from ..contracts.types import utc_datetime
 
-Source = Literal["dukascopy", "mt5", "synthetic"]
+Source = Literal["dukascopy", "histdata", "mt5", "synthetic"]
 SizeBasis = Literal["provider_quote_size", "unavailable"]
 Availability = Literal["observed_receipt", "event_time_proxy"]
 PriceBasis = Literal["bid", "ask"]
@@ -33,7 +33,7 @@ class SymbolMapping:
     costs_reference: str | None = None
 
     def __post_init__(self) -> None:
-        if not self.symbol or self.source not in {"dukascopy", "mt5", "synthetic"}:
+        if not self.symbol or self.source not in {"dukascopy", "histdata", "mt5", "synthetic"}:
             raise ValueError("Explicit source symbol required")
         digits = self.encoded_price_digits
         if digits is not None and (type(digits) is not int or not 0 <= digits <= 18):
@@ -100,7 +100,7 @@ class Tick:
     def __post_init__(self) -> None:
         event = utc_datetime(self.event_at)
         available = utc_datetime(self.available_at)
-        if self.source not in {"dukascopy", "mt5", "synthetic"}:
+        if self.source not in {"dukascopy", "histdata", "mt5", "synthetic"}:
             raise ValueError("Unknown quote source")
         if self.availability not in {"observed_receipt", "event_time_proxy"}:
             raise ValueError("Unknown availability basis")

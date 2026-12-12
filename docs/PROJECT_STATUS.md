@@ -11,7 +11,7 @@ Updated 2026-12-12. Phase 3 offline implementation awaits independent review. Th
 | Phase 1 | Accepted and merged |
 | Phase 2 | Accepted and merged through PR #2 |
 | Phase 2.5 | Accepted and merged through PR #3 |
-| Phase 3 | XAUUSD pilot complete. Bulk budget and provider verification pending. |
+| Phase 3 | XAUUSD bulk budget approved. Offline HistData importer delivered. Zero-fee bulk route remains unverified. |
 | Phases 4–16 | Blocked by preceding gates |
 | Runtime tests / latency | Offline contract workload measured in Phase 2.5 |
 | Demo/live execution | Not authorized |
@@ -129,3 +129,9 @@ The [acquisition and validation plan](specifications/PHASE_03_HISTORICAL_ACQUISI
 With the owner's one-archive exception, the free HistData form delivered one XAUUSD December 2025 archive of 57,230,364 bytes in 46.93 seconds. The total acquisition took 48.68 seconds. The private validator selected 2025-12-10 UTC and found 342,432 uncrossed quotes, one internal gap over 60 seconds, and no observations in UTC hour 22. Exact-price Parquet round-trip, Data Factory schema match and a causal DuckDB query passed. The archive, report and Parquet remain in ignored local storage. All 147 existing tests passed locally with zero skips.
 
 Projected XAUUSD transfer and retained disk are 3.25 GiB and 9.46 GiB. Requested operational ceilings are 6 GiB transfer, 16 GiB peak disk and 8 hours for XAUUSD only, conditional on verification of the supported bulk method and limits. Other symbols remain unmeasured. No bulk transfer started. [Measured evidence, assumptions and ceilings](specifications/PHASE_03_HISTORICAL_ACQUISITION.md)
+
+## 2026-12-12 — HistData production importer and bulk gate
+
+The owner approved the five-year XAUUSD scope with 6 GiB transfer, 16 GiB peak disk, eight hours and zero provider fees. HistData documents free per-file web downloads and a paid FTP/SFTP bulk option. No supported zero-fee batch procedure or applicable quantitative limits were found in the provider material. No additional market-data request or paid action was taken.
+
+The offline importer verifies archive hashes and CRC, streams exact bid/ask into immutable UTC day partitions, records absent source months and unpublished observations, and supports checkpoint replay and verified prior-version recovery. Candle and integrity-checked DuckDB query validation use the existing Data Factory. The 12 new tests cover source timezone, split-month UTC boundaries, repeated timestamps, corrupted rows and ZIP files, revision continuity and recovery. All 159 local installed-wheel tests passed with zero skips, including all previous 147. Offline wheel hash checks, binary-only sync, empty wheelhouse rejection, Ruff, strict mypy, import boundaries, schema verification and build reproducibility passed. [Acquisition gate, importer commands and validation](specifications/PHASE_03_HISTORICAL_ACQUISITION.md)

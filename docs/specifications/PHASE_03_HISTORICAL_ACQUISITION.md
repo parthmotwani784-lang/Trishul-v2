@@ -50,4 +50,23 @@ The selected day contained **342,432** monotonic bid/ask quotes, with zero cross
 
 Transfer multiplies the measured archive bytes by listed source-month count. Parquet uses measured bytes per selected-day tick multiplied by the pilot month's row count and archive count. The processing model scales the measured archive scan and per-row Parquet/DuckDB timings. Full-window numeric conversion, provider pacing, retries, year-to-year density and archive size variation may increase runtime or disk use. The three FX pairs need their own measurements. The workspace had approximately 341 GiB free after the pilot. The public route charged nothing for the pilot.
 
-Request approval of the XAUUSD-only ceilings first. Start bulk only after verifying that the chosen transfer procedure and limits are supported, and after validating the production importer offline. Stop if any ceiling is reached. Re-estimate EURUSD, GBPUSD and USDJPY individually before committing their transfer budgets. Phase 4 remains gated.
+## Approved XAUUSD bulk scope and source decision
+
+The owner approved January 2021 through December 2025 XAUUSD only with 6 GiB network transfer, 16 GiB peak local disk, eight hours execution time and zero provider fees. HistData documents free one-file-at-a-time downloads through its web form and advertises FTP/SFTP access for $27 as its bulk transfer option. The reviewed provider material does not document free unattended batch downloads, an API or quantitative request and transfer limits. The website's crawler file does not establish a bulk access agreement. An automated run through the form would not verify the bulk-method condition, and the documented paid option exceeds the approved fee limit. Bulk transfer is blocked pending confirmation of a zero-fee supported procedure and applicable limits, or provision of the archives through an authorized local source. [Free archive workflow](https://www.histdata.com/download-free-forex-historical-data/) · [Provider FAQ](https://www.histdata.com/f-a-q/) · [Published bulk option](https://www.histdata.com/download-by-ftp/)
+
+## Production offline importer
+
+Place the verified monthly ZIPs and a JSON plan under ignored `.foundation/` storage. Each plan object has `month` in `YYYY-MM` format, `path` relative to the plan directory, and the expected raw `sha256`. Use fully downloaded, immutable archive paths. Label the source `histdata` and retain provider attribution with the local dataset.
+
+```powershell
+& $python -I -B scripts/import_histdata.py --store .foundation/xauusd-histdata `
+  import --plan .foundation/histdata-plan.json --start 2021-01-01 --stop 2026-01-01
+& $python -I -B scripts/import_histdata.py --store .foundation/xauusd-histdata `
+  validate --day 2025-12-10
+```
+
+The importer has no network transport. It verifies raw hashes and ZIP CRC, validates archive members without extracting the CSV, and checks ordered millisecond timestamps, positive exact bid/ask, crossed quotes and malformed rows. The source has no independent per-tick receipt timestamp or reliable quote size. Row ordinals form stable identities within the source month. Repeated prices at the same timestamp are reported and retained when identity does not establish a replay.
+
+Publish one UTC day at a time into the existing immutable manifest store and record a local checkpoint. The first UTC day of the month uses both source months to account for fixed UTC−05:00. The report separates missing source archives, fully supplied days with no observations, and gaps within published days. It assigns no venue session classification to those gaps. On rerun, the importer checks raw digests and the manifest and Parquet hash for each completed checkpoint. Adding missing input or replacing a verified archive can produce a new revision. The existing store can repoint the head to a verified parent. If a process dies with the importer or partition lock held, confirm the previous writer has exited before removing that stale local lock and resuming.
+
+The validation command creates both bid and ask M1, M5, M15, M30, H1, H4 and D1 UTC-day-aligned candles under the private store. These candles are research views using UTC-day boundaries. A venue session calendar still needs source verification. The command reports row counts, timing for the existing integrity-checked DuckDB as-of path, spreads, gaps and repeated timestamps. The timings include file checks, Parquet materialization and Python tick construction. They are not isolated DuckDB execution timings.

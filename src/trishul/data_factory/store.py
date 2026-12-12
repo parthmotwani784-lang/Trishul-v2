@@ -3,7 +3,7 @@
 import json
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -47,7 +47,7 @@ class Partition:
 
     def __post_init__(self) -> None:
         if (
-            self.source not in {"dukascopy", "mt5", "synthetic"}
+            self.source not in {"dukascopy", "histdata", "mt5", "synthetic"}
             or not self.instrument
             or not self.source_symbol
             or type(self.day) is not date
@@ -92,13 +92,13 @@ def size_text(value: Decimal | None) -> str | None:
 
 
 def arrow_table(ticks: tuple[Tick, ...]) -> pa.Table:
-    rows = []
-    for tick in ticks:
-        row = asdict(tick)
-        row["bid_size"] = size_text(tick.bid_size)
-        row["ask_size"] = size_text(tick.ask_size)
-        rows.append(row)
-    return pa.Table.from_pylist(rows, schema=PARQUET_SCHEMA)
+    columns = []
+    for field in PARQUET_SCHEMA:
+        column = [getattr(tick, field.name) for tick in ticks]
+        if field.name in {"bid_size", "ask_size"}:
+            column = [size_text(value) for value in column]
+        columns.append(pa.array(column, type=field.type))
+    return pa.Table.from_arrays(columns, schema=PARQUET_SCHEMA)
 
 
 class DatasetStore:
@@ -125,6 +125,10 @@ class DatasetStore:
         if not pointer.exists():
             return None
         return checked_digest(pointer.read_text(encoding="ascii"))
+
+    def verified_manifest(self, partition: Partition, version: str) -> Manifest:
+        """Verify the pinned manifest and Parquet digest without materializing quotes."""
+        return self._read(partition, version)[0]
 
     def _read(self, partition: Partition, version: str) -> tuple[Manifest, Path]:
         path = self.root / "manifests" / (checked_digest(version) + ".json")
