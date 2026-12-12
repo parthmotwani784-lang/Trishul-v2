@@ -1,4 +1,4 @@
-"""Check the inward import surface authorized through Phase 6."""
+"""Check the inward import surface authorized through Phase 6.5B."""
 
 import argparse
 import ast
@@ -32,6 +32,7 @@ LAYERS = {
     "firm_intelligence": {"contracts", "firm_intelligence"},
     "risk_authority": {"contracts", "firm_intelligence", "ports", "risk_authority"},
     "account_management": {"contracts", "risk_authority", "account_management"},
+    "rule_evidence": {"contracts", "ports", "rule_evidence"},
 }
 
 
@@ -96,7 +97,10 @@ def validate(root: Path) -> list[str]:
                         issues.append(f"{path.name}:{node.lineno}: unknown local module {target}")
                 elif top == "pydantic" and layer(module) == "contracts":
                     continue
-                elif top == "sqlite3" and module == "trishul.risk_authority.ledger":
+                elif top == "sqlite3" and module in {
+                    "trishul.risk_authority.ledger",
+                    "trishul.rule_evidence.store",
+                }:
                     continue
                 elif top in {"duckdb", "pyarrow"} and module == "trishul.data_factory.store":
                     continue
