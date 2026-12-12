@@ -1,4 +1,4 @@
-"""Dukascopy daily archive codec and a bounded, resumable acquisition coordinator."""
+"""Dukascopy BI5 codecs and a bounded, resumable acquisition coordinator."""
 
 import json
 import lzma
@@ -17,9 +17,12 @@ from .ticks import DUKASCOPY, PRIORITY, SymbolMapping, Tick, price_increment, re
 
 __all__ = [
     "DailyObject",
+    "HourlyObject",
     "Transfer",
     "FetchDaily",
     "read_verified_day",
+    "read_verified_hour",
+    "hourly_coverage",
     "run_pilot",
     "DUKASCOPY",
 ]
@@ -29,6 +32,7 @@ TIME_LIMIT = timedelta(minutes=15)
 MAX_ATTEMPTS = 3
 RECORD = struct.Struct(">IIIff")
 MAX_DECODED = 128 * 1024 * 1024
+HOURS = frozenset(range(24))
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +42,7 @@ class DailyObject:
     max_bytes: int
 
     def __post_init__(self) -> None:
-        if self.symbol not in PRIORITY:
+        if self.symbol not in PRIORITY or type(self.day) is not date:
             raise ValueError("Object is outside the four pilot instruments")
         if type(self.max_bytes) is not int or not 0 < self.max_bytes <= BYTE_LIMIT:
             raise ValueError("Invalid maximum response size")
@@ -49,8 +53,26 @@ class DailyObject:
 
 
 @dataclass(frozen=True, slots=True)
+class HourlyObject(DailyObject):
+    hour: int
+
+    def __post_init__(self) -> None:
+        # Dataclasses with slots replace the class, so call the base explicitly.
+        DailyObject.__post_init__(self)
+        if type(self.hour) is not int or self.hour not in HOURS:
+            raise ValueError("Expected a UTC hour in 0..23")
+
+    @property
+    def key(self) -> str:
+        return (
+            f"{self.symbol}/{self.day.year:04d}/{self.day.month - 1:02d}/"
+            f"{self.day.day:02d}/{self.hour:02d}h_ticks.bi5"
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class Transfer:
-    status: Literal["ok", "missing", "transient", "denied"]
+    status: Literal["ok", "missing", "transient", "denied", "over-limit"]
     body: bytes
 
 
@@ -63,6 +85,14 @@ def decode_day(
     item: DailyObject,
     mapping: SymbolMapping,
 ) -> tuple[tuple[Tick, ...], tuple[int, ...]]:
+    if isinstance(item, HourlyObject):
+        raise ValueError("Use the hourly codec for an hourly object")
+    return _decode(body, item, mapping)
+
+
+def _decode(
+    body: bytes, item: DailyObject, mapping: SymbolMapping
+) -> tuple[tuple[Tick, ...], tuple[int, ...]]:
     if mapping.source != "dukascopy" or item.symbol != mapping.symbol:
         raise ValueError("Archive and source symbol mapping disagree")
     if mapping.encoded_price_digits is None:
@@ -73,20 +103,23 @@ def decode_day(
         raise ValueError("Incomplete, concatenated or oversized BI5 archive")
     if not decoded or len(decoded) % RECORD.size:
         raise ValueError("BI5 archive has no complete tick payload")
-    day_start = datetime.combine(item.day, time.min, UTC)
+    hour = item.hour if isinstance(item, HourlyObject) else None
+    start = datetime.combine(item.day, time(hour) if hour is not None else time.min, UTC)
+    limit = 3_600_000 if hour is not None else 86_400_000
+    identity = f"{item.day}:hourly:{hour:02d}" if hour is not None else str(item.day)
     ticks = []
     hours: set[int] = set()
     for sequence, (millis, ask, bid, ask_size, bid_size) in enumerate(RECORD.iter_unpack(decoded)):
-        if millis >= 86_400_000:
-            raise ValueError("BI5 record lies outside its UTC day")
-        at = day_start + timedelta(milliseconds=millis)
+        if millis >= limit:
+            raise ValueError("BI5 offset lies outside its source UTC partition")
+        at = start + timedelta(milliseconds=millis)
         hours.add(at.hour)
         ticks.append(
             Tick(
                 "dukascopy",
                 mapping.instrument.symbol,
                 item.symbol,
-                f"{item.day}:{sequence}",
+                f"{identity}:{sequence}",
                 sequence,
                 at,
                 at,
@@ -98,13 +131,29 @@ def decode_day(
                 "provider_quote_size",
             )
         )
-    return tuple(ticks), tuple(hour for hour in range(24) if hour not in hours)
+    expected = {hour} if hour is not None else HOURS
+    return tuple(ticks), tuple(sorted(expected - hours))
 
 
 def read_verified_day(
     root: Path, item: DailyObject, mapping: SymbolMapping
 ) -> tuple[tuple[Tick, ...], str]:
     """Read normalized inputs and source digest for an already verified pilot day."""
+    if isinstance(item, HourlyObject):
+        raise ValueError("Use read_verified_hour for an hourly object")
+    return _read_verified(root, item, mapping)
+
+
+def read_verified_hour(
+    root: Path, item: HourlyObject, mapping: SymbolMapping
+) -> tuple[tuple[Tick, ...], str]:
+    """Read verified hourly ticks and their raw digest for a day snapshot."""
+    return _read_verified(root, item, mapping)
+
+
+def _read_verified(
+    root: Path, item: DailyObject, mapping: SymbolMapping
+) -> tuple[tuple[Tick, ...], str]:
     journal = json.loads((root / "pilot.json").read_bytes())
     if (
         journal["version"] != 1
@@ -126,10 +175,35 @@ def read_verified_day(
     body = blob.read_bytes()
     if len(body) != record["bytes"] or sha256(body) != digest:
         raise ValueError("Pilot blob size or checksum mismatch")
-    ticks, hours = decode_day(body, item, mapping)
+    ticks, hours = _decode(body, item, mapping)
     if len(ticks) != record["rows"] or list(hours) != record["hours_without_observations"]:
         raise ValueError("Pilot coverage differs from its journal")
     return ticks, digest
+
+
+def hourly_coverage(
+    root: Path, symbol: str, day: date
+) -> dict[Literal["verified", "missing", "unresolved"], list[int]]:
+    """Expose interior, end and unattempted hours without imputing a market closure."""
+    journal = json.loads((root / "pilot.json").read_bytes())
+    planned = {entry["key"] for entry in journal["plan"]}
+    coverage: dict[Literal["verified", "missing", "unresolved"], list[int]] = {
+        "verified": [],
+        "missing": [],
+        "unresolved": [],
+    }
+    for hour in sorted(HOURS):
+        key = HourlyObject(symbol, day, 1, hour).key
+        if key not in planned:
+            raise ValueError("No complete hourly plan for the requested UTC day")
+        state = journal["partitions"].get(key, {}).get("state")
+        if state == "verified":
+            coverage["verified"].append(hour)
+        elif state == "missing":
+            coverage["missing"].append(hour)
+        else:
+            coverage["unresolved"].append(hour)
+    return coverage
 
 
 def run_pilot(
@@ -145,11 +219,25 @@ def run_pilot(
     """One explicit bounded plan per root; persist the budget before each transfer."""
     plan = tuple(items)
     present = utc_datetime(now())
+    batches: dict[str, list[DailyObject]] = {}
+    for item in plan:
+        batches.setdefault(item.symbol, []).append(item)
+    hourly = any(isinstance(item, HourlyObject) for item in plan)
     if (
         not plan
-        or len(plan) != len({item.symbol for item in plan})
+        or len(plan) != len({item.key for item in plan})
         or any(item.day >= present.date() or item.day.weekday() >= 5 for item in plan)
         or sum(item.max_bytes for item in plan) > BYTE_LIMIT
+        or any(
+            len({item.day for item in batch}) != 1
+            or (
+                {item.hour for item in batch if isinstance(item, HourlyObject)} != HOURS
+                if hourly
+                else len(batch) != 1
+            )
+            for batch in batches.values()
+        )
+        or (hourly and not all(isinstance(item, HourlyObject) for item in plan))
     ):
         raise ValueError("Plan requires at most one completed UTC weekday per supported symbol")
     mapping_by_symbol = {
@@ -245,13 +333,13 @@ def _run_locked(
             used += item.max_bytes
             atomic_bytes(path, json_bytes(journal))
             response = fetch(item, timeout=min(remaining(), left))
-            attempt["received"] = len(response.body)
+            attempt["received"] = None if response.status == "over-limit" else len(response.body)
             attempt["result"] = (
                 "over-limit" if len(response.body) > item.max_bytes else response.status
             )
             atomic_bytes(path, json_bytes(journal))
             remaining()
-            if len(response.body) > item.max_bytes:
+            if attempt["result"] == "over-limit":
                 raise ValueError("Transport violated the reserved response cap")
             if response.status == "denied":
                 raise PermissionError("Pilot stopped on uncertain access or provider limits")
@@ -260,7 +348,7 @@ def _run_locked(
                 atomic_bytes(path, json_bytes(journal))
                 break
             if response.status == "ok":
-                ticks, empty_hours = decode_day(response.body, item, mappings[item.symbol])
+                ticks, empty_hours = _decode(response.body, item, mappings[item.symbol])
                 remaining()
                 digest = sha256(response.body)
                 atomic_bytes(root / "blobs" / digest, response.body)

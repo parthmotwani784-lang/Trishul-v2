@@ -1,4 +1,4 @@
-"""Explicit operator-only transport for the documented Dukascopy Requester Pays route."""
+"""Operator-only transport for a rights-verified Dukascopy pilot."""
 
 import argparse
 import json
@@ -12,9 +12,17 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from urllib.parse import parse_qs, urlsplit
 
-from trishul.data_factory.dukascopy import DUKASCOPY, DailyObject, Transfer, run_pilot
+from trishul.data_factory.dukascopy import (
+    DUKASCOPY,
+    DailyObject,
+    HourlyObject,
+    Transfer,
+    hourly_coverage,
+    run_pilot,
+)
 
 HOST = "cfg-public-proper-wallaby.s3.eu-west-1.amazonaws.com"
+LEGACY_HTTPS = "https://datafeed.dukascopy.com/datafeed"
 PRIVATE = Path(__file__).resolve().parents[1] / ".foundation"
 
 
@@ -35,6 +43,9 @@ def verify_url(url: str, item: DailyObject) -> None:
 
 
 def curl_fetch(curl: str, url: str, item: DailyObject, timeout: float) -> Transfer:
+    headers = (
+        [] if isinstance(item, HourlyObject) else ["--header", "x-amz-request-payer: requester"]
+    )
     with TemporaryDirectory(dir=PRIVATE) as folder:
         body = Path(folder) / "body"
         result = subprocess.run(
@@ -48,8 +59,7 @@ def curl_fetch(curl: str, url: str, item: DailyObject, timeout: float) -> Transf
                 "--globoff",
                 "--silent",
                 "--fail",
-                "--header",
-                "x-amz-request-payer: requester",
+                *headers,
                 "--max-time",
                 str(timeout),
                 "--max-filesize",
@@ -67,13 +77,17 @@ def curl_fetch(curl: str, url: str, item: DailyObject, timeout: float) -> Transf
             check=False,
         )
         # Never print curl stderr or the private plan.
+        if result.returncode == 63 or (body.is_file() and body.stat().st_size > item.max_bytes):
+            return Transfer("over-limit", b"")
         response = body.read_bytes() if body.is_file() else b""
         status = int(result.stdout) if result.stdout.isdigit() else 0
-        if result.returncode == 0 and status == 200:
+        if result.returncode == 0 and status == 200 and response:
             return Transfer("ok", response)
         if status == 404:
             return Transfer("missing", response)
-        if 500 <= status < 600 or (not status and result.returncode in {6, 7, 18, 28, 52, 55, 56}):
+        if status in {500, 502, 504} or (
+            status in {0, 200} and result.returncode in {6, 7, 18, 28, 52, 55, 56}
+        ):
             return Transfer("transient", response)
         return Transfer("denied", response)
 
@@ -82,33 +96,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--approved-private-plan", type=Path, required=True)
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--requester-pays", action="store_true", help="Explicitly select daily S3")
     args = parser.parse_args()
     path = args.approved_private_plan.resolve()
     if not args.execute or not path.is_relative_to(PRIVATE.resolve()):
         parser.error("Explicit execution and an ignored private plan are required")
 
-    plan = json.loads(path.read_bytes())
-    if (
-        not plan.get("confirmed_use_rights_reference")
-        or not plan.get("confirmed_attribution_reference")
-        or not plan.get("confirmed_requester_pays_account_and_budget_reference")
-        or not plan.get("confirmed_instrument_date_coverage_reference")
-    ):
-        parser.error(
-            "Document source rights, attribution, date coverage, and billing approval first"
-        )
-
-    items, urls, scales = [], {}, {}
-    for entry in plan["objects"]:
-        item = DailyObject(entry["symbol"], date.fromisoformat(entry["day"]), entry["max_bytes"])
-        verify_url(entry["private_presigned_url"], item)
-        items.append(item)
-        urls[item.key] = entry["private_presigned_url"]
-        if "verified_price_digits" in entry:
-            digits = entry["verified_price_digits"]
-            if type(digits) is not int or not 0 <= digits <= 18 or not entry.get("scale_reference"):
-                parser.error("An explicit, sourced encoding scale is required")
-            scales[item.symbol] = digits
+    try:
+        plan = json.loads(path.read_bytes())
+        if not isinstance(plan, dict):
+            raise ValueError("Expected a private plan")
+        items, urls, scales = prepare_plan(plan, requester_pays=args.requester_pays)
+    except KeyError, OSError, TypeError, ValueError:
+        parser.error("The private plan is invalid or lacks verified access, rights or metadata")
     mappings = tuple(
         replace(
             mapping, encoded_price_digits=scales.get(mapping.symbol, mapping.encoded_price_digits)
@@ -131,8 +131,9 @@ def main() -> None:
             # The persisted reservation covers this attempt even if its body byte count is unknown.
             raise TimeoutError("Pilot request deadline reached") from None
 
+    root = PRIVATE / "dukascopy-pilot"
     journal = run_pilot(
-        PRIVATE / "dukascopy-pilot",
+        root,
         items,
         fetch,
         now=lambda: datetime.now(UTC),
@@ -140,7 +141,62 @@ def main() -> None:
         sleep=sleep,
         mappings=mappings,
     )
+    if not args.requester_pays:
+        journal["hourly_coverage"] = {
+            item.symbol: hourly_coverage(root, item.symbol, item.day)
+            for item in items
+            if isinstance(item, HourlyObject) and item.hour == 0
+        }
     print(json.dumps(journal, sort_keys=True, indent=2))
+
+
+def prepare_plan(
+    plan: dict[str, object], *, requester_pays: bool
+) -> tuple[list[DailyObject], dict[str, str], dict[str, int]]:
+    required = (
+        "confirmed_use_rights_reference",
+        "confirmed_attribution_reference",
+        "confirmed_instrument_date_coverage_reference",
+        "confirmed_requester_pays_account_and_budget_reference"
+        if requester_pays
+        else "confirmed_https_access_reference",
+    )
+    for field in required:
+        evidence = plan.get(field)
+        if not isinstance(evidence, str) or not evidence.strip():
+            raise ValueError("Required evidence is missing")
+
+    items: list[DailyObject] = []
+    urls: dict[str, str] = {}
+    scales: dict[str, int] = {}
+    entries = plan["objects"]
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 4:
+        raise ValueError("One day per selected instrument is required")
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("Invalid instrument entry")
+        symbol, day = entry["symbol"], date.fromisoformat(entry["day"])
+        digits, reference = entry.get("verified_price_digits"), entry.get("scale_reference")
+        if not requester_pays or digits is not None:
+            if (
+                type(digits) is not int
+                or not 0 <= digits <= 18
+                or not isinstance(reference, str)
+                or not reference.strip()
+            ):
+                raise ValueError("A source-verified price scale is required")
+            scales[symbol] = digits
+        if requester_pays:
+            item = DailyObject(symbol, day, entry["max_bytes"])
+            verify_url(entry["private_presigned_url"], item)
+            items.append(item)
+            urls[item.key] = entry["private_presigned_url"]
+        else:
+            for hour in range(24):
+                hourly = HourlyObject(symbol, day, entry["max_hour_bytes"], hour)
+                items.append(hourly)
+                urls[hourly.key] = f"{LEGACY_HTTPS}/{hourly.key}"
+    return items, urls, scales
 
 
 if __name__ == "__main__":

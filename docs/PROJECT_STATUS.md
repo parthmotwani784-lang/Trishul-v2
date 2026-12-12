@@ -11,7 +11,7 @@ Updated 2026-12-12. Phase 3 offline implementation awaits independent review. Th
 | Phase 1 | Accepted and merged |
 | Phase 2 | Accepted and merged through PR #2 |
 | Phase 2.5 | Accepted and merged through PR #3 |
-| Phase 3 | Offline delivery in review. Dukascopy pilot gated on source and billing evidence. |
+| Phase 3 | HTTPS-first offline correction in review. Pilot gated on provider access and rights. |
 | Phases 4–16 | Blocked by preceding gates |
 | Runtime tests / latency | Offline contract workload measured in Phase 2.5 |
 | Demo/live execution | Not authorized |
@@ -107,3 +107,13 @@ Phase 3 adds a bounded Dukascopy archive coordinator and private operator comman
 **Baseline and local acceptance.** Before implementation, the merged-main tree at `1b2ddc5a807d7ec880fb564e61dcce160f3197a6` passed all 98 installed-wheel tests with the accepted CPython 3.14.11 and uv 0.13.14. The candidate passed all 132 installed-wheel tests with zero skips in a fresh Windows environment. It verified 22 wheel hashes, rejected the empty wheelhouse, synchronized hashed binary-only dependencies offline, and passed Ruff, strict mypy, import boundaries and schema verification. The two Windows builds produced SHA-256 `a5aafce80676213536e4396734a8dee030e4f71938b6d23f57d25e33c475c6c4`. The local run used uv offline options. Hosted Windows executable egress and Ubuntu network namespace evidence will be recorded on the PR for its exact head.
 
 **Real-data gate.** The provider guide establishes a Requester Pays route. Project-use and storage rights, attribution, billing authorization, actual date coverage and the gold encoding scale remain open. The task performed zero market-data requests and no terminal connections. Real coverage, gaps, throughput and disk estimates await a permitted pilot. Offline implementation delivery does not constitute Phase 3 exit approval. Phase 4 remains blocked. [Implementation, pilot limits and rollback](specifications/PHASE_03_DATA_FACTORY.md)
+
+## 2026-12-12 — Phase 3 HTTPS correction
+
+Integrated GitHub main's owner instruction and acquisition audit into the existing PR #4 branch. Inspected Trishul at `ffa5c16afaa405b4d8b0b82f664d92a33c4bacea`, including `bridges/mt5/data_pipeline/dukascopy_downloader.py`, `backfill_historical.py` and `daily_update.py`. Inspected ROLEX at `afd70cbd031de741c72e7cb04969a99904ffc0ca`, including the Stage 9 CSV exporter and the Stage 10 and Engine 6 history fetchers. Both reference checkouts were clean. The external `Downloads/DUKASCOPY_ALL_MARKETS_M1` path was absent. Searches of the local profile and relevant locations found neither the external directory nor `download_all_dukascopy.py`, so its version and behavior remain unknown. No source code was copied. [Pinned acquisition audit](migration/12_legacy_data_acquisition_audit.md)
+
+The refactor defaults to the historical hourly HTTPS route and keeps daily Requester Pays explicitly selectable and inactive. The audit identifies incorrect decompression and time decoding in the old Trishul downloader and incomplete gap and identity checks in the ROLEX readers. The V2 path uses bounded hourly LZMA decoding, exact sourced price scales, stable hour-specific quote IDs, explicit coverage and a shared durable attempt budget. Synthetic tests exercise interior and end gaps, corrupted offsets, conflicting identities, causal closed bars, Parquet handoff and rejected access.
+
+The Windows installed-wheel acceptance passed all 147 tests with zero skips, including the previous 132, plus Ruff, strict mypy, boundary checks, schema reproducibility, 22 verified wheel hashes, hashed binary-only offline sync, empty wheelhouse rejection and repeated identical wheel builds. Hosted run evidence is recorded at the PR's exact head. The dependency lock and existing OS-level egress controls were preserved.
+
+Public provider material documents historical export and legacy hourly format. It does not verify continued supported unattended access to the legacy endpoint or grant the planned storage and normalization rights. The upstream dukascopy-node tool has moved to JSON API retrieval. No toolchain was installed for it. This correction made zero market-data requests and no MT5 connection. Coverage, gaps, throughput, sizing and attribution for the real dataset remain unmeasured. Independent review is pending, and the pilot and Phase 4 remain gated. [Source access evidence, delivery and rollback](specifications/PHASE_03_DATA_FACTORY.md) · [PR #4](https://github.com/parthmotwani784-lang/Trishul-v2/pull/4)
