@@ -20,11 +20,14 @@ from trishul.contracts.guardian import (
 )
 from trishul.contracts.policy_integration import ExposureMember
 from trishul.contracts.rule_evidence import record_digest
+from trishul.risk_authority import ledger as ledger_storage
 from trishul.risk_authority.guardian import GuardianLedger
 from trishul.risk_authority.guardian_adapter import FakeProtectiveAdapter, FixtureTarget
 from trishul.risk_authority.guardian_scheduler import GuardianScheduler
 from trishul.risk_authority.ledger import CandidateLedger, LedgerResult
 from trishul.risk_authority.policy_ledger import PolicyLedger
+from trishul.risk_authority.prepared_accounts import PreparedAccounts
+from trishul.risk_authority.priority_writer import PriorityGuardianWriter
 
 FIXTURE = runpy.run_path(str(Path(__file__).with_name("test_policy_integration.py")))
 V = {"schema_version": 1}
@@ -646,3 +649,136 @@ def test_reconnect_keeps_kill_latch_and_rejects_old_fence(tmp_path):
     assert db.observe_guardian(updated).status == "committed"
     assert db.guardian_state(fresh.session).mode == "kill"
     assert db.reserve_policy(FIXTURE["admission"](ready, pair)).reason == "guardian_kill"
+
+
+@pytest.mark.parametrize("mode", ["manual", "automatic", "hybrid", "news"])
+def test_prepared_matches_full_admission_and_replay(tmp_path, mode):
+    kit = FIXTURE["prepare"](
+        mode="manual" if mode == "news" else mode,
+        extra=(FIXTURE["news_rule"](),) if mode == "news" else (),
+    )
+    path = tmp_path / "prepared.sqlite"
+    if mode == "news":
+        prior, clock = FIXTURE["open_ledger"](path, (kit,))
+        db = GuardianLedger(path, clock, prior.trust)
+        assert db.enable_guardian().status == "committed"
+        ready = FIXTURE["install"](
+            db,
+            clock,
+            kit,
+            news=(
+                FIXTURE["news_calendar"](
+                    kit.scope, clock.at, cutoff=clock.at + timedelta(seconds=30)
+                ),
+            ),
+        )
+    else:
+        db, _, (ready,) = use(path, kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    engine = PreparedAccounts(db)
+    assert engine.reserve(request).reason == "prepared_state_unavailable"
+    assert engine.refresh(request.request.session.account)
+    oracle = db._prepare_admission(request)
+    assert oracle is not None
+    candidate = engine.prepare((request,))
+    assert candidate._plans == (oracle,)
+    result = candidate.commit()[0]
+    assert result.status == "committed"
+    assert result.intent == oracle.authorization.commit.intent
+    assert candidate.commit()[0].reason == "prepared_batch_consumed"
+    replay = engine.reserve(request)
+    assert replay.status == "replayed" and replay.intent is None
+    assert db.proof(kit.scope, request.request.intent_id) == oracle.proof
+
+
+@pytest.mark.parametrize("event", ["kill", "exposure", "rollback", "expire"])
+def test_prepared_refuses_changed_authority_without_full_evaluation(tmp_path, monkeypatch, event):
+    kit = FIXTURE["prepare"]()
+    db, clock, (ready,) = use(tmp_path / "changed.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    engine = PreparedAccounts(db)
+    assert engine.refresh(request.request.session.account)
+    candidate = engine.prepare((request,))
+    assert candidate._plans[0] is not None
+    if event == "kill":
+        assert control(db, ready, "kill", "prepared-kill-race").status == "committed"
+    elif event == "exposure":
+        changed = reports[0].model_copy(update={"sequence": reports[0].sequence + 1})
+        assert db.observe_exposure(changed).status == "committed"
+    elif event == "rollback":
+        clock.at -= timedelta(microseconds=1)
+    else:
+        clock.at = candidate._plans[0].proof.expires_at
+
+    def no_locked_evaluation(*args, **kwargs):
+        pytest.fail("prepared-only transaction attempted full evaluation")
+
+    monkeypatch.setattr(db, "_evaluate_admission", no_locked_evaluation)
+    assert candidate.commit()[0].status in {"denied", "busy"}
+    assert db.proof(kit.scope, request.request.intent_id) is None
+
+
+def test_priority_writer_keeps_prepared_batch_together(tmp_path):
+    a, b = (FIXTURE["prepare"](name) for name in ("batch-a", "batch-b"))
+    db, _, ready = use(tmp_path / "prepared-batch.sqlite", a, b, portfolios=("pair", "pair"))
+    requests = tuple(FIXTURE["admission"](kit, healthy(db, kit)[1]) for kit in ready)
+    engine = PreparedAccounts(db)
+    for request in requests:
+        assert engine.refresh(request.request.session.account)
+    batch = engine.prepare(requests)
+    writer = PriorityGuardianWriter(db, regular=1, protective=1)
+    try:
+        outcome = writer.reserve_batch(batch, timeout=5)
+    finally:
+        assert writer.close(timeout=5)
+    assert outcome.queue_ns is not None and outcome.operation_ns is not None
+    assert [result.status for result in outcome.results] == ["committed", "committed"]
+    assert outcome.results[0].intent != outcome.results[1].intent
+
+
+def test_prepared_refreshes_shared_exposure_after_peer_receipts(tmp_path):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("peer-a", "peer-b"))
+    db, _, (left, right) = use(
+        tmp_path / "prepared-peer.sqlite", *kits, portfolios=("pair", "pair")
+    )
+    _, left_reports, _ = healthy(db, left)
+    _, right_reports, prior = healthy(db, right)
+    request = FIXTURE["admission"](left, left_reports)
+    engine = PreparedAccounts(db)
+    assert engine.refresh(request.request.session.account)
+    original = engine.prepare((request,))._plans[0]
+    assert original is not None
+    changed = tuple(
+        feed.model_copy(update={"sequence": feed.sequence + 1}) for feed in right_reports
+    )
+    assert all(db.observe_exposure(feed).status == "committed" for feed in changed)
+    next_evidence = observation(right, changed, sequence=2, predecessor=record_digest(prior))
+    assert db.observe_guardian(next_evidence).status == "committed"
+    updated = engine.prepare((request,))
+    oracle = db._prepare_admission(request)
+    assert oracle is not None and oracle.versions != original.versions
+    assert updated._plans == (oracle,)
+    assert updated.commit()[0].status == "committed"
+
+
+def test_prepared_batch_requires_reconciliation_after_uncertain_commit(tmp_path, monkeypatch):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "prepared-unknown.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    engine = PreparedAccounts(db)
+    assert engine.refresh(request.request.session.account)
+    batch = engine.prepare((request,))
+    commit = ledger_storage._commit
+
+    def lose_receipt(connection):
+        commit(connection)
+        raise sqlite3.OperationalError("synthetic lost commit receipt")
+
+    monkeypatch.setattr(ledger_storage, "_commit", lose_receipt)
+    assert batch.commit()[0].status == "unknown"
+    assert batch.commit()[0].reason == "prepared_batch_consumed"
+    saved = db.reconcile(request.request)
+    assert (saved.status, saved.intent) == ("replayed", None)

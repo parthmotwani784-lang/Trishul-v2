@@ -13,6 +13,7 @@ from ..contracts.policy_integration import PolicyAdmission
 from .guardian import GuardianLedger
 from .guardian_adapter import FakeProtectiveAdapter
 from .ledger import LedgerResult
+from .prepared_accounts import _PreparedBatch
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,11 +21,19 @@ class QueuedOutcome:
     result: LedgerResult
     queue_ns: int | None
     operation_ns: int | None
+    batch: tuple[LedgerResult, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class QueuedBatch:
+    results: tuple[LedgerResult, ...]
+    queue_ns: int | None
+    operation_ns: int | None
 
 
 @dataclass(frozen=True, slots=True)
 class _Work:
-    action: Callable[[], LedgerResult]
+    action: Callable[[], LedgerResult | tuple[LedgerResult, ...]]
     enqueued: int
     expires: int
     future: Future[QueuedOutcome]
@@ -49,10 +58,15 @@ class PriorityGuardianWriter:
         self._worker.start()
 
     def _submit(
-        self, action: Callable[[], LedgerResult], *, protective: bool, timeout: float
+        self,
+        action: Callable[[], LedgerResult | tuple[LedgerResult, ...]],
+        *,
+        protective: bool,
+        timeout: float,
+        batch_size: int | None = None,
     ) -> QueuedOutcome:
-        if not 0 < timeout <= 5:
-            raise ValueError("Expected a bounded positive deadline up to five seconds")
+        if not 0 < timeout <= (60 if batch_size is not None else 5):
+            raise ValueError("Invalid bounded writer deadline")
         offered = perf_counter_ns()
         deadline = offered + int(timeout * 1_000_000_000)
         job = _Work(action, offered, deadline, Future())
@@ -80,6 +94,16 @@ class PriorityGuardianWriter:
     def reserve(self, item: PolicyAdmission, *, timeout: float = 2) -> QueuedOutcome:
         return self._submit(
             lambda: self._ledger.reserve_policy(item), protective=False, timeout=timeout
+        )
+
+    def reserve_batch(self, batch: _PreparedBatch, *, timeout: float = 5) -> QueuedBatch:
+        outcome = self._submit(
+            batch.commit, protective=False, timeout=timeout, batch_size=batch.size
+        )
+        return QueuedBatch(
+            outcome.batch or (outcome.result,) * batch.size,
+            outcome.queue_ns,
+            outcome.operation_ns,
         )
 
     def observe(self, item: GuardianObservation, *, timeout: float = 2) -> QueuedOutcome:
@@ -112,6 +136,7 @@ class PriorityGuardianWriter:
             if not job.future.set_running_or_notify_cancel():
                 continue
             start = perf_counter_ns()
+            result: LedgerResult | tuple[LedgerResult, ...]
             if start >= job.expires:
                 result = LedgerResult("busy", "priority_queued_expired")
             else:
@@ -119,9 +144,18 @@ class PriorityGuardianWriter:
                     result = job.action()
                 except Exception:
                     result = LedgerResult("unknown", "priority_worker_uncertain")
-            job.future.set_result(
-                QueuedOutcome(result, start - job.enqueued, perf_counter_ns() - start)
-            )
+            duration = perf_counter_ns() - start
+            if isinstance(result, tuple):
+                job.future.set_result(
+                    QueuedOutcome(
+                        LedgerResult("committed", "batch_completed"),
+                        start - job.enqueued,
+                        duration,
+                        result,
+                    )
+                )
+            else:
+                job.future.set_result(QueuedOutcome(result, start - job.enqueued, duration))
 
     def close(self, *, timeout: float = 2) -> bool:
         if not 0 < timeout <= 5:

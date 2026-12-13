@@ -1,6 +1,8 @@
 """Build Phase 2 reservation records only from complete synthetic evidence."""
 
-from dataclasses import dataclass
+from __future__ import annotations
+
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Context, Decimal, localcontext
 from hashlib import sha256
@@ -9,7 +11,7 @@ from typing import Literal
 from ..contracts.decision import RiskDecision
 from ..contracts.events import EventEnvelope, ReservationCommit
 from ..contracts.execution import OrderIntent, RiskReservation
-from ..contracts.policy_integration import AdmissionProof
+from ..contracts.policy_integration import AdmissionProof, PolicyAdmission
 from ..contracts.risk import BudgetConfig, RiskRequest
 from ..contracts.types import canonical_bytes, classify_window
 from ..firm_intelligence import FirmEvaluation, evaluate
@@ -38,6 +40,34 @@ class Authorization:
 
 
 @dataclass(frozen=True, slots=True)
+class PreparedRecords:
+    admission: PolicyAdmission
+    request_bytes: bytes
+    request_digest: str
+    decision: bytes
+    reservation: bytes
+    intent: bytes
+    outbox: bytes
+    proof: bytes
+
+    @classmethod
+    def encode(
+        cls, admission: PolicyAdmission, commit: ReservationCommit, proof: AdmissionProof
+    ) -> PreparedRecords:
+        request_bytes = canonical_bytes(admission.request)
+        return cls(
+            admission,
+            request_bytes,
+            sha256(request_bytes).hexdigest(),
+            canonical_bytes(commit.decision),
+            canonical_bytes(commit.reservation),
+            canonical_bytes(commit.intent),
+            canonical_bytes(commit.outbox),
+            canonical_bytes(proof),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class PreparedAdmission:
     versions: tuple[int, int, int]
     watcher_sources: tuple[tuple[str, str], ...]
@@ -48,6 +78,7 @@ class PreparedAdmission:
     portfolio_used: Decimal
     portfolio_external: Decimal | None
     guardian_state: str | None
+    records: PreparedRecords | None = field(default=None, compare=False)
 
 
 def authorize(

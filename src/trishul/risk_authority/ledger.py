@@ -551,15 +551,25 @@ class CandidateLedger:
         prepared: PreparedAdmission | None = None,
         admission_deadline: datetime | None = None,
         transaction: sqlite3.Connection | None = None,
+        require_preflight: bool = False,
     ) -> LedgerResult:
-        try:
-            request = RiskRequest.model_validate(request)
-            payload = canonical_bytes(request)
-        except ValueError:
-            return LedgerResult("denied", "invalid_request")
+        records = prepared.records if require_preflight and prepared is not None else None
+        if (
+            records is not None
+            and records.admission is admission
+            and request is records.admission.request
+        ):
+            payload, digest = records.request_bytes, records.request_digest
+        else:
+            records = None
+            try:
+                request = RiskRequest.model_validate(request)
+                payload = canonical_bytes(request)
+            except ValueError:
+                return LedgerResult("denied", "invalid_request")
+            digest = sha256(payload).hexdigest()
         key = _account_key(request.session.account)
         intent_id = request.intent_id
-        digest = sha256(payload).hexdigest()
 
         def write(db: sqlite3.Connection) -> LedgerResult:
             managed = self._managed(db)
@@ -635,6 +645,8 @@ class CandidateLedger:
                     if guard is None:
                         return LedgerResult("denied", reason)
                 checked_preflight = prepared
+                if require_preflight and checked_preflight is None:
+                    return LedgerResult("busy", "prepared_state_unavailable")
                 if (
                     checked_preflight is not None
                     and guard is not None
@@ -687,17 +699,29 @@ class CandidateLedger:
                     intent_id,
                     digest,
                     payload,
-                    canonical_bytes(commit.decision),
-                    canonical_bytes(commit.reservation),
+                    records.decision if records is not None else canonical_bytes(commit.decision),
+                    records.reservation
+                    if records is not None
+                    else canonical_bytes(commit.reservation),
                     _wire(amount),
                 ),
             )
             db.execute(
-                "INSERT INTO intents VALUES (?, ?, ?)", (key, intent_id, canonical_bytes(intent))
+                "INSERT INTO intents VALUES (?, ?, ?)",
+                (
+                    key,
+                    intent_id,
+                    records.intent if records is not None else canonical_bytes(intent),
+                ),
             )
             db.execute(
                 "INSERT INTO outbox VALUES (?, ?, ?, ?)",
-                (commit.outbox.event_id, key, intent_id, canonical_bytes(commit.outbox)),
+                (
+                    commit.outbox.event_id,
+                    key,
+                    intent_id,
+                    records.outbox if records is not None else canonical_bytes(commit.outbox),
+                ),
             )
             if proof is not None and admission is not None:
                 db.execute(
@@ -705,8 +729,8 @@ class CandidateLedger:
                     (
                         key,
                         intent_id,
-                        sha256(canonical_bytes(admission)).hexdigest(),
-                        canonical_bytes(proof),
+                        proof.request_digest,
+                        records.proof if records is not None else canonical_bytes(proof),
                     ),
                 )
                 self._record_internal_exposure(db, key, commit.intent, amount, proof)
