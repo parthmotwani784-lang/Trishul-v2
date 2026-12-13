@@ -22,9 +22,11 @@ from ..contracts.types import canonical_bytes, decode_contract, exact_decimal, u
 from ..ports.clock import Clock
 from .authorization import Authorization, PreparedAdmission, authorize
 from .eligibility import allocation_intent_id
+from .guardian_store import admission_guard, stamp
 from .ledger_schema import (
     APPLICATION_ID,
     EXPOSURE_INTEGRATED_VERSION,
+    GUARDIAN_VERSION,
     INTEGRATED_VERSION,
     LEGACY_INTEGRATED_VERSION,
     MANAGED_SCHEMA,
@@ -64,6 +66,10 @@ class UnsupportedLedger(ValueError):
     pass
 
 
+class GuardianCommitExpired(Exception):
+    pass
+
+
 def _account_key(account: AccountIdentity) -> str:
     return sha256(canonical_bytes(account)).hexdigest()
 
@@ -81,6 +87,8 @@ def _commit(db: sqlite3.Connection) -> None:
 
 
 class CandidateLedger:
+    _guardian_required = False
+
     def __init__(self, path: Path, clock: Clock, *, busy_ms: int = 200) -> None:
         if type(busy_ms) is not int or not 0 <= busy_ms <= 5000:
             raise ValueError("Use a bounded SQLite wait in milliseconds")
@@ -127,6 +135,7 @@ class CandidateLedger:
             LEGACY_INTEGRATED_VERSION,
             EXPOSURE_INTEGRATED_VERSION,
             INTEGRATED_VERSION,
+            GUARDIAN_VERSION,
         }:
             count = db.execute(
                 "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN "
@@ -146,6 +155,7 @@ class CandidateLedger:
             LEGACY_INTEGRATED_VERSION,
             EXPOSURE_INTEGRATED_VERSION,
             INTEGRATED_VERSION,
+            GUARDIAN_VERSION,
         }
 
     def initialize(self) -> None:
@@ -172,6 +182,8 @@ class CandidateLedger:
                 committing = True
                 _commit(db)
                 return result
+        except GuardianCommitExpired:
+            return LedgerResult("denied", "guardian_expired_at_commit")
         except sqlite3.Error as error:
             code = getattr(error, "sqlite_errorcode", 0) & 255
             if not committing and code in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
@@ -551,10 +563,14 @@ class CandidateLedger:
 
         def write(db: sqlite3.Connection) -> LedgerResult:
             managed = self._managed(db)
-            integrated = self._version(db)[1] in {
+            version = self._version(db)[1]
+            if self._guardian_required and version != GUARDIAN_VERSION:
+                return LedgerResult("denied", "guardian_schema_required")
+            integrated = version in {
                 LEGACY_INTEGRATED_VERSION,
                 EXPOSURE_INTEGRATED_VERSION,
                 INTEGRATED_VERSION,
+                GUARDIAN_VERSION,
             }
             if admission is not None and not integrated:
                 return LedgerResult("denied", "integrated_schema_required")
@@ -608,9 +624,16 @@ class CandidateLedger:
                     return LedgerResult("denied", reason)
                 budget = budget.model_copy(update={"session": lease.session})
             proof = None
+            guard = None
             if integrated:
                 if admission is None or lease is None:
                     return LedgerResult("denied", "policy_admission_required")
+                if version == GUARDIAN_VERSION:
+                    guard, reason = admission_guard(
+                        db, key, budget.portfolio_id, request, admission, at
+                    )
+                    if guard is None:
+                        return LedgerResult("denied", reason)
                 result, proof, reason = self._integrated_authorization(
                     db,
                     key,
@@ -642,9 +665,13 @@ class CandidateLedger:
             observed = utc_datetime(self._clock.now_utc())
             if admission_deadline is not None and observed >= admission_deadline:
                 return LedgerResult("denied", "reconciliation_retry_expired")
+            if guard is not None and observed >= guard.expires:
+                return LedgerResult("denied", "guardian_expired_at_commit")
             if not at <= observed < intent.expires_at:
                 return LedgerResult("denied", "stale_evidence")
             amount = commit.reservation.reserved_amount
+            if guard is not None and amount > guard.room:
+                return LedgerResult("denied", "guardian_internal_drawdown_buffer")
             db.execute(
                 """INSERT INTO reservations VALUES (?, ?, ?, ?, ?, ?, ?, '0', '0',
                     'reserved', NULL, NULL)""",
@@ -676,7 +703,16 @@ class CandidateLedger:
                     ),
                 )
                 self._record_internal_exposure(db, key, commit.intent, amount, proof)
+            if guard is not None:
+                db.execute(
+                    "INSERT INTO guardian_admission_proofs VALUES(?,?,?,?)",
+                    (key, intent_id, guard.state, stamp(guard.expires)),
+                )
             self._adjust_totals(db, account, portfolio, amount, Decimal(0))
+            if guard is not None:
+                final = utc_datetime(self._clock.now_utc())
+                if not observed <= final < min(guard.expires, intent.expires_at):
+                    raise GuardianCommitExpired
             return LedgerResult("committed", "reserved", intent)
 
         return self._write(write) if transaction is None else write(transaction)

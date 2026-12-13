@@ -12,3 +12,5 @@
 /tests/fixtures/ruleswatcher/v1/*.json text eol=lf
 /schemas/policy_integration/v1/*.json text eol=lf
 /tests/fixtures/policy_integration/v1/*.json text eol=lf
+/schemas/guardian/v1/*.json text eol=lf
+/tests/fixtures/guardian/v1/*.json text eol=lf

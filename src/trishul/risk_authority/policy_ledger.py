@@ -49,6 +49,7 @@ from .integration_store import (
 from .ledger import CandidateLedger, LedgerResult, _account_key, _exposure
 from .ledger_schema import (
     EXPOSURE_INTEGRATED_VERSION,
+    GUARDIAN_VERSION,
     INTEGRATED_VERSION,
     LEGACY_INTEGRATED_VERSION,
 )
@@ -69,7 +70,7 @@ class PolicyLedger(CandidateLedger):
 
     def enable_policy_integration(self) -> LedgerResult:
         def write(db: sqlite3.Connection) -> LedgerResult:
-            if self._version(db)[1] == INTEGRATED_VERSION:
+            if self._version(db)[1] in {INTEGRATED_VERSION, GUARDIAN_VERSION}:
                 integration_check(db, self._trust_digest)
                 return LedgerResult("replayed", "policy_schema_present")
             if not self._managed(db):
@@ -866,6 +867,8 @@ class PolicyLedger(CandidateLedger):
     ) -> LedgerResult:
         def write(db: sqlite3.Connection) -> LedgerResult:
             self._guard(db)
+            if self._version(db)[1] == GUARDIAN_VERSION:
+                return LedgerResult("denied", "guardian_protective_path_required")
             at = utc_datetime(self._clock.now_utc())
             key = _account_key(action.session.account)
             enrollment = self._enrollment(db, key, at)
@@ -1001,6 +1004,16 @@ class PolicyLedger(CandidateLedger):
                 for item in outcomes.values()
             ):
                 raise BatchExpired
+            if self._version(db)[1] == GUARDIAN_VERSION:
+                for index, outcome in outcomes.items():
+                    if outcome.status != "committed" or outcome.intent is None:
+                        continue
+                    row = db.execute(
+                        "SELECT expires FROM guardian_admission_proofs WHERE account=? AND intent=?",
+                        (keys[index], outcome.intent.intent_id),
+                    ).fetchone()
+                    if row is None or now >= utc_datetime(row[0]):
+                        raise BatchExpired
             return LedgerResult("committed", "policy_batch_recorded")
 
         try:
