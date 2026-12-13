@@ -634,6 +634,13 @@ class CandidateLedger:
                     )
                     if guard is None:
                         return LedgerResult("denied", reason)
+                checked_preflight = prepared
+                if (
+                    checked_preflight is not None
+                    and guard is not None
+                    and (checked_preflight.guardian_state != guard.state)
+                ):
+                    return LedgerResult("busy", "preflight_invalidated")
                 result, proof, reason = self._integrated_authorization(
                     db,
                     key,
@@ -643,7 +650,7 @@ class CandidateLedger:
                     _exposure(portfolio).total,
                     at,
                     lease,
-                    prepared,
+                    checked_preflight,
                 )
                 if result is None or proof is None:
                     if reason in {"preflight_invalidated", "reconciliation_pending"}:
@@ -747,7 +754,9 @@ class CandidateLedger:
                 return LedgerResult(
                     "replayed",
                     "durable_reservation",
-                    self._related_intent(db, key, request.intent_id),
+                    None
+                    if self._version(db)[1] == GUARDIAN_VERSION
+                    else self._related_intent(db, key, request.intent_id),
                 )
         except sqlite3.Error, ValueError:
             return LedgerResult("unknown", "reconcile_storage")

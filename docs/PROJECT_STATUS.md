@@ -593,3 +593,43 @@ were repeated for the follow-up commit.
 ## P7 acceptance and P7.5 authorization
 Owner accepted P7 offline Account Guardian only; PR15 head c843754a19bedadf85a006ed5e247989ab9dcd06, CI 49125286941 verified 437 tests each OS, merged 5bec5036decd36db28455dab0abd24dcc0063dda. Owner authorized P7.5 Integrated Performance Closure before P8 Shiva. Performance gate open; no production backend selected. Preserve all prior safety gates, 11 firms/43 seed sources, 35 inactive sources, 146 unapproved observations, deferred Scrapling, manual/automatic/hybrid policies and independent P3-D historical data workstream.
 P7.5 is current authorized task; P8 remains blocked. Preserve parallel preflight, short atomic batching, equivalent pooled PostgreSQL evaluation, protective starvation and preauthorized emergency policy design findings, integrated Guardian benchmarks and owner-reviewed backend selection.
+
+
+## 2026-12-14 Phase 7.5 integrated performance delivery
+
+Branch `phase-075-integrated-performance-closure` starts from
+`0a329a5c102f4303591ce4a4f024f0ae4b351ab3`. The v6 candidate adds
+read-only batch preflight, deterministic exact collective allocation,
+bounded immutable record caching and an opt-in reserved protective
+writer. The separate pooled PostgreSQL fixture adapter exercises the
+same Guardian and ledger path. The runtime dependency lock and offline
+CI restrictions were preserved.
+
+Local pinned offline acceptance passed 437 baseline and 443 delivery
+tests. Final installed-wheel testing passed all 445 tests with zero
+skips after adding two broker update races. Ruff, strict typing, import
+boundaries, verified binary-only wheels, empty wheelhouse rejection,
+reproducible builds and contracts passed. The 50,003-event replay
+matched full recomputation across four reopens and retained the
+Guardian kill and reset gates. The draft PR records the commit and
+actual hosted Windows and Linux evidence.
+
+The [specification](specifications/PHASE_07_5_INTEGRATED_PERFORMANCE.md)
+and [raw results](research/PHASE_07_5_PERFORMANCE.jsonl) record the
+matched workload, independent protective pipeline, recovery, threat
+model and test limits. In the shared 100-account cell the candidate
+committed 1,188 of 1,200 prospectively eligible admissions with all
+concurrent maintenance writes committed. Signal p95 was 15.072 s
+against 500 ms. The quiet one-account p95 was 196.013 ms against
+20 ms. The priority lane reached six of six durable protection claims
+within the proposed 500 ms fixture deadline. The small samples limit
+latency inference.
+
+PostgreSQL 18.7 was tested against copied synthetic v6 fixtures.
+The integrated comparison, known serialization refusals, discarded
+acknowledgement and checkpoint-controlled restart/restore were
+measured. A larger uncheckpointed restart exceeded bounded waits.
+Trial files were removed. Production backend selection, resilience
+and performance acceptance remain open. Stop for independent review.
+No merge, P8, production activation or change to the historical data
+workstream occurred.

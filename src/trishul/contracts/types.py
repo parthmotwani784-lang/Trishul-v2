@@ -4,7 +4,9 @@ import json
 import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from functools import lru_cache
+from hashlib import sha256
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import (
     AfterValidator,
@@ -151,6 +153,22 @@ def decode_contract[T: Contract](model: type[T], document: bytes | str) -> T:
     text = document.decode("utf-8") if isinstance(document, bytes) else document
     json.loads(text, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     return model.model_validate_json(text)
+
+
+@lru_cache(maxsize=512)
+def _verified_immutable[T: Contract](model: type[T], payload: bytes, digest: str) -> T:
+    if sha256(payload).hexdigest() != digest:
+        raise ValueError("Immutable record digest mismatch")
+    return decode_contract(model, payload)
+
+
+def verified_contract[T: Contract](model: type[T], payload: bytes, digest: str) -> T:
+    """Cache exact verified bytes and type. Mutable store pointers still require a read."""
+    if len(payload) <= 65_536:
+        return cast(T, _verified_immutable(model, payload, digest))
+    if sha256(payload).hexdigest() != digest:
+        raise ValueError("Immutable record digest mismatch")
+    return decode_contract(model, payload)
 
 
 def canonical_bytes(value: Contract) -> bytes:

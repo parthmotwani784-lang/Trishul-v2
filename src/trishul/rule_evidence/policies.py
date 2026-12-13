@@ -20,7 +20,13 @@ from ..contracts.rule_policy import (
     RetainedExcerpt,
     SourceAuthority,
 )
-from ..contracts.types import Contract, canonical_bytes, decode_contract, utc_datetime
+from ..contracts.types import (
+    Contract,
+    canonical_bytes,
+    decode_contract,
+    utc_datetime,
+    verified_contract,
+)
 from ..ports.clock import Clock
 from .store import AuditEntry, EvidenceStore, WriteResult, _commit, _stamp
 
@@ -73,10 +79,7 @@ def _find[T: Contract](db: sqlite3.Connection, digest: str, model: type[T]) -> T
     row = db.execute("SELECT payload,kind FROM policy_records WHERE digest=?", (digest,)).fetchone()
     if row is None or row[1] != model.__name__:
         return None
-    payload: bytes = row[0]
-    if sha256(payload).hexdigest() != digest:
-        raise ValueError("Policy record hash mismatch")
-    return decode_contract(model, payload)
+    return verified_contract(model, row[0], digest)
 
 
 def _write_record(

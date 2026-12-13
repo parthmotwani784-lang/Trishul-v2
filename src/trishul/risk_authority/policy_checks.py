@@ -335,6 +335,7 @@ class IntegratedPlan:
     authorization: Authorization | None
     proof: AdmissionProof | None
     compatibility: CompatibilityResult
+    portfolio_external: Decimal | None = None
 
     @property
     def reason(self) -> str:
@@ -692,5 +693,6 @@ def authorize_integrated(
                 expires_at=proof.expires_at,
                 authorizes_dispatch=False,
             ),
+            None if needs_members else extra_risk,
         )
     return insufficient("no_discrete_profile_satisfies_policy", rejected=True, headroom=headroom)

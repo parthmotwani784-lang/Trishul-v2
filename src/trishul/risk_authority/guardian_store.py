@@ -4,12 +4,11 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-from hashlib import sha256
 
 from ..contracts.guardian import GuardianObservation, GuardianPolicy, GuardianState
 from ..contracts.policy_integration import Checkpoint, PolicyAdmission
 from ..contracts.risk import RiskRequest
-from ..contracts.types import Contract, decode_contract, exact_decimal, utc_datetime
+from ..contracts.types import Contract, exact_decimal, utc_datetime, verified_contract
 
 SCHEMA = (
     """CREATE TABLE guardian_policy (
@@ -62,9 +61,9 @@ def record[T: Contract](db: sqlite3.Connection, digest: str, kind: type[T]) -> T
     row = db.execute(
         "SELECT payload,kind FROM integration_records WHERE digest=?", (digest,)
     ).fetchone()
-    if row is None or row[1] != kind.__name__ or sha256(row[0]).hexdigest() != digest:
+    if row is None or row[1] != kind.__name__:
         raise ValueError("Guardian evidence integrity failure")
-    return decode_contract(kind, row[0])
+    return verified_contract(kind, row[0], digest)
 
 
 def unresolved_portfolio(db: sqlite3.Connection, portfolio: str) -> bool:

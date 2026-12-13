@@ -327,6 +327,7 @@ def install(
     kit,
     *,
     portfolio=None,
+    shared_cap="10000",
     behaviors=(),
     desired_profiles=("1",),
     unit="lots",
@@ -337,7 +338,7 @@ def install(
     raw = kit.request
     key = raw.session.account.account_id
     scope_digest = record_digest(kit.scope)
-    profile = profile_for(raw, portfolio=portfolio or f"portfolio-{key}")
+    profile = profile_for(raw, portfolio=portfolio or f"portfolio-{key}", shared_cap=shared_cap)
     assert db.register_profile(profile).status == "committed"
     lease = db.claim_lease(new_claim(raw)).lease
     assert lease is not None

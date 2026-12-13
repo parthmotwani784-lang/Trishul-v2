@@ -10,7 +10,12 @@ from ..contracts.policy_integration import Enrollment, IntegrationTrust
 from ..contracts.rule_evidence import ReviewApproval, record_digest
 from ..contracts.rule_policy import PolicyChange, PolicyDraft
 from ..contracts.ruleswatcher import AffectedBinding, CaptureRecord, ChangeSet, Source, WatchReview
-from ..contracts.types import Contract, canonical_bytes, decode_contract, utc_datetime
+from ..contracts.types import (
+    Contract,
+    canonical_bytes,
+    utc_datetime,
+    verified_contract,
+)
 from ..ports.clock import Clock
 from ..rule_evidence.policies import PolicyStore
 from ..rule_evidence.store import WriteResult
@@ -85,10 +90,7 @@ def get[T: Contract](db: sqlite3.Connection, digest: str, kind: type[T]) -> T | 
     ).fetchone()
     if row is None or row[0] != kind.__name__:
         return None
-    value: bytes = row[1]
-    if sha256(value).hexdigest() != digest:
-        raise ValueError("Integrated record digest mismatch")
-    return decode_contract(kind, value)
+    return verified_contract(kind, row[1], digest)
 
 
 def append_hold(
