@@ -1,6 +1,8 @@
 """Phase 6.5E co-located synthetic policy, checkpoints and Atomic Risk Authority."""
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Context, Decimal, localcontext
 from pathlib import Path
@@ -30,7 +32,7 @@ from ..contracts.policy_integration import (
 from ..contracts.risk import BudgetConfig
 from ..contracts.rule_evidence import Interval, ReviewApproval, record_digest
 from ..contracts.rule_policy import CaptureExcerpt, PolicyScope, SourceAuthority
-from ..contracts.types import Contract, decode_contract, utc_datetime
+from ..contracts.types import Contract, decode_contract, exact_decimal, utc_datetime
 from ..ports.clock import Clock
 from ..rule_evidence.policies import SCHEMA as POLICY_SCHEMA
 from ..rule_evidence.policies import _find
@@ -962,13 +964,15 @@ class PolicyLedger(CandidateLedger):
         return result
 
     def reserve_policy_batch(
-        self, admissions: tuple[PolicyAdmission, ...]
+        self, admissions: tuple[PolicyAdmission, ...], *, preflight_workers: int = 4
     ) -> tuple[LedgerResult, ...]:
-        """Opt-in candidate with deterministic per-account outcomes in one commit."""
+        """Prepare read-only proofs, then allocate in deterministic ledger order."""
 
         def refused(result: LedgerResult) -> tuple[LedgerResult, ...]:
             return (result,) * len(admissions)
 
+        if type(preflight_workers) is not int or not 1 <= preflight_workers <= 8:
+            return refused(LedgerResult("denied", "invalid_preflight_workers"))
         if not 1 <= len(admissions) <= 100:
             return refused(LedgerResult("denied", "invalid_policy_batch_size"))
         try:
@@ -979,6 +983,11 @@ class PolicyLedger(CandidateLedger):
         if len(set(keys)) != len(keys):
             return refused(LedgerResult("denied", "duplicate_policy_batch_account"))
 
+        if len(checked) == 1 or preflight_workers == 1:
+            prepared = tuple(self._prepare_admission(item) for item in checked)
+        else:
+            with ThreadPoolExecutor(max_workers=min(preflight_workers, len(checked))) as pool:
+                prepared = tuple(pool.map(self._prepare_admission, checked))
         outcomes: dict[int, LedgerResult] = {}
 
         class BatchExpired(Exception):
@@ -992,11 +1001,52 @@ class PolicyLedger(CandidateLedger):
                 row = db.execute("SELECT portfolio_id FROM accounts WHERE id=?", (key,)).fetchone()
                 return (str(row[0]) if row is not None else "", key)
 
-            for index in sorted(range(len(checked)), key=order):
+            ordered = sorted((order(i), i) for i in range(len(checked)))
+            opening: dict[str, tuple[int, Decimal]] = {}
+            for (portfolio, key), index in ordered:
                 item = checked[index]
-                outcomes[index] = self._reserve(
-                    item.request, require_managed=True, admission=item, transaction=db
+                plan = prepared[index]
+                rows = self._budget_rows(db, key) if plan is not None else None
+                if rows is not None and plan is not None:
+                    current = versions(db, key, portfolio)
+                    used = _exposure(rows[1]).total
+                    first = opening.setdefault(portfolio, (current[1], used))
+                    original = (current[0], first[0], current[2])
+                    if plan.versions != original or plan.portfolio_used != first[1]:
+                        plan = None  # Current policy must evaluate this stale predecessor.
+                    elif current != plan.versions:
+                        commitment = plan.authorization.commit
+                        external = plan.portfolio_external
+                        if (
+                            commitment is not None
+                            and external is not None
+                            and used >= first[1]
+                            and used + external + commitment.reservation.reserved_amount
+                            <= exact_decimal(rows[1]["ceiling"])
+                        ):
+                            plan = replace(plan, versions=current, portfolio_used=used)
+                        else:
+                            plan = None  # Collective rules or lower cash require fresh sizing.
+                else:
+                    if portfolio not in opening and portfolio:
+                        budget_rows = self._budget_rows(db, key)
+                        if budget_rows is not None:
+                            opening[portfolio] = (
+                                versions(db, key, portfolio)[1],
+                                _exposure(budget_rows[1]).total,
+                            )
+                outcome = self._reserve(
+                    item.request,
+                    require_managed=True,
+                    admission=item,
+                    prepared=plan,
+                    transaction=db,
                 )
+                if outcome.reason == "preflight_invalidated":
+                    outcome = self._reserve(
+                        item.request, require_managed=True, admission=item, transaction=db
+                    )
+                outcomes[index] = outcome
             now = utc_datetime(self._clock.now_utc())
             if any(
                 item.intent is not None
@@ -1081,6 +1131,7 @@ class PolicyLedger(CandidateLedger):
                 account_used, portfolio_used = _exposure(rows[0]).total, _exposure(rows[1]).total
                 version = versions(db, key, budget.portfolio_id)
                 sources: list[str] = []
+                portfolio_dependencies: list[Decimal | None] = []
                 result, proof, _ = self._evaluate_admission(
                     db,
                     key,
@@ -1091,14 +1142,29 @@ class PolicyLedger(CandidateLedger):
                     at,
                     lease,
                     watcher_dependencies=sources,
+                    portfolio_dependencies=portfolio_dependencies,
                 )
                 if result is None or proof is None:
                     return None
                 health = tuple(
                     (source, self.watcher.health_version(db, source)) for source in sources
                 )
+                state = None
+                if self._version(db)[1] == GUARDIAN_VERSION:
+                    head = db.execute(
+                        "SELECT digest FROM guardian_state WHERE account=?", (key,)
+                    ).fetchone()
+                    state = head[0] if head is not None else None
                 return PreparedAdmission(
-                    version, health, at, result, proof, account_used, portfolio_used
+                    version,
+                    health,
+                    at,
+                    result,
+                    proof,
+                    account_used,
+                    portfolio_used,
+                    portfolio_dependencies[0],
+                    state,
                 )
         except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
             return None
@@ -1155,6 +1221,7 @@ class PolicyLedger(CandidateLedger):
         lease: SessionLease,
         *,
         watcher_dependencies: list[str] | None = None,
+        portfolio_dependencies: list[Decimal | None] | None = None,
     ) -> tuple[Authorization | None, AdmissionProof | None, str]:
         self._guard(db)
         enrolled = self._enrollment(db, key, at)
@@ -1202,6 +1269,8 @@ class PolicyLedger(CandidateLedger):
             lease,
             deadline,
         )
+        if portfolio_dependencies is not None:
+            portfolio_dependencies.append(plan.portfolio_external)
         if watcher_dependencies is None and plan.reason in {
             "checkpoint_not_current",
             "mandatory_policy_unknown",

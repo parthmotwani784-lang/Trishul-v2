@@ -46,6 +46,8 @@ class PreparedAdmission:
     proof: AdmissionProof
     account_used: Decimal
     portfolio_used: Decimal
+    portfolio_external: Decimal | None
+    guardian_state: str | None
 
 
 def authorize(

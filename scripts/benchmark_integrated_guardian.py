@@ -1,0 +1,561 @@
+"""Matched offline P7/P7.5 admissions with concurrent Guardian and protection work."""
+
+import argparse
+import cProfile
+import json
+import platform
+import pstats
+import runpy
+import shutil
+import sqlite3
+import tempfile
+from collections import Counter
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from copy import copy
+from datetime import timedelta
+from pathlib import Path
+from threading import Barrier, Event, Thread
+from time import perf_counter_ns, process_time_ns
+from typing import Any
+
+from trishul.contracts.guardian import GuardianProtection, GuardianResolution
+from trishul.contracts.rule_evidence import record_digest
+from trishul.risk_authority.eligibility import allocation_intent_id
+from trishul.risk_authority.guardian import GuardianLedger
+from trishul.risk_authority.guardian_adapter import FakeProtectiveAdapter, FixtureTarget
+from trishul.risk_authority.guardian_store import admission_guard
+from trishul.risk_authority.ledger import LedgerResult
+
+ROOT = Path(__file__).resolve().parents[1]
+COUNTS = (1, 5, 8, 10, 25, 32, 50, 100)
+
+
+def seed(
+    path: Path, count: int, positions: int, shared: bool, mode: str, news: bool
+) -> tuple[Any, list[Any], list[Any], list[Any], dict[str, Any]]:
+    env = runpy.run_path(str(ROOT / "tests/unit/test_guardian.py"))
+    fixture = env["FIXTURE"]
+    inventory = runpy.run_path(str(ROOT / "scripts/benchmark_policy_integration.py"))["inventory"]
+    kits = [
+        fixture["prepare"](
+            f"performance-{i}",
+            ceiling="900",
+            mode=mode,
+            extra=(fixture["news_rule"](),) if news else (),
+        )
+        for i in range(count)
+    ]
+    prior, clock = fixture["open_ledger"](path, kits)
+    ledger = GuardianLedger(path, clock, prior.trust)
+    assert ledger.enable_guardian().status == "committed"
+    ready = [
+        fixture["install"](
+            ledger,
+            clock,
+            kit,
+            portfolio="perf-shared" if shared else None,
+            hybrid_limit="900",
+            news=(
+                fixture["news_calendar"](
+                    kit.scope, clock.at, cutoff=clock.at + timedelta(minutes=5)
+                ),
+            )
+            if news
+            else (),
+        )
+        for kit in kits
+    ]
+    books = [inventory(item, positions) for item in ready]
+    initial = [
+        env["healthy"](ledger, item, members=book) for item, book in zip(ready, books, strict=True)
+    ]
+    return ledger, ready, books, initial, env
+
+
+def timed(action: Callable[[], LedgerResult], local: Any, profiler: Any = None) -> dict[str, Any]:
+    metrics: Counter[str] = Counter()
+    local.metrics, local.lock_at = metrics, None
+    start = perf_counter_ns()
+    if profiler is not None:
+        profiler.enable()
+    try:
+        result = action()
+    finally:
+        if profiler is not None:
+            profiler.disable()
+        local.metrics, local.lock_at = None, None
+    end = perf_counter_ns()
+    return {
+        "status": result.status,
+        "reason": result.reason,
+        "start": start,
+        "end": end,
+        "elapsed_ns": end - start,
+        **metrics,
+    }
+
+
+def protect_once(
+    ledger: Any, item: Any, initial: Any, member: Any, env: dict[str, Any]
+) -> tuple[Any, Any]:
+    policy, pair, _ = initial
+    action = GuardianProtection.model_validate(
+        {
+            "schema_version": 1,
+            "session": item.request.session,
+            "policy": record_digest(policy),
+            "registry": record_digest(pair[0]),
+            "reconciliation": record_digest(pair[1]),
+            "request_id": "performance-reduce",
+            "obligation": member.obligation,
+            "target_id": member.obligation,
+            "side": member.side,
+            "action": "reduce",
+            "reduce_by": member.quantity,
+            "expires_at": item.clock.at + timedelta(seconds=20),
+        }
+    )
+    approved = env["review"](item, action, "performance-protection")
+    assert ledger.queue_protection(action, approved, env["OWNER"]).status == "committed"
+    adapter = FakeProtectiveAdapter(
+        (FixtureTarget(action.session, action.target_id, "reduce", action.side, member.quantity),)
+    )
+    return action, adapter
+
+
+def reconcile_fixture(
+    ledger: Any, ready: Any, action: Any, adapter: Any, book: Any, env: dict[str, Any]
+) -> dict[str, object]:
+    intent = ledger.protective_intent(action.session, action.request_id)
+    receipt = adapter.lookup(record_digest(intent))
+    if receipt is None:
+        return {"status": "no_fixture_receipt"}
+    began = perf_counter_ns()
+    ready.clock.at += timedelta(seconds=1)
+    ready.request = ready.request.model_copy(
+        update={
+            "snapshot": ready.request.snapshot.model_copy(update={"observed_at": ready.clock.at}),
+        }
+    )
+    with ledger._connect() as db:
+        sequence = (
+            db.execute(
+                "SELECT max(sequence) FROM integration_feeds WHERE account=?",
+                (record_digest(action.session.account),),
+            ).fetchone()[0]
+            + 1
+        )
+    pair = env["FIXTURE"]["observations"](
+        ledger,
+        ready,
+        members=tuple(m for m in book if m.obligation != action.obligation),
+        seq=sequence,
+    )
+    resolution = GuardianResolution(
+        schema_version=1,
+        intent=record_digest(intent),
+        receipt=receipt,
+        registry=record_digest(pair[0]),
+        reconciliation=record_digest(pair[1]),
+    )
+    result = ledger.reconcile_protection(
+        resolution,
+        env["review"](ready, resolution, "performance-reconcile", at=ready.clock.at),
+        env["OWNER"],
+    )
+    return {
+        "status": result.status,
+        "reason": result.reason,
+        "elapsed_ns": perf_counter_ns() - began,
+    }
+
+
+def maintain(
+    ledger: Any, items: list[Any], books: list[Any], parts: list[Any], env: dict[str, Any]
+) -> list[Any]:
+    # One genuine checkpoint and pair update races the signal, plus a new operational observation.
+    i = len(items) - 1
+    ready = items[i]
+    policy, pair, previous = parts[i]
+    fixture = env["FIXTURE"]
+    mark = fixture["equity"](
+        ready.enrollment.scope,
+        ready.request.session,
+        ready.checkpoint.latest.observation.sequence + 1,
+        ready.clock.at,
+        prior=ready.checkpoint.latest,
+    )
+    result = ledger.append_equity(mark)
+    if result.status != "committed":
+        return [{"stage": "checkpoint", "status": result.status, "reason": result.reason}]
+    ready.checkpoint = ledger.checkpoint(ready.enrollment.scope)
+    reports = tuple(
+        item.model_copy(update={"sequence": item.sequence + 1, "members": books[i]})
+        for item in pair
+    )
+    receipts = [ledger.observe_exposure(report) for report in reports]
+    parts[i] = (
+        policy,
+        reports if all(r.status in {"committed", "replayed"} for r in receipts) else pair,
+        previous,
+    )
+    entries = [{"stage": "checkpoint", "status": result.status, "reason": result.reason}]
+    entries.extend({"stage": "exposure", "status": r.status, "reason": r.reason} for r in receipts)
+    if all(r.status in {"committed", "replayed"} for r in receipts):
+        obs = env["observation"](
+            ready,
+            reports,
+            sequence=previous.sequence + 1,
+            predecessor=record_digest(previous),
+        )
+        result = ledger.observe_guardian(obs)
+        if result.status == "committed":
+            parts[i] = policy, reports, obs
+        entries.append({"stage": "guardian", "status": result.status, "reason": result.reason})
+    return entries
+
+
+def offered_eligible(ledger: Any, value: Any) -> bool:
+    if ledger.compatibility(value).outcome not in {"accept", "resize"}:
+        return False
+    with ledger._connect() as connection:
+        key = record_digest(value.request.session.account)
+        row = connection.execute("SELECT portfolio_id FROM accounts WHERE id=?", (key,)).fetchone()
+        if row is None:
+            return False
+        clear, _ = admission_guard(
+            connection,
+            key,
+            row[0],
+            value.request,
+            value,
+            ledger._clock.now_utc(),
+        )
+    return clear is not None
+
+
+def exercise(
+    ledger: Any,
+    ready: list[Any],
+    books: list[Any],
+    initial: list[Any],
+    env: dict[str, Any],
+    trace: dict[str, Any],
+    *,
+    waves: int,
+    path: Path,
+    writer: str,
+    traffic: str,
+    maintenance: bool,
+    profile: bool,
+    workers: int | None = None,
+) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    local = trace["LOCAL"]
+    writer_api: Any = None
+    original_write = ledger._write
+    claims: list[int] = []
+
+    def claim_clock(operation: Any) -> LedgerResult:
+        result: LedgerResult = original_write(operation)
+        if result.status == "committed" and result.reason == "guardian_protection_claimed":
+            claims.append(perf_counter_ns())
+        return result
+
+    ledger._write = claim_clock
+    if writer == "priority":
+        from trishul.risk_authority.priority_writer import PriorityGuardianWriter
+
+        writer_api = PriorityGuardianWriter(ledger, regular=min(len(ready) + 2, 128), protective=2)
+    try:
+        for wave in range(waves):
+            candidates = []
+            for i, (item, (_, pair, _)) in enumerate(zip(ready, initial, strict=True)):
+                signal = item.request.signal.model_copy(
+                    update={"signal_id": f"offline-perf-{wave}-{i}"}
+                )
+                req = item.request.model_copy(
+                    update={
+                        "signal": signal,
+                        "intent_id": allocation_intent_id(signal, item.request.session.account),
+                    }
+                )
+                candidates.append(
+                    env["FIXTURE"]["admission"](item, pair).model_copy(update={"request": req})
+                )
+            eligible = [offered_eligible(ledger, item) for item in candidates]
+            protective = (
+                protect_once(ledger, ready[0], initial[0], books[0][0], env)
+                if wave == 0 and books[0]
+                else None
+            )
+            trace_profile = cProfile.Profile() if profile and wave == 0 else None
+            cpu = process_time_ns()
+            start = perf_counter_ns()
+            launched = Event()
+            stop = Event()
+            peaks = [0, 0, 0]
+
+            def sample(
+                stop: Event = stop,
+                peaks: list[int] = peaks,
+                database: Path = path,
+            ) -> None:
+                for target in (database, database.with_name(database.name + "-journal")):
+                    if not target.exists():
+                        continue
+                while not stop.wait(0.005):
+                    peaks[2] = max(peaks[2], trace["rss"]() or 0)
+                    for index, p in enumerate(
+                        (database, database.with_name(database.name + "-journal"))
+                    ):
+                        try:
+                            peaks[index] = max(peaks[index], p.stat().st_size)
+                        except FileNotFoundError:
+                            pass
+
+            sampler = Thread(target=sample)
+            sampler.start()
+            barrier = Barrier(len(candidates), timeout=20)
+            try:
+
+                def upkeep(gate: Event = launched) -> dict[str, Any]:
+                    gate.wait(20)
+                    began = perf_counter_ns()
+                    report = maintain(ledger, ready, books, initial, env)
+                    return {"started_ns": began, "ended_ns": perf_counter_ns(), "stages": report}
+
+                def protection_task(
+                    gate: Event = launched,
+                    intended: Any = protective,
+                    api: Any = writer_api,
+                ) -> dict[str, Any]:
+                    gate.wait(20)
+                    action, adapter = intended
+                    begin = perf_counter_ns()
+                    prior = len(claims)
+                    if api is not None:
+                        note = api.protect(action.session, action.request_id, adapter, timeout=5)
+                        outcome = {
+                            "status": note.result.status,
+                            "reason": note.result.reason,
+                            "queue_ns": note.queue_ns,
+                            "elapsed_ns": perf_counter_ns() - begin,
+                        }
+                    else:
+                        outcome = timed(
+                            lambda: ledger.step_protection(
+                                action.session, action.request_id, adapter
+                            ),
+                            local,
+                        )
+                    if len(claims) != prior:
+                        outcome["durable_claim_ns"] = claims[-1] - begin
+                    return outcome
+
+                with ThreadPoolExecutor(max_workers=2) as background:
+                    monitoring = background.submit(upkeep) if maintenance else None
+                    protective_task = background.submit(protection_task) if protective else None
+                    if writer == "batch":
+                        # Offer N actual callers together before one collective allocation.
+                        def arrive(gate: Barrier = barrier) -> int:
+                            offered = perf_counter_ns()
+                            gate.wait()
+                            return offered
+
+                        with ThreadPoolExecutor(max_workers=len(candidates)) as clients:
+                            offered = list(clients.map(lambda _: arrive(), candidates))
+                        launched.set()
+                        events: list[Any] = []
+
+                        def batch(
+                            candidates: tuple[Any, ...] = tuple(candidates),
+                            events: list[Any] = events,
+                        ) -> LedgerResult:
+                            group = (
+                                ledger.reserve_policy_batch(tuple(candidates))
+                                if workers is None
+                                else ledger.reserve_policy_batch(
+                                    tuple(candidates), preflight_workers=workers
+                                )
+                            )
+                            events.extend(group)
+                            return LedgerResult("committed", "batch_returned")
+
+                        batch_trace = timed(batch, local, trace_profile)
+                        rows = [
+                            {
+                                "status": result.status,
+                                "reason": result.reason,
+                                "offer": when,
+                                "end": batch_trace["end"],
+                                "elapsed_ns": batch_trace["end"] - when,
+                            }
+                            for when, result in zip(offered, events, strict=True)
+                        ]
+                    else:
+                        batch_trace = None
+
+                        def dispatch(
+                            pair: tuple[int, Any],
+                            gate: Barrier = barrier,
+                            start_workers: Event = launched,
+                            cp: Any = trace_profile,
+                            api: Any = writer_api,
+                        ) -> dict[str, Any]:
+                            idx, item = pair
+                            offered_at = perf_counter_ns()
+                            if traffic == "burst":
+                                gate.wait()
+                            start_workers.set()
+                            if api is not None:
+                                note = api.reserve(item, timeout=5)
+                                end = perf_counter_ns()
+                                return {
+                                    "status": note.result.status,
+                                    "reason": note.result.reason,
+                                    "queue_ns": note.queue_ns,
+                                    "offer": offered_at,
+                                    "end": end,
+                                    "elapsed_ns": end - offered_at,
+                                }
+                            result = timed(
+                                lambda: ledger.reserve_policy(item), local, cp if idx == 0 else None
+                            )
+                            result["offer"] = offered_at
+                            result["elapsed_ns"] = result["end"] - offered_at
+                            return result
+
+                        indexed = tuple(enumerate(candidates))
+                        if traffic == "burst":
+                            with ThreadPoolExecutor(max_workers=len(candidates)) as clients:
+                                rows = list(clients.map(dispatch, indexed))
+                        else:
+                            rows = [dispatch(pair) for pair in indexed]
+                    monitor = monitoring.result() if monitoring else None
+                    protected = protective_task.result() if protective_task else None
+            finally:
+                stop.set()
+                sampler.join()
+            for row, decision in zip(rows, eligible, strict=True):
+                row["eligible_before_offer"] = decision
+            trace_calls = []
+            if trace_profile is not None and trace_profile.getstats():
+                stats = vars(pstats.Stats(trace_profile))["stats"]
+                trace_calls = [
+                    (Path(file).name, name, timing[1], timing[2], timing[3])
+                    for (file, _, name), timing in sorted(
+                        stats.items(), key=lambda row: row[1][3], reverse=True
+                    )[:160]
+                ]
+            reconcile = None
+            if protective is not None:
+                action, adapter = protective
+                reconcile = reconcile_fixture(ledger, ready[0], action, adapter, books[0], env)
+            out.append(
+                {
+                    "calls": rows,
+                    "batch_sql": batch_trace,
+                    "protective": protected,
+                    "protective_reconciliation": reconcile,
+                    "maintenance": monitor,
+                    "signal_ns": max(r["end"] for r in rows) - min(r["offer"] for r in rows),
+                    "window_ns": perf_counter_ns() - start,
+                    "cpu_ns": process_time_ns() - cpu,
+                    "peaks": peaks,
+                    "profile": trace_calls,
+                }
+            )
+    finally:
+        ledger._write = original_write
+        if writer_api is not None:
+            assert writer_api.close(timeout=5)
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument(
+        "--accounts", type=int, choices=COUNTS, nargs="+", default=[1, 5, 8, 10, 25, 32, 50, 100]
+    )
+    parser.add_argument("--positions", type=int, choices=(0, 20, 100), default=0)
+    parser.add_argument("--shared", action="store_true")
+    parser.add_argument("--mode", choices=("manual", "automatic", "hybrid"), default="manual")
+    parser.add_argument("--news", action="store_true")
+    parser.add_argument("--writer", choices=("direct", "batch", "priority"), default="batch")
+    parser.add_argument("--traffic", choices=("burst", "normal"), default="burst")
+    parser.add_argument("--waves", type=int, choices=range(1, 21), default=1)
+    parser.add_argument("--repetitions", type=int, choices=range(1, 11), default=3)
+    parser.add_argument("--workers", type=int, choices=range(1, 9))
+    parser.add_argument("--profile", action="store_true")
+    parser.add_argument("--quiet-evidence", action="store_true")
+    args = parser.parse_args()
+    if args.writer == "batch" and args.traffic == "normal":
+        parser.error("batch is a simultaneous fan-out")
+    trace = runpy.run_path(str(ROOT / "scripts/benchmark_risk_storage.py"))
+    sqlite3.connect = trace["connector"]
+    print(
+        json.dumps(
+            {
+                "revision": args.revision,
+                "python": platform.python_version(),
+                "system": platform.platform(),
+                "sqlite": sqlite3.sqlite_version,
+                "configuration": vars(args),
+            }
+        ),
+        flush=True,
+    )
+    with tempfile.TemporaryDirectory(prefix="trishul-p75-") as scratch:
+        root = Path(scratch)
+        for n in args.accounts:
+            original = root / f"seed-{n}.sqlite"
+            parent, items, books, initial, env = seed(
+                original, n, args.positions, args.shared, args.mode, args.news
+            )
+            fixture_at = parent._clock.now_utc()
+            for repetition in range(1, args.repetitions + 1):
+                parent._clock.at = fixture_at
+                trial = root / f"run-{n}-{repetition}.sqlite"
+                shutil.copyfile(original, trial)
+                ledger = GuardianLedger(trial, parent._clock, parent.trust)
+                waves = exercise(
+                    ledger,
+                    [copy(x) for x in items],
+                    books,
+                    list(initial),
+                    env,
+                    trace,
+                    waves=args.waves,
+                    path=trial,
+                    writer=args.writer,
+                    traffic=args.traffic,
+                    maintenance=not args.quiet_evidence,
+                    profile=args.profile and repetition == 1,
+                    workers=args.workers,
+                )
+                trace["check_liabilities"](ledger)
+                start = perf_counter_ns()
+                reloaded = GuardianLedger(trial, parent._clock, parent.trust)
+                assert all(
+                    reloaded.guardian_state(x.request.session)
+                    == ledger.guardian_state(x.request.session)
+                    for x in items
+                )
+                print(
+                    json.dumps(
+                        {
+                            "accounts": n,
+                            "repetition": repetition,
+                            "waves": waves,
+                            "reopen_ns": perf_counter_ns() - start,
+                        }
+                    ),
+                    flush=True,
+                )
+
+
+if __name__ == "__main__":
+    main()
