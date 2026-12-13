@@ -16,7 +16,7 @@ from ..rule_evidence.policies import PolicyStore
 from ..rule_evidence.store import WriteResult
 from ..ruleswatcher.store import Completed, Lease, WatchStore, _read
 from .ledger import CandidateLedger
-from .ledger_schema import APPLICATION_ID, INTEGRATED_VERSION
+from .ledger_schema import APPLICATION_ID, GUARDIAN_VERSION, INTEGRATED_VERSION
 
 EXTENSION = (
     "CREATE TABLE integration_meta (trust TEXT PRIMARY KEY) STRICT",
@@ -62,7 +62,8 @@ EXTENSION = (
 
 
 def integration_check(db: sqlite3.Connection, trust: str) -> None:
-    if CandidateLedger._version(db) != (APPLICATION_ID, INTEGRATED_VERSION):
+    application, version = CandidateLedger._version(db)
+    if application != APPLICATION_ID or version not in {INTEGRATED_VERSION, GUARDIAN_VERSION}:
         raise ValueError("Integrated ledger version required")
     if [tuple(row) for row in db.execute("SELECT trust FROM integration_meta")] != [(trust,)]:
         raise ValueError("Integrated trust configuration mismatch")

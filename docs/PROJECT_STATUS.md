@@ -545,3 +545,40 @@ phase promotion occurred.
 ## P6.6B acceptance and P7 authorization
 Owner accepted P6.6B offline foundation only; PR14 head 68f85d0835dd7731d4a12c49bdc605472b72a3c2, CI 49121717876 verified 415 tests each OS, merged f7f475069f15694a0b18108fe408a59c71bd81ff. Owner authorized P7 Account Guardian and mandatory P7.5 Integrated Performance Closure before Shiva P8. No production backend selected or performance gate closed. Preserve 11 firms/43 seed sources, 35 inactive, 146 unapproved observations, deferred Scrapling, P3-D historical data workstream, manual/automatic/hybrid policies and all prior safety gates.
 P7.5 is mandatory before P8 and supersedes prior next-phase ordering. Parallel preflight, optimized atomic batching, equivalent PostgreSQL evaluation and owner-reviewed backend selection remain mandatory in P7.5. P7 scope is defined in CURRENT_TASK.
+
+
+## 2026-12-13 Phase 7 offline Account Guardian delivery
+
+Branch `phase-07-account-guardian` starts from accepted main
+`3fe047e36bc10c95e1c7ac9870200b3124e912f7`. The version 6 candidate
+adds an account-affine Guardian state machine, durable scoped latches
+and reviewed reset, and a common transaction veto and proof for
+direct and batch admissions. The separate protective outbox, bounded
+scheduler and fake adapter preserve exact target identity, quantity,
+reconciliation and uncertainty. The dependency lock and all
+preexisting safety gates were preserved.
+
+Local pinned offline installed-wheel acceptance passed all 415
+baseline tests and 437 delivery tests with zero skips. Ruff, strict
+typing, import boundaries, verified binary-only wheels, empty
+wheelhouse refusal, reproducible wheels and installed schemas and
+examples passed. The 50,003-event checkpoint replay matched the full
+oracle across four reopens and preserved the Guardian kill latch and
+checkpoint reset requirement. The draft PR records the commit and
+hosted Windows and Linux acceptance.
+
+The [specification](specifications/PHASE_07_ACCOUNT_GUARDIAN.md)
+records changes, migration, rollback, threat model and test matrix.
+The [raw fixture results](research/PHASE_07_GUARDIAN_BENCHMARK.jsonl)
+cover the full 100-account shared burst and selected smaller variants.
+In the 100-account cell, 128 of 200 monitor updates and 14 of 200
+admissions committed. The two admission waves completed all outcomes
+in 4,598.902 and 4,950.746 ms, with neither wave fully committed.
+One simulated protective outcome was uncertain and was not retried.
+
+Stop for independent review. No merge or later phase was initiated.
+Phase 7.5 implementation and performance acceptance require separate
+authorization before Phase 8. The pre-Phase-8 performance gate,
+backend selection, production authentication/signing, operational
+resilience, verified live-source evidence, P3-D and Scrapling remain
+open and separate.

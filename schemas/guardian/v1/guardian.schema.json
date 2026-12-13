@@ -1,0 +1,951 @@
+{
+  "$defs": {
+    "AccountBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/AccountIdentity"
+        },
+        "purchased_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Purchased At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/ProductScope"
+        }
+      },
+      "required": [
+        "schema_version",
+        "account",
+        "scope",
+        "purchased_at"
+      ],
+      "title": "AccountBinding",
+      "type": "object"
+    },
+    "AccountIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Account Id",
+          "type": "string"
+        },
+        "broker_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Broker Id",
+          "type": "string"
+        },
+        "environment": {
+          "enum": [
+            "offline",
+            "demo",
+            "live"
+          ],
+          "title": "Environment",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "server_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Server Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "environment",
+        "broker_id",
+        "server_id",
+        "account_id"
+      ],
+      "title": "AccountIdentity",
+      "type": "object"
+    },
+    "Cohort": {
+      "additionalProperties": false,
+      "properties": {
+        "cohort_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Cohort Id",
+          "type": "string"
+        },
+        "purchased": {
+          "$ref": "#/$defs/Interval"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "cohort_id",
+        "purchased"
+      ],
+      "title": "Cohort",
+      "type": "object"
+    },
+    "GuardianControl": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "kill",
+            "reset"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "expected_state": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expected State"
+        },
+        "reason": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Reason",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionIdentity"
+        }
+      },
+      "required": [
+        "schema_version",
+        "session",
+        "expected_state",
+        "action",
+        "reason"
+      ],
+      "title": "GuardianControl",
+      "type": "object"
+    },
+    "GuardianObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "available_margin": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Available Margin"
+        },
+        "checkpoint": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Checkpoint",
+          "type": "string"
+        },
+        "connected": {
+          "title": "Connected",
+          "type": "boolean"
+        },
+        "event_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Event At",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "feed": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Feed",
+          "type": "string"
+        },
+        "predecessor": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Predecessor"
+        },
+        "quotes": {
+          "items": {
+            "$ref": "#/$defs/GuardianQuote"
+          },
+          "maxItems": 128,
+          "title": "Quotes",
+          "type": "array"
+        },
+        "received_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Received At",
+          "type": "string"
+        },
+        "reconciliation": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Reconciliation",
+          "type": "string"
+        },
+        "registry": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Registry",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "exclusiveMinimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionIdentity"
+        }
+      },
+      "required": [
+        "schema_version",
+        "session",
+        "feed",
+        "sequence",
+        "predecessor",
+        "event_at",
+        "received_at",
+        "expires_at",
+        "checkpoint",
+        "registry",
+        "reconciliation",
+        "connected",
+        "available_margin",
+        "quotes"
+      ],
+      "title": "GuardianObservation",
+      "type": "object"
+    },
+    "GuardianPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "drawdown_buffer": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Drawdown Buffer",
+          "type": "string"
+        },
+        "enrollment": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Enrollment",
+          "type": "string"
+        },
+        "max_evidence_age_seconds": {
+          "maximum": 300,
+          "minimum": 1,
+          "title": "Max Evidence Age Seconds",
+          "type": "integer"
+        },
+        "minimum_free_margin": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Minimum Free Margin",
+          "type": "string"
+        },
+        "predecessor": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Predecessor"
+        },
+        "protection": {
+          "items": {
+            "enum": [
+              "cancel",
+              "reduce"
+            ],
+            "type": "string"
+          },
+          "maxItems": 2,
+          "title": "Protection",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/PolicyScope"
+        },
+        "valid_until": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Valid Until",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "scope",
+        "enrollment",
+        "predecessor",
+        "valid_until",
+        "max_evidence_age_seconds",
+        "minimum_free_margin",
+        "drawdown_buffer",
+        "protection"
+      ],
+      "title": "GuardianPolicy",
+      "type": "object"
+    },
+    "GuardianProtection": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "cancel",
+            "reduce"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "obligation": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Obligation",
+          "type": "string"
+        },
+        "policy": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Policy",
+          "type": "string"
+        },
+        "reconciliation": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Reconciliation",
+          "type": "string"
+        },
+        "reduce_by": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Reduce By",
+          "type": "string"
+        },
+        "registry": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Registry",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionIdentity"
+        },
+        "side": {
+          "enum": [
+            "long",
+            "short"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "target_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "session",
+        "policy",
+        "registry",
+        "reconciliation",
+        "request_id",
+        "obligation",
+        "target_id",
+        "side",
+        "action",
+        "reduce_by",
+        "expires_at"
+      ],
+      "title": "GuardianProtection",
+      "type": "object"
+    },
+    "GuardianProtectiveIntent": {
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "const": "synthetic_fixture",
+          "title": "Adapter",
+          "type": "string"
+        },
+        "approval": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Approval",
+          "type": "string"
+        },
+        "authorized_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Authorized At",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "opening_quantity": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Opening Quantity",
+          "type": "string"
+        },
+        "quote_instrument": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Quote Instrument",
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/$defs/GuardianProtection"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "request",
+        "opening_quantity",
+        "quote_instrument",
+        "approval",
+        "authorized_at",
+        "expires_at",
+        "adapter"
+      ],
+      "title": "GuardianProtectiveIntent",
+      "type": "object"
+    },
+    "GuardianQuote": {
+      "additionalProperties": false,
+      "properties": {
+        "ask": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Ask",
+          "type": "string"
+        },
+        "bid": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Bid",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "instrument": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Instrument",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "instrument",
+        "observed_at",
+        "expires_at",
+        "bid",
+        "ask"
+      ],
+      "title": "GuardianQuote",
+      "type": "object"
+    },
+    "GuardianReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "At",
+          "type": "string"
+        },
+        "canceled": {
+          "title": "Canceled",
+          "type": "boolean"
+        },
+        "intent": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Intent",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "applied",
+            "partial",
+            "unknown"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reduced_by": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Reduced By",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionIdentity"
+        },
+        "target_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "intent",
+        "session",
+        "target_id",
+        "outcome",
+        "reduced_by",
+        "canceled",
+        "at"
+      ],
+      "title": "GuardianReceipt",
+      "type": "object"
+    },
+    "GuardianResolution": {
+      "additionalProperties": false,
+      "properties": {
+        "intent": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Intent",
+          "type": "string"
+        },
+        "receipt": {
+          "$ref": "#/$defs/GuardianReceipt"
+        },
+        "reconciliation": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Reconciliation",
+          "type": "string"
+        },
+        "registry": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Registry",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "intent",
+        "receipt",
+        "registry",
+        "reconciliation"
+      ],
+      "title": "GuardianResolution",
+      "type": "object"
+    },
+    "GuardianState": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "At",
+          "type": "string"
+        },
+        "evidence": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "latch": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Latch"
+        },
+        "latched_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Latched At"
+        },
+        "mode": {
+          "enum": [
+            "healthy",
+            "hold",
+            "breach",
+            "kill",
+            "recovery"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "observation": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observation"
+        },
+        "policy": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Policy",
+          "type": "string"
+        },
+        "predecessor": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Predecessor"
+        },
+        "reason": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionIdentity"
+        },
+        "shared_until": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Shared Until",
+          "type": "string"
+        },
+        "valid_until": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Valid Until",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "session",
+        "revision",
+        "predecessor",
+        "policy",
+        "observation",
+        "at",
+        "valid_until",
+        "shared_until",
+        "mode",
+        "reason",
+        "evidence",
+        "latch",
+        "latched_at"
+      ],
+      "title": "GuardianState",
+      "type": "object"
+    },
+    "Interval": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "start": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|\\+00:00)$",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "start",
+        "end"
+      ],
+      "title": "Interval",
+      "type": "object"
+    },
+    "PolicyScope": {
+      "additionalProperties": false,
+      "properties": {
+        "binding": {
+          "$ref": "#/$defs/AccountBinding"
+        },
+        "cohort": {
+          "$ref": "#/$defs/Cohort"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "schema_version",
+        "binding",
+        "cohort"
+      ],
+      "title": "PolicyScope",
+      "type": "object"
+    },
+    "ProductScope": {
+      "additionalProperties": false,
+      "properties": {
+        "addons": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Addons",
+          "type": "array"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "firm": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Firm",
+          "type": "string"
+        },
+        "nominal_size": {
+          "maxLength": 128,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Nominal Size",
+          "type": "string"
+        },
+        "program": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Program",
+          "type": "string"
+        },
+        "region": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Region",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "stage": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Stage",
+          "type": "string"
+        },
+        "tier": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Tier",
+          "type": "string"
+        },
+        "vendor": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Vendor",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "firm",
+        "program",
+        "stage",
+        "tier",
+        "nominal_size",
+        "vendor",
+        "region",
+        "currency",
+        "addons"
+      ],
+      "title": "ProductScope",
+      "type": "object"
+    },
+    "SessionIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/AccountIdentity"
+        },
+        "fencing_token": {
+          "exclusiveMinimum": 0,
+          "title": "Fencing Token",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "session_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "account",
+        "session_id",
+        "fencing_token"
+      ],
+      "title": "SessionIdentity",
+      "type": "object"
+    }
+  },
+  "$id": "urn:trishul-v2:guardian:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/GuardianPolicy"
+    },
+    {
+      "$ref": "#/$defs/GuardianObservation"
+    },
+    {
+      "$ref": "#/$defs/GuardianState"
+    },
+    {
+      "$ref": "#/$defs/GuardianControl"
+    },
+    {
+      "$ref": "#/$defs/GuardianProtection"
+    },
+    {
+      "$ref": "#/$defs/GuardianProtectiveIntent"
+    },
+    {
+      "$ref": "#/$defs/GuardianReceipt"
+    },
+    {
+      "$ref": "#/$defs/GuardianResolution"
+    }
+  ],
+  "title": "TRISHUL V2 offline Guardian"
+}

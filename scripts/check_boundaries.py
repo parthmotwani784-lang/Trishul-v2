@@ -1,4 +1,4 @@
-"""Check the inward import surface authorized through Phase 6.5E."""
+"""Check the inward import surface authorized through Phase 7."""
 
 import argparse
 import ast
@@ -120,6 +120,8 @@ def validate(root: Path) -> list[str]:
                     continue
                 elif top == "sqlite3" and module in {
                     "trishul.risk_authority.ledger",
+                    "trishul.risk_authority.guardian",
+                    "trishul.risk_authority.guardian_store",
                     "trishul.risk_authority.integration_store",
                     "trishul.risk_authority.exposure_index",
                     "trishul.risk_authority.policy_checks",

@@ -13,6 +13,7 @@ from trishul.contracts.firm import FirmObservation
 from trishul.contracts.rule_evidence import record_digest
 from trishul.firm_intelligence import evaluate
 from trishul.risk_authority.checkpoints import legacy_result
+from trishul.risk_authority.guardian import GuardianLedger
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -78,6 +79,7 @@ def extend_fixture(ledger: Any, ready: Any, scope: Any, total: int) -> list[Firm
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--events", type=int, default=50003)
+    parser.add_argument("--guardian", action="store_true")
     args = parser.parse_args()
     if not 3 <= args.events <= 100000:
         raise ValueError("Event count outside bounded fixture range")
@@ -86,7 +88,16 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="trishul-rebuild-test-") as folder:
         path = Path(folder) / "verified.sqlite"
         ledger, clock = fixture["open_ledger"](path, (kit,))
+        if args.guardian:
+            ledger = GuardianLedger(path, clock, ledger.trust)
+            assert ledger.enable_guardian().status == "committed"
         ready = fixture["install"](ledger, clock, kit)
+        guardian_state = None
+        if args.guardian:
+            test = runpy.run_path(str(ROOT / "tests/unit/test_guardian.py"))
+            test["healthy"](ledger, ready)
+            assert test["control"](ledger, ready, "kill", "long-replay-kill").status == "committed"
+            guardian_state = ledger.guardian_state(ready.request.session)
         reference = extend_fixture(ledger, ready, kit.scope, args.events)
         began = perf_counter()
         assert ledger.begin_checkpoint_rebuild(kit.scope).status == "committed"
@@ -96,7 +107,10 @@ def main() -> None:
             assert result.status == "committed", result
             batches += 1
             if batches % 10 == 0:
-                ledger, _ = fixture["open_ledger"](path, (kit,), clock)
+                if args.guardian:
+                    ledger = GuardianLedger(path, clock, ledger.trust)
+                else:
+                    ledger, _ = fixture["open_ledger"](path, (kit,), clock)
                 reopens += 1
             if result.reason == "rebuild_ready_for_review":
                 break
@@ -115,6 +129,9 @@ def main() -> None:
         signed = fixture["signed"](tested, record_digest(kit.scope), "long-rebuild-proof")
         assert ledger.rebuild_checkpoint(kit.scope, signed, "owner-proposer").status == "committed"
         assert ledger.hold(kit.scope)[1] == "checkpoint_reconciled_requires_reset"
+        if guardian_state is not None:
+            assert ledger.guardian_state(ready.request.session) == guardian_state
+            assert guardian_state.mode == "kill"
         print(
             json.dumps(
                 {
@@ -127,6 +144,7 @@ def main() -> None:
                     "parity": True,
                     "reviewed_commit": True,
                     "reset_still_required": True,
+                    "guardian_latch_preserved": guardian_state is not None,
                 }
             )
         )

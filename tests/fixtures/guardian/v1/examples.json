@@ -1,0 +1,190 @@
+{
+  "GuardianControl": {
+    "action": "kill",
+    "expected_state": "f66992e61dda5200796f902c007f0d6f8bf3b469f99fe3dad204e7147acea05e",
+    "reason": "fixture-operator-stop",
+    "schema_version": 1,
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 1,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    }
+  },
+  "GuardianObservation": {
+    "available_margin": "1000",
+    "checkpoint": "1111111111111111111111111111111111111111111111111111111111111111",
+    "connected": true,
+    "event_at": "2026-12-13T08:00:00Z",
+    "expires_at": "2026-12-13T08:00:20Z",
+    "feed": "fixture-health",
+    "predecessor": null,
+    "quotes": [
+      {
+        "ask": "100",
+        "bid": "99",
+        "expires_at": "2026-12-13T08:00:20Z",
+        "instrument": "fixture-instrument",
+        "observed_at": "2026-12-13T08:00:00Z",
+        "schema_version": 1
+      }
+    ],
+    "received_at": "2026-12-13T08:00:00Z",
+    "reconciliation": "3333333333333333333333333333333333333333333333333333333333333333",
+    "registry": "2222222222222222222222222222222222222222222222222222222222222222",
+    "schema_version": 1,
+    "sequence": 1,
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 1,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    }
+  },
+  "GuardianProtection": {
+    "action": "reduce",
+    "expires_at": "2026-12-13T08:00:20Z",
+    "obligation": "fixture-position",
+    "policy": "4444444444444444444444444444444444444444444444444444444444444444",
+    "reconciliation": "3333333333333333333333333333333333333333333333333333333333333333",
+    "reduce_by": "1",
+    "registry": "2222222222222222222222222222222222222222222222222222222222222222",
+    "request_id": "fixture-reduction",
+    "schema_version": 1,
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 1,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    },
+    "side": "long",
+    "target_id": "fixture-position"
+  },
+  "GuardianProtectiveIntent": {
+    "adapter": "synthetic_fixture",
+    "approval": "5555555555555555555555555555555555555555555555555555555555555555",
+    "authorized_at": "2026-12-13T08:00:00Z",
+    "expires_at": "2026-12-13T08:00:20Z",
+    "opening_quantity": "2",
+    "quote_instrument": "fixture-instrument",
+    "request": {
+      "action": "reduce",
+      "expires_at": "2026-12-13T08:00:20Z",
+      "obligation": "fixture-position",
+      "policy": "4444444444444444444444444444444444444444444444444444444444444444",
+      "reconciliation": "3333333333333333333333333333333333333333333333333333333333333333",
+      "reduce_by": "1",
+      "registry": "2222222222222222222222222222222222222222222222222222222222222222",
+      "request_id": "fixture-reduction",
+      "schema_version": 1,
+      "session": {
+        "account": {
+          "account_id": "fixture-account",
+          "broker_id": "fixture-broker",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture-server"
+        },
+        "fencing_token": 1,
+        "schema_version": 1,
+        "session_id": "fixture-session"
+      },
+      "side": "long",
+      "target_id": "fixture-position"
+    },
+    "schema_version": 1
+  },
+  "GuardianReceipt": {
+    "at": "2026-12-13T08:00:01Z",
+    "canceled": false,
+    "intent": "b6617e4c11f63be38dc92076991fa8a714e0d7daba3d7513857c9b5ad8cb34f1",
+    "outcome": "partial",
+    "reduced_by": "0.5",
+    "schema_version": 1,
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 1,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    },
+    "target_id": "fixture-position"
+  },
+  "GuardianResolution": {
+    "intent": "b6617e4c11f63be38dc92076991fa8a714e0d7daba3d7513857c9b5ad8cb34f1",
+    "receipt": {
+      "at": "2026-12-13T08:00:01Z",
+      "canceled": false,
+      "intent": "b6617e4c11f63be38dc92076991fa8a714e0d7daba3d7513857c9b5ad8cb34f1",
+      "outcome": "partial",
+      "reduced_by": "0.5",
+      "schema_version": 1,
+      "session": {
+        "account": {
+          "account_id": "fixture-account",
+          "broker_id": "fixture-broker",
+          "environment": "offline",
+          "schema_version": 1,
+          "server_id": "fixture-server"
+        },
+        "fencing_token": 1,
+        "schema_version": 1,
+        "session_id": "fixture-session"
+      },
+      "target_id": "fixture-position"
+    },
+    "reconciliation": "7777777777777777777777777777777777777777777777777777777777777777",
+    "registry": "6666666666666666666666666666666666666666666666666666666666666666",
+    "schema_version": 1
+  },
+  "GuardianState": {
+    "at": "2026-12-13T08:00:00Z",
+    "evidence": "19c4ab412d733968f9880f29589b1b831aa6578fe80737b901f13da8a003ed7e",
+    "latch": null,
+    "latched_at": null,
+    "mode": "healthy",
+    "observation": "19c4ab412d733968f9880f29589b1b831aa6578fe80737b901f13da8a003ed7e",
+    "policy": "4444444444444444444444444444444444444444444444444444444444444444",
+    "predecessor": null,
+    "reason": "verified_observation",
+    "revision": 1,
+    "schema_version": 1,
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 1,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    },
+    "shared_until": "2026-12-13T08:00:20Z",
+    "valid_until": "2026-12-13T08:00:20Z"
+  }
+}
