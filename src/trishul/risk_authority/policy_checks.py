@@ -29,6 +29,7 @@ from ..contracts.rule_policy import (
     MeasuredValue,
     MeasurementCheck,
     Money,
+    NewsCheck,
     NewsEvidence,
     RiskMetric,
 )
@@ -37,7 +38,12 @@ from ..contracts.types import decode_contract, exact_decimal
 from ..rule_evidence.evaluate import evaluate
 from .authorization import Authorization, authorize
 from .checkpoints import Projection, legacy_result
-from .exposure_index import account_exposure, portfolio_exposure, reconciliation_pending
+from .exposure_index import (
+    account_exposure,
+    internal_members,
+    portfolio_exposure,
+    reconciliation_pending,
+)
 from .integration_store import get
 from .ledger import CandidateLedger
 from .sizing import money_from_units
@@ -98,15 +104,27 @@ def paired_exposure(
 
     liabilities = {}
     stored_ids = set()
+    internal = {item.obligation: item for item in internal_members(db, key)}
+    expected_groups = {}
     for row in db.execute(
-        """SELECT r.intent,r.reserved,r.committed,i.payload FROM reservations r JOIN intents i
-           ON i.account=r.account AND i.id=r.intent WHERE r.account=?""",
+        """SELECT r.intent,r.reserved,r.committed,i.payload,p.payload FROM reservations r JOIN intents i
+           ON i.account=r.account AND i.id=r.intent
+           LEFT JOIN policy_admission_proofs p ON p.account=r.account AND p.intent=r.intent
+           WHERE r.account=?""",
         (key,),
     ):
         stored_ids.add(row[0])
         cash = exact_decimal(row[1]) + exact_decimal(row[2])
         if cash > 0:
             intent = decode_contract(OrderIntent, row[3])
+            if row[0] in internal:
+                expected_groups[row[0]] = internal[row[0]].group
+            elif row[4] is not None:
+                proof = decode_contract(AdmissionProof, row[4])
+                profile = get(db, proof.selected_profile, StrategyProfile)
+                if profile is None:
+                    return None
+                expected_groups[row[0]] = profile.group
             liabilities[row[0]] = (
                 intent.instrument_id,
                 "long" if intent.side == "buy" else "short",
@@ -118,14 +136,26 @@ def paired_exposure(
         for m in members
         if m.kind == "reservation"
     }
-    if reported != liabilities or any(
+    if any(
+        item.kind == "reservation"
+        and item.obligation in expected_groups
+        and item.group != expected_groups[item.obligation]
+        for item in members
+    ):
+        return None
+    local_only = tuple(item for intent, item in internal.items() if intent not in reported)
+    local = {
+        item.obligation: (item.instrument_id, item.side, item.quantity, item.risk)
+        for item in local_only
+    }
+    if reported | local != liabilities or any(
         m.kind == "position" and (m.obligation in stored_ids or m.origin_intent is not None)
         for m in members
     ):
         return None
     return PairedExposure(
         (registry, reconciliation),
-        members,
+        (*members, *local_only),
         a.as_of,
         min(a.expires_at, b.expires_at),
         a.day_boundary,
@@ -144,6 +174,7 @@ def _portfolio_external(
     external, expiry = exposure.external, exposure.expires_at
     members = list(exposure.members)
     references = [*exposure.digests]
+    overlays = [record_digest(item) for item in internal_members(db, own)]
     for (key,) in db.execute(
         "SELECT id FROM accounts WHERE portfolio_id=? AND id<>? ORDER BY id", (portfolio_id, own)
     ):
@@ -170,10 +201,16 @@ def _portfolio_external(
         external += paired.external
         expiry = min(expiry, paired.expires_at, lease[0].claim.expires_at)
         references.extend(paired.digests)
+        overlays.extend(record_digest(item) for item in internal_members(db, key))
         for item in paired.members:
             identity = sha256((key + "|" + item.obligation).encode("ascii")).hexdigest()
             members.append(item.model_copy(update={"obligation": identity}))
-    return external, expiry, tuple(members), sha256("".join(references).encode("ascii")).hexdigest()
+    return (
+        external,
+        expiry,
+        tuple(members),
+        sha256("".join((*references, *overlays)).encode("ascii")).hexdigest(),
+    )
 
 
 def _grouped(
@@ -435,9 +472,12 @@ def authorize_integrated(
     )
     if indexed is None or indexed.source.as_of != mark.event_at:
         return insufficient(unavailable)
+    local = internal_members(db, key)
+    if any(item.obligation == request.intent_id for item in indexed.source.members):
+        return insufficient("exposure_membership_conflict")
     exposure = PairedExposure(
         indexed.refs,
-        indexed.source.members,
+        (*sorted(indexed.source.members, key=lambda item: item.obligation), *local),
         indexed.source.as_of,
         indexed.ends,
         indexed.source.day_boundary,
@@ -471,6 +511,30 @@ def authorize_integrated(
     )
     for fact in facts:
         deadline = min(deadline, fact.fresh_until)
+        if fact.received_at > at:
+            deadline = min(deadline, fact.received_at)
+    for rule in (*projection.policy.provider, *projection.policy.internal):
+        check = rule.claim.check
+        if not isinstance(check, NewsCheck):
+            continue
+        before = timedelta(seconds=check.window.before_seconds)
+        after = timedelta(seconds=check.window.after_seconds)
+        for news in frame.facts.news:
+            if (news.calendar, news.target, news.event) != (
+                check.calendar,
+                check.target,
+                check.window.event,
+            ):
+                continue
+            boundaries = (
+                news.coverage.start + after,
+                *((news.coverage.end - before,) if news.coverage.end is not None else ()),
+                *(event - before for event in news.event_times),
+                *(event + after for event in news.event_times),
+            )
+            for edge in boundaries:
+                if edge >= at:
+                    deadline = min(deadline, edge if edge > at else at + timedelta(microseconds=1))
     if deadline <= at:
         return insufficient("unverified_operational_evidence")
     if request.snapshot.available_margin is None:
@@ -512,7 +576,12 @@ def authorize_integrated(
            WHERE account=? AND kind='instrument' AND label=?""",
         (key, request.signal.instrument_id),
     ).fetchone()
-    instrument_totals = (int(counts[0]), exact_decimal(counts[1])) if counts else (0, Decimal(0))
+    count, quantity = (int(counts[0]), exact_decimal(counts[1])) if counts else (0, Decimal(0))
+    additions = tuple(item for item in local if item.instrument_id == request.signal.instrument_id)
+    instrument_totals = (
+        count + len(additions),
+        quantity + sum((item.quantity for item in additions), Decimal(0)),
+    )
     for digest, profile in choices:
         bound = min(deadline, profile.valid.end or deadline)
         sized = request.model_copy(

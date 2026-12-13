@@ -9,7 +9,7 @@ from hashlib import sha256
 from ..contracts.identity import SessionIdentity
 from ..contracts.policy_integration import Enrollment, ExposureFeed, ExposureMember
 from ..contracts.rule_evidence import record_digest
-from ..contracts.types import exact_decimal, utc_datetime
+from ..contracts.types import canonical_bytes, decode_contract, exact_decimal, utc_datetime
 from .integration_store import get
 
 SCHEMA = (
@@ -107,7 +107,6 @@ def publish(
     enrollment: Enrollment,
     session: SessionIdentity,
     feed_refs: tuple[str, str],
-    members: tuple[ExposureMember, ...],
     at: datetime,
     expires: datetime,
 ) -> None:
@@ -116,7 +115,7 @@ def publish(
     if registry is None or account is None or expires <= at:
         raise ValueError("Verified exposure lost its scope")
     portfolio = account[0]
-    external = sum((item.risk for item in members if item.kind == "position"), Decimal(0))
+    external = sum((item.risk for item in registry.members if item.kind == "position"), Decimal(0))
     old = db.execute(
         "SELECT portfolio,external FROM verified_exposure WHERE account=?", (key,)
     ).fetchone()
@@ -156,9 +155,12 @@ def publish(
             format(external, "f"),
         ),
     )
-    db.execute("UPDATE risk_generation SET value=value+1 WHERE id=1")
+    db.executemany(
+        "DELETE FROM internal_exposure WHERE account=? AND intent=?",
+        ((key, m.obligation) for m in registry.members if m.kind == "reservation"),
+    )
     summary: dict[tuple[str, str], tuple[int, Decimal, Decimal]] = {}
-    for member in members:
+    for member in registry.members:
         for dimension in (
             ("kind", member.kind),
             ("idea", member.group),
@@ -226,7 +228,9 @@ def portfolio_exposure(
             feed = get(db, row[1], ExposureFeed)
             if feed is None:
                 raise ValueError("Portfolio member evidence unavailable")
-            for member in feed.members:
+            local = internal_members(db, row[0])
+            references += "".join(record_digest(item) for item in local)
+            for member in (*sorted(feed.members, key=lambda item: item.obligation), *local):
                 identity = sha256((row[0] + "|" + member.obligation).encode("ascii")).hexdigest()
                 members.append(
                     member if row[0] == own else member.model_copy(update={"obligation": identity})
@@ -253,4 +257,109 @@ def reconciliation_pending(db: sqlite3.Connection, portfolio: str, at: datetime)
             (portfolio, now, now),
         ).fetchone()
         is not None
+    )
+
+
+# Versions cover writable admission inputs. Append-only content is bound by digest.
+ACCOUNT_INPUTS = (
+    ("accounts", "id"),
+    ("reservations", "account"),
+    ("account_profiles", "account"),
+    ("session_leases", "account"),
+    ("conflicts", "account"),
+    ("legacy_signals", "account"),
+    ("integration_enrollments", "account"),
+    ("integration_checkpoints", "account"),
+    ("integration_holds", "account"),
+    ("policy_lineage", "account"),
+    ("verified_exposure", "account"),
+)
+
+PORTFOLIO_INPUTS = (
+    ("portfolios", "{row}.id"),
+    ("accounts", "{row}.portfolio_id"),
+    ("verified_exposure", "{row}.portfolio"),
+)
+
+
+def install_scoped(db: sqlite3.Connection) -> None:
+    db.execute("""CREATE TABLE IF NOT EXISTS admission_versions (
+        scope TEXT NOT NULL, key TEXT NOT NULL, value INTEGER NOT NULL,
+        PRIMARY KEY(scope,key)
+    ) STRICT""")
+    db.execute("""CREATE TABLE IF NOT EXISTS internal_exposure (
+        account TEXT NOT NULL, intent TEXT NOT NULL, payload BLOB NOT NULL,
+        PRIMARY KEY(account,intent),
+        FOREIGN KEY(account,intent) REFERENCES reservations(account,intent)
+    ) STRICT""")
+    for (name,) in db.execute(
+        "SELECT name FROM sqlite_schema WHERE type='trigger' AND name LIKE 'risk_gen_%'"
+    ).fetchall():
+        db.execute('DROP TRIGGER "' + name.replace('"', '""') + '"')
+    for scope, inputs in (
+        ("account", tuple((table, "{row}." + key) for table, key in ACCOUNT_INPUTS)),
+        ("portfolio", PORTFOLIO_INPUTS),
+        ("baseline", (("policy_baselines", "'approved'"),)),
+    ):
+        for table, key in inputs:
+            for event, rows in (
+                ("INSERT", ("NEW",)),
+                ("UPDATE", ("OLD", "NEW")),
+                ("DELETE", ("OLD",)),
+            ):
+                changes = " ".join(
+                    f"""INSERT INTO admission_versions VALUES('{scope}',{key.format(row=row)},1)
+                    ON CONFLICT(scope,key) DO UPDATE SET value=value+1;"""
+                    for row in rows
+                )
+                db.execute(
+                    f"""CREATE TRIGGER IF NOT EXISTS version_{scope}_{table}_{event.lower()}
+                    AFTER {event} ON {table} BEGIN {changes} END"""
+                )
+    for table, status in INVALIDATE.items():
+        for event, row in (("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")):
+            if table == "reservations" and event == "INSERT":
+                continue
+            remove = (
+                f"DELETE FROM internal_exposure WHERE account={row}.account AND intent={row}.intent;"
+                if table == "reservations"
+                else ""
+            )
+            db.execute(
+                f"""CREATE TRIGGER IF NOT EXISTS exposure_{table}_{event.lower()}
+                AFTER {event} ON {table} BEGIN
+                  UPDATE verified_exposure SET state='{status}' WHERE account={row}.account;
+                  {remove}
+                END"""
+            )
+
+
+def versions(db: sqlite3.Connection, account: str, portfolio: str) -> tuple[int, int, int]:
+    version = tuple(
+        int(value)
+        for value in db.execute(
+            """SELECT COALESCE(a.value,0), COALESCE(p.value,0), COALESCE(b.value,0)
+               FROM (SELECT 1)
+               LEFT JOIN admission_versions a ON a.scope='account' AND a.key=?
+               LEFT JOIN admission_versions p ON p.scope='portfolio' AND p.key=?
+               LEFT JOIN admission_versions b ON b.scope='baseline' AND b.key='approved'""",
+            (account, portfolio),
+        ).fetchone()
+    )
+    return version[0], version[1], version[2]
+
+
+def remember_internal(db: sqlite3.Connection, key: str, member: ExposureMember) -> None:
+    db.execute(
+        "INSERT INTO internal_exposure VALUES(?,?,?)",
+        (key, member.obligation, canonical_bytes(member)),
+    )
+
+
+def internal_members(db: sqlite3.Connection, key: str) -> tuple[ExposureMember, ...]:
+    return tuple(
+        decode_contract(ExposureMember, row[0])
+        for row in db.execute(
+            "SELECT payload FROM internal_exposure WHERE account=? ORDER BY intent", (key,)
+        )
     )

@@ -76,9 +76,11 @@ def test_index_matches_full_recomputation_and_reconciles_atomic_mutation(tmp_pat
         assert tuple(summary) == (1, "0.25", "12.50000001")
     opened = db.reserve_policy(a)
     assert opened.status == "committed"
-    pending = db.reserve_policy(b)
-    assert (pending.status, pending.reason) == ("busy", "reconciliation_pending")
-    assert db.hold(second.enrollment.scope) is None
+    assert db.compatibility(b).outcome == "accept"
+    with db._connect() as conn, localcontext(Context(prec=512)):
+        full = paired_exposure(conn, key, first.enrollment, a.request.session, clock.at)
+        assert full is not None and len(full.members) == 2
+        assert full.external == Decimal("12.50000001")
     obligation = positions[0].model_copy(
         update={
             "obligation": opened.intent.intent_id,
@@ -87,7 +89,14 @@ def test_index_matches_full_recomputation_and_reconciles_atomic_mutation(tmp_pat
             "risk": db.balances(opened.intent.session.account)[0].total,
         }
     )
-    incoming(db, first, members=(positions[0], obligation), seq=2)
+    fresh_first = FIXTURE["observations"](db, first, members=(positions[0], obligation), seq=2)
+    half = fresh_first[0].model_copy(update={"sequence": 3})
+    assert db.observe_exposure(half).status == "committed"
+    pending = db.reserve_policy(b)
+    assert (pending.status, pending.reason) == ("busy", "reconciliation_pending")
+    assert db.hold(second.enrollment.scope) is None
+    counterpart = fresh_first[1].model_copy(update={"sequence": 3})
+    assert db.observe_exposure(counterpart).status == "committed"
     refreshed = incoming(db, second, members=(positions[1],), seq=2)
     assert (
         db.retry_reconciled(b, pending, refreshed, deadline=clock.at + timedelta(seconds=2)).status
@@ -239,3 +248,121 @@ def test_bounded_queue_distinguishes_queued_expiry_and_started_unknown():
     finally:
         unblock.set()
         assert writer.close()
+
+
+def test_preflight_survives_unrelated_portfolio_mutation(tmp_path, monkeypatch):
+    first, second = (FIXTURE["prepare"](name) for name in ("isolated-a", "isolated-b"))
+    db, clock = FIXTURE["open_ledger"](tmp_path / "independent.sqlite", (first, second))
+    a = FIXTURE["install"](db, clock, first, portfolio="first-only")
+    b = FIXTURE["install"](db, clock, second, portfolio="second-only")
+    original = incoming(db, a)
+    incoming(db, b)
+    prepare = db._prepare_admission
+    seen = []
+
+    def mutate_after_read(attempt):
+        result = prepare(attempt)
+        assert result is not None
+        seen.append(result)
+        mark = FIXTURE["equity"](
+            second.scope, b.request.session, 3, clock.at, prior=b.checkpoint.latest
+        )
+        assert db.append_equity(mark).status == "committed"
+        return result
+
+    monkeypatch.setattr(db, "_prepare_admission", mutate_after_read)
+    assert db.reserve_policy(original).status == "committed"
+    assert len(seen) == 1
+
+
+def test_two_shared_reservations_keep_verified_external_exposure(tmp_path):
+    kits = (FIXTURE["prepare"]("one"), FIXTURE["prepare"]("two"))
+    db, clock, (first, second) = use(tmp_path / "shared.sqlite", *kits)
+    first_pos = position(first)
+    second_pos = position(second)
+    a = incoming(db, first, members=(first_pos,))
+    b = incoming(db, second, members=(second_pos,))
+    got = db.reserve_policy(a)
+    assert got.status == "committed"
+    assert db.reserve_policy(b).status == "committed"
+    assert db.reserve_policy(a).status == "replayed"
+    key = record_digest(a.request.session.account)
+    with db._connect() as conn, localcontext(Context(prec=512)):
+        full = paired_exposure(conn, key, first.enrollment, a.request.session, clock.at)
+        assert full is not None
+        expected = _portfolio_external(conn, "fixture-portfolio", key, full, "USD", clock.at)
+        got = portfolio_exposure(
+            conn, "fixture-portfolio", key, clock.at, full.as_of, "USD", need_members=True
+        )
+        assert expected == got and got[0] == Decimal("25.00000002") and len(got[2]) == 4
+
+
+def test_atomic_batch_returns_per_account_and_never_replays_dispatch(tmp_path, monkeypatch):
+    kits = (FIXTURE["prepare"]("batch-a"), FIXTURE["prepare"]("batch-b"))
+    db, _, (first, second) = use(tmp_path / "batch.sqlite", *kits)
+    a, b = incoming(db, first), incoming(db, second)
+    impossible = b.model_copy(update={"checkpoint": "f" * 64})
+    assert [item.status for item in db.reserve_policy_batch((a, a))] == ["denied", "denied"]
+    assert db.proof(kits[0].scope, a.request.intent_id) is None
+
+    from trishul.risk_authority import ledger
+
+    real_commit = ledger._commit
+
+    def uncertain_before_commit(_conn):
+        raise sqlite3.OperationalError("synthetic commit result unavailable")
+
+    monkeypatch.setattr(ledger, "_commit", uncertain_before_commit)
+    assert [item.status for item in db.reserve_policy_batch((a, b))] == ["unknown", "unknown"]
+    assert db.proof(kits[0].scope, a.request.intent_id) is None
+    assert db.proof(kits[1].scope, b.request.intent_id) is None
+    monkeypatch.setattr(ledger, "_commit", real_commit)
+
+    committed, denied = db.reserve_policy_batch((a, impossible))
+    assert (committed.status, denied.reason) == ("committed", "admission_predecessor_changed")
+    replay, admitted = db.reserve_policy_batch((a, b))
+    assert replay.status == "replayed" and replay.intent is None
+    assert admitted.status == "committed"
+
+
+def test_automatic_news_cutoff_invalidates_prepared_admission(tmp_path, monkeypatch):
+    kit = FIXTURE["prepare"](mode="automatic", extra=(FIXTURE["news_rule"](),))
+    db, clock = FIXTURE["open_ledger"](tmp_path / "news.sqlite", (kit,))
+    cutoff = clock.at + timedelta(milliseconds=1)
+    calendar = FIXTURE["news_calendar"](kit.scope, clock.at, cutoff=cutoff)
+    ready = FIXTURE["install"](db, clock, kit, news=(calendar,))
+    candidate = incoming(db, ready)
+    compile_before_boundary = db._prepare_admission
+    original = compile_before_boundary(candidate)
+    assert original is not None and original.proof.expires_at == cutoff
+
+    def cross_boundary(attempt):
+        result = compile_before_boundary(attempt)
+        clock.at = cutoff
+        return result
+
+    monkeypatch.setattr(db, "_prepare_admission", cross_boundary)
+    assert db.reserve_policy(candidate).reason == "strategy_behavior_prohibited"
+    assert db.proof(kit.scope, candidate.request.intent_id) is None
+
+
+def test_v4_scoped_upgrade_keeps_current_external_index_and_append_only_lineage(tmp_path):
+    kit = FIXTURE["prepare"]()
+    path = tmp_path / "upgrade-v4.sqlite"
+    db, _, (ready,) = use(path, kit)
+    candidate = incoming(db, ready)
+    with closing(sqlite3.connect(path, autocommit=True)) as raw:
+        triggers = raw.execute(
+            """SELECT name FROM sqlite_schema WHERE type='trigger'
+               AND (name LIKE 'version_%' OR name LIKE 'exposure_%')"""
+        ).fetchall()
+        for (name,) in triggers:
+            raw.execute(f'DROP TRIGGER "{name}"')
+        raw.execute("DROP TABLE internal_exposure")
+        raw.execute("DROP TABLE admission_versions")
+        raw.execute("PRAGMA user_version=4")
+    assert db.reserve_policy(candidate).status == "unknown"
+    assert db.enable_policy_integration().status == "committed"
+    assert db.checkpoint(kit.scope) == ready.checkpoint
+    assert db.reserve_policy(candidate).status == "committed"
+    assert db.proof(kit.scope, candidate.request.intent_id) is not None

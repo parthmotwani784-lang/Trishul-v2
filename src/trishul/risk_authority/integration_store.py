@@ -256,6 +256,17 @@ class CoLocatedWatcher(WatchStore):
                         db, binding.account_scope, "watcher_material_uncertainty", now, decision
                     )
 
+    @staticmethod
+    def health_version(db: sqlite3.Connection, source: str) -> str:
+        row = db.execute(
+            """SELECT evidence_capture,validated,validated_semantic,observation
+               FROM watch_health WHERE source=?""",
+            (source,),
+        ).fetchone()
+        if row is None or any(value is None for value in row):
+            raise ValueError("Watcher dependency unavailable")
+        return sha256("\x1f".join(str(value) for value in row).encode("utf-8")).hexdigest()
+
     def health_within(
         self, db: sqlite3.Connection, source: str, now: datetime
     ) -> tuple[bool, datetime | None]:

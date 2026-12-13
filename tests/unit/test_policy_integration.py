@@ -279,6 +279,48 @@ class Ready:
     enrollment_approval: ReviewApproval
 
 
+def news_rule():
+    from trishul.contracts.rule_evidence import EventWindow
+    from trishul.contracts.rule_policy import NewsCheck
+
+    check = NewsCheck(
+        **V,
+        type="news",
+        calendar="fixture-calendar",
+        target="fixture-instrument",
+        window=EventWindow(
+            **V,
+            type="event_window",
+            event="news_release",
+            before_seconds=60,
+            after_seconds=60,
+            start_included=True,
+            end_included=False,
+            applies_to=("entry",),
+        ),
+    )
+    return entry(check, rule_id="news", family="news", rule_type="news")
+
+
+def news_calendar(scope, at, *, cutoff):
+    from trishul.contracts.rule_policy import NewsEvidence
+
+    return NewsEvidence(
+        **V,
+        scope=scope,
+        calendar="fixture-calendar",
+        target="fixture-instrument",
+        event="news_release",
+        action="entry",
+        event_times=(cutoff + timedelta(seconds=60),),
+        coverage=Interval(**V, start=at - timedelta(hours=1), end=at + timedelta(hours=1)),
+        received_at=at,
+        fresh_until=at + timedelta(hours=1),
+        complete=True,
+        calendar_digest="a" * 64,
+    )
+
+
 def install(
     db,
     clock,
@@ -290,6 +332,7 @@ def install(
     unit="lots",
     watcher_sources=(),
     hybrid_limit="5",
+    news=(),
 ):
     raw = kit.request
     key = raw.session.account.account_id
@@ -381,7 +424,7 @@ def install(
             exposures=(),
             behaviors=behaviors,
             cycles=(),
-            news=(),
+            news=news,
         ),
         instrument_digest=record_digest(req.sizing.instrument),
         session=req.session,

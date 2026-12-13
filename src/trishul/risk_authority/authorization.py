@@ -39,7 +39,8 @@ class Authorization:
 
 @dataclass(frozen=True, slots=True)
 class PreparedAdmission:
-    generation: int
+    versions: tuple[int, int, int]
+    watcher_sources: tuple[tuple[str, str], ...]
     at: datetime
     authorization: Authorization
     proof: AdmissionProof
