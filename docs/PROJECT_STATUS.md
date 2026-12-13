@@ -638,3 +638,44 @@ workstream occurred.
 ## P7.5 acceptance and P7.6 authorization
 Owner accepted P7.5 offline foundation only; PR16 head c7fa66ec51f9e80a4fb82382f8fd4947737b2404, CI 49151973055 verified 445 tests each OS, merged ff757ace9a75d9432666ef5b3f2c35802b5411a8. Owner authorized P7.6 Hot-Path Architecture Redesign before P8 Shiva. Performance gate remains open; SQLite offline reference only, PostgreSQL evaluation open, no production backend selected. Preserve all prior safety gates, 11 firms/43 seed sources, 35 inactive sources, 146 unapproved observations, deferred Scrapling, manual/automatic/hybrid policies and independent P3-D historical data workstream.
 P7.6 supersedes prior next-phase ordering. Continuous prepared risk state, minimal durable authorization, isolated profiling, integrated protective scheduling, process/vectorized/free-threaded experiments and equivalent backend evaluation are required. P8 remains blocked pending explicit performance acceptance.
+
+## 2026-12-14 Phase 7.6 offline candidate delivery
+
+The `phase-076-hot-path-redesign` branch starts from the owner-approved
+authorization at `4cd6d857312717b0883cf88e9f8fc61715d57c42`. The measured
+code and test tree is `d1abc5e0b207c4e3ff5a8c0197772a382ffc9c5e`.
+The draft PR identifies the delivery commit and records hosted acceptance
+at its exact head.
+
+Changes cover prepared account state, the strict policy ledger path,
+canonical artifact encoding, reserved protective scheduling, integrated
+benchmark and exact arithmetic experiments, and Guardian parity and race
+tests. [Proposed ADR A11](adr/A11-prepared-risk-authorization.md) and the
+[specification](specifications/PHASE_07_6_HOT_PATH.md) record the design,
+threat model and rollback. The [measurement report](research/PHASE_07_6_HOT_PATH_RESULTS.md)
+and [raw observations](research/PHASE_07_6_HOT_PATH.jsonl) retain the
+workload, scope and missing proof.
+
+The original pinned offline run passed 445 tests. Local installed-wheel
+acceptance passed 456 tests with zero skips. It verified Ruff, strict
+typing, import boundaries, 22 wheel hashes and license declarations,
+empty wheelhouse rejection, hashed offline installation, repeatable
+wheel builds, contracts and installed package dependencies. Exact
+50,003-event replay across four reopens matched the oracle and preserved
+the Guardian kill latch and reviewed reset requirement.
+
+The shared 100-account prepared run recorded 4,411.347 ms signal p95,
+1,142/1,200 eligible commits and zero complete signals. Quiet direct
+prepared p95 was 36.110 ms. All three protective claims queued behind
+the 100-account, 20-position batch missed the illustrative 500 ms
+deadline despite one confirmed fake effect per request and successful
+reconciliation. The timing includes independent host activity.
+The loopback PostgreSQL repeat verified held uncertainty, durable
+lookup and checkpointed restart/restore. SQLite remains the offline
+reference and backend selection remains open.
+
+Stop for independent review. The performance, sustained protection,
+prepared-path policy-hold parity, production authentication and
+signing, live evidence, operational resilience, and historical-data
+gates remain open. P8 requires explicit authorization, and no production
+or backend promotion has occurred.

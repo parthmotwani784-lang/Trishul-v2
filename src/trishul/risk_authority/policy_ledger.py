@@ -2,7 +2,7 @@
 
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Context, Decimal, localcontext
 from pathlib import Path
@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfoNotFoundError
 from ..contracts.accounts import SessionLease
 from ..contracts.checkpoint_rebuild import MAX_BATCH, RebuildCursor
 from ..contracts.execution import OrderIntent
-from ..contracts.identity import SessionIdentity
+from ..contracts.identity import AccountIdentity, SessionIdentity
 from ..contracts.policy_integration import (
     AdmissionProof,
     Checkpoint,
@@ -36,7 +36,7 @@ from ..contracts.types import Contract, decode_contract, exact_decimal, utc_date
 from ..ports.clock import Clock
 from ..rule_evidence.policies import SCHEMA as POLICY_SCHEMA
 from ..rule_evidence.policies import _find
-from .authorization import Authorization, PreparedAdmission
+from .authorization import Authorization, PreparedAdmission, PreparedRecords
 from .checkpoints import Projection, advance, boundary_token
 from .exposure_index import install, install_scoped, publish, remember_internal, versions
 from .integration_store import (
@@ -55,9 +55,31 @@ from .ledger_schema import (
     INTEGRATED_VERSION,
     LEGACY_INTEGRATED_VERSION,
 )
-from .policy_checks import authorize_integrated, insufficient, paired_exposure
+from .policy_checks import (
+    ExposureContext,
+    authorize_integrated,
+    exposure_context,
+    insufficient,
+    paired_exposure,
+)
 
 MAX_REBUILD_EVENTS = 50000
+
+
+@dataclass(frozen=True, slots=True)
+class _ReadyAccount:
+    budget: BudgetConfig
+    version: tuple[int, int, int]
+    at: datetime
+    expires: datetime
+    enrollment_digest: str
+    checkpoint: Checkpoint
+    checkpoint_digest: str
+    projection: Projection
+    exposure: ExposureContext
+    account_used: Decimal
+    portfolio_used: Decimal
+    guardian_state: str
 
 
 class PolicyLedger(CandidateLedger):
@@ -988,6 +1010,19 @@ class PolicyLedger(CandidateLedger):
         else:
             with ThreadPoolExecutor(max_workers=min(preflight_workers, len(checked))) as pool:
                 prepared = tuple(pool.map(self._prepare_admission, checked))
+        return self._commit_policy_batch(checked, keys, prepared)
+
+    def _commit_policy_batch(
+        self,
+        checked: tuple[PolicyAdmission, ...],
+        keys: tuple[str, ...],
+        prepared: tuple[PreparedAdmission | None, ...],
+        *,
+        strict: bool = False,
+    ) -> tuple[LedgerResult, ...]:
+        def refused(result: LedgerResult) -> tuple[LedgerResult, ...]:
+            return (result,) * len(checked)
+
         outcomes: dict[int, LedgerResult] = {}
 
         class BatchExpired(Exception):
@@ -1040,9 +1075,10 @@ class PolicyLedger(CandidateLedger):
                     require_managed=True,
                     admission=item,
                     prepared=plan,
+                    require_preflight=strict,
                     transaction=db,
                 )
-                if outcome.reason == "preflight_invalidated":
+                if not strict and outcome.reason == "preflight_invalidated":
                     outcome = self._reserve(
                         item.request, require_managed=True, admission=item, transaction=db
                     )
@@ -1110,6 +1146,180 @@ class PolicyLedger(CandidateLedger):
             prepared=self._prepare_admission(refreshed),
             admission_deadline=deadline,
         )
+
+    def _prepare_account(self, account: AccountIdentity) -> _ReadyAccount | None:
+        """Read a coherent account projection independently of any signal."""
+        key = _account_key(account)
+        try:
+            with self._connect() as db, localcontext(Context(prec=512)):
+                db.execute("BEGIN")
+                if self._version(db)[1] != GUARDIAN_VERSION:
+                    return None
+                at = utc_datetime(self._clock.now_utc())
+                rows = self._budget_rows(db, key)
+                current = self._lease(db, key)
+                enrolled = self._enrollment(db, key, at)
+                checkpoint = self._read_checkpoint(db, key)
+                head = self._guardian_head(db, key)
+                if (
+                    rows is None
+                    or current is None
+                    or enrolled is None
+                    or checkpoint is None
+                    or head is None
+                    or checkpoint.latched
+                ):
+                    return None
+                lease, revoked = current
+                if (
+                    revoked
+                    or lease.session.account != account
+                    or not (lease.issued_at <= at < lease.claim.expires_at)
+                ):
+                    return None
+                enrollment_digest = record_digest(enrolled)
+                reviewed = self._projection(db, enrolled, at)
+                if (
+                    reviewed is None
+                    or checkpoint.enrollment_digest != enrollment_digest
+                    or checkpoint.policy_digest != reviewed[0].policy.revision_digest
+                    or checkpoint.latest.session != lease.session
+                    or checkpoint.known_at > at
+                ):
+                    return None
+                held = self._held(db, key)
+                if held is not None and held[1] != "cleared":
+                    return None
+                budget = decode_contract(BudgetConfig, rows[0]["config"]).model_copy(
+                    update={"session": lease.session}
+                )
+                projection, expires = reviewed
+                exposure, _ = exposure_context(
+                    db, key, enrolled, projection, checkpoint, budget, at
+                )
+                if exposure is None:
+                    return None
+                mark = checkpoint.latest.observation.event_at
+                expires = min(
+                    expires,
+                    checkpoint.next_boundary_before or expires,
+                    lease.claim.expires_at,
+                    mark + timedelta(seconds=enrolled.equity_age_seconds),
+                    exposure.own.expires_at,
+                    exposure.portfolio_expiry,
+                )
+                if not mark <= at < expires:
+                    return None
+                return _ReadyAccount(
+                    budget,
+                    versions(db, key, budget.portfolio_id),
+                    at,
+                    expires,
+                    enrollment_digest,
+                    checkpoint,
+                    record_digest(checkpoint),
+                    projection,
+                    exposure,
+                    _exposure(rows[0]).total,
+                    _exposure(rows[1]).total,
+                    head,
+                )
+        except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
+            return None
+
+    @staticmethod
+    def _guardian_head(db: sqlite3.Connection, key: str) -> str | None:
+        row = db.execute("SELECT digest FROM guardian_state WHERE account=?", (key,)).fetchone()
+        return str(row[0]) if row is not None else None
+
+    def _prepare_from_account(
+        self,
+        admission: PolicyAdmission,
+        state: _ReadyAccount,
+    ) -> PreparedAdmission | None:
+        request = admission.request
+        key = _account_key(request.session.account)
+        budget = state.budget
+        try:
+            with self._connect() as db, localcontext(Context(prec=512)):
+                db.execute("BEGIN")
+                at = utc_datetime(self._clock.now_utc())
+                current = versions(db, key, budget.portfolio_id)
+                if (
+                    request.session != budget.session
+                    or admission.enrollment != state.enrollment_digest
+                    or not state.at <= at < state.expires
+                    or self._version(db)[1] != GUARDIAN_VERSION
+                    or (current[0], current[2]) != (state.version[0], state.version[2])
+                    or self._guardian_head(db, key) != state.guardian_state
+                ):
+                    return None
+                lease, _ = self._managed_eligibility(db, key, request, at)
+                if lease is None:
+                    return None
+                expiry = state.expires
+                health: list[tuple[str, str]] = []
+                enrolled = state.projection.enrollment
+                exposure = state.exposure
+                portfolio_used = state.portfolio_used
+                if current[1] != state.version[1]:
+                    # A peer changed. Refresh shared inputs in the same read snapshot.
+                    rows = self._budget_rows(db, key)
+                    fresh, _ = exposure_context(
+                        db, key, enrolled, state.projection, state.checkpoint, budget, at
+                    )
+                    if (
+                        rows is None
+                        or fresh is None
+                        or _exposure(rows[0]).total != state.account_used
+                    ):
+                        return None
+                    exposure = fresh
+                    portfolio_used = _exposure(rows[1]).total
+                if state.projection.mode != "manual":
+                    for source in enrolled.watcher_sources:
+                        healthy, ends = self.watcher.health_within(db, source, at)
+                        if not healthy or ends is None:
+                            return None
+                        expiry = min(expiry, ends)
+                        health.append((source, self.watcher.health_version(db, source)))
+                plan = authorize_integrated(
+                    db,
+                    key,
+                    admission,
+                    enrolled,
+                    state.projection,
+                    state.checkpoint,
+                    budget,
+                    state.account_used,
+                    portfolio_used,
+                    at,
+                    lease,
+                    expiry,
+                    context=exposure,
+                    checkpoint_digest=state.checkpoint_digest,
+                )
+                if (
+                    plan.authorization is None
+                    or plan.authorization.commit is None
+                    or plan.proof is None
+                ):
+                    return None
+                records = PreparedRecords.encode(admission, plan.authorization.commit, plan.proof)
+                return PreparedAdmission(
+                    current,
+                    tuple(health),
+                    at,
+                    plan.authorization,
+                    plan.proof,
+                    state.account_used,
+                    portfolio_used,
+                    plan.portfolio_external,
+                    state.guardian_state,
+                    records,
+                )
+        except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
+            return None
 
     def _prepare_admission(self, admission: PolicyAdmission) -> PreparedAdmission | None:
         request = admission.request
@@ -1195,7 +1405,8 @@ class PolicyLedger(CandidateLedger):
             )
         if (
             versions(db, key, budget.portfolio_id) != prepared.versions
-            or prepared.proof.request_digest != record_digest(admission)
+            or (prepared.records is None or prepared.records.admission is not admission)
+            and prepared.proof.request_digest != record_digest(admission)
             or prepared.proof.session != lease.session
             or not prepared.at <= at < prepared.proof.expires_at
             or (prepared.account_used, prepared.portfolio_used) != (account_used, portfolio_used)

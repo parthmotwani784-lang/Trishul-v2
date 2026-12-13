@@ -186,22 +186,40 @@ def maintain(
         ready.clock.at,
         prior=ready.checkpoint.latest,
     )
+    start = perf_counter_ns()
     result = ledger.append_equity(mark)
+    checkpoint = {
+        "stage": "checkpoint",
+        "status": result.status,
+        "reason": result.reason,
+        "elapsed_ns": perf_counter_ns() - start,
+    }
     if result.status != "committed":
-        return [{"stage": "checkpoint", "status": result.status, "reason": result.reason}]
+        return [checkpoint]
     ready.checkpoint = ledger.checkpoint(ready.enrollment.scope)
     reports = tuple(
         item.model_copy(update={"sequence": item.sequence + 1, "members": books[i]})
         for item in pair
     )
-    receipts = [ledger.observe_exposure(report) for report in reports]
+    receipts = []
+    entries = [checkpoint]
+    for report in reports:
+        start = perf_counter_ns()
+        receipt = ledger.observe_exposure(report)
+        receipts.append(receipt)
+        entries.append(
+            {
+                "stage": "exposure",
+                "status": receipt.status,
+                "reason": receipt.reason,
+                "elapsed_ns": perf_counter_ns() - start,
+            }
+        )
     parts[i] = (
         policy,
         reports if all(r.status in {"committed", "replayed"} for r in receipts) else pair,
         previous,
     )
-    entries = [{"stage": "checkpoint", "status": result.status, "reason": result.reason}]
-    entries.extend({"stage": "exposure", "status": r.status, "reason": r.reason} for r in receipts)
     if all(r.status in {"committed", "replayed"} for r in receipts):
         obs = env["observation"](
             ready,
@@ -209,10 +227,19 @@ def maintain(
             sequence=previous.sequence + 1,
             predecessor=record_digest(previous),
         )
+        start = perf_counter_ns()
         result = ledger.observe_guardian(obs)
+        elapsed = perf_counter_ns() - start
         if result.status == "committed":
             parts[i] = policy, reports, obs
-        entries.append({"stage": "guardian", "status": result.status, "reason": result.reason})
+        entries.append(
+            {
+                "stage": "guardian",
+                "status": result.status,
+                "reason": result.reason,
+                "elapsed_ns": elapsed,
+            }
+        )
     return entries
 
 
@@ -254,22 +281,43 @@ def exercise(
     out: list[dict[str, Any]] = []
     local = trace["LOCAL"]
     writer_api: Any = None
-    original_write = ledger._write
+    original_write: Callable[[Any], LedgerResult] = ledger._write
     claims: list[int] = []
+    batch_started = Event()
+    prepared: Any = None
+    batch_metrics: dict[str, int] = {}
 
     def claim_clock(operation: Any) -> LedgerResult:
+        priority_batch = (
+            writer == "prepared-priority" and "_commit_policy_batch" in operation.__qualname__
+        )
+        if priority_batch:
+            batch_started.set()
+            metrics: Counter[str] = Counter()
+            local.metrics, local.lock_at = metrics, None
+            try:
+                return original_write(operation)
+            finally:
+                batch_metrics.update(metrics)
+                local.metrics, local.lock_at = None, None
         result: LedgerResult = original_write(operation)
         if result.status == "committed" and result.reason == "guardian_protection_claimed":
             claims.append(perf_counter_ns())
         return result
 
     ledger._write = claim_clock
-    if writer == "priority":
+    if writer in {"priority", "prepared-priority"}:
         from trishul.risk_authority.priority_writer import PriorityGuardianWriter
 
         writer_api = PriorityGuardianWriter(ledger, regular=min(len(ready) + 2, 128), protective=2)
+    if writer.startswith("prepared"):
+        from trishul.risk_authority.prepared_accounts import PreparedAccounts
+
+        prepared = PreparedAccounts(ledger)
     try:
         for wave in range(waves):
+            batch_started.clear()
+            batch_metrics.clear()
             candidates = []
             for i, (item, (_, pair, _)) in enumerate(zip(ready, initial, strict=True)):
                 signal = item.request.signal.model_copy(
@@ -290,6 +338,13 @@ def exercise(
                 if wave == 0 and books[0]
                 else None
             )
+            preparation: dict[str, Any] | None = None
+            if prepared is not None:
+                warm_started = perf_counter_ns()
+                refreshed = sum(
+                    prepared.refresh(item.request.session.account) for item in candidates
+                )
+                preparation = {"refresh_ns": perf_counter_ns() - warm_started, "ready": refreshed}
             trace_profile = cProfile.Profile() if profile and wave == 0 else None
             cpu = process_time_ns()
             start = perf_counter_ns()
@@ -324,6 +379,16 @@ def exercise(
                     gate.wait(20)
                     began = perf_counter_ns()
                     report = maintain(ledger, ready, books, initial, env)
+                    reported = perf_counter_ns()
+                    if prepared is not None:
+                        warmed = prepared.refresh(ready[-1].request.session.account)
+                        report.append(
+                            {
+                                "stage": "refresh",
+                                "ready": warmed,
+                                "elapsed_ns": perf_counter_ns() - reported,
+                            }
+                        )
                     return {"started_ns": began, "ended_ns": perf_counter_ns(), "stages": report}
 
                 def protection_task(
@@ -333,6 +398,17 @@ def exercise(
                 ) -> dict[str, Any]:
                     gate.wait(20)
                     action, adapter = intended
+                    if writer == "prepared-priority" and not batch_started.wait(20):
+                        return {"status": "missing", "reason": "batch_never_started"}
+                    effects: list[int] = []
+                    apply = adapter.apply
+
+                    def measured_effect(*args: Any) -> Any:
+                        receipt = apply(*args)
+                        effects.append(perf_counter_ns())
+                        return receipt
+
+                    adapter.apply = measured_effect
                     begin = perf_counter_ns()
                     prior = len(claims)
                     if api is not None:
@@ -352,12 +428,15 @@ def exercise(
                         )
                     if len(claims) != prior:
                         outcome["durable_claim_ns"] = claims[-1] - begin
+                    if effects:
+                        outcome["fake_effect_ns"] = effects[-1] - begin
+                    outcome["fake_effect_calls"] = len(effects)
                     return outcome
 
                 with ThreadPoolExecutor(max_workers=2) as background:
                     monitoring = background.submit(upkeep) if maintenance else None
                     protective_task = background.submit(protection_task) if protective else None
-                    if writer == "batch":
+                    if writer in {"batch", "prepared-priority"}:
                         # Offer N actual callers together before one collective allocation.
                         def arrive(gate: Barrier = barrier) -> int:
                             offered = perf_counter_ns()
@@ -372,14 +451,25 @@ def exercise(
                         def batch(
                             candidates: tuple[Any, ...] = tuple(candidates),
                             events: list[Any] = events,
+                            preparation: dict[str, Any] | None = preparation,
                         ) -> LedgerResult:
-                            group = (
-                                ledger.reserve_policy_batch(tuple(candidates))
-                                if workers is None
-                                else ledger.reserve_policy_batch(
-                                    tuple(candidates), preflight_workers=workers
+                            if prepared is not None:
+                                started = perf_counter_ns()
+                                handle = prepared.prepare(candidates)
+                                assert preparation is not None
+                                preparation["signal_checks_ns"] = perf_counter_ns() - started
+                                note = writer_api.reserve_batch(handle, timeout=60)
+                                preparation["queue_ns"] = note.queue_ns
+                                preparation["writer_operation_ns"] = note.operation_ns
+                                group = note.results
+                            else:
+                                group = (
+                                    ledger.reserve_policy_batch(tuple(candidates))
+                                    if workers is None
+                                    else ledger.reserve_policy_batch(
+                                        tuple(candidates), preflight_workers=workers
+                                    )
                                 )
-                            )
                             events.extend(group)
                             return LedgerResult("committed", "batch_returned")
 
@@ -421,7 +511,13 @@ def exercise(
                                     "elapsed_ns": end - offered_at,
                                 }
                             result = timed(
-                                lambda: ledger.reserve_policy(item), local, cp if idx == 0 else None
+                                lambda: (
+                                    ledger.reserve_policy(item)
+                                    if prepared is None
+                                    else prepared.reserve(item)
+                                ),
+                                local,
+                                cp if idx == 0 else None,
                             )
                             result["offer"] = offered_at
                             result["elapsed_ns"] = result["end"] - offered_at
@@ -457,6 +553,7 @@ def exercise(
                 {
                     "calls": rows,
                     "batch_sql": batch_trace,
+                    "priority_batch_sql": dict(batch_metrics),
                     "protective": protected,
                     "protective_reconciliation": reconcile,
                     "maintenance": monitor,
@@ -465,6 +562,7 @@ def exercise(
                     "cpu_ns": process_time_ns() - cpu,
                     "peaks": peaks,
                     "profile": trace_calls,
+                    "preparation": preparation,
                 }
             )
     finally:
@@ -484,7 +582,11 @@ def main() -> None:
     parser.add_argument("--shared", action="store_true")
     parser.add_argument("--mode", choices=("manual", "automatic", "hybrid"), default="manual")
     parser.add_argument("--news", action="store_true")
-    parser.add_argument("--writer", choices=("direct", "batch", "priority"), default="batch")
+    parser.add_argument(
+        "--writer",
+        choices=("direct", "batch", "priority", "prepared", "prepared-priority"),
+        default="batch",
+    )
     parser.add_argument("--traffic", choices=("burst", "normal"), default="burst")
     parser.add_argument("--waves", type=int, choices=range(1, 21), default=1)
     parser.add_argument("--repetitions", type=int, choices=range(1, 11), default=3)
@@ -492,7 +594,7 @@ def main() -> None:
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--quiet-evidence", action="store_true")
     args = parser.parse_args()
-    if args.writer == "batch" and args.traffic == "normal":
+    if args.writer in {"batch", "prepared-priority"} and args.traffic == "normal":
         parser.error("batch is a simultaneous fan-out")
     trace = runpy.run_path(str(ROOT / "scripts/benchmark_risk_storage.py"))
     sqlite3.connect = trace["connector"]

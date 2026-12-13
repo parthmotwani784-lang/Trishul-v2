@@ -412,6 +412,84 @@ def _profiles(
     return tuple(sorted(choices, key=lambda item: (-item[1].quantity, item[0])))
 
 
+@dataclass(frozen=True, slots=True)
+class ExposureContext:
+    own: PairedExposure
+    source_obligations: frozenset[str]
+    instruments: tuple[tuple[str, int, Decimal], ...]
+    portfolio_external: Decimal
+    portfolio_expiry: datetime
+    portfolio_members: tuple[ExposureMember, ...]
+    digest: str
+    needs_members: bool
+
+
+def exposure_context(
+    db: sqlite3.Connection,
+    key: str,
+    enrollment: Enrollment,
+    projection: Projection,
+    checkpoint: Checkpoint,
+    budget: BudgetConfig,
+    at: datetime,
+) -> tuple[ExposureContext | None, str]:
+    indexed = account_exposure(db, key, enrollment, budget.session, at)
+    unavailable = (
+        "reconciliation_pending"
+        if reconciliation_pending(db, budget.portfolio_id, at)
+        else "exposure_unreconciled"
+    )
+    if indexed is None or indexed.source.as_of != checkpoint.latest.observation.event_at:
+        return None, unavailable
+    local = internal_members(db, key)
+    exposure = PairedExposure(
+        indexed.refs,
+        (*sorted(indexed.source.members, key=lambda item: item.obligation), *local),
+        indexed.source.as_of,
+        indexed.ends,
+        indexed.source.day_boundary,
+        indexed.source.day_loss_charged,
+    )
+    needs_members = any(
+        isinstance(rule.claim.check, MeasurementCheck)
+        and rule.claim.check.topic == "portfolio_risk"
+        for rule in (*projection.policy.provider, *projection.policy.internal)
+    )
+    portfolio = portfolio_exposure(
+        db,
+        budget.portfolio_id,
+        key,
+        at,
+        exposure.as_of,
+        budget.currency,
+        need_members=needs_members,
+    )
+    if portfolio is None:
+        return None, unavailable
+    extra_risk, expiry, members, digest = portfolio
+    instruments = {
+        label: (int(count), exact_decimal(quantity))
+        for label, count, quantity in db.execute(
+            """SELECT label,count,quantity FROM verified_exposure_groups
+               WHERE account=? AND kind='instrument'""",
+            (key,),
+        )
+    }
+    for item in local:
+        count, quantity = instruments.get(item.instrument_id, (0, Decimal(0)))
+        instruments[item.instrument_id] = count + 1, quantity + item.quantity
+    return ExposureContext(
+        exposure,
+        frozenset(item.obligation for item in indexed.source.members),
+        tuple((label, count, quantity) for label, (count, quantity) in sorted(instruments.items())),
+        extra_risk,
+        expiry,
+        members,
+        digest,
+        needs_members,
+    ), "verified_exposure"
+
+
 def authorize_integrated(
     db: sqlite3.Connection,
     key: str,
@@ -425,6 +503,9 @@ def authorize_integrated(
     at: datetime,
     lease: SessionLease,
     deadline: datetime,
+    *,
+    context: ExposureContext | None = None,
+    checkpoint_digest: str | None = None,
 ) -> IntegratedPlan:
     request = admission.request
     mark = checkpoint.latest.observation
@@ -451,7 +532,7 @@ def authorize_integrated(
     ):
         return insufficient("checkpoint_not_current")
     if (
-        admission.checkpoint != record_digest(checkpoint)
+        admission.checkpoint != (checkpoint_digest or record_digest(checkpoint))
         or admission.policy != checkpoint.policy_digest
     ):
         return insufficient("admission_predecessor_changed")
@@ -465,44 +546,56 @@ def authorize_integrated(
         or not frame.facts.known_at <= at < frame.expires_at
     ):
         return insufficient("unverified_operational_evidence")
-    indexed = account_exposure(db, key, enrollment, request.session, at)
-    unavailable = (
-        "reconciliation_pending"
-        if reconciliation_pending(db, budget.portfolio_id, at)
-        else "exposure_unreconciled"
-    )
-    if indexed is None or indexed.source.as_of != mark.event_at:
-        return insufficient(unavailable)
-    local = internal_members(db, key)
-    if any(item.obligation == request.intent_id for item in indexed.source.members):
-        return insufficient("exposure_membership_conflict")
-    exposure = PairedExposure(
-        indexed.refs,
-        (*sorted(indexed.source.members, key=lambda item: item.obligation), *local),
-        indexed.source.as_of,
-        indexed.ends,
-        indexed.source.day_boundary,
-        indexed.source.day_loss_charged,
-    )
-    if exposure.digests != (admission.registry, admission.reconciliation):
-        return insufficient("exposure_predecessor_changed")
-    needs_members = any(
-        isinstance(rule.claim.check, MeasurementCheck)
-        and rule.claim.check.topic == "portfolio_risk"
-        for rule in (*projection.policy.provider, *projection.policy.internal)
-    )
-    portfolio = portfolio_exposure(
-        db,
-        budget.portfolio_id,
-        key,
-        at,
-        exposure.as_of,
-        budget.currency,
-        need_members=needs_members,
-    )
-    if portfolio is None:
-        return insufficient(unavailable)
-    extra_risk, portfolio_expiry, members, exposure_digest = portfolio
+    if context is None:
+        indexed = account_exposure(db, key, enrollment, request.session, at)
+        unavailable = (
+            "reconciliation_pending"
+            if reconciliation_pending(db, budget.portfolio_id, at)
+            else "exposure_unreconciled"
+        )
+        if indexed is None or indexed.source.as_of != mark.event_at:
+            return insufficient(unavailable)
+        local = internal_members(db, key)
+        if any(item.obligation == request.intent_id for item in indexed.source.members):
+            return insufficient("exposure_membership_conflict")
+        exposure = PairedExposure(
+            indexed.refs,
+            (*sorted(indexed.source.members, key=lambda item: item.obligation), *local),
+            indexed.source.as_of,
+            indexed.ends,
+            indexed.source.day_boundary,
+            indexed.source.day_loss_charged,
+        )
+        if exposure.digests != (admission.registry, admission.reconciliation):
+            return insufficient("exposure_predecessor_changed")
+        needs_members = any(
+            isinstance(rule.claim.check, MeasurementCheck)
+            and rule.claim.check.topic == "portfolio_risk"
+            for rule in (*projection.policy.provider, *projection.policy.internal)
+        )
+        portfolio = portfolio_exposure(
+            db,
+            budget.portfolio_id,
+            key,
+            at,
+            exposure.as_of,
+            budget.currency,
+            need_members=needs_members,
+        )
+        if portfolio is None:
+            return insufficient(unavailable)
+        extra_risk, portfolio_expiry, members, exposure_digest = portfolio
+    else:
+        exposure = context.own
+        if request.intent_id in context.source_obligations:
+            return insufficient("exposure_membership_conflict")
+        if exposure.digests != (admission.registry, admission.reconciliation):
+            return insufficient("exposure_predecessor_changed")
+        extra_risk = context.portfolio_external
+        portfolio_expiry = context.portfolio_expiry
+        members = context.portfolio_members
+        exposure_digest = context.digest
+        needs_members = context.needs_members
     deadline = min(closing, frame.expires_at, exposure.expires_at, portfolio_expiry)
     facts: tuple[MeasuredValue | BehaviorFact | CycleEvidence | NewsEvidence, ...] = (
         *frame.facts.measurements,
@@ -572,17 +665,29 @@ def authorize_integrated(
         if state is not None and state.day_start is not None
     }
     verified_day = next(iter(daily_marks)) if len(daily_marks) == 1 else None
-    counts = db.execute(
-        """SELECT count,quantity FROM verified_exposure_groups
-           WHERE account=? AND kind='instrument' AND label=?""",
-        (key, request.signal.instrument_id),
-    ).fetchone()
-    count, quantity = (int(counts[0]), exact_decimal(counts[1])) if counts else (0, Decimal(0))
-    additions = tuple(item for item in local if item.instrument_id == request.signal.instrument_id)
-    instrument_totals = (
-        count + len(additions),
-        quantity + sum((item.quantity for item in additions), Decimal(0)),
-    )
+    if context is None:
+        counts = db.execute(
+            """SELECT count,quantity FROM verified_exposure_groups
+               WHERE account=? AND kind='instrument' AND label=?""",
+            (key, request.signal.instrument_id),
+        ).fetchone()
+        count, quantity = (int(counts[0]), exact_decimal(counts[1])) if counts else (0, Decimal(0))
+        additions = tuple(
+            item for item in local if item.instrument_id == request.signal.instrument_id
+        )
+        instrument_totals = (
+            count + len(additions),
+            quantity + sum((item.quantity for item in additions), Decimal(0)),
+        )
+    else:
+        instrument_totals = next(
+            (
+                (count, quantity)
+                for label, count, quantity in context.instruments
+                if label == request.signal.instrument_id
+            ),
+            (0, Decimal(0)),
+        )
     for digest, profile in choices:
         bound = min(deadline, profile.valid.end or deadline)
         sized = request.model_copy(
