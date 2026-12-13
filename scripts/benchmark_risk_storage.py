@@ -9,6 +9,7 @@ import pstats
 import runpy
 import shutil
 import sqlite3
+import sys
 import tempfile
 import threading
 from collections import Counter
@@ -73,7 +74,7 @@ class ProcessMemory(ctypes.Structure):
 
 
 def rss() -> int | None:
-    if platform.system() == "Windows":
+    if sys.platform == "win32":
         kernel = ctypes.WinDLL("kernel32")
         kernel.GetCurrentProcess.restype = ctypes.c_void_p
         measure = ctypes.WinDLL("psapi").GetProcessMemoryInfo

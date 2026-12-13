@@ -491,3 +491,8 @@ Phase 3-D corrected audit and canonical pilot, Scrapling, Guardian,
 Phase 8, emergency dispatch and any backend trial require separate
 authorization. The 11 firms, 43 seed sources, 35 inactive sources and
 146 unapproved observations are preserved.
+
+The first hosted attempt passed all 410 Windows tests. Linux stopped
+at static typing because the benchmark used a Windows-only ctypes
+interface under a guard mypy could not narrow. The follow-up changes
+only that platform guard and retains the benchmark measurements.
