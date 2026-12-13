@@ -1,0 +1,86 @@
+{
+  "AdmissionProof": {
+    "assessment": "9999999999999999999999999999999999999999999999999999999999999999",
+    "authorizes_dispatch": false,
+    "checkpoint": "4444444444444444444444444444444444444444444444444444444444444444",
+    "equity_event": "5555555555555555555555555555555555555555555555555555555555555555",
+    "expires_at": "2026-12-13T08:05:00Z",
+    "frame": "8888888888888888888888888888888888888888888888888888888888888888",
+    "legacy_approval": "3333333333333333333333333333333333333333333333333333333333333333",
+    "policy": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_approval": "2222222222222222222222222222222222222222222222222222222222222222",
+    "reconciliation": "7777777777777777777777777777777777777777777777777777777777777777",
+    "registry": "6666666666666666666666666666666666666666666666666666666666666666",
+    "request_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+    "schema_version": 1,
+    "selected_profile": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 1,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    }
+  },
+  "CompatibilityResult": {
+    "authorizes_dispatch": false,
+    "current_headroom": "350.25",
+    "expires_at": "2026-12-13T08:05:00Z",
+    "outcome": "resize",
+    "per_order_stop_risk": "54.00",
+    "quantity": "0.125",
+    "reason": "validated_discrete_profile",
+    "schema_version": 1,
+    "selected_profile": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "stressed_drawdown": "200.00"
+  },
+  "HoldReset": {
+    "checkpoint_digest": "4444444444444444444444444444444444444444444444444444444444444444",
+    "enrollment_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "previous_hold_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "reason": "fixture-review",
+    "schema_version": 1
+  },
+  "ProtectiveRequest": {
+    "action": "reduce",
+    "enrollment_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "obligation": "fixture-position",
+    "reconciliation_digest": "7777777777777777777777777777777777777777777777777777777777777777",
+    "reduce_by": "0.125",
+    "registry_digest": "6666666666666666666666666666666666666666666666666666666666666666",
+    "request_id": "fixture-protective",
+    "schema_version": 1,
+    "session": {
+      "account": {
+        "account_id": "fixture-account",
+        "broker_id": "fixture-broker",
+        "environment": "offline",
+        "schema_version": 1,
+        "server_id": "fixture-server"
+      },
+      "fencing_token": 1,
+      "schema_version": 1,
+      "session_id": "fixture-session"
+    }
+  },
+  "RejectionArchive": {
+    "entries": [
+      {
+        "at": "2026-12-13T08:00:00Z",
+        "fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "reason": "invalid_policy_review",
+        "schema_version": 1
+      }
+    ],
+    "exported_at": "2026-12-13T08:00:00Z",
+    "predecessor": null,
+    "redacted": true,
+    "schema_version": 1,
+    "scope": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  }
+}

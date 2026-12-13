@@ -410,3 +410,39 @@ approval before another phase.
 ## P6.5D acceptance and E authorization
 Owner accepted P6.5D offline foundation only. PR11 reviewed head 704865142b07ef357fe462a6f9f33e9f5b67ef5a, CI 49033434313 380 tests each OS, merged d471926bd6bf813e0f72bef01b968bd0e579b7b8. Authorize P6.5E offline policy integration only. Scrapling deferred pending advisory/license resolution and separately approved isolated trial; no dependency changes. Preserve 11 firms/43 seed sources, 35 inactive sources, 146 unapproved observations, P3-D corrected audit/canonical conversion pending, pre-P8 storage gate, independent protective authority, production security and durability gates. No live fetching, AI calls, broker access, historical data modification or automatic promotion.
 All D review corrections, incremental checkpoint implementation and benchmarks, verified exposure, compatibility and policy integration are mandatory in CURRENT_TASK before Guardian integration.
+
+
+## 2026-12-13 Phase 6.5E offline policy integration delivery
+
+Branch `phase-065e-policy-integration` adds version 3 of the candidate
+ledger, co-located policy checks and reservation proofs, scoped holds,
+paired exposure verification, incremental checkpoints, distinct
+protective review, discrete strategy compatibility and redacted audit
+archival. It strengthens RulesWatcher receipt, capture and validator
+lineage and binds impact to the authoritative account registry. The P4–6
+runtime gates, P6.5C modes, all 78 inert source references, all 146
+unapproved observations and the dependency lock were preserved.
+
+The merged baseline `5931f3fec44b90d7abebc82225a510611e16e679` passed 380
+local offline installed-wheel tests. Delivery passed 403 with zero skips.
+Ruff, strict mypy, import boundaries, verified binary-only installation,
+empty-wheelhouse rejection, reproducible wheels, installed schema and
+canonical example checks passed. The draft pull request records the
+delivery commit and hosted Windows and Linux evidence.
+
+The [specification](specifications/PHASE_06_5E_POLICY_INTEGRATION.md)
+records migration, rollback, threat model, test matrix and gates.
+The [raw benchmark](research/PHASE_06_5E_BENCHMARK.json) contains 88
+configurations and 240 admissions, of which 201 committed, 26 returned
+busy and 13 denied unreconciled exposure. All 240 incremental projections
+matched their Phase 4 fixture oracle. At 100 shared accounts with 20
+positions each, normal-paced p99 was 2,725.292 ms with three commits.
+The burst committed one of three and returned two busy. This remains a
+storage optimization and operational readiness limitation.
+
+Production verification and source rights, authentication, signing,
+operational recovery and exposure attribution remain gated. Phase 3-D
+corrected audit and canonical conversion and pre-Phase-8 storage
+optimization remain separate. Guardian and dispatch require explicit
+owner authorization after independent review. No deployment, activation
+or next phase occurred.

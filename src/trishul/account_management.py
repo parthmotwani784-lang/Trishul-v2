@@ -12,6 +12,7 @@ from typing import Protocol
 
 from .contracts.decision import TradeSignal
 from .contracts.identity import AccountIdentity
+from .contracts.policy_integration import PolicyAdmission
 from .contracts.risk import RiskRequest
 from .contracts.types import canonical_bytes
 from .risk_authority.eligibility import allocation_intent_id
@@ -51,6 +52,26 @@ def allocate(
         result = writer.reserve_managed(request.model_copy(update={"intent_id": intent_id}))
         allocations.append(Allocation(account, intent_id, result.status, result.reason))
     return tuple(allocations)
+
+
+class IntegratedWriter(Protocol):
+    def reserve_policy(self, admission: PolicyAdmission) -> LedgerResult: ...
+
+
+def allocate_policy(
+    signal: TradeSignal,
+    candidates: Iterable[PolicyAdmission],
+    writer: IntegratedWriter,
+) -> tuple[Allocation, ...]:
+    pending = tuple(candidates)
+    by_account = {entry.request.session.account: entry for entry in pending}
+
+    class BoundWriter:
+        def reserve_managed(self, request: RiskRequest) -> LedgerResult:
+            candidate = by_account[request.session.account]
+            return writer.reserve_policy(candidate.model_copy(update={"request": request}))
+
+    return allocate(signal, (entry.request for entry in pending), BoundWriter())
 
 
 @dataclass(frozen=True, slots=True)

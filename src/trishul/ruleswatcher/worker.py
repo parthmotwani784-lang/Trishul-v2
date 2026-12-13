@@ -26,7 +26,15 @@ from .content import (
     inert_document,
 )
 from .store import Checkpoint, Completed, Lease, WatchStore
-from .transport import ControlledTransport, FetchIssue, Retrieved, Validator, permit_url
+from .transport import (
+    TOTAL_NS,
+    Address,
+    ControlledTransport,
+    FetchIssue,
+    Retrieved,
+    Validator,
+    permit_url,
+)
 
 DISCOVERY_MAX_NODES = 8
 DISCOVERY_DEPTH = 2
@@ -62,13 +70,17 @@ class OfflineWatcher:
         self._adapters = adapters
         self._affected = tuple(sorted(affected, key=lambda x: x.account_scope))
 
-    def _grant(self, lease: Lease, host: str, deadline: int) -> None:
-        outcome = self._store.request_permit(lease, host)
+    def _grant(self, lease: Lease, run: int, destination: Address, deadline: int) -> None:
+        outcome = self._store.request_permit(
+            lease, destination.host, run=run, target_url=destination.url
+        )
         if outcome.result == "wait" and (
             self._clock.monotonic_ns() + int(outcome.wait_seconds * 1_000_000_000) < deadline
         ):
             self._wait(outcome.wait_seconds)
-            outcome = self._store.request_permit(lease, host)
+            outcome = self._store.request_permit(
+                lease, destination.host, run=run, target_url=destination.url
+            )
         if outcome.result == "budget":
             raise FetchIssue("attempt_budget_exhausted")
         if outcome.result == "wait":
@@ -80,20 +92,26 @@ class OfflineWatcher:
         self,
         source: Source,
         lease: Lease,
+        run: int,
         url: str,
         format_: Format,
         *,
         validator: Validator = EMPTY_VALIDATOR,
         validator_url: str | None = None,
+        deadline: int | None = None,
     ) -> Retrieved:
-        return self._transport.retrieve(
+        reply = self._transport.retrieve(
             source,
             url,
             format_=format_,
-            grant=lambda host, end: self._grant(lease, host, end),
+            grant=lambda host, end: None,
+            gate=lambda target, end: self._grant(lease, run, target, end),
+            job_deadline=deadline,
             validator=validator,
             validator_url=validator_url,
         )
+        self._store.note_response(lease, run, reply, format_)
+        return reply
 
     def run_once(self, owner: str) -> str | None:
         lease = self._store.claim(owner)
@@ -105,17 +123,17 @@ class OfflineWatcher:
         source = self._store.source(lease)
         if source is None:
             raise ValueError("Watcher lease lost")
-        previous = self._store.checkpoint(lease)
+        run, previous = self._store.begin_run(lease)
         try:
             if lease.task == "discover":
-                completed = self._discover(source, lease, previous)
+                completed = self._discover(source, lease, previous, run)
             else:
-                completed = self._capture(source, lease, previous)
+                completed = self._capture(source, lease, previous, run)
         except FetchIssue as error:
             completed = self._issue(source, lease, previous, error)
         except UnicodeError, TimeoutError:
             completed = self._issue(source, lease, previous, FetchIssue("invalid_or_timed_out_io"))
-        return self._store.finish(lease, completed)
+        return self._store.finish(lease, completed, run)
 
     def _record(
         self,
@@ -148,12 +166,13 @@ class OfflineWatcher:
             reason=reason,
         )
 
-    def _capture(self, source: Source, lease: Lease, prior: Checkpoint) -> Completed:
+    def _capture(self, source: Source, lease: Lease, prior: Checkpoint, run: int) -> Completed:
         # Audits request the complete representation, independently of freshness validators.
         conditional = prior.validator if lease.task == "refresh" else Validator()
         reply = self._get(
             source,
             lease,
+            run,
             source.url,
             source.format,
             validator=conditional,
@@ -198,6 +217,12 @@ class OfflineWatcher:
             else None
         )
         document = inert_document(reply.content, source.format, adapter)
+        if source.format in {"pdf", "dynamic"} and not self._store.format_supported(
+            source.format,
+            reply.content,
+            document.text,
+        ):
+            raise FetchIssue("format_adapter_unavailable")
         if not self._store.extraction_permit(
             lease,
             tokens=self._adapters.fixture_tokens,
@@ -229,7 +254,7 @@ class OfflineWatcher:
                     retain_manual_limits=True,
                     hold_recommended=b.mode != "manual",
                 )
-                for b in self._affected
+                for b in self._store.affected_bindings(source, self._affected)
                 if b.policy_scope == source.scope.policy_scope
             )
             change = ChangeSet(
@@ -253,11 +278,12 @@ class OfflineWatcher:
             route=reply.chain,
         )
 
-    def _discover(self, source: Source, lease: Lease, prior: Checkpoint) -> Completed:
+    def _discover(self, source: Source, lease: Lease, prior: Checkpoint, run: int) -> Completed:
         if source.rights != "synthetic_bytes":
             raise FetchIssue("discovery_retention_unapproved")
         hosts = frozenset(policy.host for policy in source.destinations)
         queue: list[tuple[str, Format, int]] = [(source.url, source.format, 0)]
+        deadline = self._clock.monotonic_ns() + TOTAL_NS
         visited: set[str] = set()
         discovered: dict[str, FixtureCategory] = {}
         route: list[str] = []
@@ -267,7 +293,7 @@ class OfflineWatcher:
             if url in visited:
                 continue
             visited.add(url)
-            reply = self._get(source, lease, url, media)
+            reply = self._get(source, lease, run, url, media, deadline=deadline)
             assert reply.content is not None
             route.extend(reply.chain)
             document = inert_document(reply.content, media)
@@ -283,6 +309,8 @@ class OfflineWatcher:
                         queue.append(
                             (allowed.url, "sitemap" if category == "sitemap" else "html", level + 1)
                         )
+        if self._clock.monotonic_ns() >= deadline:
+            raise FetchIssue("discovery_deadline", retry=True)
         capture = self._record(
             source, lease, prior, "discovered", "bounded_fixture_discovery", reply=reply
         )

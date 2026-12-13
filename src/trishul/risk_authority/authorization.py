@@ -11,7 +11,7 @@ from ..contracts.events import EventEnvelope, ReservationCommit
 from ..contracts.execution import OrderIntent, RiskReservation
 from ..contracts.risk import BudgetConfig, RiskRequest
 from ..contracts.types import canonical_bytes, classify_window
-from ..firm_intelligence import evaluate
+from ..firm_intelligence import FirmEvaluation, evaluate
 from .eligibility import matches_firm_finances
 from .sizing import size_position
 
@@ -44,6 +44,7 @@ def authorize(
     at: datetime,
     *,
     authority_until: datetime | None = None,
+    checkpoint_firm: tuple[FirmEvaluation, datetime] | None = None,
 ) -> Authorization:
     session = request.session
     signal = request.signal
@@ -79,13 +80,26 @@ def authorize(
         return Authorization(None, "stale_evidence")
     if snapshot.available_margin is None or snapshot.available_margin <= 0:
         return Authorization(None, "headroom")
-    firm = evaluate(request.rule, request.binding, request.observations, at)
-    if firm.status != "clear":
-        return Authorization(None, "firm_breach" if firm.status == "breach" else "firm_unavailable")
-    latest = max(item.event_at for item in request.observations if item.received_at <= at)
+    if checkpoint_firm is None:
+        firm = evaluate(request.rule, request.binding, request.observations, at)
+        if firm.status != "clear":
+            return Authorization(
+                None, "firm_breach" if firm.status == "breach" else "firm_unavailable"
+            )
+        latest = max(item.event_at for item in request.observations if item.received_at <= at)
+    else:
+        firm, latest = checkpoint_firm
+        if firm.status != "clear":
+            return Authorization(
+                None, "firm_breach" if firm.status == "breach" else "firm_unavailable"
+            )
     if snapshot.observed_at != latest:
         return Authorization(None, "stale_evidence")
-    if authority_until is not None and not matches_firm_finances(request, at):
+    if (
+        checkpoint_firm is None
+        and authority_until is not None
+        and not matches_firm_finances(request, at)
+    ):
         return Authorization(None, "inconsistent_firm_finances")
 
     with localcontext(Context(prec=512)):

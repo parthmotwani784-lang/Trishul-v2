@@ -127,7 +127,7 @@ def _contents(capture: CaptureExcerpt, authority: SourceAuthority) -> RetainedEx
 
 
 def _policy_version(db: sqlite3.Connection) -> None:
-    rows = db.execute("SELECT version FROM policy_meta").fetchall()
+    rows = [tuple(row) for row in db.execute("SELECT version FROM policy_meta")]
     if rows != [(POLICY_STORE_VERSION,)]:
         raise ValueError("Unsupported policy extension version")
 
@@ -478,6 +478,9 @@ class PolicyStore(EvidenceStore):
                 return recorded
         return result
 
+    def _archived_rejection(self, db: sqlite3.Connection, fingerprint: str) -> bool:
+        return False
+
     def _rejected(self, reason: str, fingerprint: str) -> WriteResult:
         def log(db: sqlite3.Connection, at: datetime) -> WriteResult:
             _policy_version(db)
@@ -485,7 +488,7 @@ class PolicyStore(EvidenceStore):
                 "SELECT 1 FROM policy_rejections WHERE fingerprint=?",
                 (fingerprint,),
             ).fetchone()
-            if existing:
+            if existing or self._archived_rejection(db, fingerprint):
                 return WriteResult("replayed", "identical_rejection")
             if (
                 db.execute("SELECT COUNT(*) FROM policy_rejections").fetchone()[0]

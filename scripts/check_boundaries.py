@@ -1,4 +1,4 @@
-"""Check the inward import surface authorized through Phase 6.5D."""
+"""Check the inward import surface authorized through Phase 6.5E."""
 
 import argparse
 import ast
@@ -85,10 +85,26 @@ def validate(root: Path) -> list[str]:
                             in {
                                 "trishul.firm_intelligence",
                                 "trishul.rule_evidence.evaluate",
+                                "trishul.risk_authority.checkpoints",
                             }
                             and target == "trishul.data_factory.calendar"
                         )
-                        if layer(target) not in LAYERS[layer(module)] and not shared_calendar:
+                        integration = module in {
+                            "trishul.risk_authority.checkpoints",
+                            "trishul.risk_authority.integration_store",
+                            "trishul.risk_authority.policy_checks",
+                            "trishul.risk_authority.policy_ledger",
+                        } and target in {
+                            "trishul.rule_evidence.evaluate",
+                            "trishul.rule_evidence.policies",
+                            "trishul.rule_evidence.store",
+                            "trishul.ruleswatcher.store",
+                        }
+                        if (
+                            layer(target) not in LAYERS[layer(module)]
+                            and not shared_calendar
+                            and not integration
+                        ):
                             issues.append(
                                 f"{path.name}:{node.lineno}: forbidden layer import {target}"
                             )
@@ -104,6 +120,9 @@ def validate(root: Path) -> list[str]:
                     continue
                 elif top == "sqlite3" and module in {
                     "trishul.risk_authority.ledger",
+                    "trishul.risk_authority.integration_store",
+                    "trishul.risk_authority.policy_checks",
+                    "trishul.risk_authority.policy_ledger",
                     "trishul.rule_evidence.store",
                     "trishul.rule_evidence.policies",
                     "trishul.ruleswatcher.store",

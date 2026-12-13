@@ -1,5 +1,6 @@
 """Pure deterministic evaluation of reviewed offline policy evidence."""
 
+from collections.abc import Mapping
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from fractions import Fraction
@@ -186,7 +187,9 @@ def _drawdown(
     return _result(breached, "drawdown")
 
 
-def _measurement(check: MeasurementCheck, data: EvaluationInput) -> tuple[Outcome, str]:
+def _measurement(
+    check: MeasurementCheck, data: EvaluationInput, opening: Decimal | None
+) -> tuple[Outcome, str]:
     currency: str | None
     if check.topic in {"trade_risk", "day_risk", "idea_risk", "portfolio_risk"}:
         groups = [
@@ -218,8 +221,7 @@ def _measurement(check: MeasurementCheck, data: EvaluationInput) -> tuple[Outcom
         fact = matches[0]
         unit, currency, measured = fact.unit, fact.currency, Fraction(fact.value)
     if isinstance(check.limit, Rate):
-        points = _ordered_equity(data)
-        initial = points[0].gross_balance
+        initial = opening if opening is not None else _ordered_equity(data)[0].gross_balance
         if initial is None or initial <= 0 or unit != "cash":
             return "unknown", "measurement_denominator_missing"
         bound = Fraction(initial) * Fraction(check.limit.fraction)
@@ -340,7 +342,9 @@ def _news(check: NewsCheck, data: EvaluationInput) -> tuple[Outcome, str]:
     )
 
 
-def _rule(rule: PolicyRule, data: EvaluationInput, effective_from: datetime) -> tuple[Outcome, str]:
+def _rule(
+    rule: PolicyRule, data: EvaluationInput, effective_from: datetime, opening: Decimal | None
+) -> tuple[Outcome, str]:
     claim = rule.claim
     if claim.state in {"disabled", "not_applicable"}:
         return "not_applicable", claim.state
@@ -352,7 +356,7 @@ def _rule(rule: PolicyRule, data: EvaluationInput, effective_from: datetime) -> 
             case DrawdownCheck():
                 return _drawdown(check, data, effective_from)
             case MeasurementCheck():
-                return _measurement(check, data)
+                return _measurement(check, data, opening)
             case ConsistencyCheck():
                 return _consistency(check, data)
             case QualifyingDaysCheck():
@@ -366,7 +370,13 @@ def _rule(rule: PolicyRule, data: EvaluationInput, effective_from: datetime) -> 
     return "unknown", "mandatory_semantics_unknown"
 
 
-def evaluate(policy: ResolvedPolicy, supplied: EvaluationInput) -> PolicyEvaluation:
+def evaluate(
+    policy: ResolvedPolicy,
+    supplied: EvaluationInput,
+    *,
+    checkpoint_outcomes: Mapping[str, bool] | None = None,
+    opening: Decimal | None = None,
+) -> PolicyEvaluation:
     """Assess a policy snapshot without ever authorizing an order."""
     data = EvaluationInput.model_validate(supplied)
     proof = record_digest(data)
@@ -416,8 +426,13 @@ def evaluate(policy: ResolvedPolicy, supplied: EvaluationInput) -> PolicyEvaluat
                     )
                 )
             else:
-                assessments.append(_assess(candidate, data, proof, effective_from))
-        assessments.extend(_assess(r, data, proof, effective_from) for r in policy.internal)
+                assessments.append(
+                    _assess(candidate, data, proof, effective_from, checkpoint_outcomes, opening)
+                )
+        assessments.extend(
+            _assess(r, data, proof, effective_from, checkpoint_outcomes, opening)
+            for r in policy.internal
+        )
     else:
         assessments.append(
             Assessment(
@@ -450,8 +465,18 @@ def _assess(
     data: EvaluationInput,
     proof: str,
     effective_from: datetime,
+    checkpoint_outcomes: Mapping[str, bool] | None,
+    opening: Decimal | None,
 ) -> Assessment:
-    outcome, reason = _rule(rule, data, effective_from)
+    outcome: Outcome
+    if checkpoint_outcomes is not None and isinstance(rule.claim.check, DrawdownCheck):
+        breached = checkpoint_outcomes.get(record_digest(rule))
+        if breached is None:
+            outcome, reason = "unknown", "checkpoint_rule_absent"
+        else:
+            outcome, reason = _result(breached, "checkpoint_drawdown")
+    else:
+        outcome, reason = _rule(rule, data, effective_from, opening)
     consequence = rule.claim.provider_consequence
     qualification = rule.requirement.rule_type in {"profit_target", "qualifying_days", "payout"}
     if outcome == "breach" and (
