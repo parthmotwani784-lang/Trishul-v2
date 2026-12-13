@@ -496,3 +496,8 @@ The first hosted attempt passed all 410 Windows tests. Linux stopped
 at static typing because the benchmark used a Windows-only ctypes
 interface under a guard mypy could not narrow. The follow-up changes
 only that platform guard and retains the benchmark measurements.
+
+
+## P6.6 acceptance and P6.6B authorization
+Owner accepted P6.6 offline optimization foundation only; PR13 head 14dad6d7e04d94e11758655a4ce2d06b7a7f3238, CI 49096350501 verified 410 tests each OS, merged 793826eb6f97cbb3e78250778a65c7d09efdad2d. Owner authorized P6.6B Performance Closure and Database Selection before P7. Performance gate remains open; no production backend selected. Preserve all prior safety gates, 11 firms/43 seed sources, 35 inactive sources, 146 unapproved observations, deferred Scrapling, manual/automatic/hybrid policies, independent protective authority and P3-D historical workstream.
+P6.6B precedes Guardian and supersedes previous next-phase ordering. Scoped versioning, incremental reconciliation, isolated PostgreSQL comparison and full concurrency benchmarks in CURRENT_TASK are mandatory.
