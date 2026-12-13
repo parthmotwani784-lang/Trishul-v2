@@ -3,6 +3,7 @@
 import argparse
 import cProfile
 import ctypes
+import gc
 import json
 import platform
 import pstats
@@ -14,10 +15,15 @@ import tempfile
 import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from datetime import timedelta
+from decimal import Context, Decimal, localcontext
 from pathlib import Path
+from queue import Empty, Full, LifoQueue
 from time import perf_counter_ns, process_time_ns, sleep
 from typing import Any, cast
 
+from trishul.account_management import BoundedPolicyWriter
 from trishul.contracts.policy_integration import ExposureMember
 from trishul.contracts.rule_evidence import record_digest
 from trishul.risk_authority.eligibility import allocation_intent_id
@@ -26,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COUNTS = (1, 5, 8, 10, 25, 32, 50, 100)
 LOCAL = threading.local()
 CONNECT = sqlite3.connect
+POOLED = False
 
 
 class TimedConnection(sqlite3.Connection):
@@ -50,6 +57,8 @@ class TimedConnection(sqlite3.Connection):
 
 def connector(*args: Any, **kwargs: Any) -> sqlite3.Connection:
     before = perf_counter_ns()
+    if POOLED:
+        kwargs["check_same_thread"] = False
     connection = CONNECT(*args, **kwargs, factory=TimedConnection)
     metrics = getattr(LOCAL, "metrics", None)
     if metrics is not None:
@@ -86,6 +95,69 @@ def rss() -> int | None:
     return None
 
 
+class BenchmarkConnections:
+    """Benchmark-only leases with the same SQLite PRAGMAs and fail-closed cleanup."""
+
+    def __init__(self, connect: Any, capacity: int) -> None:
+        self.connect = connect
+        self.available: LifoQueue[tuple[Any, sqlite3.Connection]] = LifoQueue(capacity)
+
+    @contextmanager
+    def checkout(self, *, create: bool = False) -> Any:
+        if create:
+            with self.connect(create=True) as db:
+                yield db
+            return
+        try:
+            owner, db = self.available.get_nowait()
+        except Empty:
+            owner = self.connect()
+            db = owner.__enter__()
+        try:
+            yield db
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+        except BaseException:
+            owner.__exit__(*sys.exc_info())
+            raise
+        else:
+            try:
+                self.available.put_nowait((owner, db))
+            except Full:
+                owner.__exit__(None, None, None)
+
+    def close(self) -> None:
+        while not self.available.empty():
+            owner, _ = self.available.get_nowait()
+            owner.__exit__(None, None, None)
+
+
+def check_liabilities(ledger: Any) -> None:
+    with ledger._connect() as db, localcontext(Context(prec=512)):
+        missing = db.execute(
+            """SELECT count(*) FROM reservations r
+               LEFT JOIN intents i ON (i.account,i.id)=(r.account,r.intent)
+               LEFT JOIN outbox o ON (o.account,o.intent)=(r.account,r.intent)
+               LEFT JOIN policy_admission_proofs p ON (p.account,p.intent)=(r.account,r.intent)
+               WHERE i.id IS NULL OR o.id IS NULL OR p.intent IS NULL"""
+        ).fetchone()[0]
+        assert not missing
+        accounts: dict[str, tuple[Decimal, Decimal]] = {}
+        for account, a, b in db.execute("SELECT account,reserved,committed FROM reservations"):
+            reserved, committed = accounts.get(account, (Decimal(0), Decimal(0)))
+            accounts[account] = reserved + Decimal(a), committed + Decimal(b)
+        portfolios: dict[str, tuple[Decimal, Decimal]] = {}
+        for account, portfolio, a, b in db.execute(
+            "SELECT id,portfolio_id,reserved,committed FROM accounts"
+        ):
+            amounts = Decimal(a), Decimal(b)
+            assert accounts.get(account, (Decimal(0), Decimal(0))) == amounts
+            reserved, committed = portfolios.get(portfolio, (Decimal(0), Decimal(0)))
+            portfolios[portfolio] = reserved + amounts[0], committed + amounts[1]
+        for portfolio, a, b in db.execute("SELECT id,reserved,committed FROM portfolios"):
+            assert portfolios[portfolio] == (Decimal(a), Decimal(b))
+
+
 def case(
     env: dict[str, Any],
     ledger: Any,
@@ -96,8 +168,18 @@ def case(
     positions: int,
     traffic: str,
     profile: bool,
-) -> dict[str, object]:
-    selections = tuple(sorted({0, len(ready) // 2, len(ready) - 1}))
+    *,
+    waves: int = 3,
+    closure: bool = False,
+    writer: str = "direct",
+    updates: bool = False,
+) -> dict[str, Any]:
+    selections = (
+        tuple(range(len(ready))) if closure else tuple(sorted({0, len(ready) // 2, len(ready) - 1}))
+    )
+    queue = (
+        BoundedPolicyWriter(ledger, capacity=max(1, len(selections))) if writer == "queue" else None
+    )
     held: dict[int, list[ExposureMember]] = {i: [] for i in selections}
     inventory = [env["inventory"](offered, positions) for offered in ready]
     reports = [
@@ -108,9 +190,10 @@ def case(
     checkpoint_reads = []
     checkpoint_updates = []
     previews = []
+    maintenance = []
     profiles: list[tuple[str, str, int, float, float]] = []
     peaks = [path.stat().st_size, 0, rss() or 0]
-    for wave in range(3):
+    for wave in range(waves):
         batch = []
         for i in selections:
             item = ready[i]
@@ -137,19 +220,29 @@ def case(
             )
             admission = env["admission"](item, reports[i]).model_copy(update={"request": request})
             batch.append((i, admission))
-        if wave == 0:
-            for _, candidate in batch:
+        eligible = {}
+        if wave == 0 or closure:
+            for i, candidate in batch:
                 t = perf_counter_ns()
                 result = ledger.compatibility(candidate)
                 previews.append((perf_counter_ns() - t, result.outcome))
+                eligible[i] = result.outcome in {"accept", "resize"}
         submitted: dict[int, int] = {}
+        barrier = (
+            threading.Barrier(len(batch), timeout=20)
+            if closure and traffic == "burst" and writer != "batch"
+            else None
+        )
 
         def submit(
             pair: tuple[int, Any],
             wave: int = wave,
             submitted: dict[int, int] = submitted,
-        ) -> tuple[int, Any, dict[str, object]]:
+            barrier: threading.Barrier | None = barrier,
+        ) -> tuple[int, Any, dict[str, Any]]:
             i, candidate = pair
+            if barrier is not None:
+                barrier.wait()
             start = perf_counter_ns()
             stats: Counter[str] = Counter()
             LOCAL.metrics, LOCAL.lock_at = stats, None
@@ -157,7 +250,8 @@ def case(
             if tracer is not None:
                 tracer.enable()
             try:
-                result = ledger.reserve_policy(candidate)
+                timed = queue.timed_reserve(candidate, timeout_seconds=5) if queue else None
+                result = timed.result if timed is not None else ledger.reserve_policy(candidate)
             finally:
                 if tracer is not None:
                     tracer.disable()
@@ -175,12 +269,14 @@ def case(
                         reverse=True,
                     )[:160]
                 )
-            observed: dict[str, object] = dict(stats)
+            observed: dict[str, Any] = dict(stats)
             observed.update(
                 status=result.status,
                 reason=result.reason,
                 elapsed_ns=perf_counter_ns() - start,
                 queue_ns=start - submitted[i],
+                policy_queue_ns=timed.queue_ns if timed is not None else 0,
+                terminal_ns=perf_counter_ns(),
             )
             return i, result, observed
 
@@ -195,11 +291,68 @@ def case(
                         continue
                 peaks[2] = max(peaks[2], rss() or 0)
 
+        start_maintenance = threading.Event()
+
+        def publish_during_admission(
+            wave: int = wave, start_maintenance: threading.Event = start_maintenance
+        ) -> None:
+            if not start_maintenance.wait(10):
+                return
+            index = len(ready) - 1
+            mark_start = perf_counter_ns()
+            item = ready[index]
+            mark = env["equity"](
+                kits[index].scope,
+                item.request.session,
+                item.checkpoint.latest.observation.sequence + 1,
+                clock.at,
+                prior=item.checkpoint.latest,
+            )
+            checkpoint_status = ledger.append_equity(mark)
+            a, b = reports[index]
+            sequence = max(a.sequence, b.sequence) + 1
+            refreshed = tuple(feed.model_copy(update={"sequence": sequence}) for feed in (a, b))
+            receipts = [ledger.observe_exposure(feed) for feed in refreshed]
+            if all(receipt.status in {"committed", "replayed"} for receipt in receipts):
+                reports[index] = refreshed
+            maintenance.append(
+                {
+                    "wave": wave,
+                    "account_index": index,
+                    "start_ns": mark_start,
+                    "end_ns": perf_counter_ns(),
+                    "checkpoint": checkpoint_status.status,
+                    "feeds": [r.status for r in receipts],
+                }
+            )
+
+        publisher = threading.Thread(target=publish_during_admission) if updates else None
+        if publisher is not None:
+            publisher.start()
         monitor = threading.Thread(target=sample)
         monitor.start()
         started, cpu = perf_counter_ns(), process_time_ns()
+        start_maintenance.set()
         try:
-            if traffic == "burst":
+            if writer == "batch":
+                offered = perf_counter_ns()
+                submitted.update((i, offered) for i, _ in batch)
+                results = ledger.reserve_policy_batch(tuple(candidate for _, candidate in batch))
+                end = perf_counter_ns()
+                outcomes = [
+                    (
+                        i,
+                        result,
+                        {
+                            "status": result.status,
+                            "reason": result.reason,
+                            "elapsed_ns": end - offered,
+                            "terminal_ns": end,
+                        },
+                    )
+                    for (i, _), result in zip(batch, results, strict=True)
+                ]
+            elif traffic == "burst":
                 with ThreadPoolExecutor(max_workers=len(batch)) as pool:
                     pending = []
                     for pair in batch:
@@ -216,8 +369,24 @@ def case(
             stop.set()
             monitor.join()
         batch_ns, cpu_ns = perf_counter_ns() - started, process_time_ns() - cpu
+        if publisher is not None:
+            publisher.join(timeout=10)
+            assert not publisher.is_alive()
+        if closure:
+            check_liabilities(ledger)
+        lookup = {i: admission for i, admission in batch}
         for i, result, observed in outcomes:
-            observed.update(wave=wave, batch_ns=batch_ns, batch_cpu_ns=cpu_ns)
+            if closure and result.status == "unknown":
+                reconciled = ledger.reconcile(lookup[i].request)
+                assert reconciled.intent is None
+                observed["uncertain_lookup"] = reconciled.status
+            observed.update(
+                wave=wave,
+                batch_ns=batch_ns,
+                batch_cpu_ns=cpu_ns,
+                eligible_before_offer=eligible.get(i),
+                signal_ns=observed.pop("terminal_ns") - min(submitted.values()),
+            )
             samples.append(observed)
             if result.status == "committed":
                 intent = result.intent
@@ -238,12 +407,19 @@ def case(
                     )
                 )
                 reports[i] = env["observations"](
-                    ledger, ready[i], members=(*inventory[i], *held[i]), seq=wave + 2
+                    ledger,
+                    ready[i],
+                    members=(*inventory[i], *held[i]),
+                    seq=1 + max(x.sequence for x in reports[i]),
                 )
             elif result.reason == "exposure_unreconciled":
                 env["restore_hold"](ledger, clock, kits[i], ready[i], wave)
+    if queue is not None:
+        assert queue.close(timeout_seconds=5)
     return {
         "admissions": samples,
+        "liabilities_checked": closure,
+        "maintenance": maintenance,
         "checkpoints_read_ns": checkpoint_reads,
         "checkpoints_update_ns": checkpoint_updates,
         "compatibility": previews,
@@ -259,7 +435,20 @@ def main() -> None:
     parser.add_argument("--revision", required=True)
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--closure", action="store_true")
+    parser.add_argument("--accounts", type=int, nargs="+", choices=COUNTS)
+    parser.add_argument("--positions", type=int, nargs="+", choices=(0, 20, 100))
+    parser.add_argument("--portfolio", nargs="+", choices=("shared", "independent"))
+    parser.add_argument("--traffic", nargs="+", choices=("normal", "burst"))
+    parser.add_argument("--mode", choices=("manual", "automatic", "hybrid"), default="manual")
+    parser.add_argument("--news", action="store_true")
+    parser.add_argument("--updates", action="store_true")
+    parser.add_argument("--writer", choices=("direct", "queue", "batch", "pool"), default="direct")
+    parser.add_argument("--waves", type=int, choices=range(1, 41), default=3)
+    parser.add_argument("--repetitions", type=int, choices=range(1, 41))
     args = parser.parse_args()
+    global POOLED
+    POOLED = args.writer == "pool"
     env = runpy.run_path(str(ROOT / "tests/unit/test_policy_integration.py"))
     env["inventory"] = runpy.run_path(str(ROOT / "scripts/benchmark_policy_integration.py"))[
         "inventory"
@@ -298,15 +487,29 @@ def main() -> None:
                 "sqlite": sqlite3.sqlite_version,
                 "system": platform.platform(),
                 "processor": platform.processor(),
+                "writer": args.writer,
+                "closure": args.closure,
+                "mode": args.mode,
+                "news": args.news,
+                "updates": args.updates,
+                "waves": args.waves,
             }
         ),
         flush=True,
     )
     with tempfile.TemporaryDirectory(prefix="trishul-phase66-") as temp:
-        for count in (10,) if args.quick else COUNTS:
-            for portfolio in ("independent", "shared"):
+        for count in args.accounts or ((10,) if args.quick else COUNTS):
+            for portfolio in args.portfolio or ("independent", "shared"):
                 base = Path(temp) / f"{count}-{portfolio}-seed.sqlite"
-                kits = tuple(env["prepare"](f"bench-{i}", ceiling="900") for i in range(count))
+                kits = tuple(
+                    env["prepare"](
+                        f"bench-{i}",
+                        ceiling="900",
+                        mode=args.mode,
+                        extra=(env["news_rule"](),) if args.news else (),
+                    )
+                    for i in range(count)
+                )
                 ledger, clock = env["open_ledger"](base, kits)
                 officials = [
                     env["install"](
@@ -314,6 +517,14 @@ def main() -> None:
                         clock,
                         kit,
                         portfolio="benchmark-shared" if portfolio == "shared" else None,
+                        hybrid_limit="900",
+                        news=(
+                            env["news_calendar"](
+                                kit.scope, clock.at, cutoff=clock.at + timedelta(minutes=5)
+                            ),
+                        )
+                        if args.news
+                        else (),
                     )
                     for kit in kits
                 ]
@@ -326,9 +537,9 @@ def main() -> None:
                     if count == 100
                     else (0,)
                 )
-                for positions in loads:
-                    for traffic in ("normal", "burst"):
-                        for rep in range(1 if args.quick else 3):
+                for positions in args.positions or loads:
+                    for traffic in args.traffic or ("normal", "burst"):
+                        for rep in range(args.repetitions or (1 if args.quick else 3)):
                             path = (
                                 Path(temp)
                                 / f"{count}-{portfolio}-{positions}-{traffic}-{rep}.sqlite"
@@ -338,22 +549,39 @@ def main() -> None:
                             from copy import copy
 
                             ready = [copy(item) for item in officials]
-                            measured = case(
-                                env,
-                                current,
-                                clock,
-                                path,
-                                ready,
-                                kits,
-                                positions,
-                                traffic,
-                                args.profile
-                                and count == 10
-                                and positions == 20
-                                and portfolio == "shared"
-                                and traffic == "normal"
-                                and rep == 0,
+                            connections = (
+                                BenchmarkConnections(current._connect, 8)
+                                if args.writer == "pool"
+                                else None
                             )
+                            if connections is not None:
+                                current._connect = connections.checkout
+                            try:
+                                measured = case(
+                                    env,
+                                    current,
+                                    clock,
+                                    path,
+                                    ready,
+                                    kits,
+                                    positions,
+                                    traffic,
+                                    args.profile
+                                    and count == 10
+                                    and positions == 20
+                                    and portfolio == "shared"
+                                    and traffic == "normal"
+                                    and rep == 0,
+                                    waves=args.waves,
+                                    closure=args.closure,
+                                    writer=args.writer,
+                                    updates=args.updates,
+                                )
+                            finally:
+                                if connections is not None:
+                                    connections.close()
+                                    current._connect = connections.connect
+                                    gc.collect()
                             reopened, _ = env["open_ledger"](path, kits, clock)
                             assert all(
                                 reopened.checkpoint(kit.scope) == current.checkpoint(kit.scope)

@@ -24,6 +24,7 @@ from .authorization import Authorization, PreparedAdmission, authorize
 from .eligibility import allocation_intent_id
 from .ledger_schema import (
     APPLICATION_ID,
+    EXPOSURE_INTEGRATED_VERSION,
     INTEGRATED_VERSION,
     LEGACY_INTEGRATED_VERSION,
     MANAGED_SCHEMA,
@@ -124,6 +125,7 @@ class CandidateLedger:
         if identity == APPLICATION_ID and version in {
             MANAGED_VERSION,
             LEGACY_INTEGRATED_VERSION,
+            EXPOSURE_INTEGRATED_VERSION,
             INTEGRATED_VERSION,
         }:
             count = db.execute(
@@ -142,6 +144,7 @@ class CandidateLedger:
         return cls._version(db)[1] in {
             MANAGED_VERSION,
             LEGACY_INTEGRATED_VERSION,
+            EXPOSURE_INTEGRATED_VERSION,
             INTEGRATED_VERSION,
         }
 
@@ -535,6 +538,7 @@ class CandidateLedger:
         admission: PolicyAdmission | None = None,
         prepared: PreparedAdmission | None = None,
         admission_deadline: datetime | None = None,
+        transaction: sqlite3.Connection | None = None,
     ) -> LedgerResult:
         try:
             request = RiskRequest.model_validate(request)
@@ -547,7 +551,11 @@ class CandidateLedger:
 
         def write(db: sqlite3.Connection) -> LedgerResult:
             managed = self._managed(db)
-            integrated = self._version(db)[1] in {LEGACY_INTEGRATED_VERSION, INTEGRATED_VERSION}
+            integrated = self._version(db)[1] in {
+                LEGACY_INTEGRATED_VERSION,
+                EXPOSURE_INTEGRATED_VERSION,
+                INTEGRATED_VERSION,
+            }
             if admission is not None and not integrated:
                 return LedgerResult("denied", "integrated_schema_required")
             if require_managed and not managed:
@@ -667,10 +675,21 @@ class CandidateLedger:
                         canonical_bytes(proof),
                     ),
                 )
+                self._record_internal_exposure(db, key, commit.intent, amount, proof)
             self._adjust_totals(db, account, portfolio, amount, Decimal(0))
             return LedgerResult("committed", "reserved", intent)
 
-        return self._write(write)
+        return self._write(write) if transaction is None else write(transaction)
+
+    def _record_internal_exposure(
+        self,
+        db: sqlite3.Connection,
+        key: str,
+        intent: OrderIntent,
+        amount: Decimal,
+        proof: AdmissionProof,
+    ) -> None:
+        raise ValueError("Integrated policy ledger required")
 
     def reconcile(self, request: RiskRequest) -> LedgerResult:
         """Read the durable outcome after uncertainty using the original request."""

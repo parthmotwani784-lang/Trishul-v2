@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfoNotFoundError
 
 from ..contracts.accounts import SessionLease
 from ..contracts.checkpoint_rebuild import MAX_BATCH, RebuildCursor
+from ..contracts.execution import OrderIntent
 from ..contracts.identity import SessionIdentity
 from ..contracts.policy_integration import (
     AdmissionProof,
@@ -17,6 +18,7 @@ from ..contracts.policy_integration import (
     EquityEvent,
     EvidenceFrame,
     ExposureFeed,
+    ExposureMember,
     HoldReset,
     IntegrationTrust,
     PolicyAdmission,
@@ -27,14 +29,14 @@ from ..contracts.policy_integration import (
 )
 from ..contracts.risk import BudgetConfig
 from ..contracts.rule_evidence import Interval, ReviewApproval, record_digest
-from ..contracts.rule_policy import CaptureExcerpt, NewsCheck, PolicyScope, SourceAuthority
+from ..contracts.rule_policy import CaptureExcerpt, PolicyScope, SourceAuthority
 from ..contracts.types import Contract, decode_contract, utc_datetime
 from ..ports.clock import Clock
 from ..rule_evidence.policies import SCHEMA as POLICY_SCHEMA
 from ..rule_evidence.policies import _find
 from .authorization import Authorization, PreparedAdmission
 from .checkpoints import Projection, advance, boundary_token
-from .exposure_index import generation, install, publish
+from .exposure_index import install, install_scoped, publish, remember_internal, versions
 from .integration_store import (
     EXTENSION,
     CoLocatedPolicyStore,
@@ -45,7 +47,11 @@ from .integration_store import (
     put,
 )
 from .ledger import CandidateLedger, LedgerResult, _account_key, _exposure
-from .ledger_schema import INTEGRATED_VERSION, LEGACY_INTEGRATED_VERSION
+from .ledger_schema import (
+    EXPOSURE_INTEGRATED_VERSION,
+    INTEGRATED_VERSION,
+    LEGACY_INTEGRATED_VERSION,
+)
 from .policy_checks import authorize_integrated, insufficient, paired_exposure
 
 MAX_REBUILD_EVENTS = 50000
@@ -68,7 +74,8 @@ class PolicyLedger(CandidateLedger):
                 return LedgerResult("replayed", "policy_schema_present")
             if not self._managed(db):
                 return LedgerResult("denied", "managed_schema_required")
-            if self._version(db)[1] == LEGACY_INTEGRATED_VERSION:
+            version = self._version(db)[1]
+            if version in {LEGACY_INTEGRATED_VERSION, EXPOSURE_INTEGRATED_VERSION}:
                 if [tuple(r) for r in db.execute("SELECT trust FROM integration_meta")] != [
                     (self._trust_digest,)
                 ]:
@@ -77,7 +84,9 @@ class PolicyLedger(CandidateLedger):
                 for statement in (*POLICY_SCHEMA, *EXTENSION):
                     db.execute(statement)
                 db.execute("INSERT INTO integration_meta VALUES(?)", (self._trust_digest,))
-            install(db)
+            if version != EXPOSURE_INTEGRATED_VERSION:
+                install(db)
+            install_scoped(db)
             db.execute(f"PRAGMA user_version={INTEGRATED_VERSION}")
             return LedgerResult("committed", "policy_schema_enabled")
 
@@ -773,7 +782,7 @@ class PolicyLedger(CandidateLedger):
         )
         if not lease.issued_at <= now < expiry:
             return
-        publish(db, key, enrollment, session, paired.digests, paired.members, now, expiry)
+        publish(db, key, enrollment, session, paired.digests, now, expiry)
 
     def review_reset(
         self, scope: PolicyScope, action: HoldReset, approval: ReviewApproval, proposer: str
@@ -902,6 +911,32 @@ class PolicyLedger(CandidateLedger):
 
         return self._write(write)
 
+    def _record_internal_exposure(
+        self,
+        db: sqlite3.Connection,
+        key: str,
+        intent: OrderIntent,
+        amount: Decimal,
+        proof: AdmissionProof,
+    ) -> None:
+        profile = get(db, proof.selected_profile, StrategyProfile)
+        if profile is None:
+            raise ValueError("Verified strategy profile required for internal exposure")
+        remember_internal(
+            db,
+            key,
+            ExposureMember(
+                schema_version=1,
+                obligation=intent.intent_id,
+                kind="reservation",
+                group=profile.group,
+                instrument_id=intent.instrument_id,
+                side="long" if intent.side == "buy" else "short",
+                quantity=intent.quantity,
+                risk=amount,
+            ),
+        )
+
     def reserve_policy(self, admission: PolicyAdmission) -> LedgerResult:
         try:
             admission = PolicyAdmission.model_validate(admission)
@@ -913,13 +948,68 @@ class PolicyLedger(CandidateLedger):
         )
         if result.reason == "preflight_invalidated":
             # Only a known, no-write predecessor change can be attempted again.
-            return self._reserve(
+            result = self._reserve(
                 admission.request,
                 require_managed=True,
                 admission=admission,
                 prepared=self._prepare_admission(admission),
             )
+            if result.reason == "preflight_invalidated":
+                return self._reserve(admission.request, require_managed=True, admission=admission)
         return result
+
+    def reserve_policy_batch(
+        self, admissions: tuple[PolicyAdmission, ...]
+    ) -> tuple[LedgerResult, ...]:
+        """Opt-in candidate with deterministic per-account outcomes in one commit."""
+
+        def refused(result: LedgerResult) -> tuple[LedgerResult, ...]:
+            return (result,) * len(admissions)
+
+        if not 1 <= len(admissions) <= 100:
+            return refused(LedgerResult("denied", "invalid_policy_batch_size"))
+        try:
+            checked = tuple(PolicyAdmission.model_validate(item) for item in admissions)
+        except ValueError:
+            return refused(LedgerResult("denied", "invalid_policy_admission"))
+        keys = tuple(_account_key(item.request.session.account) for item in checked)
+        if len(set(keys)) != len(keys):
+            return refused(LedgerResult("denied", "duplicate_policy_batch_account"))
+
+        outcomes: dict[int, LedgerResult] = {}
+
+        class BatchExpired(Exception):
+            pass
+
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            self._guard(db)
+
+            def order(index: int) -> tuple[str, str]:
+                key = keys[index]
+                row = db.execute("SELECT portfolio_id FROM accounts WHERE id=?", (key,)).fetchone()
+                return (str(row[0]) if row is not None else "", key)
+
+            for index in sorted(range(len(checked)), key=order):
+                item = checked[index]
+                outcomes[index] = self._reserve(
+                    item.request, require_managed=True, admission=item, transaction=db
+                )
+            now = utc_datetime(self._clock.now_utc())
+            if any(
+                item.intent is not None
+                and not item.intent.created_at <= now < item.intent.expires_at
+                for item in outcomes.values()
+            ):
+                raise BatchExpired
+            return LedgerResult("committed", "policy_batch_recorded")
+
+        try:
+            result = self._write(write)
+        except BatchExpired:
+            return refused(LedgerResult("busy", "policy_batch_expired"))
+        if result.status != "committed":
+            return refused(result)
+        return tuple(outcomes[index] for index in range(len(checked)))
 
     def retry_reconciled(
         self,
@@ -976,7 +1066,8 @@ class PolicyLedger(CandidateLedger):
                     update={"session": lease.session}
                 )
                 account_used, portfolio_used = _exposure(rows[0]).total, _exposure(rows[1]).total
-                gen = generation(db)
+                version = versions(db, key, budget.portfolio_id)
+                sources: list[str] = []
                 result, proof, _ = self._evaluate_admission(
                     db,
                     key,
@@ -986,11 +1077,16 @@ class PolicyLedger(CandidateLedger):
                     portfolio_used,
                     at,
                     lease,
-                    precompile=True,
+                    watcher_dependencies=sources,
                 )
                 if result is None or proof is None:
                     return None
-                return PreparedAdmission(gen, at, result, proof, account_used, portfolio_used)
+                health = tuple(
+                    (source, self.watcher.health_version(db, source)) for source in sources
+                )
+                return PreparedAdmission(
+                    version, health, at, result, proof, account_used, portfolio_used
+                )
         except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
             return None
 
@@ -1019,13 +1115,19 @@ class PolicyLedger(CandidateLedger):
                 lease,
             )
         if (
-            generation(db) != prepared.generation
+            versions(db, key, budget.portfolio_id) != prepared.versions
             or prepared.proof.request_digest != record_digest(admission)
             or prepared.proof.session != lease.session
             or not prepared.at <= at < prepared.proof.expires_at
             or (prepared.account_used, prepared.portfolio_used) != (account_used, portfolio_used)
         ):
             return None, None, "preflight_invalidated"
+        for source, previous in prepared.watcher_sources:
+            if (
+                not self.watcher.health_within(db, source, at)[0]
+                or self.watcher.health_version(db, source) != previous
+            ):
+                return None, None, "preflight_invalidated"
         return prepared.authorization, prepared.proof, "validated_discrete_profile"
 
     def _evaluate_admission(
@@ -1039,7 +1141,7 @@ class PolicyLedger(CandidateLedger):
         at: datetime,
         lease: SessionLease,
         *,
-        precompile: bool = False,
+        watcher_dependencies: list[str] | None = None,
     ) -> tuple[Authorization | None, AdmissionProof | None, str]:
         self._guard(db)
         enrolled = self._enrollment(db, key, at)
@@ -1059,22 +1161,18 @@ class PolicyLedger(CandidateLedger):
                 or checkpoint.latched
             )
         ):
-            if not precompile:
+            if watcher_dependencies is None:
                 self._hold(db, key, "stale_policy_or_checkpoint", at, admission.policy)
             return None, None, "stale_policy_or_checkpoint"
-        if precompile and (
-            projection[0].mode != "manual"
-            or any(
-                isinstance(rule.claim.check, NewsCheck)
-                for rule in (*projection[0].policy.provider, *projection[0].policy.internal)
-            )
-        ):
-            return None, None, "time_dependent_policy"
         deadline = projection[1]
-        for source in enrolled.watcher_sources if projection[0].mode != "manual" else ():
+        sources = enrolled.watcher_sources if projection[0].mode != "manual" else ()
+        if watcher_dependencies is not None:
+            watcher_dependencies.extend(sources)
+        for source in sources:
             healthy, expiry = self.watcher.health_within(db, source, at)
             if not healthy or expiry is None:
-                self._hold(db, key, "watcher_material_uncertainty", at, source)
+                if watcher_dependencies is None:
+                    self._hold(db, key, "watcher_material_uncertainty", at, source)
                 return None, None, "watcher_material_uncertainty"
             deadline = min(expiry, deadline)
         plan = authorize_integrated(
@@ -1091,10 +1189,11 @@ class PolicyLedger(CandidateLedger):
             lease,
             deadline,
         )
-        if not precompile and plan.reason in {
+        if watcher_dependencies is None and plan.reason in {
             "checkpoint_not_current",
             "mandatory_policy_unknown",
             "exposure_unreconciled",
+            "exposure_membership_conflict",
         }:
             self._hold(db, key, plan.reason, at, admission.checkpoint)
         return plan.authorization, plan.proof, plan.reason

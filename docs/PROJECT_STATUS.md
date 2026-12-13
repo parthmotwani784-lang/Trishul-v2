@@ -501,3 +501,42 @@ only that platform guard and retains the benchmark measurements.
 ## P6.6 acceptance and P6.6B authorization
 Owner accepted P6.6 offline optimization foundation only; PR13 head 14dad6d7e04d94e11758655a4ce2d06b7a7f3238, CI 49096350501 verified 410 tests each OS, merged 793826eb6f97cbb3e78250778a65c7d09efdad2d. Owner authorized P6.6B Performance Closure and Database Selection before P7. Performance gate remains open; no production backend selected. Preserve all prior safety gates, 11 firms/43 seed sources, 35 inactive sources, 146 unapproved observations, deferred Scrapling, manual/automatic/hybrid policies, independent protective authority and P3-D historical workstream.
 P6.6B precedes Guardian and supersedes previous next-phase ordering. Scoped versioning, incremental reconciliation, isolated PostgreSQL comparison and full concurrency benchmarks in CURRENT_TASK are mandatory.
+
+
+## 2026-12-13 Phase 6.6B offline performance closure delivery
+
+Branch `phase-066b-performance-closure` extends the accepted 410-test
+baseline at `5caac1cb4f3671bec8fe863d898fc9d32fb5dc6c`. The candidate
+ledger migration adds account/portfolio/policy admission versions and a
+separate exact record for internal-only reservations. Review now covers
+automatic/hybrid and time-dependent preflight, an opt-in atomic batch,
+scope and news-boundary races, migration, rollback and durable replay.
+The dependency lock, original research, and independent protective and
+production gates were preserved.
+
+Local binary-only offline acceptance passed 410 baseline and 414
+delivery tests. The final installed-wheel run passed all 415 tests
+with zero skips after adding v4 upgrade coverage. Final Ruff, strict
+mypy (Linux and Windows typing paths) and dependency, import-boundary,
+wheel and schema acceptance evidence accompany the draft. A 50,003-event
+rebuild matched the full oracle across four reopens and retained the
+independent reset.
+
+The [specification](specifications/PHASE_06_6B_PERFORMANCE_CLOSURE.md)
+and [raw results](research/PHASE_06_6B_PERFORMANCE.jsonl) record measured
+throughput, latency, contention, unknowns, migration, rollback and the
+threat model. In the full 100-worker shared direct burst, commit
+fraction rose from 12 to 113 of 1,200 eligible requests. Direct v5
+missed the contention and completion targets. Atomic batching committed
+1,200 of 1,200 and finished all 12 signals, with p95 4,209.79 ms against
+the 500 ms target. The disposable loopback-only PostgreSQL prototype used synthetic,
+password-authenticated roles. PostgreSQL 18.7
+verified exact NUMERIC, row locks, deadlock rollback, restart, durable
+idempotency and data restore. Trial binaries and cluster were removed.
+Measurements do not support a production backend selection. The
+draft PR carries the delivered commit and hosted workflow evidence.
+
+Next gate is independent owner review of Phase 6.6B. The pre-Phase-8
+performance gate, Phase 3-D, Scrapling, Guardian, Phase 8 and production
+authorization, signing and resilience remain separate. No merge or
+phase promotion occurred.
