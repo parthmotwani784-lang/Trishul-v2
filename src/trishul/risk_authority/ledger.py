@@ -20,11 +20,12 @@ from ..contracts.policy_integration import AdmissionProof, PolicyAdmission
 from ..contracts.risk import BudgetConfig, RiskRequest
 from ..contracts.types import canonical_bytes, decode_contract, exact_decimal, utc_datetime
 from ..ports.clock import Clock
-from .authorization import Authorization, authorize
+from .authorization import Authorization, PreparedAdmission, authorize
 from .eligibility import allocation_intent_id
 from .ledger_schema import (
     APPLICATION_ID,
     INTEGRATED_VERSION,
+    LEGACY_INTEGRATED_VERSION,
     MANAGED_SCHEMA,
     MANAGED_VERSION,
     SCHEMA,
@@ -120,7 +121,11 @@ class CandidateLedger:
         identity, version = cls._version(db)
         if identity == APPLICATION_ID and version == SCHEMA_VERSION:
             return
-        if identity == APPLICATION_ID and version in {MANAGED_VERSION, INTEGRATED_VERSION}:
+        if identity == APPLICATION_ID and version in {
+            MANAGED_VERSION,
+            LEGACY_INTEGRATED_VERSION,
+            INTEGRATED_VERSION,
+        }:
             count = db.execute(
                 "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN "
                 "('account_profiles', 'session_leases', 'legacy_signals')"
@@ -134,7 +139,11 @@ class CandidateLedger:
 
     @classmethod
     def _managed(cls, db: sqlite3.Connection) -> bool:
-        return cls._version(db)[1] in {MANAGED_VERSION, INTEGRATED_VERSION}
+        return cls._version(db)[1] in {
+            MANAGED_VERSION,
+            LEGACY_INTEGRATED_VERSION,
+            INTEGRATED_VERSION,
+        }
 
     def initialize(self) -> None:
         """Create only an empty candidate file. Existing formats are never upgraded."""
@@ -514,6 +523,7 @@ class CandidateLedger:
         portfolio_used: Decimal,
         at: datetime,
         lease: SessionLease,
+        prepared: PreparedAdmission | None = None,
     ) -> tuple[Authorization | None, AdmissionProof | None, str]:
         return None, None, "integrated_authority_unavailable"
 
@@ -523,6 +533,8 @@ class CandidateLedger:
         *,
         require_managed: bool,
         admission: PolicyAdmission | None = None,
+        prepared: PreparedAdmission | None = None,
+        admission_deadline: datetime | None = None,
     ) -> LedgerResult:
         try:
             request = RiskRequest.model_validate(request)
@@ -535,7 +547,7 @@ class CandidateLedger:
 
         def write(db: sqlite3.Connection) -> LedgerResult:
             managed = self._managed(db)
-            integrated = self._version(db)[1] == INTEGRATED_VERSION
+            integrated = self._version(db)[1] in {LEGACY_INTEGRATED_VERSION, INTEGRATED_VERSION}
             if admission is not None and not integrated:
                 return LedgerResult("denied", "integrated_schema_required")
             if require_managed and not managed:
@@ -600,8 +612,11 @@ class CandidateLedger:
                     _exposure(portfolio).total,
                     at,
                     lease,
+                    prepared,
                 )
                 if result is None or proof is None:
+                    if reason in {"preflight_invalidated", "reconciliation_pending"}:
+                        return LedgerResult("busy", reason)
                     return LedgerResult("denied", reason)
             else:
                 result = authorize(
@@ -616,7 +631,10 @@ class CandidateLedger:
             if commit is None:
                 return LedgerResult("denied", result.reason)
             intent = commit.intent
-            if not at <= utc_datetime(self._clock.now_utc()) < intent.expires_at:
+            observed = utc_datetime(self._clock.now_utc())
+            if admission_deadline is not None and observed >= admission_deadline:
+                return LedgerResult("denied", "reconciliation_retry_expired")
+            if not at <= observed < intent.expires_at:
                 return LedgerResult("denied", "stale_evidence")
             amount = commit.reservation.reserved_amount
             db.execute(

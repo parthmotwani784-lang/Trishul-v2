@@ -7,6 +7,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfoNotFoundError
 
 from ..contracts.accounts import SessionLease
+from ..contracts.checkpoint_rebuild import MAX_BATCH, RebuildCursor
+from ..contracts.identity import SessionIdentity
 from ..contracts.policy_integration import (
     AdmissionProof,
     Checkpoint,
@@ -25,13 +27,14 @@ from ..contracts.policy_integration import (
 )
 from ..contracts.risk import BudgetConfig
 from ..contracts.rule_evidence import Interval, ReviewApproval, record_digest
-from ..contracts.rule_policy import CaptureExcerpt, PolicyScope, SourceAuthority
+from ..contracts.rule_policy import CaptureExcerpt, NewsCheck, PolicyScope, SourceAuthority
 from ..contracts.types import Contract, decode_contract, utc_datetime
 from ..ports.clock import Clock
 from ..rule_evidence.policies import SCHEMA as POLICY_SCHEMA
 from ..rule_evidence.policies import _find
-from .authorization import Authorization
+from .authorization import Authorization, PreparedAdmission
 from .checkpoints import Projection, advance, boundary_token
+from .exposure_index import generation, install, publish
 from .integration_store import (
     EXTENSION,
     CoLocatedPolicyStore,
@@ -42,7 +45,7 @@ from .integration_store import (
     put,
 )
 from .ledger import CandidateLedger, LedgerResult, _account_key, _exposure
-from .ledger_schema import INTEGRATED_VERSION
+from .ledger_schema import INTEGRATED_VERSION, LEGACY_INTEGRATED_VERSION
 from .policy_checks import authorize_integrated, insufficient, paired_exposure
 
 MAX_REBUILD_EVENTS = 50000
@@ -65,9 +68,16 @@ class PolicyLedger(CandidateLedger):
                 return LedgerResult("replayed", "policy_schema_present")
             if not self._managed(db):
                 return LedgerResult("denied", "managed_schema_required")
-            for statement in (*POLICY_SCHEMA, *EXTENSION):
-                db.execute(statement)
-            db.execute("INSERT INTO integration_meta VALUES(?)", (self._trust_digest,))
+            if self._version(db)[1] == LEGACY_INTEGRATED_VERSION:
+                if [tuple(r) for r in db.execute("SELECT trust FROM integration_meta")] != [
+                    (self._trust_digest,)
+                ]:
+                    return LedgerResult("denied", "integrated_trust_configuration_mismatch")
+            else:
+                for statement in (*POLICY_SCHEMA, *EXTENSION):
+                    db.execute(statement)
+                db.execute("INSERT INTO integration_meta VALUES(?)", (self._trust_digest,))
+            install(db)
             db.execute(f"PRAGMA user_version={INTEGRATED_VERSION}")
             return LedgerResult("committed", "policy_schema_enabled")
 
@@ -404,6 +414,199 @@ class PolicyLedger(CandidateLedger):
         assert state is not None
         return state.model_copy(update={"predecessor": record_digest(prior) if prior else None})
 
+    @staticmethod
+    def _rebuild_cursor(db: sqlite3.Connection, key: str) -> RebuildCursor | None:
+        row = db.execute("SELECT cursor FROM risk_rebuilds WHERE account=?", (key,)).fetchone()
+        return get(db, row[0], RebuildCursor) if row else None
+
+    @staticmethod
+    def _remember_cursor(db: sqlite3.Connection, key: str, cursor: RebuildCursor) -> None:
+        db.execute(
+            """INSERT INTO risk_rebuilds VALUES(?,?) ON CONFLICT(account)
+               DO UPDATE SET cursor=excluded.cursor""",
+            (key, put(db, cursor)),
+        )
+
+    def _rebuild_descriptor(
+        self,
+        db: sqlite3.Connection,
+        scope: PolicyScope,
+        at: datetime,
+    ) -> tuple[Projection, RebuildCursor] | None:
+        key = _account_key(scope.binding.account)
+        enrolled = self._enrollment(db, key, at)
+        found = self._projection(db, enrolled, at) if enrolled and enrolled.scope == scope else None
+        tail = db.execute(
+            "SELECT sequence,digest FROM integration_events WHERE account=? ORDER BY sequence DESC LIMIT 1",
+            (key,),
+        ).fetchone()
+        if (
+            found is None
+            or enrolled is None
+            or tail is None
+            or found[0].policy.revision_digest is None
+        ):
+            return None
+        prior = self._read_checkpoint(db, key)
+        return found[0], RebuildCursor(
+            schema_version=1,
+            scope=scope,
+            enrollment=record_digest(enrolled),
+            policy=found[0].policy.revision_digest,
+            approval=found[0].approval,
+            original_checkpoint=record_digest(prior) if prior else None,
+            tail_sequence=tail[0],
+            tail_event=tail[1],
+            sequence=0,
+            checkpoint=None,
+            predecessor=None,
+            created_at=at,
+        )
+
+    @staticmethod
+    def _rebuild_matches(old: RebuildCursor, current: RebuildCursor) -> bool:
+        return (
+            old.scope,
+            old.enrollment,
+            old.policy,
+            old.approval,
+            old.original_checkpoint,
+            old.tail_sequence,
+            old.tail_event,
+        ) == (
+            current.scope,
+            current.enrollment,
+            current.policy,
+            current.approval,
+            current.original_checkpoint,
+            current.tail_sequence,
+            current.tail_event,
+        )
+
+    def begin_checkpoint_rebuild(self, scope: PolicyScope) -> LedgerResult:
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            self._guard(db)
+            at = utc_datetime(self._clock.now_utc())
+            key = _account_key(scope.binding.account)
+            descriptor = self._rebuild_descriptor(db, scope, at)
+            if descriptor is None:
+                return LedgerResult("denied", "rebuild_policy_unavailable")
+            _, cursor = descriptor
+            old = self._rebuild_cursor(db, key)
+            if old is not None:
+                if self._rebuild_matches(old, cursor):
+                    return LedgerResult("replayed", "rebuild_already_started")
+                cursor = cursor.model_copy(update={"predecessor": record_digest(old)})
+            self._remember_cursor(db, key, cursor)
+            return LedgerResult("committed", "rebuild_started")
+
+        return self._write(write)
+
+    def step_checkpoint_rebuild(self, scope: PolicyScope, *, limit: int = 256) -> LedgerResult:
+        if type(limit) is not int or not 1 <= limit <= MAX_BATCH:
+            return LedgerResult("denied", "invalid_rebuild_batch")
+
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            self._guard(db)
+            at = utc_datetime(self._clock.now_utc())
+            key = _account_key(scope.binding.account)
+            cursor = self._rebuild_cursor(db, key)
+            descriptor = self._rebuild_descriptor(db, scope, at)
+            if (
+                cursor is None
+                or descriptor is None
+                or not self._rebuild_matches(cursor, descriptor[1])
+            ):
+                return LedgerResult("conflict", "rebuild_predecessor_changed")
+            if at < cursor.created_at:
+                return LedgerResult("denied", "rebuild_clock_regressed")
+            if cursor.sequence == cursor.tail_sequence:
+                return LedgerResult("replayed", "rebuild_ready_for_review")
+            state = get(db, cursor.checkpoint, Checkpoint) if cursor.checkpoint else None
+            if cursor.sequence and (
+                state is None or state.latest.observation.sequence != cursor.sequence
+            ):
+                raise ValueError("Rebuild cursor lost its verified prefix")
+            prior = self._read_checkpoint(db, key)
+            rows = db.execute(
+                """SELECT sequence,digest FROM integration_events WHERE account=? AND sequence>?
+                   AND sequence<=? ORDER BY sequence LIMIT ?""",
+                (key, cursor.sequence, cursor.tail_sequence, limit),
+            ).fetchall()
+            if not rows:
+                return LedgerResult("denied", "rebuild_noncontiguous")
+            try:
+                for seq, digest in rows:
+                    event = get(db, digest, EquityEvent)
+                    if (
+                        event is None
+                        or event.observation.sequence != seq
+                        or event.feed != self.trust.checkpoint_actor
+                        or event.observation.received_at > at
+                    ):
+                        raise ValueError("Rebuild observed unverified event")
+                    state = advance(
+                        descriptor[0], event, state, carry_latch=prior is not None and prior.latched
+                    )
+            except ValueError, OverflowError, ZoneInfoNotFoundError:
+                self._hold(db, key, "rebuild_checkpoint_unavailable", at, None)
+                return LedgerResult("denied", "rebuild_checkpoint_unavailable")
+            assert state is not None
+            sequence = state.latest.observation.sequence
+            if sequence == cursor.tail_sequence and state.event_digest != cursor.tail_event:
+                raise ValueError("Rebuild tail differs from pinned lineage")
+            final_state = (
+                state.model_copy(update={"predecessor": cursor.original_checkpoint})
+                if sequence == cursor.tail_sequence
+                else state
+            )
+            updated = cursor.model_copy(
+                update={
+                    "sequence": sequence,
+                    "checkpoint": put(db, final_state),
+                    "predecessor": record_digest(cursor),
+                    "created_at": at,
+                }
+            )
+            self._remember_cursor(db, key, updated)
+            return LedgerResult(
+                "committed",
+                "rebuild_ready_for_review"
+                if sequence == cursor.tail_sequence
+                else "rebuild_progress",
+            )
+
+        return self._write(write)
+
+    def _rebuilt(
+        self,
+        db: sqlite3.Connection,
+        scope: PolicyScope,
+        at: datetime,
+        projection: Projection,
+    ) -> Checkpoint | None:
+        key = _account_key(scope.binding.account)
+        cursor = self._rebuild_cursor(db, key)
+        if cursor is None:
+            return self._reconstruct(db, key, projection, at)
+        descriptor = self._rebuild_descriptor(db, scope, at)
+        if (
+            descriptor is None
+            or not self._rebuild_matches(cursor, descriptor[1])
+            or at < cursor.created_at
+            or cursor.sequence != cursor.tail_sequence
+            or cursor.checkpoint is None
+        ):
+            return None
+        state = get(db, cursor.checkpoint, Checkpoint)
+        if (
+            state is None
+            or state.event_digest != cursor.tail_event
+            or state.policy_digest != cursor.policy
+        ):
+            raise ValueError("Finished rebuild does not match its evidence")
+        return state
+
     def preview_checkpoint_rebuild(self, scope: PolicyScope) -> Checkpoint | None:
         try:
             with self._connect() as db:
@@ -415,7 +618,7 @@ class PolicyLedger(CandidateLedger):
                 if enrollment is None or enrollment.scope != scope:
                     return None
                 projection = self._projection(db, enrollment, at)
-                return self._reconstruct(db, key, projection[0], at) if projection else None
+                return self._rebuilt(db, scope, at, projection[0]) if projection else None
         except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
             return None
 
@@ -431,13 +634,16 @@ class PolicyLedger(CandidateLedger):
             if enrolled is None or enrolled.scope != scope or projection is None:
                 return LedgerResult("denied", "rebuild_policy_unavailable")
             try:
-                state = self._reconstruct(db, key, projection[0], at)
+                state = self._rebuilt(db, scope, at, projection[0])
             except ValueError, OverflowError, ZoneInfoNotFoundError:
                 self._hold(db, key, "rebuild_checkpoint_unavailable", at, None)
                 return LedgerResult("denied", "rebuild_checkpoint_unavailable")
+            if state is None:
+                return LedgerResult("denied", "checkpoint_rebuild_incomplete")
             if not self._review(db, state, record_digest(scope), approval, proposer, at):
                 return LedgerResult("denied", "checkpoint_rebuild_unreviewed")
             self._save_checkpoint(db, key, state)
+            db.execute("DELETE FROM risk_rebuilds WHERE account=?", (key,))
             self._hold(db, key, "checkpoint_reconciled_requires_reset", at, record_digest(state))
             return LedgerResult("committed", "checkpoint_reconciled_requires_reset")
 
@@ -522,6 +728,7 @@ class PolicyLedger(CandidateLedger):
                 if previous is None:
                     raise ValueError("Exposure history is unavailable")
                 if prior[1] == digest:
+                    self._refresh_exposure(db, key, enrollment, item.session, lease[0], at)
                     return LedgerResult("replayed", "same_exposure_feed")
                 if (
                     item.sequence <= prior[0]
@@ -536,9 +743,37 @@ class PolicyLedger(CandidateLedger):
                    DO UPDATE SET sequence=excluded.sequence,digest=excluded.digest""",
                 (key, item.feed, item.sequence, digest),
             )
+            self._refresh_exposure(db, key, enrollment, item.session, lease[0], at)
             return LedgerResult("committed", "exposure_evidence_recorded")
 
         return self._write(write)
+
+    def _refresh_exposure(
+        self,
+        db: sqlite3.Connection,
+        key: str,
+        enrollment: Enrollment,
+        session: SessionIdentity,
+        lease: SessionLease,
+        now: datetime,
+    ) -> None:
+        rows = db.execute(
+            "SELECT sequence FROM integration_feeds WHERE account=? ORDER BY feed",
+            (key,),
+        ).fetchall()
+        if len(rows) != 2 or rows[0][0] != rows[1][0]:
+            return
+        paired = paired_exposure(db, key, enrollment, session, now)
+        if paired is None:
+            db.execute("UPDATE verified_exposure SET state='scope' WHERE account=?", (key,))
+            self._hold(db, key, "exposure_unreconciled", now, None)
+            return
+        expiry = min(
+            paired.expires_at, lease.claim.expires_at, enrollment.effective.end or paired.expires_at
+        )
+        if not lease.issued_at <= now < expiry:
+            return
+        publish(db, key, enrollment, session, paired.digests, paired.members, now, expiry)
 
     def review_reset(
         self, scope: PolicyScope, action: HoldReset, approval: ReviewApproval, proposer: str
@@ -667,6 +902,98 @@ class PolicyLedger(CandidateLedger):
 
         return self._write(write)
 
+    def reserve_policy(self, admission: PolicyAdmission) -> LedgerResult:
+        try:
+            admission = PolicyAdmission.model_validate(admission)
+        except ValueError:
+            return LedgerResult("denied", "invalid_policy_admission")
+        prepared = self._prepare_admission(admission)
+        result = self._reserve(
+            admission.request, require_managed=True, admission=admission, prepared=prepared
+        )
+        if result.reason == "preflight_invalidated":
+            # Only a known, no-write predecessor change can be attempted again.
+            return self._reserve(
+                admission.request,
+                require_managed=True,
+                admission=admission,
+                prepared=self._prepare_admission(admission),
+            )
+        return result
+
+    def retry_reconciled(
+        self,
+        previous: PolicyAdmission,
+        outcome: LedgerResult,
+        refreshed: PolicyAdmission,
+        *,
+        deadline: datetime,
+    ) -> LedgerResult:
+        """One explicitly supplied fresh reconciliation attempt after a known refusal."""
+        try:
+            previous = PolicyAdmission.model_validate(previous)
+            refreshed = PolicyAdmission.model_validate(refreshed)
+            deadline = utc_datetime(deadline)
+        except ValueError:
+            return LedgerResult("denied", "invalid_reconciliation_retry")
+        if (
+            outcome.status != "busy"
+            or outcome.reason not in {"reconciliation_pending", "preflight_invalidated"}
+            or refreshed.request != previous.request
+            or refreshed.enrollment != previous.enrollment
+            or refreshed.policy != previous.policy
+            or refreshed.checkpoint != previous.checkpoint
+            or refreshed.frame != previous.frame
+            or refreshed.profiles != previous.profiles
+            or (refreshed.registry, refreshed.reconciliation)
+            == (previous.registry, previous.reconciliation)
+            or not utc_datetime(self._clock.now_utc()) < deadline <= refreshed.request.expires_at
+        ):
+            return LedgerResult("denied", "reconciliation_retry_not_authorized")
+        return self._reserve(
+            refreshed.request,
+            require_managed=True,
+            admission=refreshed,
+            prepared=self._prepare_admission(refreshed),
+            admission_deadline=deadline,
+        )
+
+    def _prepare_admission(self, admission: PolicyAdmission) -> PreparedAdmission | None:
+        request = admission.request
+        try:
+            with self._connect() as db, localcontext(Context(prec=512)):
+                db.execute("BEGIN")
+                self._guard(db)
+                key = _account_key(request.session.account)
+                if self._stored_digest(db, key, request.intent_id) is not None:
+                    return None
+                rows = self._budget_rows(db, key)
+                at = utc_datetime(self._clock.now_utc())
+                lease, _ = self._managed_eligibility(db, key, request, at)
+                if rows is None or lease is None:
+                    return None
+                budget = decode_contract(BudgetConfig, rows[0]["config"]).model_copy(
+                    update={"session": lease.session}
+                )
+                account_used, portfolio_used = _exposure(rows[0]).total, _exposure(rows[1]).total
+                gen = generation(db)
+                result, proof, _ = self._evaluate_admission(
+                    db,
+                    key,
+                    admission,
+                    budget,
+                    account_used,
+                    portfolio_used,
+                    at,
+                    lease,
+                    precompile=True,
+                )
+                if result is None or proof is None:
+                    return None
+                return PreparedAdmission(gen, at, result, proof, account_used, portfolio_used)
+        except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
+            return None
+
     def _integrated_authorization(
         self,
         db: sqlite3.Connection,
@@ -677,6 +1004,42 @@ class PolicyLedger(CandidateLedger):
         portfolio_used: Decimal,
         at: datetime,
         lease: SessionLease,
+        prepared: PreparedAdmission | None = None,
+    ) -> tuple[Authorization | None, AdmissionProof | None, str]:
+        self._guard(db)
+        if prepared is None:
+            return self._evaluate_admission(
+                db,
+                key,
+                admission,
+                budget,
+                account_used,
+                portfolio_used,
+                at,
+                lease,
+            )
+        if (
+            generation(db) != prepared.generation
+            or prepared.proof.request_digest != record_digest(admission)
+            or prepared.proof.session != lease.session
+            or not prepared.at <= at < prepared.proof.expires_at
+            or (prepared.account_used, prepared.portfolio_used) != (account_used, portfolio_used)
+        ):
+            return None, None, "preflight_invalidated"
+        return prepared.authorization, prepared.proof, "validated_discrete_profile"
+
+    def _evaluate_admission(
+        self,
+        db: sqlite3.Connection,
+        key: str,
+        admission: PolicyAdmission,
+        budget: BudgetConfig,
+        account_used: Decimal,
+        portfolio_used: Decimal,
+        at: datetime,
+        lease: SessionLease,
+        *,
+        precompile: bool = False,
     ) -> tuple[Authorization | None, AdmissionProof | None, str]:
         self._guard(db)
         enrolled = self._enrollment(db, key, at)
@@ -696,8 +1059,17 @@ class PolicyLedger(CandidateLedger):
                 or checkpoint.latched
             )
         ):
-            self._hold(db, key, "stale_policy_or_checkpoint", at, admission.policy)
+            if not precompile:
+                self._hold(db, key, "stale_policy_or_checkpoint", at, admission.policy)
             return None, None, "stale_policy_or_checkpoint"
+        if precompile and (
+            projection[0].mode != "manual"
+            or any(
+                isinstance(rule.claim.check, NewsCheck)
+                for rule in (*projection[0].policy.provider, *projection[0].policy.internal)
+            )
+        ):
+            return None, None, "time_dependent_policy"
         deadline = projection[1]
         for source in enrolled.watcher_sources if projection[0].mode != "manual" else ():
             healthy, expiry = self.watcher.health_within(db, source, at)
@@ -719,7 +1091,7 @@ class PolicyLedger(CandidateLedger):
             lease,
             deadline,
         )
-        if plan.reason in {
+        if not precompile and plan.reason in {
             "checkpoint_not_current",
             "mandatory_policy_unknown",
             "exposure_unreconciled",

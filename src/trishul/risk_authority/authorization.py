@@ -9,6 +9,7 @@ from typing import Literal
 from ..contracts.decision import RiskDecision
 from ..contracts.events import EventEnvelope, ReservationCommit
 from ..contracts.execution import OrderIntent, RiskReservation
+from ..contracts.policy_integration import AdmissionProof
 from ..contracts.risk import BudgetConfig, RiskRequest
 from ..contracts.types import canonical_bytes, classify_window
 from ..firm_intelligence import FirmEvaluation, evaluate
@@ -34,6 +35,16 @@ Reason = Literal[
 class Authorization:
     commit: ReservationCommit | None
     reason: Reason
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedAdmission:
+    generation: int
+    at: datetime
+    authorization: Authorization
+    proof: AdmissionProof
+    account_used: Decimal
+    portfolio_used: Decimal
 
 
 def authorize(

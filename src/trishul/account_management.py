@@ -4,8 +4,8 @@ from collections import Counter
 from collections.abc import Iterable
 from concurrent.futures import Future
 from dataclasses import dataclass
-from queue import Full, Queue
-from threading import Lock, Thread
+from queue import Empty, Full, Queue
+from threading import Event, Lock, Thread
 from time import perf_counter_ns
 from types import TracebackType
 from typing import Protocol
@@ -144,3 +144,87 @@ class SerializedWriter:
         if first_close:
             self._queue.put(None)
         self._thread.join()
+
+
+@dataclass(frozen=True, slots=True)
+class _PolicyJob:
+    admission: PolicyAdmission
+    enqueued: int
+    deadline: int
+    result: Future[TimedReservation]
+
+
+class BoundedPolicyWriter:
+    """Opt-in offline single writer. A timed-out started job has an unknown outcome."""
+
+    def __init__(self, writer: IntegratedWriter, *, capacity: int) -> None:
+        if type(capacity) is not int or not 1 <= capacity <= 1024:
+            raise ValueError("Expected finite policy queue capacity")
+        self._writer = writer
+        self._queue: Queue[_PolicyJob] = Queue(maxsize=capacity)
+        self._gate = Lock()
+        self._stop = Event()
+        self._thread = Thread(target=self._run, name="offline-policy-writer", daemon=True)
+        self._thread.start()
+
+    @staticmethod
+    def _deadline(timeout_seconds: float) -> int:
+        if not 0 < timeout_seconds <= 5:
+            raise ValueError("Expected a bounded positive wait up to five seconds")
+        return perf_counter_ns() + int(timeout_seconds * 1_000_000_000)
+
+    def reserve_policy(self, admission: PolicyAdmission) -> LedgerResult:
+        return self.timed_reserve(admission, timeout_seconds=1).result
+
+    def timed_reserve(
+        self,
+        admission: PolicyAdmission,
+        *,
+        timeout_seconds: float,
+    ) -> TimedReservation:
+        end = self._deadline(timeout_seconds)
+        future: Future[TimedReservation] = Future()
+        with self._gate:
+            if self._stop.is_set() or not self._thread.is_alive():
+                return TimedReservation(LedgerResult("denied", "policy_writer_unavailable"), 0, 0)
+            try:
+                self._queue.put_nowait(_PolicyJob(admission, perf_counter_ns(), end, future))
+            except Full:
+                return TimedReservation(LedgerResult("busy", "policy_writer_queue_full"), 0, 0)
+        try:
+            return future.result(timeout=max(0, (end - perf_counter_ns()) / 1_000_000_000))
+        except TimeoutError:
+            if future.cancel():
+                return TimedReservation(LedgerResult("busy", "policy_writer_queue_expired"), 0, 0)
+            if future.done():
+                return future.result(timeout=0)
+            return TimedReservation(LedgerResult("unknown", "reconcile_started_policy_job"), 0, 0)
+
+    def _run(self) -> None:
+        while True:
+            try:
+                item = self._queue.get(timeout=0.05)
+            except Empty:
+                if self._stop.is_set():
+                    return
+                continue
+            if not item.result.set_running_or_notify_cancel():
+                continue
+            started = perf_counter_ns()
+            if started >= item.deadline or self._stop.is_set():
+                outcome = LedgerResult("busy", "policy_writer_queue_expired")
+            else:
+                try:
+                    outcome = self._writer.reserve_policy(item.admission)
+                except Exception:
+                    outcome = LedgerResult("unknown", "policy_writer_failed")
+            item.result.set_result(
+                TimedReservation(outcome, started - item.enqueued, perf_counter_ns() - started)
+            )
+
+    def close(self, *, timeout_seconds: float = 1) -> bool:
+        self._deadline(timeout_seconds)
+        with self._gate:
+            self._stop.set()
+        self._thread.join(timeout=timeout_seconds)
+        return not self._thread.is_alive()
