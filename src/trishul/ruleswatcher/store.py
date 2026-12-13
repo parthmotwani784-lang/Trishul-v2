@@ -11,6 +11,7 @@ from typing import Literal
 
 from ..contracts.rule_evidence import ActorScope, record_digest
 from ..contracts.ruleswatcher import (
+    AffectedBinding,
     Budget,
     CaptureRecord,
     ChangeSet,
@@ -26,9 +27,9 @@ from ..contracts.ruleswatcher import (
 from ..contracts.types import Contract, canonical_bytes, decode_contract, utc_datetime
 from ..ports.clock import Clock
 from ..rule_evidence.store import EvidenceStore, _commit, _stamp
-from .content import Document, Extracted, checked_extraction, inert_document
+from .content import Document, Extracted, checked_extraction, discovery_links, inert_document
 from .registry import physical_key, reviewed_url
-from .transport import Validator, address
+from .transport import MAX_DECODED, Retrieved, Validator, address, permit_url
 
 QUEUE_MAX = 256
 ATTEMPTS_PER_SLOT = 3
@@ -94,6 +95,28 @@ DEFAULT_BUDGET = Budget(
     extracts_per_day=20,
     tokens_per_day=0,
     currency_microunits_per_day=0,
+)
+
+
+RECEIPT_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS watch_runs (
+        id INTEGER PRIMARY KEY, lease TEXT NOT NULL, fence INTEGER NOT NULL,
+        source TEXT NOT NULL, previous TEXT, representation TEXT, opened TEXT NOT NULL
+    ) STRICT""",
+    "CREATE INDEX IF NOT EXISTS watch_runs_lease ON watch_runs(lease,id)",
+    """CREATE TABLE IF NOT EXISTS watch_permits (
+        id INTEGER PRIMARY KEY, run INTEGER NOT NULL REFERENCES watch_runs(id),
+        url TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0
+    ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS watch_responses (
+        id INTEGER PRIMARY KEY, run INTEGER NOT NULL REFERENCES watch_runs(id),
+        route TEXT NOT NULL, status INTEGER NOT NULL, raw TEXT, etag TEXT, modified TEXT,
+        sent_etag TEXT, sent_modified TEXT, format TEXT NOT NULL, discovery_body BLOB
+    ) STRICT""",
+    """CREATE TABLE IF NOT EXISTS watch_receipt_captures (
+        capture TEXT PRIMARY KEY REFERENCES watch_captures(digest),
+        run INTEGER NOT NULL UNIQUE REFERENCES watch_runs(id)
+    ) STRICT""",
 )
 
 
@@ -185,10 +208,12 @@ class WatchStore(EvidenceStore):
         actors: tuple[ActorScope, ...] = (),
         *,
         budget: Budget = DEFAULT_BUDGET,
+        format_attestations: tuple[tuple[str, str, str], ...] = (),
         busy_ms: int = 200,
     ):
         super().__init__(path, clock, actors, busy_ms=busy_ms)
         self.budget = Budget.model_validate(budget)
+        self._formats = frozenset(format_attestations)
 
     @staticmethod
     def _check_watch(db: sqlite3.Connection) -> None:
@@ -208,6 +233,8 @@ class WatchStore(EvidenceStore):
                 db.execute("INSERT INTO watch_config VALUES(?)", (record_digest(self.budget),))
             self._check_watch(db)
             self._check_budget_config(db)
+            for statement in RECEIPT_SCHEMA:
+                db.execute(statement)
             _commit(db)
 
     def _check_budget_config(self, db: sqlite3.Connection) -> None:
@@ -342,6 +369,20 @@ class WatchStore(EvidenceStore):
             or not source.enabled
             or source.rights == "blocked"
             or not source.effective.covers(now)
+        ):
+            return None
+        approved = db.execute(
+            "SELECT digest FROM watch_reviews WHERE line=? ORDER BY seq DESC LIMIT 1",
+            ("source:" + source.source_id,),
+        ).fetchone()
+        decision = _read(db, approved[0], WatchDecision) if approved is not None else None
+        if (
+            decision is None
+            or decision.review.action != "register"
+            or decision.review.subject != digest
+            or decision.review.predecessor != source.predecessor
+            or decision.decided_at > now
+            or not self._authorized(decision.review, source.scope.policy_scope, decision.decided_at)
         ):
             return None
         return source
@@ -489,7 +530,14 @@ class WatchStore(EvidenceStore):
         ).fetchone()
         return day, attempts, extracts, tokens, money
 
-    def request_permit(self, lease: Lease, host: str) -> Permit:
+    def request_permit(
+        self,
+        lease: Lease,
+        host: str,
+        *,
+        run: int | None = None,
+        target_url: str | None = None,
+    ) -> Permit:
         with self._txn() as (db, now):
             src = self._source(db, lease.source, now)
             if (
@@ -498,6 +546,12 @@ class WatchStore(EvidenceStore):
                 or host not in {rule.host for rule in src.destinations}
             ):
                 return Permit("denied")
+            if run is not None:
+                if target_url is None or permit_url(target_url, src.destinations).host != host:
+                    raise ValueError("Permit destination mismatch")
+                self._current_run(db, lease, run)
+            elif target_url is not None:
+                raise ValueError("Destination permit requires an active run")
             foreign = db.execute(
                 "SELECT 1 FROM watch_jobs WHERE state='leased' AND until>? AND host=? AND key!=?",
                 (_stamp(now), host, lease.key),
@@ -526,6 +580,8 @@ class WatchStore(EvidenceStore):
                    DO UPDATE SET last_start=excluded.last_start,lease_key=excluded.lease_key""",
                 (host, _stamp(now), lease.key),
             )
+            if run is not None:
+                db.execute("INSERT INTO watch_permits(run,url) VALUES(?,?)", (run, target_url))
             return Permit("granted")
 
     def extraction_permit(self, lease: Lease, *, tokens: int = 0, money: int = 0) -> bool:
@@ -555,33 +611,164 @@ class WatchStore(EvidenceStore):
             ).fetchone()
             return (row[0], row[1], row[2], row[3]) if row else (0, 0, 0, 0)
 
+    @staticmethod
+    def _checkpoint(db: sqlite3.Connection, source: str) -> Checkpoint:
+        row = db.execute(
+            """SELECT last_capture,evidence_capture,etag,modified,final_url
+               FROM watch_health WHERE source=?""",
+            (source,),
+        ).fetchone()
+        if row is None:
+            return Checkpoint(None, None, None, None, Validator(), None)
+        body = _read(db, row[1], CaptureRecord) if row[1] is not None else None
+        if row[1] is not None and (body is None or body.source_digest != source):
+            raise ValueError("Invalid retained checkpoint")
+        proven = (
+            row[1] is not None
+            and db.execute(
+                "SELECT 1 FROM watch_receipt_captures WHERE capture=?",
+                (row[1],),
+            ).fetchone()
+            is not None
+        )
+        return Checkpoint(
+            row[0],
+            row[1],
+            body.raw_sha256 if body and proven else None,
+            body.semantic_sha256 if body and proven else None,
+            Validator(row[2], row[3]) if proven else Validator(),
+            row[4] if proven else None,
+        )
+
     def checkpoint(self, lease: Lease) -> Checkpoint:
         with self._txn(readonly=True) as (db, now):
             if not self._valid(db, lease, now):
                 raise ValueError("Watcher lease lost")
-            row = db.execute(
-                """SELECT last_capture,evidence_capture,etag,modified,final_url
-                   FROM watch_health WHERE source=?""",
-                (lease.source,),
-            ).fetchone()
-            if row is None:
-                return Checkpoint(None, None, None, None, Validator(), None)
-            body = _read(db, row[1], CaptureRecord) if row[1] is not None else None
-            return Checkpoint(
-                row[0],
-                row[1],
-                body.raw_sha256 if body else None,
-                body.semantic_sha256 if body else None,
-                Validator(row[2], row[3]),
-                row[4],
-            )
+            return self._checkpoint(db, lease.source)
 
-    def finish(self, lease: Lease, work: Completed) -> str:
+    def begin_run(self, lease: Lease) -> tuple[int, Checkpoint]:
+        with self._txn() as (db, now):
+            if self._source(db, lease.source, now) is None or not self._valid(db, lease, now):
+                raise ValueError("Watcher lease lost")
+            prior = self._checkpoint(db, lease.source)
+            row = db.execute(
+                """INSERT INTO watch_runs(lease,fence,source,previous,representation,opened)
+                   VALUES(?,?,?,?,?,?) RETURNING id""",
+                (
+                    lease.key,
+                    lease.fence,
+                    lease.source,
+                    prior.last_capture,
+                    prior.evidence_capture,
+                    _stamp(now),
+                ),
+            ).fetchone()
+            return int(row[0]), prior
+
+    @staticmethod
+    def _current_run(
+        db: sqlite3.Connection, lease: Lease, run: int
+    ) -> tuple[str | None, str | None, str]:
+        record = db.execute(
+            "SELECT id,fence,source,previous,representation,opened FROM watch_runs WHERE lease=? ORDER BY id DESC LIMIT 1",
+            (lease.key,),
+        ).fetchone()
+        if record is None or tuple(record[:3]) != (run, lease.fence, lease.source):
+            raise ValueError("Capture run has been replaced")
+        return record[3], record[4], record[5]
+
+    def note_response(self, lease: Lease, run: int, received: Retrieved, format_: str) -> None:
         with self._txn() as (db, now):
             source = self._source(db, lease.source, now)
             if source is None or not self._valid(db, lease, now):
                 raise ValueError("Watcher lease lost")
+            self._current_run(db, lease, run)
+            permits = db.execute(
+                "SELECT id,url FROM watch_permits WHERE run=? AND used=0 ORDER BY id",
+                (run,),
+            ).fetchall()
+            if (
+                not received.chain
+                or len(received.chain) > 3
+                or len(set(received.chain)) != len(received.chain)
+                or tuple(row[1] for row in permits) != received.chain
+                or received.url != received.chain[-1]
+                or any(permit_url(url, source.destinations).url != url for url in received.chain)
+                or received.status not in {200, 304}
+                or (received.content is None) != (received.status == 304)
+                or (received.content is not None and len(received.content) > MAX_DECODED)
+            ):
+                raise ValueError("Receipt does not match ordered approved hop permits")
+            prior = self._checkpoint(db, lease.source)
+            if received.status == 304 and (
+                prior.url != received.url
+                or prior.raw_sha256 is None
+                or prior.validator != received.sent
+                or not (received.sent.etag or received.sent.modified)
+                or (
+                    received.validator.etag is not None
+                    and received.validator.etag != received.sent.etag
+                )
+                or (
+                    received.validator.modified is not None
+                    and received.validator.modified != received.sent.modified
+                )
+            ):
+                raise ValueError("304 is not bound to the exact retained representation")
+            raw = (
+                sha256(received.content).hexdigest()
+                if received.content is not None and source.rights == "synthetic_bytes"
+                else None
+            )
+            db.execute(
+                """INSERT INTO watch_responses(run,route,status,raw,etag,modified,sent_etag,sent_modified,format,discovery_body)
+                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    run,
+                    "\n".join(received.chain),
+                    received.status,
+                    raw,
+                    received.validator.etag,
+                    received.validator.modified,
+                    received.sent.etag,
+                    received.sent.modified,
+                    format_,
+                    received.content
+                    if lease.task == "discover" and source.rights == "synthetic_bytes"
+                    else None,
+                ),
+            )
+            db.execute("UPDATE watch_permits SET used=1 WHERE run=?", (run,))
+
+    def format_supported(self, format_: str, raw: bytes, parsed: bytes) -> bool:
+        return (format_, sha256(raw).hexdigest(), sha256(parsed).hexdigest()) in self._formats
+
+    def affected_bindings(
+        self,
+        source: Source,
+        fixture: tuple[AffectedBinding, ...],
+    ) -> tuple[AffectedBinding, ...]:
+        return tuple(item for item in fixture if item.policy_scope == source.scope.policy_scope)
+
+    def finish(self, lease: Lease, work: Completed, run: int) -> str:
+        with self._txn() as (db, now):
+            source = self._source(db, lease.source, now)
+            if source is None or not self._valid(db, lease, now):
+                raise ValueError("Watcher lease lost")
+            previous, representation, opened = self._current_run(db, lease, run)
+            committed = self._checkpoint(db, lease.source)
             capture = CaptureRecord.model_validate(work.capture)
+            if (
+                previous != committed.last_capture
+                or representation != committed.evidence_capture
+                or capture.previous_capture != representation
+                or capture.observed_at < utc_datetime(opened)
+            ):
+                raise ValueError("Capture predecessor or chronology changed")
+            prev = _read(db, previous, CaptureRecord) if previous else None
+            if prev is not None and capture.observed_at < prev.observed_at:
+                raise ValueError("Capture time regressed")
+            self._validate_receipts(db, source, lease, work, run, committed)
             if (
                 capture.source_digest != lease.source
                 or capture.slot_key != lease.key
@@ -596,6 +783,7 @@ class WatchStore(EvidenceStore):
                 "INSERT INTO watch_captures VALUES(?,?,?,?)",
                 (digest, work.body, work.document, "\n".join(work.route)),
             )
+            db.execute("INSERT INTO watch_receipt_captures VALUES(?,?)", (digest, run))
             if work.change is not None:
                 self._record_proposal(db, work.change)
             for item in work.discoveries:
@@ -641,7 +829,82 @@ class WatchStore(EvidenceStore):
             return digest
 
     @staticmethod
-    def _validate_capture(work: Completed, source: Source, digest: str) -> None:
+    def _validate_receipts(
+        db: sqlite3.Connection,
+        source: Source,
+        lease: Lease,
+        work: Completed,
+        run: int,
+        prior: Checkpoint,
+    ) -> None:
+        capture = work.capture
+        success = capture.result in {"changed", "noise", "unchanged", "not_modified", "discovered"}
+        if not success:
+            if work.route or work.body is not None or work.change is not None or work.discoveries:
+                raise ValueError("A failed receipt cannot carry content or publish discoveries")
+            return
+        rows = db.execute(
+            "SELECT route,status,raw,etag,modified,format,discovery_body FROM watch_responses WHERE run=? ORDER BY id",
+            (run,),
+        ).fetchall()
+        if not rows or tuple(url for row in rows for url in row[0].splitlines()) != work.route:
+            raise ValueError("Missing or reordered verified destination chain")
+        end = rows[-1]
+        if end[1] != capture.status_code or work.route[-1] != capture.final_url:
+            raise ValueError("Capture does not match recorded response")
+        if work.route[0] != source.url:
+            raise ValueError("First destination differs from reviewed source")
+        if capture.result == "discovered":
+            if lease.task != "discover" or len(rows) > 8:
+                raise ValueError("Discovery receipts do not match scheduled task")
+            allowed = {source.url}
+            derived = {}
+            hosts = frozenset(rule.host for rule in source.destinations)
+            for route, status, raw, _, _, format_, body in rows:
+                chain = route.splitlines()
+                if (
+                    status != 200
+                    or chain[0] not in allowed
+                    or body is None
+                    or sha256(body).hexdigest() != raw
+                    or format_ not in {"html", "text", "sitemap"}
+                ):
+                    raise ValueError("Discovery traversal lacks verified parent evidence")
+                document = inert_document(body, format_)
+                for link, category in discovery_links(document, chain[-1], hosts):
+                    allowed.add(link)
+                    derived[link] = category
+            if any(
+                item.url == source.url or derived.get(item.url) != item.category
+                for item in work.discoveries
+            ):
+                raise ValueError("Discovery claim is absent from retained responses")
+            return
+        if (
+            lease.task == "discover"
+            or len(rows) != 1
+            or end[5] != source.format
+            or (capture.result == "not_modified") != (end[1] == 304)
+        ):
+            raise ValueError("Receipt format, purpose or validators mismatch")
+        if capture.result == "not_modified":
+            if capture.raw_sha256 is not None or capture.semantic_sha256 != prior.semantic:
+                raise ValueError("304 cannot introduce a representation")
+        elif end[2] != capture.raw_sha256 or work.validator != Validator(end[3], end[4]):
+            raise ValueError("Recorded response bytes or validators changed")
+        if capture.result == "unchanged" and (end[2], capture.semantic_sha256) != (
+            prior.raw_sha256,
+            prior.semantic,
+        ):
+            raise ValueError("Unchanged response differs from retained evidence")
+        if capture.result == "noise" and capture.semantic_sha256 != prior.semantic:
+            raise ValueError("Noise cannot modify the checked semantics")
+        if capture.result == "changed" and (
+            work.change is None or capture.semantic_sha256 == prior.semantic
+        ):
+            raise ValueError("Changed response requires a distinct verified change")
+
+    def _validate_capture(self, work: Completed, source: Source, digest: str) -> None:
         capture = work.capture
         if work.body is not None and (
             source.rights != "synthetic_bytes"
@@ -662,6 +925,12 @@ class WatchStore(EvidenceStore):
                 and inert_document(work.body, source.format).text != work.document
             ):
                 raise ValueError("Inert document does not match retained body")
+            if source.format in {"pdf", "dynamic"} and not self.format_supported(
+                source.format,
+                work.body,
+                work.document,
+            ):
+                raise ValueError("Document lacks independently pinned fixture evidence")
             if checked_extraction(Document(work.document)) != work.extracted:
                 raise ValueError("Retained extraction differs from verified spans")
         if work.change is not None and (
@@ -697,8 +966,8 @@ class WatchStore(EvidenceStore):
             )
             db.execute("INSERT INTO watch_outbox(topic,digest) VALUES('proposal',?)", (subject,))
 
-    @staticmethod
     def _save_health(
+        self,
         db: sqlite3.Connection,
         source: Source,
         lease: Lease,
@@ -798,6 +1067,17 @@ class WatchStore(EvidenceStore):
         with self._txn(readonly=True) as (db, _):
             return _read(db, digest, model)
 
+    def _review_effect(
+        self,
+        db: sqlite3.Connection,
+        source: Source,
+        change: ChangeSet,
+        review: WatchReview,
+        now: datetime,
+        decision: str,
+    ) -> None:
+        """Extension hook for a co-located offline authority."""
+
     def review_change(self, review: WatchReview) -> str:
         review = WatchReview.model_validate(review)
         with self._txn() as (db, now):
@@ -874,5 +1154,6 @@ class WatchStore(EvidenceStore):
                     "UPDATE watch_health SET validated_semantic=NULL WHERE source=?",
                     (change.source_digest,),
                 )
+            self._review_effect(db, source, change, review, now, decision)
             db.execute("INSERT INTO watch_outbox(topic,digest) VALUES('review',?)", (decision,))
             return decision

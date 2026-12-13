@@ -30,13 +30,14 @@ from trishul.ruleswatcher.content import (
     inert_document,
 )
 from trishul.ruleswatcher.registry import research_sources
-from trishul.ruleswatcher.store import WatchStore, review_payload
+from trishul.ruleswatcher.store import Completed, WatchStore, review_payload
 from trishul.ruleswatcher.transport import (
     MAX_COMPRESSED,
     MAX_DECODED,
     ControlledTransport,
     FetchIssue,
     Response,
+    Retrieved,
     Validator,
     address,
     permit_url,
@@ -448,6 +449,21 @@ def test_separate_format_adapters_and_unsupported_registry(tmp_path, format_, mi
             return Document(b"RULE automation.allowed = false")
 
     adapters = OfflineAdapters(**{format_: FormatFixture()})
+    from hashlib import sha256
+
+    db = WatchStore(
+        tmp_path / "watch.sqlite",
+        clock,
+        actors(),
+        format_attestations=(
+            (
+                format_,
+                sha256(b"synthetic asset").hexdigest(),
+                sha256(b"RULE automation.allowed = false").hexdigest(),
+            ),
+        ),
+    )
+    db.enable_watcher()
     port = HTTP(clock, (reply,))
     adapted = OfflineWatcher(
         db,
@@ -700,3 +716,96 @@ def test_staggered_load_and_bounded_overload(tmp_path, count):
     assert requests == 100 and extracts == 20 and tokens == money == 0
     assert "budget_exhausted" in outcomes and "changed" in outcomes
     assert sum(r == "changed" for r in outcomes) == 20
+
+
+def test_forged_reordered_and_replaced_capture_runs_are_rejected(tmp_path):
+    clock, db, _, worker, source_digest = fixture(
+        tmp_path,
+        src=source(destinations=(policy(path="/", descend=True),)),
+    )
+    first = refresh(db, worker, clock)
+    clock.step(6 * 3600)
+    db.enqueue()
+    lease = db.claim("fixture-runner")
+    run, prior = db.begin_run(lease)
+    root = "https://issuer.fixture.test/rules"
+    target = "https://issuer.fixture.test/final"
+    assert (
+        db.request_permit(lease, "issuer.fixture.test", run=run, target_url=root).result
+        == "granted"
+    )
+    clock.step(2)
+    assert (
+        db.request_permit(lease, "issuer.fixture.test", run=run, target_url=target).result
+        == "granted"
+    )
+    with pytest.raises(ValueError, match="ordered approved"):
+        db.note_response(
+            lease, run, Retrieved(200, root, RULES, Validator(), (target, root)), "html"
+        )
+    db.note_response(lease, run, Retrieved(200, target, RULES, Validator(), (root, target)), "html")
+    capture = first.model_copy(
+        update={
+            "result": "unchanged",
+            "observed_at": clock.at,
+            "slot_key": lease.key,
+            "final_url": target,
+            "previous_capture": prior.evidence_capture,
+            "retained": False,
+        }
+    )
+    with pytest.raises(ValueError, match="reordered"):
+        db.finish(lease, Completed(capture, route=(target, root)), run)
+    forged = capture.model_copy(update={"raw_sha256": "f" * 64})
+    with pytest.raises(ValueError, match="response bytes"):
+        db.finish(lease, Completed(forged, route=(root, target)), run)
+    db.begin_run(lease)
+    with pytest.raises(ValueError, match="replaced"):
+        db.finish(lease, Completed(capture, route=(root, target)), run)
+    assert db.health(source_digest).observation == "changed"
+
+
+def test_changed_304_validators_never_extend_freshness(tmp_path):
+    clock, db, _, worker, source_digest = fixture(
+        tmp_path,
+        http=({}, {"status": 304, "headers": (("etag", '"different"'),)}),
+    )
+    refresh(db, worker, clock)
+    db.review_change(reviewed(proposals(db)[0], clock, action="approve", operation="approve"))
+    before = db.health(source_digest).last_validated_at
+    result = refresh(db, worker, clock, 6 * 3600)
+    assert result.result == "blocked" and result.reason == "changed_304_validators"
+    assert db.health(source_digest).last_validated_at == before
+    assert db.health(source_digest).hold_recommended
+
+
+def test_discovery_total_monotonic_runtime_is_bounded(tmp_path):
+    src = source(
+        path="/",
+        role="official_root",
+        destinations=(policy(path="/"), policy(path="/help", descend=True)),
+    )
+    clock, db, http, worker, _ = fixture(tmp_path, src=src)
+    db.enqueue()
+    first = db.claim("refresh-worker")
+    assert first.task == "refresh"
+    worker.run_lease(first)
+
+    def slow(req):
+        outcome = {
+            "chunks": (b'<a href="/help/program">program</a>',),
+            "connected_ns": clock.monotonic_ns(),
+        }
+        clock.step(19)
+        return outcome
+
+    def slow_child(req):
+        start = clock.monotonic_ns()
+        clock.step(2)
+        return {"chunks": (b'<a href="/help/terms">terms</a>',), "connected_ns": start}
+
+    http.pending.extend((slow, slow_child))
+    lease = db.claim("discovery-worker")
+    capture = db.get(worker.run_lease(lease), CaptureRecord)
+    assert capture.result == "transient" and capture.reason == "deadline"
+    assert all(topic != "discovery" for _, topic, _ in db.outbox())

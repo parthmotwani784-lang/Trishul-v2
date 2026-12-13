@@ -1,0 +1,574 @@
+"""Verify synthetic exposure, discrete strategy compatibility and integrated admission."""
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from decimal import Decimal
+from hashlib import sha256
+
+from ..contracts.accounts import SessionLease
+from ..contracts.execution import OrderIntent
+from ..contracts.identity import SessionIdentity
+from ..contracts.policy_integration import (
+    AdmissionProof,
+    Checkpoint,
+    CompatibilityResult,
+    Enrollment,
+    EvidenceFrame,
+    ExposureFeed,
+    ExposureMember,
+    PolicyAdmission,
+    StrategyProfile,
+)
+from ..contracts.risk import BudgetConfig
+from ..contracts.rule_evidence import record_digest
+from ..contracts.rule_policy import (
+    BehaviorFact,
+    CycleEvidence,
+    GroupedExposure,
+    MeasuredValue,
+    MeasurementCheck,
+    Money,
+    NewsEvidence,
+    RiskMetric,
+)
+from ..contracts.rule_policy import ExposureMember as PolicyExposureMember
+from ..contracts.types import decode_contract, exact_decimal
+from ..rule_evidence.evaluate import evaluate
+from .authorization import Authorization, authorize
+from .checkpoints import Projection, legacy_result
+from .integration_store import get
+from .ledger import CandidateLedger
+from .sizing import money_from_units
+
+
+@dataclass(frozen=True, slots=True)
+class PairedExposure:
+    digests: tuple[str, str]
+    members: tuple[ExposureMember, ...]
+    as_of: datetime
+    expires_at: datetime
+    day_boundary: datetime | None
+    day_loss: Decimal | None
+
+    @property
+    def external(self) -> Decimal:
+        return sum((m.risk for m in self.members if m.kind == "position"), Decimal(0))
+
+
+def paired_exposure(
+    db: sqlite3.Connection,
+    key: str,
+    enrollment: Enrollment,
+    session: SessionIdentity,
+    at: datetime,
+) -> PairedExposure | None:
+    refs = dict(
+        (row[0], row[1])
+        for row in db.execute(
+            "SELECT feed,digest FROM integration_feeds WHERE account=?",
+            (key,),
+        )
+    )
+    if set(refs) != {"registry", "reconciliation"}:
+        return None
+    registry, reconciliation = refs["registry"], refs["reconciliation"]
+    a, b = get(db, registry, ExposureFeed), get(db, reconciliation, ExposureFeed)
+    if a is None or b is None or a.authority == b.authority or a.feed == b.feed:
+        return None
+    if any(
+        feed.scope != enrollment.scope
+        or feed.session != session
+        or feed.venue != enrollment.venue
+        or feed.units != enrollment.units
+        or not feed.complete
+        or not feed.received_at <= at < feed.expires_at
+        for feed in (a, b)
+    ) or (a.sequence, a.as_of, a.day_boundary, a.day_loss_charged) != (
+        b.sequence,
+        b.as_of,
+        b.day_boundary,
+        b.day_loss_charged,
+    ):
+        return None
+    members = tuple(sorted(a.members, key=lambda item: item.obligation))
+    if members != tuple(sorted(b.members, key=lambda item: item.obligation)):
+        return None
+
+    liabilities = {}
+    stored_ids = set()
+    for row in db.execute(
+        """SELECT r.intent,r.reserved,r.committed,i.payload FROM reservations r JOIN intents i
+           ON i.account=r.account AND i.id=r.intent WHERE r.account=?""",
+        (key,),
+    ):
+        stored_ids.add(row[0])
+        cash = exact_decimal(row[1]) + exact_decimal(row[2])
+        if cash > 0:
+            intent = decode_contract(OrderIntent, row[3])
+            liabilities[row[0]] = (
+                intent.instrument_id,
+                "long" if intent.side == "buy" else "short",
+                intent.quantity,
+                cash,
+            )
+    reported = {
+        m.obligation: (m.instrument_id, m.side, m.quantity, m.risk)
+        for m in members
+        if m.kind == "reservation"
+    }
+    if reported != liabilities or any(
+        m.kind == "position" and (m.obligation in stored_ids or m.origin_intent is not None)
+        for m in members
+    ):
+        return None
+    return PairedExposure(
+        (registry, reconciliation),
+        members,
+        a.as_of,
+        min(a.expires_at, b.expires_at),
+        a.day_boundary,
+        a.day_loss_charged,
+    )
+
+
+def _portfolio_external(
+    db: sqlite3.Connection,
+    portfolio_id: str,
+    own: str,
+    exposure: PairedExposure,
+    currency: str,
+    at: datetime,
+) -> tuple[Decimal, datetime, tuple[ExposureMember, ...], str] | None:
+    external, expiry = exposure.external, exposure.expires_at
+    members = list(exposure.members)
+    references = [*exposure.digests]
+    for (key,) in db.execute(
+        "SELECT id FROM accounts WHERE portfolio_id=? AND id<>? ORDER BY id", (portfolio_id, own)
+    ):
+        row = db.execute(
+            "SELECT digest FROM integration_enrollments WHERE account=?", (key,)
+        ).fetchone()
+        enrolled = get(db, row[0], Enrollment) if row else None
+        lease = CandidateLedger._lease(db, key)
+        profile = CandidateLedger._profile(db, key)
+        if (
+            enrolled is None
+            or lease is None
+            or lease[1]
+            or not lease[0].issued_at <= at < lease[0].claim.expires_at
+            or profile is None
+            or record_digest(profile) != enrolled.registry_profile_digest
+            or enrolled.scope.binding.scope.currency != currency
+            or not enrolled.effective.covers(at)
+        ):
+            return None
+        paired = paired_exposure(db, key, enrolled, lease[0].session, at)
+        if paired is None or paired.as_of != exposure.as_of:
+            return None
+        external += paired.external
+        expiry = min(expiry, paired.expires_at, lease[0].claim.expires_at)
+        references.extend(paired.digests)
+        for item in paired.members:
+            identity = sha256((key + "|" + item.obligation).encode("ascii")).hexdigest()
+            members.append(item.model_copy(update={"obligation": identity}))
+    return external, expiry, tuple(members), sha256("".join(references).encode("ascii")).hexdigest()
+
+
+def _grouped(
+    template: EvidenceFrame,
+    projection: Projection,
+    own: PairedExposure,
+    peers: tuple[ExposureMember, ...],
+    verified_day: datetime | None,
+    new: ExposureMember,
+    at: datetime,
+    expires: datetime,
+    reference: str,
+) -> tuple[tuple[GroupedExposure, ...], tuple[MeasuredValue, ...]]:
+    scope = template.facts.scope
+    currency = scope.binding.scope.currency
+    measurements = [
+        m for m in template.facts.measurements if m.topic not in {"lots", "contracts", "positions"}
+    ]
+    exposure_groups = {}
+    candidate_marks = (*own.members, new)
+    for rule in (*projection.policy.provider, *projection.policy.internal):
+        check = rule.claim.check
+        if not isinstance(check, MeasurementCheck):
+            continue
+        metric: RiskMetric
+        members: tuple[ExposureMember, ...]
+        if check.topic == "trade_risk":
+            if check.target != new.group:
+                continue
+            metric, members = "trade_risk", (new,)
+        elif check.topic == "idea_risk":
+            metric, members = (
+                "idea_risk",
+                tuple(m for m in candidate_marks if m.group == check.target),
+            )
+        elif check.topic == "portfolio_risk":
+            metric, members = "portfolio_risk", (*peers, new)
+        elif check.topic == "day_risk":
+            metric, members = "day_risk", candidate_marks
+            if (
+                own.day_loss is None
+                or own.day_boundary is None
+                or own.day_boundary != verified_day
+                or not own.day_boundary <= own.as_of
+            ):
+                continue
+            day = ExposureMember(
+                schema_version=1,
+                obligation="verified-day-liability",
+                kind="position",
+                group=check.target,
+                instrument_id=new.instrument_id,
+                side=new.side,
+                quantity=Decimal(1),
+                risk=own.day_loss,
+            )
+            members = (*members, day)
+        elif check.topic in {"lots", "contracts", "positions"}:
+            if (
+                check.target != new.instrument_id
+                or (check.topic != "positions" and check.topic != projection.enrollment.units)
+                or any(m.topic == check.topic and m.target == check.target for m in measurements)
+            ):
+                continue
+            selected = tuple(m for m in candidate_marks if m.instrument_id == check.target)
+            amount = (
+                Decimal(len(selected))
+                if check.topic == "positions"
+                else sum((member.quantity for member in selected), Decimal(0))
+            )
+            measurements.append(
+                MeasuredValue(
+                    schema_version=1,
+                    scope=scope,
+                    topic=check.topic,
+                    target=check.target,
+                    unit=check.topic,
+                    currency=None,
+                    value=amount,
+                    events_digest=reference,
+                    observed_at=at,
+                    received_at=at,
+                    fresh_until=expires,
+                )
+            )
+            continue
+        else:
+            continue
+        recognized = tuple(
+            PolicyExposureMember(
+                schema_version=1,
+                obligation=member.obligation,
+                group=check.target,
+                cash=Money(schema_version=1, unit="cash", currency=currency, amount=member.risk),
+                attribution_digest=record_digest(member),
+            )
+            for member in members
+        )
+        if len({item.obligation for item in recognized}) != len(recognized):
+            raise ValueError("Grouped exposures are not unique")
+        exposure_groups[(metric, check.target)] = GroupedExposure(
+            schema_version=1,
+            scope=scope,
+            metric=metric,
+            group=check.target,
+            currency=currency,
+            observed_at=at,
+            received_at=at,
+            fresh_until=expires,
+            complete=True,
+            membership_digest=reference,
+            members=recognized,
+        )
+    return tuple(exposure_groups.values()), tuple(measurements)
+
+
+@dataclass(frozen=True, slots=True)
+class IntegratedPlan:
+    authorization: Authorization | None
+    proof: AdmissionProof | None
+    compatibility: CompatibilityResult
+
+    @property
+    def reason(self) -> str:
+        return self.compatibility.reason
+
+
+def insufficient(
+    reason: str,
+    *,
+    rejected: bool = False,
+    headroom: Decimal = Decimal(0),
+) -> IntegratedPlan:
+    return IntegratedPlan(
+        None,
+        None,
+        CompatibilityResult(
+            schema_version=1,
+            outcome="reject" if rejected else "unknown",
+            reason=reason,
+            selected_profile=None,
+            quantity=None,
+            stressed_drawdown=None,
+            current_headroom=headroom,
+            per_order_stop_risk=None,
+            expires_at=None,
+            authorizes_dispatch=False,
+        ),
+    )
+
+
+def _profiles(
+    db: sqlite3.Connection,
+    enrollment: Enrollment,
+    admission: PolicyAdmission,
+    instrument: str,
+    at: datetime,
+    headroom: Decimal,
+) -> tuple[tuple[str, StrategyProfile], ...] | None:
+    request = admission.request
+    config = record_digest(request.sizing)
+    choices = []
+    for digest in admission.profiles:
+        profile = get(db, digest, StrategyProfile)
+        if (
+            profile is None
+            or profile.scope != enrollment.scope
+            or profile.strategy != request.signal.strategy
+            or profile.instrument_digest != instrument
+            or profile.venue != enrollment.venue
+            or profile.units != enrollment.units
+            or profile.group != admission.group
+            or profile.config_digest != config
+        ):
+            return None
+        if (
+            profile.valid.covers(at)
+            and profile.quantity <= min(admission.desired_quantity, request.sizing.max_quantity)
+            and profile.stress_drawdown_cash <= headroom
+            and request.snapshot.available_margin is not None
+            and profile.margin_required <= request.snapshot.available_margin
+            and request.sizing.round_trip_fee_per_lot <= profile.fee_per_unit_bound
+            and request.sizing.slippage_buffer <= profile.slippage_bound
+        ):
+            choices.append((digest, profile))
+    if len({p.quantity for _, p in choices}) != len(choices):
+        return None
+    return tuple(sorted(choices, key=lambda item: (-item[1].quantity, item[0])))
+
+
+def authorize_integrated(
+    db: sqlite3.Connection,
+    key: str,
+    admission: PolicyAdmission,
+    enrollment: Enrollment,
+    projection: Projection,
+    checkpoint: Checkpoint,
+    budget: BudgetConfig,
+    account_used: Decimal,
+    portfolio_used: Decimal,
+    at: datetime,
+    lease: SessionLease,
+    deadline: datetime,
+) -> IntegratedPlan:
+    request = admission.request
+    mark = checkpoint.latest.observation
+    instrument = record_digest(request.sizing.instrument)
+    closing = min(
+        deadline,
+        lease.claim.expires_at,
+        mark.event_at + timedelta(seconds=enrollment.equity_age_seconds),
+        mark.event_at + timedelta(seconds=request.rule.max_age_seconds),
+        checkpoint.next_boundary_before or deadline,
+    )
+    if (
+        checkpoint.latest.session != request.session
+        or checkpoint.known_at > at
+        or not mark.event_at <= at < closing
+        or request.rule != enrollment.legacy_rule
+        or request.binding != enrollment.legacy_binding
+        or request.snapshot.observed_at != mark.event_at
+        or mark.gross_balance is None
+        or mark.fees is None
+        or mark.floating_pnl is None
+        or request.snapshot.balance != mark.gross_balance - mark.fees
+        or request.snapshot.equity != mark.gross_balance - mark.fees + mark.floating_pnl
+    ):
+        return insufficient("checkpoint_not_current")
+    if (
+        admission.checkpoint != record_digest(checkpoint)
+        or admission.policy != checkpoint.policy_digest
+    ):
+        return insufficient("admission_predecessor_changed")
+    frame = get(db, admission.frame, EvidenceFrame)
+    if (
+        frame is None
+        or frame.facts.scope != enrollment.scope
+        or frame.instrument_digest != instrument
+        or frame.session != request.session
+        or frame.facts.observed_at != mark.event_at
+        or not frame.facts.known_at <= at < frame.expires_at
+    ):
+        return insufficient("unverified_operational_evidence")
+    exposure = paired_exposure(db, key, enrollment, request.session, at)
+    if exposure is None or exposure.as_of != mark.event_at:
+        return insufficient("exposure_unreconciled")
+    if exposure.digests != (admission.registry, admission.reconciliation):
+        return insufficient("exposure_predecessor_changed")
+    portfolio = _portfolio_external(db, budget.portfolio_id, key, exposure, budget.currency, at)
+    if portfolio is None:
+        return insufficient("exposure_unreconciled")
+    extra_risk, portfolio_expiry, members, exposure_digest = portfolio
+    deadline = min(closing, frame.expires_at, exposure.expires_at, portfolio_expiry)
+    facts: tuple[MeasuredValue | BehaviorFact | CycleEvidence | NewsEvidence, ...] = (
+        *frame.facts.measurements,
+        *frame.facts.behaviors,
+        *frame.facts.cycles,
+        *frame.facts.news,
+    )
+    for fact in facts:
+        deadline = min(deadline, fact.fresh_until)
+    if deadline <= at:
+        return insufficient("unverified_operational_evidence")
+    account_used += exposure.external
+    portfolio_used += extra_risk
+    cash_limits = [
+        budget.account_limit - account_used,
+        budget.portfolio_limit - portfolio_used,
+        request.risk_ceiling,
+    ]
+    states = (*checkpoint.policies, checkpoint.legacy_daily, checkpoint.legacy_overall)
+    for state in states:
+        if state is not None:
+            headroom = state.allowance - state.loss - account_used
+            if state.equality_breaches:
+                # Candidate currency quantum, retained from Phase 5.
+                headroom -= money_from_units(1)
+            cash_limits.append(headroom)
+    headroom = max(Decimal(0), min(cash_limits))
+    if headroom <= 0:
+        return insufficient("strictest_policy_headroom", rejected=True)
+    choices = _profiles(db, enrollment, admission, instrument, at, headroom)
+    if choices is None:
+        return insufficient("unverified_strategy_profiles", headroom=headroom)
+    if not choices:
+        return insufficient("no_validated_profile_fits", rejected=True, headroom=headroom)
+    daily_marks = {
+        state.day_start
+        for state in (*checkpoint.policies, checkpoint.legacy_daily)
+        if state is not None and state.day_start is not None
+    }
+    verified_day = next(iter(daily_marks)) if len(daily_marks) == 1 else None
+    for digest, profile in choices:
+        bound = min(deadline, profile.valid.end or deadline)
+        sized = request.model_copy(
+            update={
+                "sizing": request.sizing.model_copy(update={"max_quantity": profile.quantity}),
+                "risk_ceiling": min(headroom, profile.per_order_loss_bound),
+            }
+        )
+        result = authorize(
+            sized,
+            budget,
+            account_used,
+            portfolio_used,
+            at,
+            authority_until=bound,
+            checkpoint_firm=(legacy_result(checkpoint), mark.event_at),
+        )
+        if result.commit is None or result.commit.intent.quantity != profile.quantity:
+            continue
+        allowance = result.commit.reservation.reserved_amount
+        candidate = ExposureMember(
+            schema_version=1,
+            obligation=request.intent_id,
+            kind="reservation",
+            group=profile.group,
+            instrument_id=request.signal.instrument_id,
+            side="long" if request.signal.side == "buy" else "short",
+            quantity=profile.quantity,
+            risk=allowance,
+        )
+        try:
+            groups, measurements = _grouped(
+                frame,
+                projection,
+                exposure,
+                members,
+                verified_day,
+                candidate,
+                at,
+                bound,
+                exposure_digest,
+            )
+        except ValueError:
+            return insufficient("mandatory_policy_unknown", headroom=headroom)
+        evaluation = evaluate(
+            projection.policy,
+            frame.facts.model_copy(
+                update={
+                    "observed_at": at,
+                    "known_at": at,
+                    "opened_at": enrollment.legacy_binding.opened_at,
+                    "exposures": groups,
+                    "measurements": measurements,
+                }
+            ),
+            checkpoint_outcomes={
+                d.rule_key: d.breached_at is not None for d in checkpoint.policies
+            },
+            opening=checkpoint.opening_balance,
+        )
+        if any(a.outcome in {"unknown", "unsupported"} for a in evaluation.assessments):
+            return insufficient("mandatory_policy_unknown", headroom=headroom)
+        if evaluation.blocks_new_risk:
+            if any(
+                a.outcome == "breach" and a.reason in {"permission_breach", "news_breach"}
+                for a in evaluation.assessments
+            ):
+                return insufficient(
+                    "strategy_behavior_prohibited", rejected=True, headroom=headroom
+                )
+            continue
+        proof = AdmissionProof(
+            schema_version=1,
+            request_digest=record_digest(admission),
+            policy=checkpoint.policy_digest,
+            policy_approval=checkpoint.policy_approval_digest,
+            legacy_approval=record_digest(request.approval),
+            checkpoint=admission.checkpoint,
+            equity_event=checkpoint.event_digest,
+            registry=admission.registry,
+            reconciliation=admission.reconciliation,
+            frame=admission.frame,
+            assessment=sha256(
+                (record_digest(evaluation) + exposure_digest).encode("ascii")
+            ).hexdigest(),
+            selected_profile=digest,
+            session=request.session,
+            expires_at=result.commit.intent.expires_at,
+            authorizes_dispatch=False,
+        )
+        return IntegratedPlan(
+            result,
+            proof,
+            CompatibilityResult(
+                schema_version=1,
+                outcome="accept" if profile.quantity == admission.desired_quantity else "resize",
+                reason="validated_discrete_profile",
+                selected_profile=digest,
+                quantity=profile.quantity,
+                stressed_drawdown=profile.stress_drawdown_cash,
+                current_headroom=headroom,
+                per_order_stop_risk=allowance,
+                expires_at=proof.expires_at,
+                authorizes_dispatch=False,
+            ),
+        )
+    return insufficient("no_discrete_profile_satisfies_policy", rejected=True, headroom=headroom)

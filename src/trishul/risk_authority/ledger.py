@@ -16,12 +16,20 @@ from typing import Literal
 from ..contracts.accounts import AccountProfile, LeaseClaim, SessionLease
 from ..contracts.execution import ExecutionReport, OrderIntent, RiskReservation
 from ..contracts.identity import AccountIdentity, SessionIdentity
+from ..contracts.policy_integration import AdmissionProof, PolicyAdmission
 from ..contracts.risk import BudgetConfig, RiskRequest
 from ..contracts.types import canonical_bytes, decode_contract, exact_decimal, utc_datetime
 from ..ports.clock import Clock
-from .authorization import authorize
+from .authorization import Authorization, authorize
 from .eligibility import allocation_intent_id
-from .ledger_schema import APPLICATION_ID, MANAGED_SCHEMA, MANAGED_VERSION, SCHEMA, SCHEMA_VERSION
+from .ledger_schema import (
+    APPLICATION_ID,
+    INTEGRATED_VERSION,
+    MANAGED_SCHEMA,
+    MANAGED_VERSION,
+    SCHEMA,
+    SCHEMA_VERSION,
+)
 from .sizing import MONEY_SCALE, money_from_units
 
 Outcome = Literal["committed", "replayed", "conflict", "denied", "busy", "unknown", "absent"]
@@ -112,18 +120,21 @@ class CandidateLedger:
         identity, version = cls._version(db)
         if identity == APPLICATION_ID and version == SCHEMA_VERSION:
             return
-        if identity == APPLICATION_ID and version == MANAGED_VERSION:
+        if identity == APPLICATION_ID and version in {MANAGED_VERSION, INTEGRATED_VERSION}:
             count = db.execute(
                 "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN "
                 "('account_profiles', 'session_leases', 'legacy_signals')"
             ).fetchone()[0]
-            if count == 3:
+            extra = db.execute(
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='integration_meta'"
+            ).fetchone()
+            if count == 3 and (version == MANAGED_VERSION or extra is not None):
                 return
         raise UnsupportedLedger("Unsupported ledger identity or schema version")
 
     @classmethod
     def _managed(cls, db: sqlite3.Connection) -> bool:
-        return cls._version(db)[1] == MANAGED_VERSION
+        return cls._version(db)[1] in {MANAGED_VERSION, INTEGRATED_VERSION}
 
     def initialize(self) -> None:
         """Create only an empty candidate file. Existing formats are never upgraded."""
@@ -199,7 +210,7 @@ class CandidateLedger:
             "SELECT payload FROM account_profiles WHERE account = ? ORDER BY revision DESC LIMIT 1",
             (account,),
         ).fetchone()
-        return None if row is None else decode_contract(AccountProfile, row["payload"])
+        return None if row is None else decode_contract(AccountProfile, row[0])
 
     @staticmethod
     def _lease(db: sqlite3.Connection, account: str) -> tuple[SessionLease, bool] | None:
@@ -486,7 +497,33 @@ class CandidateLedger:
     def reserve_managed(self, request: RiskRequest) -> LedgerResult:
         return self._reserve(request, require_managed=True)
 
-    def _reserve(self, request: RiskRequest, *, require_managed: bool) -> LedgerResult:
+    def reserve_policy(self, admission: PolicyAdmission) -> LedgerResult:
+        try:
+            admission = PolicyAdmission.model_validate(admission)
+        except ValueError:
+            return LedgerResult("denied", "invalid_policy_admission")
+        return self._reserve(admission.request, require_managed=True, admission=admission)
+
+    def _integrated_authorization(
+        self,
+        db: sqlite3.Connection,
+        key: str,
+        admission: PolicyAdmission,
+        budget: BudgetConfig,
+        account_used: Decimal,
+        portfolio_used: Decimal,
+        at: datetime,
+        lease: SessionLease,
+    ) -> tuple[Authorization | None, AdmissionProof | None, str]:
+        return None, None, "integrated_authority_unavailable"
+
+    def _reserve(
+        self,
+        request: RiskRequest,
+        *,
+        require_managed: bool,
+        admission: PolicyAdmission | None = None,
+    ) -> LedgerResult:
         try:
             request = RiskRequest.model_validate(request)
             payload = canonical_bytes(request)
@@ -498,11 +535,24 @@ class CandidateLedger:
 
         def write(db: sqlite3.Connection) -> LedgerResult:
             managed = self._managed(db)
+            integrated = self._version(db)[1] == INTEGRATED_VERSION
+            if admission is not None and not integrated:
+                return LedgerResult("denied", "integrated_schema_required")
             if require_managed and not managed:
                 return LedgerResult("denied", "managed_schema_required")
             previous = self._stored_digest(db, key, intent_id)
             if previous is not None:
                 if previous == digest:
+                    if admission is not None:
+                        saved = db.execute(
+                            "SELECT admission_digest FROM policy_admission_proofs WHERE account=? AND intent=?",
+                            (key, intent_id),
+                        ).fetchone()
+                        if (
+                            saved is None
+                            or saved[0] != sha256(canonical_bytes(admission)).hexdigest()
+                        ):
+                            return LedgerResult("conflict", "policy_admission_payload_changed")
                     return LedgerResult(
                         "replayed",
                         "same_request",
@@ -537,14 +587,31 @@ class CandidateLedger:
                 if lease is None:
                     return LedgerResult("denied", reason)
                 budget = budget.model_copy(update={"session": lease.session})
-            result = authorize(
-                request,
-                budget,
-                _exposure(account).total,
-                _exposure(portfolio).total,
-                at,
-                authority_until=lease.claim.expires_at if lease is not None else None,
-            )
+            proof = None
+            if integrated:
+                if admission is None or lease is None:
+                    return LedgerResult("denied", "policy_admission_required")
+                result, proof, reason = self._integrated_authorization(
+                    db,
+                    key,
+                    admission,
+                    budget,
+                    _exposure(account).total,
+                    _exposure(portfolio).total,
+                    at,
+                    lease,
+                )
+                if result is None or proof is None:
+                    return LedgerResult("denied", reason)
+            else:
+                result = authorize(
+                    request,
+                    budget,
+                    _exposure(account).total,
+                    _exposure(portfolio).total,
+                    at,
+                    authority_until=lease.claim.expires_at if lease is not None else None,
+                )
             commit = result.commit
             if commit is None:
                 return LedgerResult("denied", result.reason)
@@ -572,6 +639,16 @@ class CandidateLedger:
                 "INSERT INTO outbox VALUES (?, ?, ?, ?)",
                 (commit.outbox.event_id, key, intent_id, canonical_bytes(commit.outbox)),
             )
+            if proof is not None and admission is not None:
+                db.execute(
+                    "INSERT INTO policy_admission_proofs VALUES(?,?,?,?)",
+                    (
+                        key,
+                        intent_id,
+                        sha256(canonical_bytes(admission)).hexdigest(),
+                        canonical_bytes(proof),
+                    ),
+                )
             self._adjust_totals(db, account, portfolio, amount, Decimal(0))
             return LedgerResult("committed", "reserved", intent)
 

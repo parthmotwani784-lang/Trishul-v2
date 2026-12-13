@@ -167,8 +167,7 @@ class EvidenceStore:
                 raise ValueError("Unexpected candidate durability settings")
             yield db
 
-    @staticmethod
-    def _check(db: sqlite3.Connection) -> None:
+    def _check(self, db: sqlite3.Connection) -> None:
         if _version(db) != (APPLICATION_ID, SCHEMA_VERSION):
             raise ValueError("Unsupported candidate evidence store version")
 

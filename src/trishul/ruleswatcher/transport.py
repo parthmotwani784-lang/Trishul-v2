@@ -183,6 +183,7 @@ class Retrieved:
     content: bytes | None
     validator: Validator
     chain: tuple[str, ...]
+    sent: Validator = Validator()
 
 
 def _headers(response: Response) -> dict[str, str]:
@@ -271,16 +272,25 @@ class ControlledTransport:
         grant: Callable[[str, int], None],
         validator: Validator = Validator(),
         validator_url: str | None = None,
+        job_deadline: int | None = None,
+        gate: Callable[[Address, int], None] | None = None,
     ) -> Retrieved:
         if source.rights == "blocked" or not source.enabled:
             raise FetchIssue("source_disabled")
         deadline = self._clock.monotonic_ns() + TOTAL_NS
+        if job_deadline is not None:
+            deadline = min(deadline, job_deadline)
         chain: list[str] = []
         for hop in range(MAX_REDIRECTS + 1):
             target = permit_url(url, source.destinations)
             if target.url in chain:
                 raise FetchIssue("redirect_cycle")
-            grant(target.host, deadline)
+            if self._clock.monotonic_ns() >= deadline:
+                raise FetchIssue("deadline", retry=True)
+            if gate is None:
+                grant(target.host, deadline)
+            else:
+                gate(target, deadline)
             started = self._clock.monotonic_ns()
             connect_deadline = min(deadline, started + CONNECT_NS)
             if started >= deadline:
@@ -319,7 +329,15 @@ class ControlledTransport:
             if reply.status == 304:
                 if not conditional:
                     raise FetchIssue("unbound_not_modified")
-                return Retrieved(304, target.url, None, response_validator, tuple(chain))
+                if (
+                    response_validator.etag is not None
+                    and response_validator.etag != validator.etag
+                ) or (
+                    response_validator.modified is not None
+                    and response_validator.modified != validator.modified
+                ):
+                    raise FetchIssue("changed_304_validators", status=304)
+                return Retrieved(304, target.url, None, response_validator, tuple(chain), validator)
             if reply.status in {408, 429, 500, 502, 503, 504}:
                 wait = fields.get("retry-after")
                 if wait is not None and (not wait.isdigit() or len(wait) > 9):
