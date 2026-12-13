@@ -451,3 +451,48 @@ or next phase occurred.
 ## P6.5E acceptance and P6.6 authorization
 Owner accepted P6.5E offline only; PR12 head 51c3c0d8d02bf18ae64f14745518a675e85f68ba, CI 49080016504 403 tests each OS, merged d7f1b7680f0ea046f3882d0aca423b3679945130. Owner approved roadmap insertion P6.6 Risk and Storage Performance Optimization before P7. P7 and P8 remain separately authorized; mandatory pre-P8 performance gate remains open until explicit evidence-based acceptance. Preserve 11 firms/43 seed sources, 35 inactive, 146 unapproved observations, deferred Scrapling, P3-D canonical pilot/conversion, manual/automatic/hybrid policies, independent protective authority and production security/recovery gates.
 P6.6 precedes Guardian and supersedes the previous next-phase ordering. All review corrections and performance work in CURRENT_TASK are mandatory; no production readiness implied.
+
+
+## 2026-12-13 Phase 6.6 offline risk and storage delivery
+
+Branch `phase-066-risk-storage-optimization` is based on accepted main
+`5835ebb36a97d216713716898d4931945b61551d`. Candidate schema v4 adds
+verified exposure indexes and exact portfolio contributions, guarded
+read preflight and bounded retry, resumable checkpoint replay and an
+opt-in deadline-bound writer. The admission checks, recovery contract
+and stored evidence paths changed. Tests cover index parity and
+invalidation, concurrent preflight, drawdown compatibility, replay,
+schema migration and uncertain queue outcomes. Independent protective
+authority and all original fixtures remain in place. No dependencies,
+governance decisions or live scope changed.
+
+Local offline installed-wheel acceptance passed 403 baseline tests and
+410 delivery tests with zero skips. Ruff, strict mypy, import boundaries,
+hash-verified binary installs, empty-wheelhouse rejection, reproducible
+wheels and installed schema checks passed. The standalone 50,003-event
+rebuild matched the full oracle across four reopens and preserved the
+explicit reset gate. The draft pull request carries the commit and
+hosted evidence.
+
+The [specification](specifications/PHASE_06_6_RISK_STORAGE.md) records
+changed controls, migration, rollback, replay, profiling and the
+design-only PostgreSQL comparison. The
+[raw outputs](research/PHASE_06_6_BENCHMARK.jsonl) and scripts support
+reproduction. In the matched 100-account shared normal cell with 20
+positions, all-outcome p95 fell from 335.571 ms to 40.970 ms across 27
+attempts on each revision, with nine commits each. Pooled committed
+throughput fell from 15.39 to 12.57 per second and 84 optimized
+attempts exhausted the preflight retry. The sample sizes and contention
+remain open performance risks.
+
+Next gate is independent owner review of Phase 6.6. The pre-Phase-8
+performance and production security/recovery gates remain open. The
+Phase 3-D corrected audit and canonical pilot, Scrapling, Guardian,
+Phase 8, emergency dispatch and any backend trial require separate
+authorization. The 11 firms, 43 seed sources, 35 inactive sources and
+146 unapproved observations are preserved.
+
+The first hosted attempt passed all 410 Windows tests. Linux stopped
+at static typing because the benchmark used a Windows-only ctypes
+interface under a guard mypy could not narrow. The follow-up changes
+only that platform guard and retains the benchmark measurements.

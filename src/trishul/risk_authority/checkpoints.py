@@ -14,7 +14,7 @@ from ..contracts.rule_evidence import Interval, ResetClock, record_digest
 from ..contracts.rule_policy import DrawdownCheck, Money, Rate
 from ..contracts.types import exact_decimal
 from ..data_factory.calendar import pinned_zone
-from ..firm_intelligence import Drawdown, FirmEvaluation
+from ..firm_intelligence import Drawdown, FirmEvaluation, Reason
 from ..rule_evidence.evaluate import _current_reset, _point_metrics, _reset_schedule
 from ..rule_evidence.policies import ResolvedPolicy
 
@@ -330,9 +330,17 @@ def legacy_result(checkpoint: Checkpoint) -> FirmEvaluation:
         if x is not None and x.breached_at
     ]
     if dates:
+        reasons: list[Reason] = []
+        if checkpoint.legacy_daily is not None and checkpoint.legacy_daily.breached_at is not None:
+            reasons.append("daily_breach")
+        if (
+            checkpoint.legacy_overall is not None
+            and checkpoint.legacy_overall.breached_at is not None
+        ):
+            reasons.append("overall_breach")
         return FirmEvaluation(
             "breach",
-            ("daily_breach",),
+            tuple(reasons),
             output(checkpoint.legacy_daily),
             output(checkpoint.legacy_overall),
             min(dates),

@@ -121,6 +121,7 @@ def validate(root: Path) -> list[str]:
                 elif top == "sqlite3" and module in {
                     "trishul.risk_authority.ledger",
                     "trishul.risk_authority.integration_store",
+                    "trishul.risk_authority.exposure_index",
                     "trishul.risk_authority.policy_checks",
                     "trishul.risk_authority.policy_ledger",
                     "trishul.rule_evidence.store",

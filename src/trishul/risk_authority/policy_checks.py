@@ -37,6 +37,7 @@ from ..contracts.types import decode_contract, exact_decimal
 from ..rule_evidence.evaluate import evaluate
 from .authorization import Authorization, authorize
 from .checkpoints import Projection, legacy_result
+from .exposure_index import account_exposure, portfolio_exposure, reconciliation_pending
 from .integration_store import get
 from .ledger import CandidateLedger
 from .sizing import money_from_units
@@ -180,6 +181,7 @@ def _grouped(
     projection: Projection,
     own: PairedExposure,
     peers: tuple[ExposureMember, ...],
+    instrument_totals: tuple[int, Decimal],
     verified_day: datetime | None,
     new: ExposureMember,
     at: datetime,
@@ -237,12 +239,14 @@ def _grouped(
                 or any(m.topic == check.topic and m.target == check.target for m in measurements)
             ):
                 continue
-            selected = tuple(m for m in candidate_marks if m.instrument_id == check.target)
-            amount = (
-                Decimal(len(selected))
-                if check.topic == "positions"
-                else sum((member.quantity for member in selected), Decimal(0))
-            )
+            count, quantity = instrument_totals
+            matching = tuple(m for m in own.members if m.instrument_id == check.target)
+            if (count, quantity) != (
+                len(matching),
+                sum((m.quantity for m in matching), Decimal(0)),
+            ):
+                raise ValueError("Instrument aggregate does not match verified membership")
+            amount = Decimal(count + 1) if check.topic == "positions" else quantity + new.quantity
             measurements.append(
                 MeasuredValue(
                     schema_version=1,
@@ -335,6 +339,8 @@ def _profiles(
     request = admission.request
     config = record_digest(request.sizing)
     choices = []
+    quantities = set()
+    dated = True
     for digest in admission.profiles:
         profile = get(db, digest, StrategyProfile)
         if (
@@ -348,9 +354,14 @@ def _profiles(
             or profile.config_digest != config
         ):
             return None
+        if profile.quantity in quantities:
+            return None
+        quantities.add(profile.quantity)
+        if not profile.valid.covers(at):
+            dated = False
+            continue
         if (
-            profile.valid.covers(at)
-            and profile.quantity <= min(admission.desired_quantity, request.sizing.max_quantity)
+            profile.quantity <= min(admission.desired_quantity, request.sizing.max_quantity)
             and profile.stress_drawdown_cash <= headroom
             and request.snapshot.available_margin is not None
             and profile.margin_required <= request.snapshot.available_margin
@@ -358,7 +369,7 @@ def _profiles(
             and request.sizing.slippage_buffer <= profile.slippage_bound
         ):
             choices.append((digest, profile))
-    if len({p.quantity for _, p in choices}) != len(choices):
+    if not choices and not dated:
         return None
     return tuple(sorted(choices, key=lambda item: (-item[1].quantity, item[0])))
 
@@ -416,14 +427,40 @@ def authorize_integrated(
         or not frame.facts.known_at <= at < frame.expires_at
     ):
         return insufficient("unverified_operational_evidence")
-    exposure = paired_exposure(db, key, enrollment, request.session, at)
-    if exposure is None or exposure.as_of != mark.event_at:
-        return insufficient("exposure_unreconciled")
+    indexed = account_exposure(db, key, enrollment, request.session, at)
+    unavailable = (
+        "reconciliation_pending"
+        if reconciliation_pending(db, budget.portfolio_id, at)
+        else "exposure_unreconciled"
+    )
+    if indexed is None or indexed.source.as_of != mark.event_at:
+        return insufficient(unavailable)
+    exposure = PairedExposure(
+        indexed.refs,
+        indexed.source.members,
+        indexed.source.as_of,
+        indexed.ends,
+        indexed.source.day_boundary,
+        indexed.source.day_loss_charged,
+    )
     if exposure.digests != (admission.registry, admission.reconciliation):
         return insufficient("exposure_predecessor_changed")
-    portfolio = _portfolio_external(db, budget.portfolio_id, key, exposure, budget.currency, at)
+    needs_members = any(
+        isinstance(rule.claim.check, MeasurementCheck)
+        and rule.claim.check.topic == "portfolio_risk"
+        for rule in (*projection.policy.provider, *projection.policy.internal)
+    )
+    portfolio = portfolio_exposure(
+        db,
+        budget.portfolio_id,
+        key,
+        at,
+        exposure.as_of,
+        budget.currency,
+        need_members=needs_members,
+    )
     if portfolio is None:
-        return insufficient("exposure_unreconciled")
+        return insufficient(unavailable)
     extra_risk, portfolio_expiry, members, exposure_digest = portfolio
     deadline = min(closing, frame.expires_at, exposure.expires_at, portfolio_expiry)
     facts: tuple[MeasuredValue | BehaviorFact | CycleEvidence | NewsEvidence, ...] = (
@@ -436,24 +473,29 @@ def authorize_integrated(
         deadline = min(deadline, fact.fresh_until)
     if deadline <= at:
         return insufficient("unverified_operational_evidence")
+    if request.snapshot.available_margin is None:
+        return insufficient("margin_unverified")
     account_used += exposure.external
     portfolio_used += extra_risk
-    cash_limits = [
-        budget.account_limit - account_used,
-        budget.portfolio_limit - portfolio_used,
-        request.risk_ceiling,
-    ]
+    drawdown_limits = []
     states = (*checkpoint.policies, checkpoint.legacy_daily, checkpoint.legacy_overall)
     for state in states:
         if state is not None:
             headroom = state.allowance - state.loss - account_used
             if state.equality_breaches:
-                # Candidate currency quantum, retained from Phase 5.
                 headroom -= money_from_units(1)
-            cash_limits.append(headroom)
-    headroom = max(Decimal(0), min(cash_limits))
-    if headroom <= 0:
-        return insufficient("strictest_policy_headroom", rejected=True)
+            drawdown_limits.append(headroom)
+    if not drawdown_limits:
+        return insufficient("drawdown_headroom_unverified")
+    headroom = max(Decimal(0), min(drawdown_limits))
+    order_ceiling = min(
+        headroom,
+        budget.account_limit - account_used,
+        budget.portfolio_limit - portfolio_used,
+        request.risk_ceiling,
+    )
+    if order_ceiling <= 0:
+        return insufficient("strictest_policy_headroom", rejected=True, headroom=headroom)
     choices = _profiles(db, enrollment, admission, instrument, at, headroom)
     if choices is None:
         return insufficient("unverified_strategy_profiles", headroom=headroom)
@@ -465,12 +507,18 @@ def authorize_integrated(
         if state is not None and state.day_start is not None
     }
     verified_day = next(iter(daily_marks)) if len(daily_marks) == 1 else None
+    counts = db.execute(
+        """SELECT count,quantity FROM verified_exposure_groups
+           WHERE account=? AND kind='instrument' AND label=?""",
+        (key, request.signal.instrument_id),
+    ).fetchone()
+    instrument_totals = (int(counts[0]), exact_decimal(counts[1])) if counts else (0, Decimal(0))
     for digest, profile in choices:
         bound = min(deadline, profile.valid.end or deadline)
         sized = request.model_copy(
             update={
                 "sizing": request.sizing.model_copy(update={"max_quantity": profile.quantity}),
-                "risk_ceiling": min(headroom, profile.per_order_loss_bound),
+                "risk_ceiling": min(order_ceiling, profile.per_order_loss_bound),
             }
         )
         result = authorize(
@@ -482,7 +530,11 @@ def authorize_integrated(
             authority_until=bound,
             checkpoint_firm=(legacy_result(checkpoint), mark.event_at),
         )
-        if result.commit is None or result.commit.intent.quantity != profile.quantity:
+        if result.commit is None:
+            if result.reason != "headroom":
+                return insufficient(result.reason, headroom=headroom)
+            continue
+        if result.commit.intent.quantity != profile.quantity:
             continue
         allowance = result.commit.reservation.reserved_amount
         candidate = ExposureMember(
@@ -501,6 +553,7 @@ def authorize_integrated(
                 projection,
                 exposure,
                 members,
+                instrument_totals,
                 verified_day,
                 candidate,
                 at,

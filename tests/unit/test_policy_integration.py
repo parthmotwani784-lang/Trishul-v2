@@ -625,7 +625,12 @@ def test_disagreeing_exposure_and_cross_account_are_held(tmp_path):
     assert db.reserve_policy(foreign).status == "denied"
     conflict = a_reports[1].model_copy(update={"sequence": 2})
     assert db.observe_exposure(conflict).status == "committed"
-    assert db.reserve_policy(admission(a, a_reports)).reason == "exposure_unreconciled"
+    pending = db.reserve_policy(admission(a, a_reports))
+    assert (pending.status, pending.reason) == ("busy", "reconciliation_pending")
+    assert db.hold(first.scope) is None
+    different = a_reports[0].model_copy(update={"sequence": 2, "complete": False})
+    assert db.observe_exposure(different).status == "committed"
+    assert db.reserve_policy(admission(a, a_reports)).reason == "new_risk_hold"
     assert db.hold(first.scope)[1] == "exposure_unreconciled"
     assert db.hold(second.scope) is None
     assert db.reserve_policy(admission(b, b_reports)).status == "committed"
