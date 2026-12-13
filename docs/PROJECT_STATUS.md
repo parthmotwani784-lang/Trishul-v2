@@ -582,3 +582,9 @@ authorization before Phase 8. The pre-Phase-8 performance gate,
 backend selection, production authentication/signing, operational
 resilience, verified live-source evidence, P3-D and Scrapling remain
 open and separate.
+
+The first hosted Windows run stopped at byte-for-byte Guardian schema
+verification because Git converted the new JSON artifacts to CRLF. The
+follow-up applies the same mandatory LF checkout attributes as the
+existing schema families. Installed schema checks and hosted acceptance
+were repeated for the follow-up commit.
