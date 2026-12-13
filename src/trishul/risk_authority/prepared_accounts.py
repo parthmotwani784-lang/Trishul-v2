@@ -66,7 +66,9 @@ class PreparedAccounts:
             self._ledger._prepare_from_account(item, state) if state is not None else None
             for item, state in zip(checked, states, strict=True)
         )
-        return _PreparedBatch(self._ledger, checked, keys, plans, ())
+        return _PreparedBatch(
+            self._ledger, checked, keys, plans, (), tuple(state is not None for state in states)
+        )
 
     def reserve(self, admission: PolicyAdmission) -> LedgerResult:
         batch = self.prepare((admission,))
@@ -78,8 +80,33 @@ class PreparedAccounts:
             require_managed=True,
             admission=item,
             prepared=batch._plans[0],
-            require_preflight=True,
+            require_preflight=not (batch._ready[0] and batch._plans[0] is None),
         )
+
+    def reserve_independent(
+        self, admissions: tuple[PolicyAdmission, ...]
+    ) -> tuple[LedgerResult, ...]:
+        """Commit one account at a time in stable portfolio and account order."""
+        if not 1 <= len(admissions) <= 100:
+            return (LedgerResult("denied", "invalid_policy_batch_size"),) * len(admissions)
+        try:
+            checked = tuple(PolicyAdmission.model_validate(item) for item in admissions)
+            keys = tuple(_account_key(item.request.session.account) for item in checked)
+            if len(set(keys)) != len(keys):
+                return (LedgerResult("denied", "duplicate_policy_batch_account"),) * len(checked)
+            portfolios = self._ledger._account_portfolios(keys)
+            if portfolios is None:
+                return (LedgerResult("busy", "independent_order_unavailable"),) * len(admissions)
+            order = sorted(
+                range(len(checked)),
+                key=lambda i: (portfolios[i] or "", keys[i]),
+            )
+        except ValueError, OverflowError:
+            return (LedgerResult("denied", "invalid_policy_admission"),) * len(admissions)
+        results: dict[int, LedgerResult] = {}
+        for index in order:
+            results[index] = self.reserve(checked[index])
+        return tuple(results[index] for index in range(len(checked)))
 
 
 class _PreparedBatch:
@@ -92,12 +119,14 @@ class _PreparedBatch:
         keys: tuple[str, ...],
         plans: tuple[PreparedAdmission | None, ...],
         refusal: tuple[LedgerResult, ...],
+        ready: tuple[bool, ...] = (),
     ) -> None:
         self._ledger = ledger
         self._checked = checked
         self._keys = keys
         self._plans = plans
         self._refusal = refusal
+        self._ready = ready
         self._lock = Lock()
         self._consumed = False
 
@@ -117,5 +146,5 @@ class _PreparedBatch:
         if self._ledger is None:
             return self._refusal
         return self._ledger._commit_policy_batch(
-            self._checked, self._keys, self._plans, strict=True
+            self._checked, self._keys, self._plans, strict=True, evaluate_missing=self._ready
         )

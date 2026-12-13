@@ -782,3 +782,61 @@ def test_prepared_batch_requires_reconciliation_after_uncertain_commit(tmp_path,
     assert batch.commit()[0].reason == "prepared_batch_consumed"
     saved = db.reconcile(request.request)
     assert (saved.status, saved.intent) == ("replayed", None)
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_prepared_failed_evaluation_records_checkpoint_hold(tmp_path, batch):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "prepared-hold.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    engine = PreparedAccounts(db)
+    assert engine.refresh(request.request.session.account)
+    invalid_snapshot = request.request.snapshot.model_copy(
+        update={"balance": request.request.snapshot.balance + Decimal(1)}
+    )
+    invalid = request.model_copy(
+        update={"request": request.request.model_copy(update={"snapshot": invalid_snapshot})}
+    )
+    result = engine.prepare((invalid,)).commit()[0] if batch else engine.reserve(invalid)
+    assert result.reason == "checkpoint_not_current"
+    assert db.hold(kit.scope)[1] == "checkpoint_not_current"
+    assert db.proof(kit.scope, invalid.request.intent_id) is None
+
+
+def test_independent_wave_records_partial_outcomes_and_kill(tmp_path):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("wave-a", "wave-b"))
+    db, _, ready = use(tmp_path / "independent-wave.sqlite", *kits)
+    reports = [healthy(db, item)[1] for item in ready]
+    requests = tuple(
+        FIXTURE["admission"](item, pair) for item, pair in zip(ready, reports, strict=True)
+    )
+    engine = PreparedAccounts(db)
+    for request in requests:
+        assert engine.refresh(request.request.session.account)
+    assert control(db, ready[0], "kill", "independent-wave-kill").status == "committed"
+    results = engine.reserve_independent(requests)
+    assert results[0].reason == "guardian_kill"
+    assert results[1].status == "committed"
+    assert db.proof(kits[0].scope, requests[0].request.intent_id) is None
+    assert db.proof(kits[1].scope, requests[1].request.intent_id) is not None
+
+
+def test_independent_wave_conserves_shared_portfolio(tmp_path):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("shared-wave-a", "shared-wave-b"))
+    db, _, ready = use(tmp_path / "independent-shared.sqlite", *kits, portfolios=("pair", "pair"))
+    reports = [healthy(db, item)[1] for item in ready]
+    requests = tuple(
+        FIXTURE["admission"](item, pair) for item, pair in zip(ready, reports, strict=True)
+    )
+    engine = PreparedAccounts(db)
+    for request in requests:
+        assert engine.refresh(request.request.session.account)
+    outcomes = engine.reserve_independent(requests)
+    assert all(item.status == "committed" for item in outcomes)
+    account_a, portfolio_a = db.balances(requests[0].request.session.account)
+    account_b, portfolio_b = db.balances(requests[1].request.session.account)
+    assert portfolio_a == portfolio_b
+    assert portfolio_a.total == account_a.total + account_b.total
+    assert db.reconcile(requests[0].request).status == "replayed"
+    assert db.reconcile(requests[1].request).status == "replayed"

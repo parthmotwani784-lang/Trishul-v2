@@ -1019,6 +1019,7 @@ class PolicyLedger(CandidateLedger):
         prepared: tuple[PreparedAdmission | None, ...],
         *,
         strict: bool = False,
+        evaluate_missing: tuple[bool, ...] = (),
     ) -> tuple[LedgerResult, ...]:
         def refused(result: LedgerResult) -> tuple[LedgerResult, ...]:
             return (result,) * len(checked)
@@ -1075,7 +1076,12 @@ class PolicyLedger(CandidateLedger):
                     require_managed=True,
                     admission=item,
                     prepared=plan,
-                    require_preflight=strict,
+                    require_preflight=(
+                        strict
+                        and not (
+                            evaluate_missing and evaluate_missing[index] and prepared[index] is None
+                        )
+                    ),
                     transaction=db,
                 )
                 if not strict and outcome.reason == "preflight_invalidated":
@@ -1146,6 +1152,18 @@ class PolicyLedger(CandidateLedger):
             prepared=self._prepare_admission(refreshed),
             admission_deadline=deadline,
         )
+
+    def _account_portfolios(self, keys: tuple[str, ...]) -> tuple[str | None, ...] | None:
+        try:
+            with self._connect() as db:
+                db.execute("BEGIN")
+                rows = tuple(
+                    db.execute("SELECT portfolio_id FROM accounts WHERE id=?", (key,)).fetchone()
+                    for key in keys
+                )
+                return tuple(str(row[0]) if row is not None else None for row in rows)
+        except sqlite3.Error:
+            return None
 
     def _prepare_account(self, account: AccountIdentity) -> _ReadyAccount | None:
         """Read a coherent account projection independently of any signal."""

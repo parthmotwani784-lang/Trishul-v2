@@ -683,3 +683,32 @@ or backend promotion has occurred.
 
 ## P7.6 acceptance and P7.7 authorization — 2026-12-14
 Owner accepted P7.6 experimental offline foundation only; PR17 head e3514c79cfa668af520a775876745d43460fc594, CI 49157911506 verified 456 tests on each OS, merged 428520c612e3a73bede49d528fcfdc05b27ba525. Main had advanced only by docs/SYSTEM_REQUIREMENTS.md; no code divergence. A11 remains proposed; accepted P7.5 authorization remains available. P7.6 performance and policy-hold parity gates remain open (single p95 36.110ms, shared 100 p95 4411.347ms, 1142/1200 prospective eligible commits, 46 preparation refusals, 12 legitimate Guardian vetoes, 0/12 complete waves; protective claims 606.919–837.453ms). Owner approves A12–A23 directions and P7.7 offline redesign milestones A–E as one phase. Independent account execution default with exact shared portfolio conservation and explicit partial-wave outcomes; no automatic Shiva authorization. Existing pre-P8 performance gate remains until separately revised by owner. Preserve all prior safety gates, 11 firms/43 seed sources, 35 inactive sources, 146 unapproved observations, deferred Scrapling, manual/automatic/hybrid policies, P3-D independent historical data workstream and no production backend selection. See tasks/CURRENT_TASK.md and docs/SYSTEM_REQUIREMENTS.md.
+
+## P7.7 interim offline work
+
+This branch starts from 5f1c456. A warmed prepared candidate that
+cannot produce a proof now invokes the accepted evaluator in its
+existing transaction, retaining its policy hold and diagnostic.
+Cold-cache refusals and invalidated prepared proofs retain their
+existing behavior. This addresses one parity case, with the remaining
+cold-cache and policy-revision cases still open.
+
+An opt-in independent wave sorts accounts by a read snapshot of
+portfolio and account identity, then records a separate durable
+outcome per account. The collective batch remains available. This
+prototype has no dedicated writer or cross-wave scheduling guarantees.
+
+The baseline installed-wheel suite passed 456 tests. The current
+installed-wheel acceptance passed 460 tests with zero skips, including
+prepared checkpoint hold, Guardian kill, partial wave and shared
+portfolio conservation. Ruff, strict typing, import boundaries,
+offline wheel verification, reproducible builds and installed schemas
+passed. Preliminary five-account profiling is non-isolated while
+historical processing runs, with only 2/45 offers committed. The raw
+synthetic observations are in research/PHASE_07_7_PRELIMINARY.jsonl.
+
+P7.7 remains incomplete. Continuous account owners, full policy-hold
+parity, bounded writer and protective starvation, WAL FULL recovery,
+50,000-event replay, measured capacity, controlled comparative
+benchmarks and hosted CI remain open. No performance or phase gate has
+passed. This is an interim branch for continued development.
