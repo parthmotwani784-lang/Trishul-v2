@@ -172,7 +172,8 @@ def main() -> None:
     parser.add_argument(
         "--accounts", type=int, choices=(1, 5, 8, 10, 25, 32, 50, 100), required=True
     )
-    parser.add_argument("--positions", type=int, choices=(0, 20, 100), required=True)
+    parser.add_argument("--positions", type=int, choices=(0, 1, 20, 100), required=True)
+    parser.add_argument("--sustained", action="store_true")
     parser.add_argument("--portfolio", choices=("shared", "independent"), required=True)
     parser.add_argument("--traffic", choices=("normal", "burst"), required=True)
     parser.add_argument(
@@ -183,6 +184,16 @@ def main() -> None:
     parser.add_argument("--repetitions", type=int, choices=range(1, 11), default=3)
     parser.add_argument("--label", choices=("non-isolated", "controlled"), default="non-isolated")
     args = parser.parse_args()
+    if args.sustained and (
+        args.accounts,
+        args.positions,
+        args.portfolio,
+        args.traffic,
+        args.policy,
+    ) != (1, 1, "independent", "burst", "manual"):
+        parser.error("Invalid sustained protection fixture")
+    if not args.sustained and args.positions == 1:
+        parser.error("One-position fixtures are reserved for sustained protection")
     source = args.source_root.resolve(strict=True)
     fixture = args.fixture_root.resolve(strict=True)
     actual = subprocess.check_output(
@@ -262,6 +273,11 @@ def main() -> None:
     bench = runpy.run_path(str(driver))
     bench["seed"].__globals__["ROOT"] = fixture
     trace = runpy.run_path(str(driver.with_name("benchmark_risk_storage.py")))
+    protection = (
+        runpy.run_path(str(driver.with_name("benchmark_p77_protection.py")))
+        if args.sustained
+        else None
+    )
     sqlite3.connect = trace["connector"]
     print(
         json.dumps(
@@ -300,7 +316,10 @@ def main() -> None:
                 "lockfile_sha256": hashlib.sha256((source / "uv.lock").read_bytes()).hexdigest(),
                 "gil_enabled": sys._is_gil_enabled(),
                 "free_thread_build": bool(sysconfig.get_config_var("Py_GIL_DISABLED")),
-                "auxiliary_protection_accounts": 2,
+                "auxiliary_protection_accounts": args.waves * protection["PROTECTIONS"]
+                if protection
+                else 2,
+                "workload": "sustained" if protection else "matrix",
                 "fixture_revision": fixture_revision,
             }
         ),
@@ -322,12 +341,12 @@ def main() -> None:
         try:
             parent, items, books, initial, env = bench["seed"](
                 original,
-                args.accounts,
+                args.waves * (1 + protection["PROTECTIONS"]) if protection else args.accounts,
                 args.positions,
                 args.portfolio == "shared",
                 "manual" if args.policy == "news" else args.policy,
                 args.policy == "news",
-                auxiliary=True,
+                auxiliary=protection is None,
             )
         finally:
             seed_stop.set()
@@ -362,27 +381,46 @@ def main() -> None:
             peaks = empty_peaks()
 
             repetition_env = dict(env)
-            repetition_env["benchmark_auxiliary"] = tuple(
-                (copy(item), book, state) for item, book, state in env["benchmark_auxiliary"]
-            )
+            if not protection:
+                repetition_env["benchmark_auxiliary"] = tuple(
+                    (copy(item), book, state) for item, book, state in env["benchmark_auxiliary"]
+                )
             faults_start = process_memory()[1]
             io_start, cpu_start, elapsed = process_io(), process_time_ns(), perf_counter_ns()
             sampler = threading.Thread(target=sample_resources, args=(stop, peaks, path))
             sampler.start()
             try:
-                waves = bench["exercise"](
-                    ledger,
-                    [copy(item) for item in items],
-                    books,
-                    list(initial),
-                    repetition_env,
-                    trace,
-                    waves=args.waves,
-                    path=path,
-                    writer=writer,
-                    traffic=args.traffic,
-                    maintenance=True,
-                    profile=False,
+                sustained = (
+                    protection["exercise"](
+                        ledger,
+                        [copy(item) for item in items],
+                        books,
+                        initial,
+                        repetition_env,
+                        bench,
+                        phase=args.phase,
+                        rounds=args.waves,
+                    )
+                    if protection
+                    else None
+                )
+                waves = (
+                    []
+                    if protection
+                    else bench["exercise"](
+                        ledger,
+                        [copy(item) for item in items],
+                        books,
+                        list(initial),
+                        repetition_env,
+                        trace,
+                        waves=args.waves,
+                        path=path,
+                        writer=writer,
+                        traffic=args.traffic,
+                        maintenance=True,
+                        profile=False,
+                    )
                 )
             finally:
                 stop.set()
@@ -440,6 +478,7 @@ def main() -> None:
                         "checkpoint": checkpoint,
                         "checkpoint_ns": checkpoint_ns,
                         "waves": waves,
+                        "sustained": sustained,
                     }
                 ),
                 flush=True,

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import runpy
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,40 @@ def percentiles(values: list[int]) -> dict[str, float] | None:
 
 def summarize(path: Path, rows: list[dict[str, Any]]) -> dict[str, Any]:
     meta, repetitions = rows[0], rows[1:]
+    if meta.get("workload") == "sustained":
+        load = [rep["sustained"] for rep in repetitions]
+        protections = [item for rep in load for item in rep["protections"]]
+        regular = [item for rep in load for item in rep["regular"]]
+        reconciled = [item for rep in load for item in rep["reconciliations"]]
+        claims = [
+            item["durable_claim_ns"] for item in protections if item["durable_claim_ns"] is not None
+        ]
+        return {
+            "file": path.name,
+            "configuration": meta,
+            "protection_offered": len(protections),
+            "regular_offered": len(regular),
+            "protection_outcomes": dict(Counter(item["status"] for item in protections)),
+            "regular_outcomes": dict(Counter(item["status"] for item in regular)),
+            "reconciliation_outcomes": dict(Counter(item["status"] for item in reconciled)),
+            "claims_missing": len(protections) - len(claims),
+            "claims_over_500ms": sum(ns > 500_000_000 for ns in claims),
+            "protection_deadline_misses": sum(item["deadline_missed"] for item in protections),
+            "claim_ms": percentiles(claims),
+            "regular_elapsed_ms": percentiles(
+                [item["terminal_ns"] - item["offered_ns"] for item in regular]
+            ),
+            "regular_queue_ms": percentiles(
+                [item["queue_ns"] for item in regular if item["queue_ns"] is not None]
+            ),
+            "regular_max_protection_streak": max(
+                rep["longest_protection_streak_between_regular_commits"] for rep in load
+            ),
+            "actual_offer_span_ns": [rep["actual_offer_span_ns"] for rep in load],
+            "protections_started_with_regular_waiting": sum(
+                rep["protections_started_with_regular_waiting"] for rep in load
+            ),
+        }
     waves = [wave for repetition in repetitions for wave in repetition["waves"]]
     calls = [call for wave in waves for call in wave["calls"]]
     eligible = [call for call in calls if call["eligible_before_offer"]]
@@ -157,6 +192,35 @@ def main() -> None:
     args = parser.parse_args()
     directory = args.directory.resolve(strict=True)
     plan = json.loads((directory / "plan.json").read_text(encoding="utf-8"))
+    if "manifest" in plan:
+        verify = runpy.run_path(str(Path(__file__).with_name("run_p77_matrix.py")))["verified_rows"]
+        missing_workloads = []
+        conflicts = []
+        completed = 0
+        for cell, workload in enumerate(plan["manifest"], 1):
+            paths = sorted(directory.glob(f"cell-{cell:04d}-{workload['phase']}-attempt-*.jsonl"))
+            valid = [(path, rows) for path in paths if (rows := verify(path, workload)) is not None]
+            if len(valid) == 1:
+                completed += 1
+                print(json.dumps(summarize(*valid[0])), flush=True)
+            else:
+                missing_workloads.append({"cell": cell, "attempts": len(paths), **workload})
+                if valid:
+                    conflicts.append(cell)
+        print(
+            json.dumps(
+                {
+                    "type": "matrix_completion",
+                    "expected": len(plan["manifest"]),
+                    "completed": completed,
+                    "stage": plan["stage"],
+                    "missing_workloads": missing_workloads,
+                    "conflicts": conflicts,
+                }
+            ),
+            flush=True,
+        )
+        return
     expected = int(plan["cells"])
     missing = []
     conflicts = []

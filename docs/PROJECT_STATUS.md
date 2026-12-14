@@ -853,3 +853,32 @@ reviewed against the existing task, benchmark specification and raw
 calibration; no runtime tests were required for this planning-only change.
 Await owner confirmation before isolated execution; continue P7.7 review,
 with no production selection or Phase 8 promotion.
+
+### 2026-12-15 P7.7 benchmark preparation delivery
+
+Authorized by the Phase 7.7 handover under `tasks/CURRENT_TASK.md` and
+A12–A23. This delivery commit in draft PR #18 extends `scripts/run_p77_matrix.py`,
+`scripts/benchmark_p77_cell.py`, and `scripts/summarize_p77_matrix.py` with
+stage-specific plans, pause between cells, verified resume and explicit missing
+workloads. It adds `scripts/benchmark_p77_protection.py` for matched sustained
+offers, extends `tests/integration/test_p77_benchmark.py`, and updates
+`specifications/PHASE_07_7_STAGED_BENCHMARK.md` with the commands and review
+procedure. Sources are the previous P7.7 head `f40754d4277ee1fb462ffe2f8549adfb58bb8ee4`
+and the P7.6 fixture and runtime baseline `e3514c79cfa668af520a775876745d43460fc594`.
+The PR commit history and checks identify the delivery SHA and hosted evidence.
+
+Local Windows `python -m pytest -q` passed 504 tests. The final focused benchmark
+suite passed seven tests and the added corruption and provenance assertions passed
+in a targeted checkpoint rerun. Ruff lint and format, mypy on `src scripts`, and
+`git diff --check` passed. The pause/failure/resume test exercises the real
+runner and filesystem with a simulated worker. Non-isolated real-worker smoke
+testing used the pinned P7.6 source for two WAL/FULL bursts (two regular
+commits, 16 protective commits and 16 reconciliations) and the P7.7 integration
+fixture for one burst. These runs establish functional behavior. Hosted
+Windows/Linux acceptance is tracked by PR #18.
+
+The next gate is review and owner confirmation of an isolated Stage A window.
+Controlled latency, eligibility, recovery and starvation evidence remain open.
+The paced D workload measures achieved overlap. How much sustained load and how
+many independent runs are needed for a wall-clock bound remain open questions.
+The full matrix, storage decision and Phase 8 gates remain open.

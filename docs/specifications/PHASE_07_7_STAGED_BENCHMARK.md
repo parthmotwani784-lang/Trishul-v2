@@ -77,11 +77,9 @@ record offer, queue, durable claim, fake effect, reconciliation, misses,
 regular progress and consecutive protective completions. Run matched P7.6
 and P7.7 workloads where their reviewed APIs allow a like-for-like comparison;
 record behavioral differences and failed/unknown actions. The existing
-10-action probe covers P7.7 only and is non-isolated. A matched sustained
-driver and a sufficiently long load-duration protocol must be prepared and
-functionally tested before this stage; until then D cannot be claimed ready or
-complete. The number and duration of actions needed for statistical power and
-a wall-clock starvation conclusion are not yet established.
+10-action probe covers P7.7 only and is non-isolated. Use the matched
+protocol below for Stage D. The number and duration of actions needed for
+statistical power and a wall-clock starvation conclusion are still open.
 
 Stage E includes every remaining factorial configuration and the existing
 longer tail cases. In particular, the initial stage table does not cover
@@ -89,11 +87,75 @@ longer tail cases. In particular, the initial stage table does not cover
 portfolio, traffic, policy and journal, or the full tail and storage recovery
 matrix. Report the exact missing and incomplete manifest after every window.
 
+## Stage commands
+
+The matrix runner accepts `--stage A`, `B`, `C`, `D`, `E`, or `all` (the
+default). A, B and C select the table above. E selects all other factorial
+configurations and all four longer tail cases. The original `all` selection
+covers the factorial matrix and its tails. Each stage uses a separate output
+directory and immutable plan with the exact ordered phase cell manifest.
+
+For D, both revisions run three copied-store repetitions under each journal
+mode. Each repetition schedules 20 bursts two seconds apart. Each burst
+offers eight reviewed reductions on distinct accounts alongside one regular
+admission on a separate account. The first to last scheduled offer spans
+38 seconds, with setup, drain and reconciliation outside that span. Phase 7.6
+uses its prepared batch path with one admission per batch. Phase 7.7 uses
+its independent authorization path. Both use their own priority writer,
+the same fixture clock, and identical workloads and deadlines. The driver
+records submissions, queue waits, durable claims, fake effects, terminal
+outcomes, reconciliation, and the longest run of protective completions
+between observed regular commits. Inspect the raw timestamps for periods
+where the queues drained and for regular terminal delays. This fixed schedule
+is a comparative load probe. A starvation bound requires measured overlap,
+enough independent repetitions and a separate interpretation of the results.
+The 500 ms claim threshold is illustrative.
+
+From the clean P7.7 worktree, using the verified environment and external
+output root, preview a stage by omitting `--execute`. For a confirmed window:
+
+```powershell
+$python = '<verified-python-3.14.11>'
+$baseline = '<clean-p76-worktree>'
+$candidate = '<clean-p77-worktree>'
+$revision = '<approved-p77-commit-sha>'
+$results = '<external-results-root>'
+& $python -I -B scripts/run_p77_matrix.py --baseline-root $baseline --candidate-root $candidate --candidate-revision $revision --stage A --execute --output "$results\stage-A"
+& $python -I -B scripts/run_p77_matrix.py --baseline-root $baseline --candidate-root $candidate --candidate-revision $revision --stage B --execute --output "$results\stage-B"
+& $python -I -B scripts/run_p77_matrix.py --baseline-root $baseline --candidate-root $candidate --candidate-revision $revision --stage C --execute --output "$results\stage-C"
+& $python -I -B scripts/run_p77_matrix.py --baseline-root $baseline --candidate-root $candidate --candidate-revision $revision --stage D --execute --output "$results\stage-D"
+& $python -I -B scripts/run_p77_matrix.py --baseline-root $baseline --candidate-root $candidate --candidate-revision $revision --stage E --execute --output "$results\stage-E"
+```
+
+Pause after A and B for the review below. In another PowerShell session,
+create an empty `PAUSE` file inside the active stage directory. The runner
+finishes the current phase cell, writes its completion marker and exits
+before the next cell. After the runner exits and the next window is confirmed,
+remove the pause file and repeat the same command with `--resume`.
+
+```powershell
+$stageOutput = "$results\stage-A"
+New-Item -ItemType File -Path "$stageOutput\PAUSE"
+& $python -I -B scripts/summarize_p77_matrix.py $stageOutput
+# After the runner exits and the next isolated window is confirmed:
+Remove-Item -LiteralPath "$stageOutput\PAUSE"
+& $python -I -B scripts/run_p77_matrix.py --baseline-root $baseline --candidate-root $candidate --candidate-revision $revision --stage A --execute --resume --output $stageOutput
+```
+
+Use Ctrl+C if the cell cannot be allowed to finish. Wait for the benchmark
+child to exit before resuming and keep the entire output directory. Run one
+runner per output directory. An interrupted cell starts a new attempt and
+keeps its original JSONL and stderr. The runner checks saved provenance,
+workload metadata, repetition numbers and the completion marker's content
+hash before reuse. Its JSON progress identifies the active file and terminal
+exit code. The summary reports the exact missing or conflicting phase cells
+in the stage manifest and the number of attempts. Across stage directories,
+an unstarted stage leaves its entire manifest untested. Record window times,
+conditions and the decision to continue in the external results directory.
+
 ## Controls, profiling and resumption
 
-Before execution, implement and test a stage selector or equivalent manifest
-for `scripts/run_p77_matrix.py`: the current runner always selects the whole
-matrix. It must preserve the existing cell-level clean-source and lock checks,
+The stage selector preserves the cell-level clean-source and lock checks,
 alternating revision order, immutable plan and harness hashes, successful
 completion markers and content-hash verification. Do not simulate resumption
 by renaming or deleting partial attempts. Completed paired cells may be reused
