@@ -552,6 +552,7 @@ class CandidateLedger:
         admission_deadline: datetime | None = None,
         transaction: sqlite3.Connection | None = None,
         require_preflight: bool = False,
+        diagnose_missing: bool = False,
     ) -> LedgerResult:
         records = prepared.records if require_preflight and prepared is not None else None
         if (
@@ -645,7 +646,7 @@ class CandidateLedger:
                     if guard is None:
                         return LedgerResult("denied", reason)
                 checked_preflight = prepared
-                if require_preflight and checked_preflight is None:
+                if require_preflight and checked_preflight is None and not diagnose_missing:
                     return LedgerResult("busy", "prepared_state_unavailable")
                 if (
                     checked_preflight is not None
@@ -680,6 +681,8 @@ class CandidateLedger:
             commit = result.commit
             if commit is None:
                 return LedgerResult("denied", result.reason)
+            if require_preflight and prepared is None and diagnose_missing:
+                return LedgerResult("busy", "prepared_state_unavailable")
             intent = commit.intent
             observed = utc_datetime(self._clock.now_utc())
             if admission_deadline is not None and observed >= admission_deadline:

@@ -712,3 +712,16 @@ parity, bounded writer and protective starvation, WAL FULL recovery,
 50,000-event replay, measured capacity, controlled comparative
 benchmarks and hosted CI remain open. No performance or phase gate has
 passed. This is an interim branch for continued development.
+
+### P7.7 cold-cache diagnostics in progress
+
+The candidate evaluates missing prepared state through the existing
+transactional policy evaluator to persist mandatory policy holds.
+When evaluation would authorize risk, a cold cache continues to
+return a known busy result without a reservation. The Guardian veto
+still precedes policy evaluation. Warm and cold direct and batch
+checkpoint-hold regressions passed. The focused Guardian suite passed
+39 tests. Clean installed-wheel acceptance passed 462 tests with zero
+skips, including Ruff, strict mypy, import boundaries and verified
+offline wheel and schema checks.
+The remaining P7.7 milestones and full acceptance are still open.

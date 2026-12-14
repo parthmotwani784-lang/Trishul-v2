@@ -81,6 +81,7 @@ class PreparedAccounts:
             admission=item,
             prepared=batch._plans[0],
             require_preflight=not (batch._ready[0] and batch._plans[0] is None),
+            diagnose_missing=not batch._ready[0],
         )
 
     def reserve_independent(

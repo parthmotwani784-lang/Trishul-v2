@@ -785,13 +785,15 @@ def test_prepared_batch_requires_reconciliation_after_uncertain_commit(tmp_path,
 
 
 @pytest.mark.parametrize("batch", [False, True])
-def test_prepared_failed_evaluation_records_checkpoint_hold(tmp_path, batch):
+@pytest.mark.parametrize("warm", [False, True])
+def test_prepared_failed_evaluation_records_checkpoint_hold(tmp_path, batch, warm):
     kit = FIXTURE["prepare"]()
     db, _, (ready,) = use(tmp_path / "prepared-hold.sqlite", kit)
     _, reports, _ = healthy(db, ready)
     request = FIXTURE["admission"](ready, reports)
     engine = PreparedAccounts(db)
-    assert engine.refresh(request.request.session.account)
+    if warm:
+        assert engine.refresh(request.request.session.account)
     invalid_snapshot = request.request.snapshot.model_copy(
         update={"balance": request.request.snapshot.balance + Decimal(1)}
     )

@@ -1082,6 +1082,9 @@ class PolicyLedger(CandidateLedger):
                             evaluate_missing and evaluate_missing[index] and prepared[index] is None
                         )
                     ),
+                    diagnose_missing=strict
+                    and bool(evaluate_missing)
+                    and not evaluate_missing[index],
                     transaction=db,
                 )
                 if not strict and outcome.reason == "preflight_invalidated":
