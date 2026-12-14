@@ -98,7 +98,8 @@ def exercise(
             "status": note.result.status,
             "reason": note.result.reason,
             "queue_ns": note.queue_ns,
-            "deadline_missed": note.result.status == "unknown" or "expired" in note.result.reason,
+            "deadline_missed": note.result.reason
+            in {"priority_queued_expired", "priority_started_result_unknown"},
             "_effects": effects,
             "_finished": finished,
             "waiting_lanes_at_start": pending[0] if pending else None,
