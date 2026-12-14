@@ -794,3 +794,44 @@ import boundaries also passed after the final script changes.
 The PR records the pushed commit and hosted Windows/Linux checks.
 Controlled benchmarks, sustained-load starvation bounds, power-loss
 evidence and final P7.7 acceptance remain open.
+
+### 2026-12-15 P7.7 controlled benchmark preparation
+
+The priority writer now serves one waiting regular job after at most
+eight consecutive protective jobs. The bound is in completed jobs and
+assumes the active operation finishes. It is not a wall-clock guarantee.
+The non-isolated synthetic 10-action probe ran three repetitions with
+30 confirmed protective effects and reconciliations. Each waiting
+admission ran after eight protective jobs. Thirteen claim times exceeded
+the illustrative 500 ms target while historical work and acceptance
+tests were active.
+
+Prepared-path parity tests cover reviewed policy revocation, missing
+operational evidence, prohibited news, unavailable mandatory watcher
+evidence and watcher health changing after Guardian observation.
+Existing durable holds are returned when a prepared proof is invalidated,
+after the Guardian veto check. Account-to-portfolio lookup now uses a
+single parameterized read with equivalent ordered results. Non-isolated
+lookup and saturation observations are preserved in
+research/PHASE_07_7_MATRIX_PRELIMINARY.jsonl.
+
+The controlled benchmark plan covers both P7.6 and P7.7, all requested
+account and position counts, portfolio and traffic modes, policy modes
+and DELETE/EXTRA or WAL/FULL. It has 1,536 factorial cells plus eight
+longer tail cells. Each repetition adds two independent synthetic
+protective accounts, including zero-position primary workloads.
+The runner checks pinned source, lockfile and harness hashes and can
+resume from verified completed cells. See
+specifications/PHASE_07_7_CONTROLLED_BENCHMARK.md.
+
+Non-isolated calibration suggests a provisional 40–100 hours on the
+reference host, potentially split into coordinated windows. This is
+an estimate rather than a measured full-matrix duration. Clean local
+installed-wheel acceptance passed 501 tests with zero skips, including
+Ruff, strict typing, import boundaries, verified offline wheels,
+reproducible builds and installed contract schemas. The PR records
+hosted checks for the pushed commit.
+
+The isolated comparison has not run. Performance, wall-clock
+starvation bounds, physical power-loss resilience, production backend
+selection and Phase 8 remain gated. Await the owner's benchmark window.

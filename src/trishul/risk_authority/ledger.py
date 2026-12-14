@@ -542,6 +542,9 @@ class CandidateLedger:
     ) -> tuple[Authorization | None, AdmissionProof | None, str]:
         return None, None, "integrated_authority_unavailable"
 
+    def _preflight_refusal(self, db: sqlite3.Connection, key: str, reason: str) -> LedgerResult:
+        return LedgerResult("busy", reason)
+
     def _reserve(
         self,
         request: RiskRequest,
@@ -647,13 +650,13 @@ class CandidateLedger:
                         return LedgerResult("denied", reason)
                 checked_preflight = prepared
                 if require_preflight and checked_preflight is None and not diagnose_missing:
-                    return LedgerResult("busy", "prepared_state_unavailable")
+                    return self._preflight_refusal(db, key, "prepared_state_unavailable")
                 if (
                     checked_preflight is not None
                     and guard is not None
                     and (checked_preflight.guardian_state != guard.state)
                 ):
-                    return LedgerResult("busy", "preflight_invalidated")
+                    return self._preflight_refusal(db, key, "preflight_invalidated")
                 result, proof, reason = self._integrated_authorization(
                     db,
                     key,
@@ -666,7 +669,9 @@ class CandidateLedger:
                     checked_preflight,
                 )
                 if result is None or proof is None:
-                    if reason in {"preflight_invalidated", "reconciliation_pending"}:
+                    if reason == "preflight_invalidated":
+                        return self._preflight_refusal(db, key, reason)
+                    if reason == "reconciliation_pending":
                         return LedgerResult("busy", reason)
                     return LedgerResult("denied", reason)
             else:

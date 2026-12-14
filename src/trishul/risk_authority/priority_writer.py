@@ -3,7 +3,7 @@
 from collections import deque
 from collections.abc import Callable
 from concurrent.futures import CancelledError, Future, TimeoutError
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import Condition, Event, Lock, Thread
 from time import perf_counter_ns
 
@@ -23,6 +23,7 @@ class QueuedOutcome:
     queue_ns: int | None
     operation_ns: int | None
     batch: tuple[LedgerResult, ...] = ()
+    completed_ns: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +42,7 @@ class _Work:
 
 
 class PriorityGuardianWriter:
-    """Protective requests run first between calls. Active calls keep the writer."""
+    """Prioritize protection while allowing one regular job per eight protective jobs."""
 
     def __init__(self, ledger: GuardianLedger, *, regular: int, protective: int) -> None:
         if (
@@ -55,6 +56,7 @@ class PriorityGuardianWriter:
         self._work: tuple[deque[_Work], deque[_Work]] = (deque(), deque())
         self._monitor = Condition()
         self._closed = False
+        self._protective_streak = 0
         self._wave_lock = Lock()
         self._uncertain_wave: tuple[PolicyAdmission, Event] | None = None
         self._worker = Thread(target=self._run, daemon=True, name="guardian-priority-fixture")
@@ -157,7 +159,10 @@ class PriorityGuardianWriter:
             for index in order:
                 if uncertain:
                     outcomes[index] = QueuedOutcome(
-                        LedgerResult("busy", "prior_commit_uncertain"), None, None
+                        LedgerResult("busy", "prior_commit_uncertain"),
+                        None,
+                        None,
+                        completed_ns=perf_counter_ns(),
                     )
                     continue
                 completed = Event()
@@ -171,6 +176,8 @@ class PriorityGuardianWriter:
                         finished.set()
 
                 outcome = self._submit(commit, protective=False, timeout=timeout)
+                if outcome.completed_ns is None:
+                    outcome = replace(outcome, completed_ns=perf_counter_ns())
                 outcomes[index] = outcome
                 if outcome.result.status == "unknown":
                     self._uncertain_wave = checked[index], completed
@@ -232,7 +239,12 @@ class PriorityGuardianWriter:
                 self._monitor.wait_for(lambda: self._closed or any(self._work))
                 if self._closed:
                     return
-                queue = self._work[1] or self._work[0]
+                if self._work[1] and (not self._work[0] or self._protective_streak < 8):
+                    queue = self._work[1]
+                    self._protective_streak = min(self._protective_streak + 1, 8)
+                else:
+                    queue = self._work[0]
+                    self._protective_streak = 0
                 job = queue.popleft()
             if not job.future.set_running_or_notify_cancel():
                 continue
@@ -253,10 +265,15 @@ class PriorityGuardianWriter:
                         start - job.enqueued,
                         duration,
                         result,
+                        perf_counter_ns(),
                     )
                 )
             else:
-                job.future.set_result(QueuedOutcome(result, start - job.enqueued, duration))
+                job.future.set_result(
+                    QueuedOutcome(
+                        result, start - job.enqueued, duration, completed_ns=perf_counter_ns()
+                    )
+                )
 
     def close(self, *, timeout: float = 2) -> bool:
         if not 0 < timeout <= 5:

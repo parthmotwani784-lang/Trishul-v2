@@ -4,7 +4,9 @@ The existing bounded writer has separate regular and protective queues.
 `reserve_wave` orders validated offers by portfolio and account and
 submits one independent durable account transaction at a time. It
 returns one outcome per original offer. Protection has priority
-between transactions. It cannot preempt an active SQLite transaction.
+between transactions, with one waiting regular job scheduled after
+at most eight consecutive protective jobs. It cannot preempt an active
+SQLite transaction.
 Concurrent wave offers receive explicit busy results. The accepted
 collective batch remains available with its original atomic semantics.
 
@@ -13,8 +15,14 @@ and blocks later waves. Reconciliation waits until the running operation
 has finished, checks the original request and returns no executable
 replay. A queued operation that expires before starting is a known
 noncommit. Protective work can still use its reserved queue. The
-priority rule does not establish a finite starvation bound for regular
-work under sustained protection. Other callers can access the ledger
+rule bounds the number of intervening protective jobs, not elapsed
+time. After the active job completes, a queued regular job with
+q regular jobs ahead can have at most 8(q+1) protective jobs and q
+other regular jobs scheduled before it. The regular queue admits at
+most 128 waiting jobs. This count bound assumes each selected job
+finishes and the queued job has not expired or been cancelled. A
+previously admitted legacy collective batch can still occupy the
+writer for its full transaction. Other callers can access the ledger
 outside this writer, so the caller must preserve and reconcile unknown
 requests across process restart.
 
@@ -74,3 +82,35 @@ contention applies. Run `python -B scripts/verify_checkpoint_history.py
 
 The illustrative 500 ms protection claim target and the P7.7
 performance gate remain open pending isolated sustained-load testing.
+
+
+## Sustained protective fixture
+
+Three non-isolated fixture repetitions queued ten independently
+authorized protective actions while an independent admission wave
+was active. In each run, a waiting admission executed after eight
+protective jobs and before the remaining two. All 30 protective
+actions applied one fake effect and reconciled. All six admissions
+committed. The regular queue times ranged up to 613.722 ms and
+protective claim p95/max were 957.715/994.030 ms across 30 actions.
+Thirteen claims exceeded the illustrative 500 ms target. The first
+action was deliberately held until the regular job was queued, while
+the acceptance suite and historical work were also running. This is
+a scheduling fixture under host contention, not a continuous-arrival
+capacity estimate or a wall-time guarantee.
+
+Prepared direct and batch admission now report an existing persistent
+policy hold when preflight is invalidated. This check uses the same
+ledger transaction after the Guardian veto and does not run a full
+evaluation or create an intent. Synthetic parity tests cover reviewed
+revocation, missing operational evidence, prohibited news and an
+unhealthy mandatory watcher across warm/cold and direct/batch paths.
+
+Portfolio ordering now reads up to 100 account mappings with one
+parameterized SQL query from one read transaction, preserving input
+order, duplicate keys and missing-account results. A non-isolated
+synthetic SQLite microbenchmark ran 200 iterations in each of three
+repetitions. Individual-lookup medians were 0.938, 0.561 and 0.904 ms.
+Batched-lookup medians were 0.612, 0.391 and 0.634 ms. Each result
+matched exactly. The measurement covers lookup only and does not
+establish an end-to-end latency gain.
