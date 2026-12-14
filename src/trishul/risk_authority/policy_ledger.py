@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfoNotFoundError
 from ..contracts.accounts import SessionLease
 from ..contracts.checkpoint_rebuild import MAX_BATCH, RebuildCursor
 from ..contracts.execution import OrderIntent
+from ..contracts.guardian import GuardianObservation, GuardianState
 from ..contracts.identity import AccountIdentity, SessionIdentity
 from ..contracts.policy_integration import (
     AdmissionProof,
@@ -1167,6 +1168,38 @@ class PolicyLedger(CandidateLedger):
                 return tuple(str(row[0]) if row is not None else None for row in rows)
         except sqlite3.Error:
             return None
+
+    def _ready_current(self, account: AccountIdentity, state: _ReadyAccount) -> bool:
+        """Check a cached snapshot against current durable authority in one read."""
+        try:
+            with self._connect() as db:
+                db.execute("BEGIN")
+                at = utc_datetime(self._clock.now_utc())
+                key = _account_key(account)
+                guardian = get(db, state.guardian_state, GuardianState)
+                observation = (
+                    get(db, guardian.observation, GuardianObservation)
+                    if guardian is not None and guardian.observation is not None
+                    else None
+                )
+                return (
+                    guardian is not None
+                    and guardian.mode == "healthy"
+                    and guardian.latch is None
+                    and guardian.session == state.budget.session
+                    and guardian.at <= at < guardian.valid_until
+                    and observation is not None
+                    and observation.session == state.budget.session
+                    and (observation.checkpoint, observation.registry, observation.reconciliation)
+                    == (state.checkpoint_digest, *state.exposure.own.digests)
+                    and state.budget.session.account == account
+                    and state.at <= at < state.expires
+                    and self._version(db)[1] == GUARDIAN_VERSION
+                    and versions(db, key, state.budget.portfolio_id) == state.version
+                    and self._guardian_head(db, key) == state.guardian_state
+                )
+        except sqlite3.Error, ValueError, OverflowError:
+            return False
 
     def _prepare_account(self, account: AccountIdentity) -> _ReadyAccount | None:
         """Read a coherent account projection independently of any signal."""

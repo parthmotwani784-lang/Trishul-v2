@@ -725,3 +725,33 @@ checkpoint-hold regressions passed. The focused Guardian suite passed
 skips, including Ruff, strict mypy, import boundaries and verified
 offline wheel and schema checks.
 The remaining P7.7 milestones and full acceptance are still open.
+
+### P7.7 continuous account state and portfolio coordination
+
+The offline `ContinuousRisk` entry point now applies equity,
+exposure, Guardian and execution events through the authoritative
+ledger and refreshes bounded, immutable account projections. It checks
+durable scope versions and Guardian/checkpoint/exposure lineage before
+returning snapshots. It serializes a single instance's shared-account
+offers in deterministic portfolio/account order, committing each
+account through the existing atomic risk and Guardian checks.
+
+An uncertain admission stops later offers until the original request is
+reconciled. Unknown input mutations block further admissions for that
+instance. A new coordinator rebuilds from committed evidence after a
+restart. Recovery of an unrecorded acknowledgement still requires the
+caller to retain and reconcile the original request. Cross-instance
+arbitration remains the ledger's responsibility.
+
+The focused Guardian suite passed 49 tests. Clean installed-wheel
+acceptance passed 472 tests with zero skips, including Ruff, strict
+typing, import boundaries, offline wheel verification, reproducible
+builds and schema checks. Policy-mode and news outcomes match the
+accepted evaluator in the added tests. Sequence gaps, stale snapshots,
+restart, shared exposure, unknown acknowledgement and capacity are
+covered by synthetic fixtures.
+
+See specifications/PHASE_07_7_CONTINUOUS_STATE.md for the implemented
+boundary and limitations. The dedicated bounded writer, WAL FULL
+evaluation, long-history recovery and controlled benchmarks are not
+complete. P7.7 and all production and phase-promotion gates remain open.

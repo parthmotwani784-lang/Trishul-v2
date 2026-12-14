@@ -21,6 +21,7 @@ from trishul.contracts.guardian import (
 from trishul.contracts.policy_integration import ExposureMember
 from trishul.contracts.rule_evidence import record_digest
 from trishul.risk_authority import ledger as ledger_storage
+from trishul.risk_authority.continuous_state import ContinuousRisk
 from trishul.risk_authority.guardian import GuardianLedger
 from trishul.risk_authority.guardian_adapter import FakeProtectiveAdapter, FixtureTarget
 from trishul.risk_authority.guardian_scheduler import GuardianScheduler
@@ -842,3 +843,174 @@ def test_independent_wave_conserves_shared_portfolio(tmp_path):
     assert portfolio_a.total == account_a.total + account_b.total
     assert db.reconcile(requests[0].request).status == "replayed"
     assert db.reconcile(requests[1].request).status == "replayed"
+
+
+def test_continuous_owner_rebuilds_and_matches_full_evaluator(tmp_path):
+    kit = FIXTURE["prepare"]()
+    left, clock, (ready,) = use(tmp_path / "continuous.sqlite", kit)
+    _, reports, previous = healthy(left, ready)
+    request = FIXTURE["admission"](ready, reports)
+    owner = ContinuousRisk(left)
+    assert owner.register(request.request.session.account)
+    initial = owner.snapshot(request.request.session.account)
+    assert initial is not None
+
+    # Changes made through an independent ledger invalidate the derived state.
+    changed = tuple(feed.model_copy(update={"sequence": feed.sequence + 1}) for feed in reports)
+    assert all(left.observe_exposure(feed).status == "committed" for feed in changed)
+    assert owner.snapshot(request.request.session.account) is None
+    evidence = observation(ready, changed, sequence=2, predecessor=record_digest(previous))
+    assert owner.observe_guardian(evidence).status == "committed"
+    snapshot = owner.snapshot(request.request.session.account)
+    assert snapshot is not None and snapshot.versions != initial.versions
+    fresh = FIXTURE["admission"](ready, changed)
+    oracle = left._prepare_admission(fresh)
+    assert oracle is not None
+
+    # A new owner has no volatile state. Registration rebuilds from committed evidence.
+    restarted = GuardianLedger(tmp_path / "continuous.sqlite", clock, left.trust)
+    recovered = ContinuousRisk(restarted)
+    assert recovered.snapshot(fresh.request.session.account) is None
+    assert recovered.register(fresh.request.session.account)
+    assert recovered.snapshot(fresh.request.session.account) == snapshot
+    result = recovered.reserve((fresh,))[0]
+    assert result.status == "committed"
+    assert result.intent == oracle.authorization.commit.intent
+    assert restarted.proof(kit.scope, fresh.request.intent_id) == oracle.proof
+
+
+def test_continuous_owner_exposure_sequence_gap_fails_closed(tmp_path):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "continuous-gap.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    gap = reports[0].model_copy(update={"sequence": reports[0].sequence + 2})
+    result = owner.observe_exposure(gap)
+    assert result.status != "unknown"
+    assert owner.snapshot(request.request.session.account) is None
+    assert owner.reserve((request,))[0].status != "committed"
+    assert db.proof(kit.scope, request.request.intent_id) is None
+
+
+def test_continuous_coordinator_orders_shared_wave_and_preserves_oracle(tmp_path):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("continuous-a", "continuous-b"))
+    db, _, ready = use(tmp_path / "continuous-wave.sqlite", *kits, portfolios=("pair", "pair"))
+    reports = [healthy(db, item)[1] for item in ready]
+    requests = tuple(
+        FIXTURE["admission"](item, pair) for item, pair in zip(ready, reports, strict=True)
+    )
+    owner = ContinuousRisk(db, capacity=2)
+    assert all(owner.register(request.request.session.account) for request in requests)
+    outcomes = owner.reserve(tuple(reversed(requests)))
+    assert all(result.status == "committed" for result in outcomes)
+    for kit, request in zip(kits, requests, strict=True):
+        proof = db.proof(kit.scope, request.request.intent_id)
+        assert proof is not None and proof.request_digest == record_digest(request)
+    first, portfolio = db.balances(requests[0].request.session.account)
+    second, other = db.balances(requests[1].request.session.account)
+    assert portfolio == other and portfolio.total == first.total + second.total
+
+
+def test_continuous_owner_capacity_and_busy_are_explicit(tmp_path):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("capacity-a", "capacity-b"))
+    db, _, ready = use(tmp_path / "continuous-capacity.sqlite", *kits)
+    reports = [healthy(db, item)[1] for item in ready]
+    requests = tuple(
+        FIXTURE["admission"](item, pair) for item, pair in zip(ready, reports, strict=True)
+    )
+    owner = ContinuousRisk(db, capacity=1)
+    assert owner.register(requests[0].request.session.account)
+    assert not owner.register(requests[1].request.session.account)
+    assert owner._owner.acquire(blocking=False)
+    try:
+        result = owner.reserve((requests[0],))[0]
+        assert result.reason == "risk_coordinator_busy"
+    finally:
+        owner._owner.release()
+    assert db.proof(kits[0].scope, requests[0].request.intent_id) is None
+
+
+def test_continuous_coordinator_unknown_commit_requires_reconciliation(tmp_path, monkeypatch):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "continuous-unknown.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    commit = ledger_storage._commit
+
+    def lose_receipt(connection):
+        commit(connection)
+        raise sqlite3.OperationalError("synthetic lost commit receipt")
+
+    monkeypatch.setattr(ledger_storage, "_commit", lose_receipt)
+    assert owner.reserve((request,))[0].status == "unknown"
+    assert owner.reserve((request,))[0].reason == "risk_reconciliation_required"
+    result = owner.reconcile(request)
+    assert result.status == "replayed" and result.intent is None
+    monkeypatch.setattr(ledger_storage, "_commit", commit)
+    replay = owner.reserve((request,))[0]
+    assert replay.status == "replayed" and replay.intent is None
+
+
+@pytest.mark.parametrize("mode", ["manual", "automatic", "hybrid", "news"])
+def test_continuous_admission_matches_authoritative_policy(tmp_path, mode):
+    kit = FIXTURE["prepare"](
+        mode="manual" if mode == "news" else mode,
+        extra=(FIXTURE["news_rule"](),) if mode == "news" else (),
+    )
+    path = tmp_path / "continuous-oracle.sqlite"
+    if mode == "news":
+        prior, clock = FIXTURE["open_ledger"](path, (kit,))
+        db = GuardianLedger(path, clock, prior.trust)
+        assert db.enable_guardian().status == "committed"
+        ready = FIXTURE["install"](
+            db,
+            clock,
+            kit,
+            news=(
+                FIXTURE["news_calendar"](
+                    kit.scope, clock.at, cutoff=clock.at + timedelta(seconds=30)
+                ),
+            ),
+        )
+    else:
+        db, _, (ready,) = use(path, kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    oracle = db._prepare_admission(request)
+    assert oracle is not None
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    outcome = owner.reserve((request,))[0]
+    assert outcome.status == "committed"
+    assert outcome.intent == oracle.authorization.commit.intent
+    assert db.proof(kit.scope, request.request.intent_id) == oracle.proof
+
+
+def test_continuous_equity_updates_durable_checkpoint_and_restarts(tmp_path):
+    kit = FIXTURE["prepare"]()
+    path = tmp_path / "continuous-equity.sqlite"
+    db, clock, (ready,) = use(path, kit)
+    healthy(db, ready)
+    owner = ContinuousRisk(db)
+    assert owner.register(ready.request.session.account)
+    initial = owner.snapshot(ready.request.session.account)
+    assert initial is not None
+    event = FIXTURE["equity"](
+        kit.scope,
+        ready.request.session,
+        ready.checkpoint.latest.observation.sequence + 1,
+        clock.at,
+        prior=ready.checkpoint.latest,
+    )
+    assert owner.append_equity(event).status == "committed"
+    checkpoint = db.checkpoint(kit.scope)
+    assert checkpoint.event_digest == record_digest(event)
+    # A later feed is required before new risk, preserving the evidence gate.
+    assert owner.snapshot(ready.request.session.account) is None
+    restarted = GuardianLedger(path, clock, db.trust)
+    assert restarted.checkpoint(kit.scope) == checkpoint
+    assert ContinuousRisk(restarted).snapshot(ready.request.session.account) is None

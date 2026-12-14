@@ -50,6 +50,18 @@ class PreparedAccounts:
         finally:
             lane.release()
 
+    def discard(self, account: AccountIdentity) -> None:
+        """Forget derived state after a durable mutation or uncertain result."""
+        with self._lock:
+            self._states.pop(_account_key(account), None)
+
+    def current(self, account: AccountIdentity) -> _ReadyAccount | None:
+        with self._lock:
+            state = self._states.get(_account_key(account))
+        if state is None or not self._ledger._ready_current(account, state):
+            return None
+        return state
+
     def prepare(self, admissions: tuple[PolicyAdmission, ...]) -> _PreparedBatch:
         if not 1 <= len(admissions) <= 100:
             return _PreparedBatch.refuse(len(admissions), "invalid_policy_batch_size")
