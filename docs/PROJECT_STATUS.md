@@ -835,3 +835,21 @@ hosted checks for the pushed commit.
 The isolated comparison has not run. Performance, wall-clock
 starvation bounds, physical power-loss resilience, production backend
 selection and Phase 8 remain gated. Await the owner's benchmark window.
+
+### 2026-12-15 P7.7 staged benchmark planning
+
+`specifications/PHASE_07_7_STAGED_BENCHMARK.md` defines prioritized,
+resumable stages A–E and a 4–5 hour initial planning target. Stage
+estimates are extrapolations from non-isolated calibration, not measured
+durations. The plan preserves the full acceptance targets and explicitly
+records missing combinations and insufficient independent wave counts.
+The complete matrix remains required.
+
+The current matrix runner cannot select these stages, and the sustained
+protective-load probe has no matched P7.6 driver. Stage selection and a
+matched sustained protocol must be implemented and tested before those
+isolated runs. No controlled benchmarks were started. Documentation was
+reviewed against the existing task, benchmark specification and raw
+calibration; no runtime tests were required for this planning-only change.
+Await owner confirmation before isolated execution; continue P7.7 review,
+with no production selection or Phase 8 promotion.
