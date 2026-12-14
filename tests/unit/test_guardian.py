@@ -1014,3 +1014,127 @@ def test_continuous_equity_updates_durable_checkpoint_and_restarts(tmp_path):
     restarted = GuardianLedger(path, clock, db.trust)
     assert restarted.checkpoint(kit.scope) == checkpoint
     assert ContinuousRisk(restarted).snapshot(ready.request.session.account) is None
+
+
+def test_priority_writer_protects_between_independent_account_commits(tmp_path, monkeypatch):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("writer-a", "writer-b", "protect-c"))
+    db, _, ready = use(tmp_path / "wave-priority.sqlite", *kits)
+    reports = []
+    for index, item in enumerate(ready):
+        members = (position(item),) if index == 2 else ()
+        reports.append(healthy(db, item, members=members))
+    requests = tuple(FIXTURE["admission"](ready[index], reports[index][1]) for index in range(2))
+    owner = ContinuousRisk(db)
+    for request in requests:
+        assert owner.register(request.request.session.account)
+    member = position(ready[2])
+    action = protection(ready[2], reports[2][0], reports[2][1])
+    assert (
+        db.queue_protection(action, review(ready[2], action, "wave-protection"), OWNER).status
+        == "committed"
+    )
+    adapter = FakeProtectiveAdapter(
+        (FixtureTarget(action.session, action.target_id, "reduce", action.side, member.quantity),)
+    )
+    started, release = Event(), Event()
+    calls = []
+    reserve = owner.reserve
+    protect = db.step_protection
+
+    def controlled(items):
+        calls.append("admission")
+        if len(calls) == 1:
+            started.set()
+            assert release.wait(3)
+        return reserve(items)
+
+    def protective(*args):
+        calls.append("protection")
+        return protect(*args)
+
+    monkeypatch.setattr(owner, "reserve", controlled)
+    monkeypatch.setattr(db, "step_protection", protective)
+    writer = PriorityGuardianWriter(db, regular=2, protective=1)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        try:
+            wave = pool.submit(writer.reserve_wave, owner, requests, timeout=5)
+            assert started.wait(2)
+            protection_result = pool.submit(
+                writer.protect, action.session, action.request_id, adapter, timeout=5
+            )
+            with writer._monitor:
+                assert writer._monitor.wait_for(lambda: bool(writer._work[1]), timeout=2)
+            release.set()
+            assert protection_result.result(timeout=5).result.status == "committed"
+            outcomes = wave.result(timeout=5)
+            assert all(item.result.status == "committed" for item in outcomes)
+            assert calls == ["admission", "protection", "admission"]
+        finally:
+            release.set()
+            assert writer.close(timeout=5)
+
+
+def test_priority_wave_timeout_requires_finished_operation_and_reconciliation(
+    tmp_path, monkeypatch
+):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "wave-timeout.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    started, release, finished = Event(), Event(), Event()
+    original = owner.reserve
+
+    def stalled(items):
+        started.set()
+        assert release.wait(3)
+        try:
+            return original(items)
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(owner, "reserve", stalled)
+    writer = PriorityGuardianWriter(db, regular=1, protective=1)
+    try:
+        outcome = writer.reserve_wave(owner, (request,), timeout=0.2)[0]
+        assert started.is_set() and outcome.result.status == "unknown"
+        assert (
+            writer.reserve_wave(owner, (request,))[0].result.reason
+            == "risk_reconciliation_required"
+        )
+        assert writer.reconcile_wave(owner, request).reason == "priority_operation_running"
+        release.set()
+        assert finished.wait(3)
+        result = writer.reconcile_wave(owner, request)
+        assert result.status == "replayed" and result.intent is None
+        assert db.reconcile(request.request).status == "replayed"
+    finally:
+        release.set()
+        assert writer.close(timeout=5)
+
+
+def test_replayed_observation_reuses_only_current_projection(tmp_path, monkeypatch):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "replayed-projection.sqlite", kit)
+    _, reports, observation_record = healthy(db, ready)
+    owner = ContinuousRisk(db)
+    assert owner.register(ready.request.session.account)
+    original = owner.snapshot(ready.request.session.account)
+    assert original is not None
+    prepare = db._prepare_account
+    calls = []
+
+    def counted(account):
+        calls.append(account)
+        return prepare(account)
+
+    monkeypatch.setattr(db, "_prepare_account", counted)
+    assert owner.observe_guardian(observation_record).status == "replayed"
+    assert calls == []
+    assert owner.snapshot(ready.request.session.account) == original
+    updated = reports[0].model_copy(update={"sequence": reports[0].sequence + 1})
+    assert db.observe_exposure(updated).status == "committed"
+    assert owner.observe_guardian(observation_record).status == "replayed"
+    assert len(calls) == 1
+    assert owner.snapshot(ready.request.session.account) is None

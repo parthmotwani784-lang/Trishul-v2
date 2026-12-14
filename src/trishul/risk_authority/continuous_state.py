@@ -100,11 +100,16 @@ class ContinuousRisk:
         try:
             if _account_key(account) not in self._accounts:
                 return LedgerResult("denied", "risk_account_unregistered")
-            self._states.discard(account)
-            result = operation()
-            if result.status == "unknown":
+            try:
+                result = operation()
+            except Exception:
+                self._states.discard(account)
                 self._uncertain_mutation = True
-            else:
+                raise
+            if result.status == "unknown":
+                self._states.discard(account)
+                self._uncertain_mutation = True
+            elif result.status != "replayed" or self._states.current(account) is None:
                 self._refresh(account)
             return result
         finally:

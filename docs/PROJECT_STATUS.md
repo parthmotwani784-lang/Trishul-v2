@@ -755,3 +755,42 @@ See specifications/PHASE_07_7_CONTINUOUS_STATE.md for the implemented
 boundary and limitations. The dedicated bounded writer, WAL FULL
 evaluation, long-history recovery and controlled benchmarks are not
 complete. P7.7 and all production and phase-promotion gates remain open.
+
+### P7.7 independent writer and storage evaluation
+
+The bounded priority writer now supports deterministic waves of
+individual account transactions. Reserved protective work can run
+between account commits. Started operations that time out block later
+waves until the worker has finished and the original admission is
+reconciled. Tests cover actual protection between two account commits,
+known busy and unknown outcomes, replay without an executable intent,
+and shared portfolio liability conservation. The original collective
+batch is retained. Protection is not preemptive, and regular-work
+starvation under sustained protective load remains unmeasured.
+
+A non-isolated profile measured 15 repeated Guardian observations
+with and without projection rebuilding. Median elapsed time was
+8.474 ms with version-checked reuse and 15.582 ms with forced
+rebuilding. This small sequential sample includes profiling overhead
+and is not a controlled performance result. The projection is reused
+only for a replay whose durable versions and Guardian lineage still
+match. New events continue to refresh from committed evidence.
+
+The disposable copied-store trial compared SQLite DELETE/EXTRA with
+WAL/FULL using shared synthetic Guardian fixtures. Lost commit
+acknowledgements reconciled without executable replay, auxiliary
+uncommitted writes rolled back across abrupt subprocess exit, committed
+probe writes survived, and backups and liabilities checked correctly.
+The test does not prove physical power-loss resilience or select a
+production backend. See specifications/PHASE_07_7_WRITER_AND_STORAGE.md
+and research/PHASE_07_7_STORAGE_PRELIMINARY.jsonl for measurements,
+pragmas and limitations.
+
+The current source replayed 50,003 events in 49 batches across four
+reopens. The checkpoint matched the full evaluator, retained the
+Guardian kill latch and required reviewed reset. Local installed-wheel
+acceptance passed 475 tests with zero skips. Ruff, strict mypy and
+import boundaries also passed after the final script changes.
+The PR records the pushed commit and hosted Windows/Linux checks.
+Controlled benchmarks, sustained-load starvation bounds, power-loss
+evidence and final P7.7 acceptance remain open.
