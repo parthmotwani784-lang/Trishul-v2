@@ -21,3 +21,19 @@ On the existing pinned Python 3.14.11 environment, the serial synthetic suite ra
 
 For review, prioritize trustworthy dataset catalog and holdout enforcement, deterministic per-account ledger parity, instrument and currency economics, complete causal feature lineage and finite simulation resource bounds. Integrate only under a separately approved plan after preceding safety gates and reconcile the proposed Brahma role with the existing blueprint through an approved decision record.
 
+
+
+## V3 continuation
+
+| Area | Implemented in synthetic V3 | Still required |
+| --- | --- | --- |
+| Instrument economics | Linear tick/contract relationship, min/max/step, pip/point, quote currency, causal conversion evidence, bid/ask, commissions, synthetic swap, margin and leverage. | Broker-specific pricing, tick rounding, quote-side conversion, holidays, nonlinear contracts and realistic fill calibration. |
+| Multiple accounts/instruments | Separate balance, positions, latency, costs, risk limits and a shared declared-risk cap, with exact Fraction liability transfer. | Authoritative PolicyLedger/Guardian integration, atomic event rollback, actual worst-case exposure conservation and quote freshness across instruments. |
+| Lifecycle | Next-quote market/limit/stop, cap-limited partial fills and closes, cancel, expiry, FIFO positions and gap stop/take. | Bar ambiguity remains unsupported, as do broker order IDs, simultaneous shared liquidity, partial fills across venue tiers and replay/restart. |
+| Validation | Bounded walk-forward/purge, one-shot process-local holdout gate, seeded permutations/bootstrap/cost stress, leakage checks, sensitivity and deterministic report hash. | Secure durable holdout, complete data-flow leakage detection, event-level spread/latency stress, multiple testing correction and durable trial ledger. |
+| Analytics | Synthetic realized P&L, marked equity/margin, entry-to-close fragments, lot MAE/MFE, Sharpe/Sortino, streaks, ratios, caller-provided exposure and duration. | Closed-trade lifecycle grouping, cost attribution and aggregation by instrument/session/regime; independently validated metrics. |
+
+See [financial evidence](V3_FINANCIAL_EVIDENCE.md) and [validation and
+architecture](V3_VALIDATION_AND_ARCHITECTURE.md). The serial research selection
+passed 17 synthetic tests in 0.74 seconds on the existing Python environment.
+No performance benchmark or historical scan was run.
