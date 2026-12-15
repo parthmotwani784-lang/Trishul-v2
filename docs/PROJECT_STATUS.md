@@ -882,3 +882,42 @@ Controlled latency, eligibility, recovery and starvation evidence remain open.
 The paced D workload measures achieved overlap. How much sustained load and how
 many independent runs are needed for a wall-clock bound remain open questions.
 The full matrix, storage decision and Phase 8 gates remain open.
+
+### 2026-12-15 P7.7 controlled benchmark interim checkpoint
+
+The owner requested an interim stop after the controlled evening run on clean
+P7.7 `6581aa83aa3e36f9b396f3eecbf216e427fff76c` and P7.6
+`e3514c79cfa668af520a775876745d43460fc594`. A–D completed all 32 phase cells.
+Stage E paused before cell 825 at 23:30 IST with 824/1,516 verified phase cells
+and 692 pending. The original output directory, pause marker and all raw
+attempts remain available for resume. The evidence commit in draft PR #18
+contains this entry, the [interim report](research/phase-07-7-interim-6581aa8/REPORT.md),
+the [raw evidence archive](research/phase-07-7-interim-6581aa8/raw-evidence.tar.gz)
+and its [integrity manifest](research/phase-07-7-interim-6581aa8/evidence-manifest.json).
+The benchmark sources, risk controls and lockfile are unchanged.
+
+Across 426 matched admission workload pairs, P7.7 committed 31,926/40,092
+prospectively eligible offers versus 23,908/40,092 on P7.6. P7.7 median paired
+all-terminal p95 was 2.73× the baseline and 4.26× in shared bursts. No P7.7
+cell reached 99% eligible admissions, the single-account observed p95 missed
+20 ms, and there was no complete 100-account P7.7 signal for evaluating the
+500 ms target. The exact avoidability of busy refusals remains to be reviewed.
+Profiles point to repeated evidence and SQLite work, separate durable
+authorization, writer waits and maintenance feedback.
+
+Verification reran the stage summary and hash checks on all 856 completed
+phase cells, inspected the three protective unknowns in the raw evidence,
+audited recorded claim/effect ordering and checked all archive members
+against the source bytes. The benchmark's per-repetition liability and
+reopen assertions passed. Stage D reconciled 714/960 claimed reductions per
+revision and refused the rest at or after the common fixture lease expiry. Three
+Stage E P7.6 original claims had no observed fake effect or receipt and
+remain recovery evidence gaps. Physical durability and sustained starvation
+bounds remain open. This evidence-only publication ran no new application
+regression suite.
+
+The interim checkpoint made the bottlenecks clear enough to defer additional
+two-hour sampling until review. Remaining matrix and targeted recovery cases
+are recorded in the evidence. Await owner review before resumption,
+optimization or phase promotion. Production storage selection and Phase 8
+remain gated.
