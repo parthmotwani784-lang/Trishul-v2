@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
 import pytest
-from prototype import Config, Order, chronological_split, metrics, simulate
+from prototype import Cancel, Config, Order, chronological_split, metrics, simulate
 
 from trishul.contracts.market import ClosedBar, MarketEvent, Quote
 
@@ -105,3 +105,21 @@ def test_explicit_mock_risk_adapter_denies_without_fill():
     result = simulate(events, strategy, Config(D(1000)), risk_adapter=lambda e, o: False)
     assert result.fills == []
     assert result.events == [(events[0].received_at, "blocked", "risk_denied")]
+
+
+def test_stop_gap_and_pending_cancellation():
+    events = [event(1, "100", "101"), event(2, "102", "103"), event(3, "110", "111")]
+
+    def strategy(e):
+        if e.market_event_id == "e1":
+            return [
+                Order("stop", "buy", D(1), kind="stop", limit=D(105)),
+                Order("limit", "buy", D(1), kind="limit", limit=D(90)),
+            ]
+        if e.market_event_id == "e2":
+            return [Cancel("limit")]
+        return []
+
+    result = simulate(events, strategy, Config(D(1000)))
+    assert result.fills[0][1:5] == ("stop", "buy", D(1), D(111))
+    assert result.events == [(events[1].received_at, "limit", "canceled")]

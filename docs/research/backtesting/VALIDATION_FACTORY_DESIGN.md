@@ -39,3 +39,33 @@ Use Decimal for exact monetary inputs and account values; store numerator, denom
 
 Successful validation requires independent event-engine parity, appropriate sample counts and reviewed holdout controls. Synthetic results do not establish trading performance.
 
+
+## V2 synthetic primitives
+
+partitions purges overlapping observation intervals and applies a test embargo.
+walk_forward enumerates anchored or rolling index boundaries. bootstrap_blocks
+uses a local seed and at most 100 synthetic samples. sensitivity enforces an
+explicit bounded list. These functions do not lock the holdout, manage data
+entitlements, prevent parameter tuning on test results, or establish causal
+lineage for derived labels. Durable access control, experiment lineage,
+attempt counts, cost scenarios, regime and cross-instrument orchestration remain
+design work.
+
+## Data isolation and feedback design
+
+```mermaid
+flowchart LR
+ D[Versioned dataset] --> T[Research and training]
+ D --> V[Validation]
+ D --> H[Holdout manifest and controlled access]
+ T --> S[Predeclared candidate and parameters]
+ S --> V
+ V --> F[Research rejection feedback]
+ F --> T
+ V --> C[Candidate frozen before holdout]
+ H --> C
+ C --> O[Final review evidence]
+```
+
+These are governance requirements for a future trusted service. The present
+partition label and list split do not enforce secrecy or one-shot use.

@@ -1,3 +1,30 @@
+# Research architecture update
+
+The Data Factory is a shared provider. It supplies independently scoped views to Vishnu, screening, simulation and validation. The diagram below is the proposed target and its labels do not imply implemented authority.
+
+```mermaid
+flowchart TD
+ KB[Strategy Knowledge Base] --> V[Vishnu]
+ DF[Shared Data Factory] --> V
+ V --> CR[Candidate Registry]
+ CR --> VS[Vectorized Screening]
+ DF --> VS
+ VS --> EB[Event-Driven Backtesting]
+ DF --> EB
+ FI[Firm Intelligence] --> EB
+ RA[Risk Authority Interfaces] --> EB
+ EB --> VF[Validation Factory]
+ DF --> VF
+ FI --> VF
+ VF --> R[Rejected Research Candidates]
+ R --> V
+ VF --> A[Validated Candidates]
+ A --> SR[Reviewed Strategy Registry]
+ SR --> DE[Future Decision Engine]
+```
+
+The experimental data view is an explicit synthetic Parquet file reader. Production lineage, authorization and bounded partition selection remain unimplemented. The reviewed governance assigns Brahma independent prediction/regime evidence and disables execution influence until calibrated. The owner's requested future role as live data management and account-rule coordination is recorded here as a proposed change requiring an approved decision record. This workstream does not implement price prediction or live connectivity.
+
 # Backtesting Factory architecture and integration plan
 
 The experimental simulator is a synthetic, one-instrument research fixture. A later integration must reuse Data Factory's immutable data lineage, Firm Intelligence and the accepted PolicyLedger evaluator. Strategy generation, lifecycle, decision and validation components are future boundaries.
@@ -41,3 +68,24 @@ On the i5/16 GB host this implementation uses one worker and a supplied in-memor
 
 
 The optional risk callback is an explicit synthetic test seam. It has no access to accepted ledger authority unless an adapter is separately implemented and reviewed.
+
+## Backtest sequence and synthetic feedback
+
+```mermaid
+sequenceDiagram
+ participant F as Shared Data Factory
+ participant S as Screening
+ participant B as Event replay
+ participant R as Risk interface
+ participant V as Validation
+ participant C as Candidate review
+ F->>S: Scoped bars and feature version
+ S->>B: Supported candidate or deferred reason
+ F->>B: Available quotes and instrument evidence
+ B->>R: Future scoped policy request
+ R-->>B: Allow, deny or unknown
+ B->>V: Fills, assumptions and outcomes
+ F->>V: Isolated validation view
+ V-->>S: Research-only failure feedback
+ V->>C: Frozen evidence for human review
+```

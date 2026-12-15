@@ -14,3 +14,15 @@ Research snapshot 16 December 2026. Recommendations are provisional and require 
 
 Nautilus installation support and source license: [installation](https://nautilustrader.io/docs/latest/getting_started/installation/), [release notes](https://github.com/nautechsystems/nautilus_trader/blob/develop/RELEASES.md), [license](https://github.com/nautechsystems/nautilus_trader/blob/develop/LICENSE). LEAN: [engine](https://www.quantconnect.com/docs/v2/lean-engine/getting-started), [license](https://github.com/QuantConnect/Lean/blob/master/LICENSE). VectorBT: [package metadata](https://github.com/polakowo/vectorbt/blob/master/pyproject.toml), [license](https://github.com/polakowo/vectorbt/blob/master/LICENSE.md). Branch-head documentation can change and must be rechecked for a chosen release.
 
+
+## Comparison fixture and LEAN fill semantics
+
+Use the same synthetic quote sequence in research/backtesting/test_prototype.py
+for every candidate adapter, including delayed order activation, bid/ask,
+partial volume, gaps, costs and a stop. Normalize event availability, position
+unit, account currency and terminal state before comparing. An adapter protocol
+is in contracts_v2.py. External engine adapters and a cross-engine parity run
+remain future work. LEAN documents that its prebuilt backtest fill models assume
+full fills and a custom model is required for partial fills. Its backtesting
+tick bucketing and default models therefore require explicit parity settings.
+[LEAN fill models](https://www.quantconnect.com/docs/v2/writing-algorithms/reality-modeling/trade-fills/key-concepts).

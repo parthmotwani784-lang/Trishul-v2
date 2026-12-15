@@ -14,13 +14,17 @@ class Order:
     id: str
     side: Literal["buy", "sell"]
     quantity: Decimal
-    kind: Literal["market", "limit"] = "market"
+    kind: Literal["market", "limit", "stop"] = "market"
     limit: Decimal | None = None
     stop: Decimal | None = None
     take: Decimal | None = None
 
     def __post_init__(self):
-        if not self.id or self.side not in {"buy", "sell"} or self.kind not in {"market", "limit"}:
+        if (
+            not self.id
+            or self.side not in {"buy", "sell"}
+            or self.kind not in {"market", "limit", "stop"}
+        ):
             raise ValueError("invalid order identity or type")
         values = (self.quantity, self.limit, self.stop, self.take)
         if any(
@@ -28,8 +32,15 @@ class Order:
             for v in values
         ):
             raise ValueError("values must be positive finite Decimals")
-        if (self.kind == "limit") != (self.limit is not None):
-            raise ValueError("limit required exactly for limit orders")
+        if (self.kind in {"limit", "stop"}) != (self.limit is not None):
+            raise ValueError("price required exactly for limit and stop orders")
+
+
+@dataclass(frozen=True)
+class Cancel:
+    """Cancel a previously queued synthetic order after the current event."""
+
+    order_id: str
 
 
 @dataclass(frozen=True)
@@ -159,8 +170,10 @@ def simulate(
                 )
                 executable = (
                     order.kind == "market"
-                    or (order.side == "buy" and price <= order.limit)
-                    or (order.side == "sell" and price >= order.limit)
+                    or (order.kind == "limit" and order.side == "buy" and price <= order.limit)
+                    or (order.kind == "limit" and order.side == "sell" and price >= order.limit)
+                    or (order.kind == "stop" and order.side == "buy" and price >= order.limit)
+                    or (order.kind == "stop" and order.side == "sell" and price <= order.limit)
                 )
                 if event.received_at < item.active_at or not executable:
                     remaining_orders.append(item)
@@ -197,6 +210,19 @@ def simulate(
                 )
             )
             for order in strategy(event):
+                if isinstance(order, Cancel):
+                    matched = [item for item in pending if item.order.id == order.order_id]
+                    pending = [item for item in pending if item.order.id != order.order_id]
+                    result.events.append(
+                        (
+                            event.received_at,
+                            order.order_id,
+                            "canceled" if matched else "cancel_unavailable",
+                        )
+                    )
+                    continue
+                if not isinstance(order, Order):
+                    raise ValueError("unsupported strategy instruction")
                 if order.id in ids:
                     raise ValueError("duplicate order id")
                 ids.add(order.id)

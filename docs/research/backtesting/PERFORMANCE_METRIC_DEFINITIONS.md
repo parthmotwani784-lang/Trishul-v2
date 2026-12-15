@@ -1,0 +1,8 @@
+# Performance metric definitions
+
+Account equity is cash plus liquidation-side marked position under synthetic unit-notional assumptions. Net profit is final equity minus initial cash, return divides by initial cash. Balance and equity maximum drawdown are maximum peak-to-subsequent-trough differences, with initial cash included in the series. Execution costs total explicit fees, signed event swap and slippage; bid/ask spread is reflected in P&L.
+
+`trade_metrics` accepts already closed trade net P&Ls. It reports gross gains, absolute gross losses, gross gain/loss profit factor, win count divided by all trades including zero trades, net average per trade, average positive trade and average absolute losing trade. Empty and zero denominators are None. The caller must supply valid closed lots and allocate costs. `return_ratios` uses mean excess periodic return divided by sample standard deviation, and mean excess divided by root mean squared negative excess, multiplied by square root of specified periods per year. Fewer than two samples and zero denominators yield None.
+
+Risk/reward means average win divided by average absolute loss, with specified initial risk basis. Recovery is net profit divided by max equity drawdown. Consecutive wins/losses require chronological closed trade records. Duration is first entry to final exit. Exposure is elapsed time holding a position divided by observed time. Grouped instrument/session/regime metrics require complete labels and unknown buckets. Rule violations require the accepted policy adapter. These additional metrics remain unimplemented, including commissions and financing allocation by closed trade.
+
