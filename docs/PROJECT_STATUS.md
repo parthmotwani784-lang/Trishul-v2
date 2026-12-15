@@ -683,3 +683,18 @@ or backend promotion has occurred.
 
 ## P7.6 acceptance and P7.7 authorization — 2026-12-14
 Owner accepted P7.6 experimental offline foundation only; PR17 head e3514c79cfa668af520a775876745d43460fc594, CI 49157911506 verified 456 tests on each OS, merged 428520c612e3a73bede49d528fcfdc05b27ba525. Main had advanced only by docs/SYSTEM_REQUIREMENTS.md; no code divergence. A11 remains proposed; accepted P7.5 authorization remains available. P7.6 performance and policy-hold parity gates remain open (single p95 36.110ms, shared 100 p95 4411.347ms, 1142/1200 prospective eligible commits, 46 preparation refusals, 12 legitimate Guardian vetoes, 0/12 complete waves; protective claims 606.919–837.453ms). Owner approves A12–A23 directions and P7.7 offline redesign milestones A–E as one phase. Independent account execution default with exact shared portfolio conservation and explicit partial-wave outcomes; no automatic Shiva authorization. Existing pre-P8 performance gate remains until separately revised by owner. Preserve all prior safety gates, 11 firms/43 seed sources, 35 inactive sources, 146 unapproved observations, deferred Scrapling, manual/automatic/hybrid policies, P3-D independent historical data workstream and no production backend selection. See tasks/CURRENT_TASK.md and docs/SYSTEM_REQUIREMENTS.md.
+
+### 2026-12-16 ? Local backtesting research
+
+The independent branch research/backtesting-validation-factory starts at accepted main
+5f1c456. It adds a bounded synthetic event prototype, mock risk hook, four
+small fixtures and a comparison, architecture, validation and contracts review
+under docs/research/backtesting. The synthetic fixture selection passed four tests
+on the pinned Windows environment. Ruff passed after fixes. No benchmark, real
+data access or engine installation was performed.
+
+The prototype has single-account unit-notional arithmetic and explicitly
+synthetic fills. Locked holdouts, walk-forward orchestration, trade-level
+metrics, Monte Carlo and actual policy adapters remain future work. Next gate
+is review of the local research branch and patch. Phase 7.7, safety review and
+the pre-Phase-8 gates remain open.
