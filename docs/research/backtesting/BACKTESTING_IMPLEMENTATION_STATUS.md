@@ -37,3 +37,7 @@ See [financial evidence](V3_FINANCIAL_EVIDENCE.md) and [validation and
 architecture](V3_VALIDATION_AND_ARCHITECTURE.md). The serial research selection
 passed 17 synthetic tests in 0.74 seconds on the existing Python environment.
 No performance benchmark or historical scan was run.
+
+## V4 review
+
+The independent continuation adds atomic mutation journaling, modeled stop-risk, a local SQLite validation registry and partial close-fragment attribution. The V3 limitations are superseded only where specifically stated in [V4 review](V4_REVIEW.md). The serial synthetic suite passed 23 tests. Secure holdout controls and comprehensive lifecycle analytics remain open.

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from fractions import Fraction
+from functools import wraps
 from typing import Literal
 
 
@@ -102,6 +104,7 @@ class AccountConfig:
     slippage: Decimal = Decimal(0)
     commission_per_lot: Decimal = Decimal(0)
     swap_per_lot_per_day: Decimal = Decimal(0)
+    gap_stress: Decimal = Decimal(0)
 
     def __post_init__(self):
         if (
@@ -169,6 +172,8 @@ class Lot:
     take: Decimal | None
     mae: Fraction = Fraction(0)
     mfe: Fraction = Fraction(0)
+    entry_fee: Fraction = Fraction(0)
+    swap_cost: Fraction = Fraction(0)
 
 
 @dataclass
@@ -190,6 +195,57 @@ class Account:
     swap: Fraction = Fraction(0)
     trades: list = field(default_factory=list)
     history: list = field(default_factory=list)
+
+
+def atomic(method):
+    """Journal mutable account rows; append-only histories are truncated on failure."""
+
+    @wraps(method)
+    def apply(self, *args, **kwargs):
+        snapshots = {}
+        for key, account in self.accounts.items():
+            snapshots[key] = (
+                account.balance,
+                account.realized,
+                account.commissions,
+                account.swap,
+                [copy(x) for x in account.lots],
+                [copy(x) for x in account.pending],
+                len(account.trades),
+                len(account.history),
+            )
+        quotes = dict(self.quotes)
+        prior_key = self.last_key
+        rollovers = dict(self.day_rollover)
+        new_id = args[0].id if method.__name__ == "offer" and args else None
+        existed = new_id in self.identities if new_id is not None else False
+        event_count = len(self.events)
+        try:
+            return method(self, *args, **kwargs)
+        except Exception:
+            self.quotes = quotes
+            self.last_key = prior_key
+            self.day_rollover = rollovers
+            if new_id is not None and not existed:
+                self.identities.discard(new_id)
+            del self.events[event_count:]
+            for key, state in snapshots.items():
+                account = self.accounts[key]
+                (
+                    account.balance,
+                    account.realized,
+                    account.commissions,
+                    account.swap,
+                    account.lots,
+                    account.pending,
+                    trades,
+                    history,
+                ) = state
+                del account.trades[trades:]
+                del account.history[history:]
+            raise
+
+    return apply
 
 
 class Simulation:
@@ -221,6 +277,7 @@ class Simulation:
             (x.liability for x in account.pending), Fraction(0)
         )
 
+    @atomic
     def offer(self, order: Order):
         if order.id in self.identities:
             raise ValueError("duplicate order")
@@ -243,8 +300,8 @@ class Simulation:
         ):
             raise ValueError("invalid volume")
         if order.kind != "close":
-            risk = number(order.risk)
-            if risk <= 0 or self.policy(account.config, order, quote) != "allow":
+            risk = self._modeled_risk(account, spec, order, quote, quantity)
+            if self.policy(account.config, order, quote) != "allow":
                 self.events.append((order.id, "risk_denied"))
                 return
             if (
@@ -260,12 +317,35 @@ class Simulation:
             Pending(order, quantity, risk, order.created_at + account.config.latency)
         )
 
+    @atomic
     def cancel(self, account_id: str, order_id: str):
         account = self.accounts[account_id]
         prior = len(account.pending)
         account.pending = [p for p in account.pending if p.order.id != order_id]
         self.events.append(
             (order_id, "canceled" if len(account.pending) < prior else "cancel_unavailable")
+        )
+
+    def _modeled_risk(
+        self, account: Account, spec: Instrument, order: Order, quote: Quote, quantity: Fraction
+    ) -> Fraction:
+        if order.stop_loss is None:
+            raise ValueError("new risk requires an explicit protective stop")
+        entry = number(quote.ask if order.side == "buy" else quote.bid)
+        if order.trigger is not None:
+            trigger = number(order.trigger)
+            entry = max(entry, trigger) if order.side == "buy" else min(entry, trigger)
+        spread = number(quote.ask) - number(quote.bid)
+        adverse = number(account.config.slippage) + number(account.config.gap_stress)
+        stop = number(order.stop_loss)
+        distance = entry - stop if order.side == "buy" else stop - entry
+        if distance <= 0:
+            raise ValueError("stop must be adverse to entry")
+        ticks = (distance + spread + 2 * adverse) / number(spec.tick_size)
+        ticks = -(-ticks.numerator // ticks.denominator)
+        rate = self._conversion(spec, account, quote)
+        return quantity * (
+            ticks * number(spec.tick_value) * rate + 2 * number(account.config.commission_per_lot)
         )
 
     def _conversion(self, spec: Instrument, account: Account, quote: Quote) -> Fraction:
@@ -320,13 +400,32 @@ class Simulation:
         account.realized += gross
         account.commissions += fee
         original = lot.quantity
+        entry_fee = lot.entry_fee * quantity / original
+        swap_cost = lot.swap_cost * quantity / original
+        lot.entry_fee -= entry_fee
+        lot.swap_cost -= swap_cost
         released = lot.risk * quantity / original
         lot.risk -= released
         lot.quantity -= quantity
-        account.trades.append((lot.symbol, lot.opened, at, quantity, gross, fee, lot.mae, lot.mfe))
+        account.trades.append(
+            (
+                lot.symbol,
+                lot.opened,
+                at,
+                quantity,
+                gross,
+                fee,
+                lot.mae,
+                lot.mfe,
+                entry_fee,
+                swap_cost,
+                released,
+            )
+        )
         if not lot.quantity:
             account.lots.remove(lot)
 
+    @atomic
     def on_quote(self, quote: Quote, *, max_fill: Decimal):
         quote.validate()
         spec = self.instruments[quote.symbol]
@@ -334,10 +433,49 @@ class Simulation:
         if fill_cap <= 0:
             raise ValueError("explicit positive liquidity required")
         key = (quote.available_at, quote.event_at, quote.symbol)
+        if (
+            self.last_key is not None
+            and key == self.last_key
+            and self.quotes.get(quote.symbol) == quote
+        ):
+            return
         if self.last_key is not None and key <= self.last_key:
             raise ValueError("event order must be strict")
         self.last_key = key
         self.quotes[quote.symbol] = quote
+        for account in self.accounts.values():
+            for item in list(account.pending):
+                if item.order.symbol == quote.symbol and item.order.kind != "close":
+                    try:
+                        revised = self._modeled_risk(
+                            account, spec, item.order, quote, item.remaining
+                        )
+                    except ValueError:
+                        account.pending.remove(item)
+                        self.events.append((item.order.id, "stop_invalidated"))
+                        continue
+                    item.liability = max(item.liability, revised)
+            for lot in account.lots:
+                if lot.symbol == quote.symbol:
+                    risk_order = Order(
+                        "repricing",
+                        account.config.id,
+                        lot.symbol,
+                        lot.side,
+                        Decimal(lot.quantity.numerator) / Decimal(lot.quantity.denominator),
+                        "market",
+                        quote.available_at,
+                        quote.available_at + timedelta(seconds=1),
+                        Decimal(0),
+                        stop_loss=lot.stop,
+                    )
+                    try:
+                        current_risk = self._modeled_risk(
+                            account, spec, risk_order, quote, lot.quantity
+                        )
+                    except ValueError:
+                        current_risk = lot.risk
+                    lot.risk = max(lot.risk, current_risk)
         for account in self.accounts.values():
             rate = self._conversion(spec, account, quote)
             for lot in list(account.lots):
@@ -355,6 +493,7 @@ class Simulation:
                     charge = lot.quantity * number(account.config.swap_per_lot_per_day) * rate
                     account.balance -= charge
                     account.swap += charge
+                    lot.swap_cost += charge
                 mark = quote.bid if lot.side == "buy" else quote.ask
                 hit = (
                     lot.stop is not None
@@ -371,6 +510,14 @@ class Simulation:
             for item in list(account.pending):
                 order = item.order
                 if order.symbol != quote.symbol:
+                    continue
+                if order.kind != "close" and (
+                    self.liabilities(account) > number(account.config.risk_limit)
+                    or sum((self.liabilities(a) for a in self.accounts.values()), Fraction(0))
+                    > self.limit
+                ):
+                    account.pending.remove(item)
+                    self.events.append((order.id, "risk_repriced_over_limit"))
                     continue
                 if quote.available_at >= order.expires_at:
                     account.pending.remove(item)
@@ -448,6 +595,7 @@ class Simulation:
                             quote.available_at,
                             order.stop_loss,
                             order.take_profit,
+                            entry_fee=fee,
                         )
                     )
                     account.balance -= fee
