@@ -68,11 +68,15 @@ def install(db: sqlite3.Connection) -> None:
     for table in INPUTS:
         for event, row in (("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")):
             status = INVALIDATE.get(table)
-            invalidation = (
-                f"UPDATE verified_exposure SET state='{status}' WHERE account={row}.account;"
-                if status
-                else ""
-            )
+            # Skip invalidation for reservations INSERT - install_scoped handles exposure state
+            if table == "reservations" and event == "INSERT":
+                invalidation = ""
+            else:
+                invalidation = (
+                    f"UPDATE verified_exposure SET state='{status}' WHERE account={row}.account;"
+                    if status
+                    else ""
+                )
             db.execute(
                 f"""CREATE TRIGGER risk_gen_{table}_{event.lower()} AFTER {event} ON {table}
                 BEGIN
@@ -292,10 +296,7 @@ def install_scoped(db: sqlite3.Connection) -> None:
         PRIMARY KEY(account,intent),
         FOREIGN KEY(account,intent) REFERENCES reservations(account,intent)
     ) STRICT""")
-    for (name,) in db.execute(
-        "SELECT name FROM sqlite_schema WHERE type='trigger' AND name LIKE 'risk_gen_%'"
-    ).fetchall():
-        db.execute('DROP TRIGGER "' + name.replace('"', '""') + '"')
+    # Do not drop risk_gen_% triggers - they are managed by install() and needed for generation counter
     for scope, inputs in (
         ("account", tuple((table, "{row}." + key) for table, key in ACCOUNT_INPUTS)),
         ("portfolio", PORTFOLIO_INPUTS),

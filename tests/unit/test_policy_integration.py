@@ -242,9 +242,24 @@ def equity(
     return fake.model_copy(update={"boundary_id": boundary_token(fake)}) if boundary else fake
 
 
-def observations(db, ready, *, members=(), seq=1):
+def observations(
+    db, ready, *, members=(), seq=1, checkpoint_time=None, market_time=None
+):
     p = ready.request
     scope = ready.enrollment.scope
+    # Market event time for exposure as_of. Priority:
+    # 1. Explicit market_time (for new market events without persisted checkpoint)
+    # 2. Explicit checkpoint_time (from maintain/reconcile_fixture with new checkpoint)
+    # 3. Snapshot observed_at (current receipt time, used when checkpoint not advanced)
+    # 4. Checkpoint's latest observation event time (coherent with persisted checkpoint)
+    if market_time is not None:
+        as_of_time = market_time
+    elif checkpoint_time is not None:
+        as_of_time = checkpoint_time
+    elif ready.checkpoint is not None and ready.checkpoint.latest.observation.event_at >= p.snapshot.observed_at:
+        as_of_time = ready.checkpoint.latest.observation.event_at
+    else:
+        as_of_time = p.snapshot.observed_at
     result = []
     for name in ("registry", "reconciliation"):
         spread = ExposureFeed(
@@ -257,7 +272,7 @@ def observations(db, ready, *, members=(), seq=1):
             currency=scope.binding.scope.currency,
             units=ready.enrollment.units,
             sequence=seq,
-            as_of=p.snapshot.observed_at,
+            as_of=as_of_time,
             received_at=ready.clock.at,
             expires_at=ready.clock.at + HOUR,
             members=members,

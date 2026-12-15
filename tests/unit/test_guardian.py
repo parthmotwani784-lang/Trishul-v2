@@ -321,6 +321,7 @@ def test_floating_drawdown_and_exact_buffer_use_incremental_checkpoints(tmp_path
     )
     assert db.append_equity(mark).status == "committed"
     ready.checkpoint = db.checkpoint(kit.scope)
+    reports = FIXTURE["observations"](db, ready)  # Regenerate exposure feeds for updated checkpoint
     assert (
         db.observe_guardian(
             observation(ready, reports, sequence=2, predecessor=record_digest(item))

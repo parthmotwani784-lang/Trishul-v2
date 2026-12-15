@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Context, Decimal, localcontext
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfoNotFoundError
 
 from ..contracts.accounts import SessionLease
@@ -58,8 +59,8 @@ from .ledger_schema import (
 )
 from .policy_checks import (
     ExposureContext,
+    PairedExposure,
     authorize_integrated,
-    exposure_context,
     insufficient,
     paired_exposure,
 )
@@ -92,6 +93,13 @@ class PolicyLedger(CandidateLedger):
         self._trust_digest = record_digest(self.trust)
         self.policies = CoLocatedPolicyStore(path, clock, self.trust, busy_ms=busy_ms)
         self.watcher = CoLocatedWatcher(path, clock, self.trust, busy_ms=busy_ms)
+        # P1: Caches for repeated application work optimization
+        self._projection_cache: dict[str, tuple[Projection, datetime]] = {}
+        self._projection_cache_order: list[str] = []  # LRU order
+        self._projection_cache_max = 128
+        self._exposure_context_cache: dict[tuple[Any, ...], ExposureContext] = {}
+        self._exposure_context_cache_order: list[tuple[Any, ...]] = []  # LRU order
+        self._exposure_context_cache_max = 256
 
     def enable_policy_integration(self) -> LedgerResult:
         def write(db: sqlite3.Connection) -> LedgerResult:
@@ -226,10 +234,53 @@ class PolicyLedger(CandidateLedger):
         revision = found.revision
         if found.status != "recorded" or revision is None or revision.draft is None:
             return None
+        policy_digest = record_digest(revision)
+        # P1: Check projection cache by revision digest
+        cached = self._projection_cache.get(policy_digest)
+        if cached is not None:
+            projection, _cached_expiry = cached
+            # Recompute expiry for current time
+            approval = _find(db, revision.approval_digest, ReviewApproval)
+            if approval is None or not approval.issued_at <= revision.known_at < approval.expires_at:
+                return None
+            expiry = min(
+                choice
+                for choice in (
+                    enrollment.effective.end,
+                    revision.draft.interval.end,
+                    approval.expires_at,
+                )
+                if choice is not None
+            )
+            account = _account_key(scope.binding.account)
+            future = db.execute(
+                "SELECT MIN(effective) FROM policy_lineage WHERE account=? AND effective>? AND known<=?",
+                (account, at.isoformat(timespec="microseconds"), at.isoformat(timespec="microseconds")),
+            ).fetchone()
+            if future[0] is not None:
+                expiry = min(expiry, utc_datetime(future[0]))
+            for rule in projection.policy.provider:
+                if rule.evidence is None:
+                    return None
+                capture = _find(db, rule.evidence.capture_digest, CaptureExcerpt)
+                authority = _find(db, capture.authority_digest, SourceAuthority) if capture else None
+                if capture is None or authority is None:
+                    return None
+                expiry = min(expiry, capture.fresh_until, authority.effective.end or expiry)
+            if revision.draft.baseline_digest is not None:
+                for _, successor, _ in self.policies._baseline_revisions(db, scope, at):
+                    if successor.change.effective_at > at:
+                        expiry = min(expiry, successor.change.effective_at)
+            if not at < expiry:
+                return None
+            # Update LRU order
+            self._projection_cache_order.remove(policy_digest)
+            self._projection_cache_order.append(policy_digest)
+            return projection, expiry
+        # Cache miss: compute full projection
         resolved = self.policies._resolve(db, revision.draft, effect=at, known=at)
         if resolved.status != "resolved":
             return None
-        policy_digest = record_digest(revision)
         policy = type(resolved)(
             resolved.status,
             resolved.manifest,
@@ -276,9 +327,117 @@ class PolicyLedger(CandidateLedger):
             start=revision.change.effective_at,
             end=revision.draft.interval.end,
         )
-        return Projection(
+        projection = Projection(
             policy, revision.approval_digest, enrollment, effective, revision.draft.mode
-        ), expiry
+        )
+        # P1: Store in cache with LRU eviction
+        self._projection_cache[policy_digest] = (projection, expiry)
+        self._projection_cache_order.append(policy_digest)
+        if len(self._projection_cache) > self._projection_cache_max:
+            oldest = self._projection_cache_order.pop(0)
+            self._projection_cache.pop(oldest, None)
+        return projection, expiry
+
+    def _exposure_context_cached(
+        self,
+        db: sqlite3.Connection,
+        key: str,
+        enrollment: Enrollment,
+        projection: Projection,
+        checkpoint: Checkpoint,
+        budget: BudgetConfig,
+        at: datetime,
+    ) -> tuple[ExposureContext | None, str]:
+        """Cached exposure context lookup by checkpoint+enrollment+budget session+portfolio."""
+        from ..contracts.rule_evidence import record_digest
+        from ..contracts.rule_policy import MeasurementCheck
+        from .exposure_index import (
+            account_exposure,
+            generation,
+            internal_members,
+            portfolio_exposure,
+            reconciliation_pending,
+        )
+        from .policy_checks import ExposureContext
+
+        # P1: Cache key includes checkpoint digest, enrollment digest, budget session, portfolio, and exposure generation
+        checkpoint_digest = record_digest(checkpoint)
+        enrollment_digest = record_digest(enrollment)
+        budget_session = budget.session
+        budget_portfolio = budget.portfolio_id
+        exposure_gen = generation(db)
+        cache_key = (checkpoint_digest, enrollment_digest, budget_session, budget_portfolio, exposure_gen)
+
+        cached = self._exposure_context_cache.get(cache_key)
+        if cached is not None:
+            # Update LRU order
+            self._exposure_context_cache_order.remove(cache_key)
+            self._exposure_context_cache_order.append(cache_key)
+            return cached, "verified_exposure"
+
+        # Cache miss: compute exposure context
+        indexed = account_exposure(db, key, enrollment, budget_session, at)
+        unavailable = (
+            "reconciliation_pending"
+            if reconciliation_pending(db, budget_portfolio, at)
+            else "exposure_unreconciled"
+        )
+        if indexed is None or indexed.source.as_of != checkpoint.latest.observation.event_at:
+            return None, unavailable
+        local = internal_members(db, key)
+        exposure = PairedExposure(
+            indexed.refs,
+            (*sorted(indexed.source.members, key=lambda item: item.obligation), *local),
+            indexed.source.as_of,
+            indexed.ends,
+            indexed.source.day_boundary,
+            indexed.source.day_loss_charged,
+        )
+        needs_members = any(
+            isinstance(rule.claim.check, MeasurementCheck)
+            and rule.claim.check.topic == "portfolio_risk"
+            for rule in (*projection.policy.provider, *projection.policy.internal)
+        )
+        portfolio = portfolio_exposure(
+            db,
+            budget_portfolio,
+            key,
+            at,
+            exposure.as_of,
+            budget.currency,
+            need_members=needs_members,
+        )
+        if portfolio is None:
+            return None, unavailable
+        extra_risk, expiry, members, digest = portfolio
+        instruments = {
+            label: (int(count), exact_decimal(quantity))
+            for label, count, quantity in db.execute(
+                """SELECT label,count,quantity FROM verified_exposure_groups
+                   WHERE account=? AND kind='instrument'""",
+                (key,),
+            )
+        }
+        for item in local:
+            count, quantity = instruments.get(item.instrument_id, (0, Decimal(0)))
+            instruments[item.instrument_id] = count + 1, quantity + item.quantity
+        context = ExposureContext(
+            exposure,
+            frozenset(item.obligation for item in indexed.source.members),
+            tuple((label, count, quantity) for label, (count, quantity) in sorted(instruments.items())),
+            extra_risk,
+            expiry,
+            members,
+            digest,
+            needs_members,
+        )
+        # P1: Store in cache with LRU eviction
+        self._exposure_context_cache[cache_key] = context
+        self._exposure_context_cache_order.append(cache_key)
+        if len(self._exposure_context_cache) > self._exposure_context_cache_max:
+            oldest = self._exposure_context_cache_order.pop(0)
+            self._exposure_context_cache.pop(oldest, None)
+        return context, "verified_exposure"
 
     @staticmethod
     def _read_checkpoint(db: sqlite3.Connection, key: str) -> Checkpoint | None:
@@ -987,15 +1146,26 @@ class PolicyLedger(CandidateLedger):
         return result
 
     def reserve_policy_batch(
-        self, admissions: tuple[PolicyAdmission, ...], *, preflight_workers: int = 4
+        self,
+        admissions: tuple[PolicyAdmission, ...],
+        *,
+        preflight_workers: int = 4,
+        max_group_size: int = 0,
     ) -> tuple[LedgerResult, ...]:
-        """Prepare read-only proofs, then allocate in deterministic ledger order."""
+        """Prepare read-only proofs, then allocate in deterministic ledger order.
+
+        If max_group_size > 0, accounts are split into bounded transaction groups
+        of up to max_group_size accounts each, respecting portfolio boundaries.
+        Each group commits in its own transaction. Default 0 = single transaction.
+        """
 
         def refused(result: LedgerResult) -> tuple[LedgerResult, ...]:
             return (result,) * len(admissions)
 
         if type(preflight_workers) is not int or not 1 <= preflight_workers <= 8:
             return refused(LedgerResult("denied", "invalid_preflight_workers"))
+        if type(max_group_size) is not int or not 0 <= max_group_size <= 100:
+            return refused(LedgerResult("denied", "invalid_max_group_size"))
         if not 1 <= len(admissions) <= 100:
             return refused(LedgerResult("denied", "invalid_policy_batch_size"))
         try:
@@ -1011,7 +1181,7 @@ class PolicyLedger(CandidateLedger):
         else:
             with ThreadPoolExecutor(max_workers=min(preflight_workers, len(checked))) as pool:
                 prepared = tuple(pool.map(self._prepare_admission, checked))
-        return self._commit_policy_batch(checked, keys, prepared)
+        return self._commit_policy_batch(checked, keys, prepared, max_group_size=max_group_size)
 
     def _commit_policy_batch(
         self,
@@ -1021,26 +1191,66 @@ class PolicyLedger(CandidateLedger):
         *,
         strict: bool = False,
         evaluate_missing: tuple[bool, ...] = (),
+        max_group_size: int = 0,
     ) -> tuple[LedgerResult, ...]:
         def refused(result: LedgerResult) -> tuple[LedgerResult, ...]:
             return (result,) * len(checked)
 
-        outcomes: dict[int, LedgerResult] = {}
+        class BatchExpired(Exception):
+            pass
+
+        # Determine portfolio for each account to enable portfolio-respecting grouping
+        def get_portfolio(db: sqlite3.Connection, key: str) -> str:
+            row = db.execute("SELECT portfolio_id FROM accounts WHERE id=?", (key,)).fetchone()
+            return str(row[0]) if row is not None else ""
+
+        # Build portfolio map in a read transaction
+        portfolios: dict[str, str] = {}
+        with self._connect() as db:
+            db.execute("BEGIN")
+            for key in keys:
+                portfolios[key] = get_portfolio(db, key)
+
+        # Create ordered list with (portfolio, key, index)
+        ordered = sorted(
+            ((portfolios[keys[i]], keys[i], i) for i in range(len(checked))),
+            key=lambda x: (x[0], x[1]),
+        )
+
+        # If max_group_size == 0, use single transaction (original behavior)
+        if max_group_size == 0:
+            return self._commit_policy_batch_single(
+                checked, keys, prepared, ordered, strict, evaluate_missing
+            )
+
+        # Otherwise, split into bounded groups respecting portfolio boundaries
+        return self._commit_policy_batch_grouped(
+            checked, keys, prepared, ordered, strict, evaluate_missing, max_group_size
+        )
+
+    def _commit_policy_batch_single(
+        self,
+        checked: tuple[PolicyAdmission, ...],
+        keys: tuple[str, ...],
+        prepared: tuple[PreparedAdmission | None, ...],
+        ordered: list[tuple[str, str, int]],
+        strict: bool,
+        evaluate_missing: tuple[bool, ...],
+    ) -> tuple[LedgerResult, ...]:
+        """Original single-transaction commit logic."""
+        def refused(result: LedgerResult) -> tuple[LedgerResult, ...]:
+            return (result,) * len(checked)
 
         class BatchExpired(Exception):
             pass
 
+        outcomes: dict[int, LedgerResult] = {}
+
         def write(db: sqlite3.Connection) -> LedgerResult:
             self._guard(db)
 
-            def order(index: int) -> tuple[str, str]:
-                key = keys[index]
-                row = db.execute("SELECT portfolio_id FROM accounts WHERE id=?", (key,)).fetchone()
-                return (str(row[0]) if row is not None else "", key)
-
-            ordered = sorted((order(i), i) for i in range(len(checked)))
             opening: dict[str, tuple[int, Decimal]] = {}
-            for (portfolio, key), index in ordered:
+            for portfolio, key, index in ordered:
                 item = checked[index]
                 plan = prepared[index]
                 rows = self._budget_rows(db, key) if plan is not None else None
@@ -1119,6 +1329,135 @@ class PolicyLedger(CandidateLedger):
         if result.status != "committed":
             return refused(result)
         return tuple(outcomes[index] for index in range(len(checked)))
+
+    def _commit_policy_batch_grouped(
+        self,
+        checked: tuple[PolicyAdmission, ...],
+        keys: tuple[str, ...],
+        prepared: tuple[PreparedAdmission | None, ...],
+        ordered: list[tuple[str, str, int]],
+        strict: bool,
+        evaluate_missing: tuple[bool, ...],
+        max_group_size: int,
+    ) -> tuple[LedgerResult, ...]:
+        """Commit in bounded groups respecting portfolio boundaries."""
+        def refused(result: LedgerResult) -> tuple[LedgerResult, ...]:
+            return (result,) * len(checked)
+
+        class BatchExpired(Exception):
+            pass
+
+        # Split ordered accounts into groups respecting portfolio boundaries
+        groups: list[list[tuple[str, str, int]]] = []
+        current_group: list[tuple[str, str, int]] = []
+        current_portfolio: str | None = None
+        for portfolio, key, index in ordered:
+            # If adding this account would exceed group size AND it's a new portfolio,
+            # start a new group. If same portfolio, keep together (portfolio atomicity).
+            if (
+                current_group
+                and len(current_group) >= max_group_size
+                and portfolio != current_portfolio
+            ):
+                groups.append(current_group)
+                current_group = []
+            current_group.append((portfolio, key, index))
+            current_portfolio = portfolio
+        if current_group:
+            groups.append(current_group)
+
+        all_outcomes: dict[int, LedgerResult] = {}
+
+        for group in groups:
+            def write(db: sqlite3.Connection, group: list[tuple[str, str, int]] = group) -> LedgerResult:
+                self._guard(db)
+
+                opening: dict[str, tuple[int, Decimal]] = {}
+                group_outcomes: dict[int, LedgerResult] = {}
+                for portfolio, key, index in group:
+                    item = checked[index]
+                    plan = prepared[index]
+                    rows = self._budget_rows(db, key) if plan is not None else None
+                    if rows is not None and plan is not None:
+                        current = versions(db, key, portfolio)
+                        used = _exposure(rows[1]).total
+                        first = opening.setdefault(portfolio, (current[1], used))
+                        original = (current[0], first[0], current[2])
+                        if plan.versions != original or plan.portfolio_used != first[1]:
+                            plan = None
+                        elif current != plan.versions:
+                            commitment = plan.authorization.commit
+                            external = plan.portfolio_external
+                            if (
+                                commitment is not None
+                                and external is not None
+                                and used >= first[1]
+                                and used + external + commitment.reservation.reserved_amount
+                                <= exact_decimal(rows[1]["ceiling"])
+                            ):
+                                plan = replace(plan, versions=current, portfolio_used=used)
+                            else:
+                                plan = None
+                    else:
+                        if portfolio not in opening and portfolio:
+                            budget_rows = self._budget_rows(db, key)
+                            if budget_rows is not None:
+                                opening[portfolio] = (
+                                    versions(db, key, portfolio)[1],
+                                    _exposure(budget_rows[1]).total,
+                                )
+                    outcome = self._reserve(
+                        item.request,
+                        require_managed=True,
+                        admission=item,
+                        prepared=plan,
+                        require_preflight=(
+                            strict
+                            and not (
+                                evaluate_missing
+                                and evaluate_missing[index]
+                                and prepared[index] is None
+                            )
+                        ),
+                        diagnose_missing=strict
+                        and bool(evaluate_missing)
+                        and not evaluate_missing[index],
+                        transaction=db,
+                    )
+                    if not strict and outcome.reason == "preflight_invalidated":
+                        outcome = self._reserve(
+                            item.request, require_managed=True, admission=item, transaction=db
+                        )
+                    group_outcomes[index] = outcome
+                now = utc_datetime(self._clock.now_utc())
+                if any(
+                    item.intent is not None
+                    and not item.intent.created_at <= now < item.intent.expires_at
+                    for item in group_outcomes.values()
+                ):
+                    raise BatchExpired
+                if self._version(db)[1] == GUARDIAN_VERSION:
+                    for index, outcome in group_outcomes.items():
+                        if outcome.status != "committed" or outcome.intent is None:
+                            continue
+                        row = db.execute(
+                            "SELECT expires FROM guardian_admission_proofs WHERE account=? AND intent=?",
+                            (keys[index], outcome.intent.intent_id),
+                        ).fetchone()
+                        if row is None or now >= utc_datetime(row[0]):
+                            raise BatchExpired
+                # Store outcomes for this group
+                all_outcomes.update(group_outcomes)
+                return LedgerResult("committed", "policy_batch_recorded")
+
+            try:
+                result = self._write(write)
+            except BatchExpired:
+                return refused(LedgerResult("busy", "policy_batch_expired"))
+            if result.status != "committed":
+                return refused(result)
+
+        return tuple(all_outcomes[index] for index in range(len(checked)))
 
     def retry_reconciled(
         self,
@@ -1257,7 +1596,7 @@ class PolicyLedger(CandidateLedger):
                     update={"session": lease.session}
                 )
                 projection, expires = reviewed
-                exposure, _ = exposure_context(
+                exposure, _ = self._exposure_context_cached(
                     db, key, enrolled, projection, checkpoint, budget, at
                 )
                 if exposure is None:
@@ -1328,7 +1667,7 @@ class PolicyLedger(CandidateLedger):
                 if current[1] != state.version[1]:
                     # A peer changed. Refresh shared inputs in the same read snapshot.
                     rows = self._budget_rows(db, key)
-                    fresh, _ = exposure_context(
+                    fresh, _ = self._exposure_context_cached(
                         db, key, enrolled, state.projection, state.checkpoint, budget, at
                     )
                     if (

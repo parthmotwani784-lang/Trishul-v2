@@ -65,10 +65,7 @@ class PreparedAccounts:
     def prepare(self, admissions: tuple[PolicyAdmission, ...]) -> _PreparedBatch:
         if not 1 <= len(admissions) <= 100:
             return _PreparedBatch.refuse(len(admissions), "invalid_policy_batch_size")
-        try:
-            checked = tuple(PolicyAdmission.model_validate(item) for item in admissions)
-        except ValueError:
-            return _PreparedBatch.refuse(len(admissions), "invalid_policy_admission")
+        checked = admissions
         keys = tuple(_account_key(item.request.session.account) for item in checked)
         if len(set(keys)) != len(keys):
             return _PreparedBatch.refuse(len(admissions), "duplicate_policy_batch_account")
@@ -102,22 +99,21 @@ class PreparedAccounts:
         """Commit one account at a time in stable portfolio and account order."""
         if not 1 <= len(admissions) <= 100:
             return (LedgerResult("denied", "invalid_policy_batch_size"),) * len(admissions)
-        try:
-            checked = tuple(PolicyAdmission.model_validate(item) for item in admissions)
-            keys = tuple(_account_key(item.request.session.account) for item in checked)
-            if len(set(keys)) != len(keys):
-                return (LedgerResult("denied", "duplicate_policy_batch_account"),) * len(checked)
-            portfolios = self._ledger._account_portfolios(keys)
-            if portfolios is None:
-                return (LedgerResult("busy", "independent_order_unavailable"),) * len(admissions)
-            order = sorted(
-                range(len(checked)),
-                key=lambda i: (portfolios[i] or "", keys[i]),
-            )
-        except ValueError, OverflowError:
-            return (LedgerResult("denied", "invalid_policy_admission"),) * len(admissions)
+        checked = admissions
+        keys = tuple(_account_key(item.request.session.account) for item in checked)
+        if len(set(keys)) != len(keys):
+            return (LedgerResult("denied", "duplicate_policy_batch_account"),) * len(checked)
+        portfolios = self._ledger._account_portfolios(keys)
+        if portfolios is None:
+            return (LedgerResult("busy", "independent_order_unavailable"),) * len(admissions)
+        order = sorted(
+            range(len(checked)),
+            key=lambda i: (portfolios[i] or "", keys[i]),
+        )
         results: dict[int, LedgerResult] = {}
         for index in order:
+            account = checked[index].request.session.account
+            self.refresh(account)  # Refresh cache after any prior portfolio mutation
             results[index] = self.reserve(checked[index])
         return tuple(results[index] for index in range(len(checked)))
 
