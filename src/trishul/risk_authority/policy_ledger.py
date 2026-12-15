@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Context, Decimal, localcontext
 from pathlib import Path
+from threading import Lock
 from typing import Any
 from zoneinfo import ZoneInfoNotFoundError
 
@@ -97,9 +98,11 @@ class PolicyLedger(CandidateLedger):
         self._projection_cache: dict[tuple[Any, ...], tuple[Projection, datetime]] = {}
         self._projection_cache_order: list[tuple[Any, ...]] = []  # LRU order
         self._projection_cache_max = 128
-        self._exposure_context_cache: dict[tuple[Any, ...], ExposureContext] = {}
+        self._projection_cache_lock = Lock()
+        self._exposure_context_cache: dict[tuple[Any, ...], tuple[ExposureContext, datetime]] = {}
         self._exposure_context_cache_order: list[tuple[Any, ...]] = []  # LRU order
         self._exposure_context_cache_max = 256
+        self._exposure_context_cache_lock = Lock()
 
     def enable_policy_integration(self) -> LedgerResult:
         def write(db: sqlite3.Connection) -> LedgerResult:
@@ -266,12 +269,16 @@ class PolicyLedger(CandidateLedger):
             hold[0] if hold and hold[1] != "cleared" else None,
         )
 
-        cached = self._projection_cache.get(cache_key)
+        with self._projection_cache_lock:
+            cached = self._projection_cache.get(cache_key)
         if cached is not None:
             projection, _cached_expiry = cached
             # Recompute expiry for current time
             approval = _find(db, revision.approval_digest, ReviewApproval)
-            if approval is None or not approval.issued_at <= revision.known_at < approval.expires_at:
+            if (
+                approval is None
+                or not approval.issued_at <= revision.known_at < approval.expires_at
+            ):
                 return None
             expiry = min(
                 choice
@@ -285,7 +292,11 @@ class PolicyLedger(CandidateLedger):
             account = _account_key(scope.binding.account)
             future = db.execute(
                 "SELECT MIN(effective) FROM policy_lineage WHERE account=? AND effective>? AND known<=?",
-                (account, at.isoformat(timespec="microseconds"), at.isoformat(timespec="microseconds")),
+                (
+                    account,
+                    at.isoformat(timespec="microseconds"),
+                    at.isoformat(timespec="microseconds"),
+                ),
             ).fetchone()
             if future[0] is not None:
                 expiry = min(expiry, utc_datetime(future[0]))
@@ -293,7 +304,9 @@ class PolicyLedger(CandidateLedger):
                 if rule.evidence is None:
                     return None
                 capture = _find(db, rule.evidence.capture_digest, CaptureExcerpt)
-                authority = _find(db, capture.authority_digest, SourceAuthority) if capture else None
+                authority = (
+                    _find(db, capture.authority_digest, SourceAuthority) if capture else None
+                )
                 if capture is None or authority is None:
                     return None
                 expiry = min(expiry, capture.fresh_until, authority.effective.end or expiry)
@@ -304,8 +317,9 @@ class PolicyLedger(CandidateLedger):
             if not at < expiry:
                 return None
             # Update LRU order
-            self._projection_cache_order.remove(cache_key)
-            self._projection_cache_order.append(cache_key)
+            with self._projection_cache_lock:
+                self._projection_cache_order.remove(cache_key)
+                self._projection_cache_order.append(cache_key)
             return projection, expiry
         # Cache miss: compute full projection
         resolved = self.policies._resolve(db, revision.draft, effect=at, known=at)
@@ -361,11 +375,12 @@ class PolicyLedger(CandidateLedger):
             policy, revision.approval_digest, enrollment, effective, revision.draft.mode
         )
         # P1: Store in cache with LRU eviction
-        self._projection_cache[cache_key] = (projection, expiry)
-        self._projection_cache_order.append(cache_key)
-        if len(self._projection_cache) > self._projection_cache_max:
-            oldest = self._projection_cache_order.pop(0)
-            self._projection_cache.pop(oldest, None)
+        with self._projection_cache_lock:
+            self._projection_cache[cache_key] = (projection, expiry)
+            self._projection_cache_order.append(cache_key)
+            if len(self._projection_cache) > self._projection_cache_max:
+                oldest = self._projection_cache_order.pop(0)
+                self._projection_cache.pop(oldest, None)
         return projection, expiry
 
     def _exposure_context_cached(
@@ -391,6 +406,7 @@ class PolicyLedger(CandidateLedger):
         from .policy_checks import ExposureContext
 
         # P1: Cache key includes all dependencies that affect exposure context validity
+        # - policy projection identity (revision digest) - portfolio membership depends on policy
         # - checkpoint digest (market event time)
         # - enrollment digest (scope, profile, effective interval)
         # - budget session (session identity)
@@ -416,11 +432,13 @@ class PolicyLedger(CandidateLedger):
                 "SELECT digest FROM guardian_state WHERE account=?", (key,)
             ).fetchone()
             guardian_state_digest = head[0] if head is not None else None
+        projection_identity = projection.policy.revision_digest
 
         # Reconciliation state for this portfolio
         reconciling = reconciliation_pending(db, budget_portfolio, at)
 
         cache_key = (
+            projection_identity,
             checkpoint_digest,
             enrollment_digest,
             budget_session,
@@ -432,12 +450,22 @@ class PolicyLedger(CandidateLedger):
             reconciling,
         )
 
-        cached = self._exposure_context_cache.get(cache_key)
+        with self._exposure_context_cache_lock:
+            cached = self._exposure_context_cache.get(cache_key)
         if cached is not None:
-            # Update LRU order
-            self._exposure_context_cache_order.remove(cache_key)
-            self._exposure_context_cache_order.append(cache_key)
-            return cached, "verified_exposure"
+            context, cached_expiry = cached
+            # Check expiry at reuse
+            if at < cached_expiry:
+                with self._exposure_context_cache_lock:
+                    self._exposure_context_cache_order.remove(cache_key)
+                    self._exposure_context_cache_order.append(cache_key)
+                return context, "verified_exposure"
+            else:
+                # Expired - remove from cache
+                with self._exposure_context_cache_lock:
+                    self._exposure_context_cache.pop(cache_key, None)
+                    if cache_key in self._exposure_context_cache_order:
+                        self._exposure_context_cache_order.remove(cache_key)
 
         # Cache miss: compute exposure context
         indexed = account_exposure(db, key, enrollment, budget_session, at)
@@ -488,7 +516,9 @@ class PolicyLedger(CandidateLedger):
         context = ExposureContext(
             exposure,
             frozenset(item.obligation for item in indexed.source.members),
-            tuple((label, count, quantity) for label, (count, quantity) in sorted(instruments.items())),
+            tuple(
+                (label, count, quantity) for label, (count, quantity) in sorted(instruments.items())
+            ),
             extra_risk,
             expiry,
             members,
@@ -496,11 +526,12 @@ class PolicyLedger(CandidateLedger):
             needs_members,
         )
         # P1: Store in cache with LRU eviction
-        self._exposure_context_cache[cache_key] = context
-        self._exposure_context_cache_order.append(cache_key)
-        if len(self._exposure_context_cache) > self._exposure_context_cache_max:
-            oldest = self._exposure_context_cache_order.pop(0)
-            self._exposure_context_cache.pop(oldest, None)
+        with self._exposure_context_cache_lock:
+            self._exposure_context_cache[cache_key] = (context, expiry)
+            self._exposure_context_cache_order.append(cache_key)
+            if len(self._exposure_context_cache) > self._exposure_context_cache_max:
+                oldest = self._exposure_context_cache_order.pop(0)
+                self._exposure_context_cache.pop(oldest, None)
         return context, "verified_exposure"
 
     @staticmethod
@@ -1302,6 +1333,7 @@ class PolicyLedger(CandidateLedger):
         evaluate_missing: tuple[bool, ...],
     ) -> tuple[LedgerResult, ...]:
         """Original single-transaction commit logic."""
+
         def refused(result: LedgerResult) -> tuple[LedgerResult, ...]:
             return (result,) * len(checked)
 
@@ -1412,6 +1444,7 @@ class PolicyLedger(CandidateLedger):
         it starts a new group (unless the group is empty, in which case the portfolio
         is added even if it exceeds max_group_size).
         """
+
         def refused(result: LedgerResult) -> tuple[LedgerResult, ...]:
             return (result,) * len(checked)
 
@@ -1436,7 +1469,10 @@ class PolicyLedger(CandidateLedger):
         all_outcomes: dict[int, LedgerResult] = {}
 
         for group in groups:
-            def write(db: sqlite3.Connection, group: list[tuple[str, str, int]] = group) -> LedgerResult:
+
+            def write(
+                db: sqlite3.Connection, group: list[tuple[str, str, int]] = group
+            ) -> LedgerResult:
                 self._guard(db)
 
                 opening: dict[str, tuple[int, Decimal]] = {}

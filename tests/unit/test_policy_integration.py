@@ -242,9 +242,7 @@ def equity(
     return fake.model_copy(update={"boundary_id": boundary_token(fake)}) if boundary else fake
 
 
-def observations(
-    db, ready, *, members=(), seq=1, checkpoint_time=None, market_time=None
-):
+def observations(db, ready, *, members=(), seq=1, checkpoint_time=None, market_time=None):
     p = ready.request
     scope = ready.enrollment.scope
     # Market event time for exposure as_of. Priority:
@@ -256,7 +254,10 @@ def observations(
         as_of_time = market_time
     elif checkpoint_time is not None:
         as_of_time = checkpoint_time
-    elif ready.checkpoint is not None and ready.checkpoint.latest.observation.event_at >= p.snapshot.observed_at:
+    elif (
+        ready.checkpoint is not None
+        and ready.checkpoint.latest.observation.event_at >= p.snapshot.observed_at
+    ):
         as_of_time = ready.checkpoint.latest.observation.event_at
     else:
         as_of_time = p.snapshot.observed_at

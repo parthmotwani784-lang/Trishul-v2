@@ -723,11 +723,28 @@ class GuardianLedger(PolicyLedger):
             # If fence changed, verify the approval explicitly authorizes reconciliation
             # under the new fence (reviewed lineage).
             if fence_changed:
-                # The approval must be for this specific reconciliation under the new fence.
-                # This is enforced by _review which validates the approval scope/digest.
-                pass
+                # The approval must be for this specific GuardianResolution record,
+                # which binds the original protective intent, receipt, original fence,
+                # and current fence. The scope is the enrollment scope (policy scope).
+                # Use consume=False here; final verification at line 780 consumes the approval.
+                if not self._review(
+                    db,
+                    audited,
+                    record_digest(enrollment.scope),
+                    approval,
+                    proposer,
+                    at,
+                    consume=False,
+                ):
+                    return LedgerResult("denied", "guardian_resolution_unreviewed")
 
-            verified = account_exposure(db, key, enrollment, current[0].session if current else original_lease[0].session, at)
+            verified = account_exposure(
+                db,
+                key,
+                enrollment,
+                current[0].session if current else original_lease[0].session,
+                at,
+            )
             if (
                 verified is None
                 or verified.refs != (audited.registry, audited.reconciliation)
@@ -771,7 +788,9 @@ class GuardianLedger(PolicyLedger):
 
         return self._write(write)
 
-    def _lease_at(self, db: sqlite3.Connection, account: str, at: datetime) -> tuple[SessionLease, bool] | None:
+    def _lease_at(
+        self, db: sqlite3.Connection, account: str, at: datetime
+    ) -> tuple[SessionLease, bool] | None:
         """Get the lease that was active at a specific time."""
         rows = db.execute(
             "SELECT payload, revoked_at FROM session_leases WHERE account = ? ORDER BY fence DESC",
