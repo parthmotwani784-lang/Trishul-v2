@@ -26,6 +26,16 @@ class ValidationRegistry:
                     result_digest TEXT,
                     UNIQUE(dataset, strategy)
                 );
+                CREATE TABLE IF NOT EXISTS source_identity (
+                    dataset TEXT PRIMARY KEY REFERENCES datasets(digest),
+                    source_digest TEXT NOT NULL,
+                    partition TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS source_identity_digest ON source_identity(source_digest);
+                CREATE TRIGGER IF NOT EXISTS source_identity_no_update BEFORE UPDATE ON source_identity
+                BEGIN SELECT RAISE(ABORT, 'immutable source identity'); END;
+                CREATE TRIGGER IF NOT EXISTS source_identity_no_delete BEFORE DELETE ON source_identity
+                BEGIN SELECT RAISE(ABORT, 'immutable source identity'); END;
                 CREATE TRIGGER IF NOT EXISTS datasets_no_update BEFORE UPDATE ON datasets
                 BEGIN SELECT RAISE(ABORT, 'immutable dataset'); END;
                 CREATE TRIGGER IF NOT EXISTS datasets_no_delete BEFORE DELETE ON datasets
@@ -40,8 +50,10 @@ class ValidationRegistry:
     def digest(value: bytes) -> str:
         return hashlib.sha256(value).hexdigest()
 
-    def register_dataset(self, manifest: bytes, partition: str):
+    def register_dataset(self, manifest: bytes, partition: str, *, source_bytes: bytes | None = None):
+        """Bind a synthetic source byte hash when available, independently of its name."""
         digest = self.digest(manifest)
+        source_digest = self.digest(source_bytes) if source_bytes is not None else None
         with closing(sqlite3.connect(self.path)) as db, db:
             previous = db.execute(
                 "SELECT manifest,partition FROM datasets WHERE digest=?", (digest,)
@@ -51,6 +63,20 @@ class ValidationRegistry:
             db.execute(
                 "INSERT OR IGNORE INTO datasets VALUES(?,?,?)", (digest, manifest, partition)
             )
+            if source_digest is not None:
+                classifications = db.execute(
+                    "SELECT DISTINCT partition FROM source_identity WHERE source_digest=?",
+                    (source_digest,),
+                ).fetchall()
+                if classifications and any(row[0] != partition for row in classifications):
+                    raise PermissionError("same source cannot change partition")
+                previous_source = db.execute(
+                    "SELECT source_digest,partition FROM source_identity WHERE dataset=?", (digest,)
+                ).fetchone()
+                if previous_source is not None and previous_source != (source_digest, partition):
+                    raise ValueError("source identity conflict")
+                db.execute("INSERT OR IGNORE INTO source_identity VALUES(?,?,?)",
+                           (digest, source_digest, partition))
         return digest
 
     def register_strategy(self, config: bytes):
@@ -80,6 +106,13 @@ class ValidationRegistry:
             row = db.execute("SELECT partition FROM datasets WHERE digest=?", (dataset,)).fetchone()
             exists = db.execute("SELECT 1 FROM strategies WHERE digest=?", (strategy,)).fetchone()
             consumed = db.execute("SELECT 1 FROM attempts WHERE dataset=?", (dataset,)).fetchone()
+            source = db.execute("SELECT source_digest FROM source_identity WHERE dataset=?",
+                                (dataset,)).fetchone()
+            if source is not None:
+                consumed = consumed or db.execute("""
+                    SELECT 1 FROM attempts a JOIN source_identity s ON s.dataset=a.dataset
+                    WHERE s.source_digest=? LIMIT 1
+                """, source).fetchone()
             if row != ("holdout",) or exists is None or consumed:
                 db.rollback()
                 raise PermissionError("holdout unavailable, unregistered or already consumed")

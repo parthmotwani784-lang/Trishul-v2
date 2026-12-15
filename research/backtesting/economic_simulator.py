@@ -115,7 +115,7 @@ class AccountConfig:
         ):
             raise ValueError("invalid account")
         if min(
-            number(self.slippage), number(self.commission_per_lot)
+            number(self.slippage), number(self.commission_per_lot), number(self.gap_stress)
         ) < 0 or self.latency < timedelta(0):
             raise ValueError("invalid execution assumptions")
         number(self.swap_per_lot_per_day)
@@ -217,17 +217,21 @@ def atomic(method):
         quotes = dict(self.quotes)
         prior_key = self.last_key
         rollovers = dict(self.day_rollover)
-        new_id = args[0].id if method.__name__ == "offer" and args else None
+        new_order = (args[0] if args else kwargs.get("order")) if method.__name__ == "offer" else None
+        new_id = new_order.id if new_order is not None else None
         existed = new_id in self.identities if new_id is not None else False
         event_count = len(self.events)
+        prior_fill = self.last_fill_cap
         try:
             return method(self, *args, **kwargs)
         except Exception:
             self.quotes = quotes
             self.last_key = prior_key
+            self.last_fill_cap = prior_fill
             self.day_rollover = rollovers
             if new_id is not None and not existed:
                 self.identities.discard(new_id)
+                self.order_identity.pop(new_id, None)
             del self.events[event_count:]
             for key, state in snapshots.items():
                 account = self.accounts[key]
@@ -269,6 +273,8 @@ class Simulation:
         self.quotes: dict[str, Quote] = {}
         self.last_key = None
         self.identities: set[str] = set()
+        self.order_identity: dict[str, Order] = {}
+        self.last_fill_cap: Fraction | None = None
         self.events: list = []
         self.day_rollover: dict[tuple[str, str], datetime] = {}
 
@@ -280,8 +286,11 @@ class Simulation:
     @atomic
     def offer(self, order: Order):
         if order.id in self.identities:
-            raise ValueError("duplicate order")
+            if self.order_identity[order.id] == order:
+                return
+            raise ValueError("conflicting duplicate order")
         self.identities.add(order.id)
+        self.order_identity[order.id] = order
         account = self.accounts[order.account]
         spec = self.instruments[order.symbol]
         quote = self.quotes.get(order.symbol)
@@ -438,10 +447,13 @@ class Simulation:
             and key == self.last_key
             and self.quotes.get(quote.symbol) == quote
         ):
+            if self.last_fill_cap != fill_cap:
+                raise ValueError("conflicting duplicate liquidity")
             return
         if self.last_key is not None and key <= self.last_key:
             raise ValueError("event order must be strict")
         self.last_key = key
+        self.last_fill_cap = fill_cap
         self.quotes[quote.symbol] = quote
         for account in self.accounts.values():
             for item in list(account.pending):

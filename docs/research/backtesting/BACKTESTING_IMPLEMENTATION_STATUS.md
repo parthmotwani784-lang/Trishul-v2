@@ -41,3 +41,16 @@ No performance benchmark or historical scan was run.
 ## V4 review
 
 The independent continuation adds atomic mutation journaling, modeled stop-risk, a local SQLite validation registry and partial close-fragment attribution. The V3 limitations are superseded only where specifically stated in [V4 review](V4_REVIEW.md). The serial synthetic suite passed 23 tests. Secure holdout controls and comprehensive lifecycle analytics remain open.
+
+## V5 independent continuation
+
+| Capability | Implemented synthetic increment | Remaining gate |
+| --- | --- | --- |
+| Executable strategy | Frozen versioned content-bound completed-bar momentum and mean-reversion rules; bounded rule combinations and research-partition calibration; rejection feedback. | Indicator library, tick/multi-timeframe/session/regime rules, cooldowns, trailing exits and accepted contract review. |
+| Shared features and parity | One incremental rolling mean shared by instrument/timeframe/period; same evaluator for historical and offline live events; deterministic signal and feature-state IDs. | Accepted Data Factory event/sequence provenance, feed gaps, forming candles and process-level scheduling. |
+| Screening and backtest | Candidate-specific signal screening with costs, deterministic rank, and account-specific simulated order replay through V4 economics. | Screen execution realism, accepted policy adapter, durable authorization, broker parity, full risk/Guardian integration. |
+| Validation | Candidate-specific chronological train/validation report; optional source-byte hash binds renamed synthetic holdout manifests. | Connected walk-forward/Monte Carlo/stress acceptance, real holdout security, overlap proofs and independent review. |
+| Live runtime | Preloaded offline evaluator, fixture approval check, shadow suppression, stale/duplicate bar and signal handling. | Durable authenticated approved registry, production deployment, queue/backpressure, multi-version position ownership and live feed. |
+| Financial analytics | V4 partial close fragments and exact simulator liability retained; differing candidate outcomes demonstrated. | Complete lifecycle and portfolio analytics, cost decomposition and synchronized cross-currency valuation. |
+
+See [V5 review](V5_REVIEW.md), [financial evidence](V5_FINANCIAL_EVIDENCE.md), [runtime architecture](LIVE_STRATEGY_RUNTIME_ARCHITECTURE.md), [strategy contract](STRATEGY_CONTRACT_AND_SIGNAL_SCHEMA.md), [isolation](RESEARCH_LIVE_ISOLATION.md) and the [proposed ADR](V5_PROPOSED_ADR.md). The V5 suite result is recorded in the local research status entry. No official phase advancement is authorized.

@@ -698,3 +698,11 @@ synthetic fills. Locked holdouts, walk-forward orchestration, trade-level
 metrics, Monte Carlo and actual policy adapters remain future work. Next gate
 is review of the local research branch and patch. Phase 7.7, safety review and
 the pre-Phase-8 gates remain open.
+
+### 2026-12-16 — V5 independent backtesting research continuation
+
+Local branch `research/backtesting-validation-factory` continues V4 `e17ea3b` from accepted main `5f1c456`. Changed research-only files: `strategy_v5.py`, `pipeline_v5.py`, `workflow_v5.py`, `test_v5.py`, `economic_simulator.py`, `validation_registry.py`, and V5 research documentation/status. The V5 increment adds two executable completed-bar strategy modes, shared incremental features, actual candidate-specific screening, strategy-driven synthetic order replay, train/validation reporting, an offline preloaded signal runtime and additional V4 journal/source-identity safeguards. No accepted application contract or risk authority was changed.
+
+Tests actually run: focused V5 selection 6 passed after correcting the synthetic order expiry fixture; final complete research selection 30 passed in 2.02 seconds on Python 3.14.11 with one worker. Ruff and `git diff --check` passed. Synthetic workflow produced distinct strategy signals and account-specific ledger histories, one structured screen rejection, holdout denial and renamed-source repeat denial. These are fixture results, not operational or performance proof. Commit: the local research commit containing this status entry; identify by `git log -1` in the research worktree.
+
+Open risks: no durable crash recovery, authenticated approvals, OS-level holdout security, tick/multi-timeframe strategy execution, comprehensive analytics or production live process. Accepted Brahma ownership conflicts with the requested target; the proposal is documented in a draft research ADR pending owner decision. Phase 7.7, F1/F2, production backend, broker connectivity and Phase 8 gates remain untouched. Local review of the research commit/patch is the next gate; no push or merge is authorized.
