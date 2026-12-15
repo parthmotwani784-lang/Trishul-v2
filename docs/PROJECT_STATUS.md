@@ -921,3 +921,29 @@ two-hour sampling until review. Remaining matrix and targeted recovery cases
 are recorded in the evidence. Await owner review before resumption,
 optimization or phase promotion. Production storage selection and Phase 8
 remain gated.
+
+### Phase 7.7 focused diagnostics after the interim checkpoint
+
+The [root-cause report](research/phase-07-7-diagnostics/REPORT.md),
+its offline driver and the two raw JSON runs are the changes in this
+evidence-only commit on draft PR #18, following interim commit `3732f2b`.
+Both runs checked the original archive SHA-256, candidate `6581aa8` and
+fixture `e3514c7`. All 576 eligible one-account refusals are accounted for.
+A fresh offer on a copy of the same maintained store committed. An original
+offer with old evidence failed closed. The auxiliary receipt clock also
+desynchronized the primary exposure and checkpoint, reproducing the later hold.
+
+The synchronous successful offer used 68 SELECTs and 19 row-mutation statements.
+In two five-account diagnostics with fixed offered maintenance, individual
+writes committed 11/15 and 10/15, and groups of five committed 3/15 and 1/15.
+Both modes committed all five accounts in each quiet control. Protection and
+exact liability checks passed in these probes. At lease expiry the original
+effect remained applied and unresolved on disk. Missing receipts and
+cross-fence recovery still require an approved resolution design.
+
+Windows installed-wheel regression suite on pinned candidate tests: 504 passed.
+The focused driver passed Ruff and completed twice on temporary synthetic
+stores. Only the diagnostic publication and this status entry changed.
+Stage E remains paused at 824/1,516. Review the proposed fixture, projection,
+transaction and recovery changes before implementation. Performance acceptance,
+production backend choice and Phase 8 remain open.
