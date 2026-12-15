@@ -687,17 +687,25 @@ class GuardianLedger(PolicyLedger):
 
             # The current lease may have expired, but reconciliation is allowed if:
             # 1. The original action was during a valid lease (checked above)
-            # 2. The receipt matches and is verified
-            # 3. If fence changed, the approval provides explicit reviewed lineage
+            # 2. The receipt matches and is verified (authenticated original-effect evidence)
+            # 3. Current authoritative exposure evidence is available
+            # 4. If fence changed, the approval provides explicit reviewed lineage for cross-fence reconciliation
             lease_valid_now = (
                 current is not None
                 and not current[1]
                 and current[0].issued_at <= at < current[0].claim.expires_at
             )
-            if not lease_valid_now and not fence_changed:
-                # Lease expired and no fence change - reconciliation not allowed
-                # without explicit reviewed lineage for the new fence.
-                return LedgerResult("denied", "guardian_resolution_lease_expired")
+            # Allow reconciliation after lease expiry for same-fence case.
+            # The protective action was historically authorized; we only need current
+            # authoritative exposure evidence and reviewed approval for the reconciliation itself.
+            same_fence_after_expiry = not lease_valid_now and not fence_changed
+            if same_fence_after_expiry:
+                # Same-fence reconciliation after expiry is permitted with:
+                # - Valid original lease at authorization time (already verified)
+                # - Authenticated original-effect receipt (verified below)
+                # - Current authoritative exposure pair (verified below)
+                # - Reviewed approval for this reconciliation (verified below)
+                pass
 
             if (
                 state is None
@@ -705,8 +713,8 @@ class GuardianLedger(PolicyLedger):
                 or not receipt_matches(intent, receipt)
                 or receipt.outcome == "unknown"
                 or at < receipt.at
-                or current is None
-                or current[1]
+                or (current is None and not same_fence_after_expiry)
+                or (current is not None and current[1])
                 or enrollment is None
                 or (state[0] in {"applied", "partial"} and record_digest(receipt) != state[1])
             ):

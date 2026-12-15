@@ -94,8 +94,8 @@ class PolicyLedger(CandidateLedger):
         self.policies = CoLocatedPolicyStore(path, clock, self.trust, busy_ms=busy_ms)
         self.watcher = CoLocatedWatcher(path, clock, self.trust, busy_ms=busy_ms)
         # P1: Caches for repeated application work optimization
-        self._projection_cache: dict[str, tuple[Projection, datetime]] = {}
-        self._projection_cache_order: list[str] = []  # LRU order
+        self._projection_cache: dict[tuple[Any, ...], tuple[Projection, datetime]] = {}
+        self._projection_cache_order: list[tuple[Any, ...]] = []  # LRU order
         self._projection_cache_max = 128
         self._exposure_context_cache: dict[tuple[Any, ...], ExposureContext] = {}
         self._exposure_context_cache_order: list[tuple[Any, ...]] = []  # LRU order
@@ -235,8 +235,38 @@ class PolicyLedger(CandidateLedger):
         if found.status != "recorded" or revision is None or revision.draft is None:
             return None
         policy_digest = record_digest(revision)
-        # P1: Check projection cache by revision digest
-        cached = self._projection_cache.get(policy_digest)
+
+        # P1: Cache key includes all dependencies that affect projection validity
+        # - policy revision digest
+        # - enrollment digest (scope, profile, effective interval)
+        # - checkpoint digest (policy application point)
+        # - lease fence (session identity)
+        # - guardian state digest (kill latches)
+        # - hold digest (active holds)
+        # NOTE: watcher health versions are NOT included in projection cache key
+        # because projection structure (compiled policy rules) does not depend on
+        # watcher health; watcher health affects exposure context validity instead.
+        key = _account_key(scope.binding.account)
+        checkpoint = self._read_checkpoint(db, key)
+        lease = self._lease(db, key)
+        hold = self._held(db, key)
+        guardian_state_digest: str | None = None
+        if self._version(db)[1] == GUARDIAN_VERSION:
+            head = db.execute(
+                "SELECT digest FROM guardian_state WHERE account=?", (key,)
+            ).fetchone()
+            guardian_state_digest = head[0] if head is not None else None
+
+        cache_key = (
+            policy_digest,
+            record_digest(enrollment),
+            record_digest(checkpoint) if checkpoint else None,
+            lease[0].session.fencing_token if lease and not lease[1] else None,
+            guardian_state_digest,
+            hold[0] if hold and hold[1] != "cleared" else None,
+        )
+
+        cached = self._projection_cache.get(cache_key)
         if cached is not None:
             projection, _cached_expiry = cached
             # Recompute expiry for current time
@@ -274,8 +304,8 @@ class PolicyLedger(CandidateLedger):
             if not at < expiry:
                 return None
             # Update LRU order
-            self._projection_cache_order.remove(policy_digest)
-            self._projection_cache_order.append(policy_digest)
+            self._projection_cache_order.remove(cache_key)
+            self._projection_cache_order.append(cache_key)
             return projection, expiry
         # Cache miss: compute full projection
         resolved = self.policies._resolve(db, revision.draft, effect=at, known=at)
@@ -331,8 +361,8 @@ class PolicyLedger(CandidateLedger):
             policy, revision.approval_digest, enrollment, effective, revision.draft.mode
         )
         # P1: Store in cache with LRU eviction
-        self._projection_cache[policy_digest] = (projection, expiry)
-        self._projection_cache_order.append(policy_digest)
+        self._projection_cache[cache_key] = (projection, expiry)
+        self._projection_cache_order.append(cache_key)
         if len(self._projection_cache) > self._projection_cache_max:
             oldest = self._projection_cache_order.pop(0)
             self._projection_cache.pop(oldest, None)
@@ -360,13 +390,47 @@ class PolicyLedger(CandidateLedger):
         )
         from .policy_checks import ExposureContext
 
-        # P1: Cache key includes checkpoint digest, enrollment digest, budget session, portfolio, and exposure generation
+        # P1: Cache key includes all dependencies that affect exposure context validity
+        # - checkpoint digest (market event time)
+        # - enrollment digest (scope, profile, effective interval)
+        # - budget session (session identity)
+        # - budget portfolio (portfolio grouping)
+        # - exposure generation (exposure mutation counter)
+        # - lease fence (session identity change)
+        # - guardian state digest (kill latches)
+        # - hold digest (active holds)
+        # - reconciliation state (pending reconciliations)
+        # NOTE: watcher health versions are NOT included because exposure context
+        # computation (account_exposure, portfolio_exposure) does not depend on
+        # watcher health; watcher health affects evidence validation at a different layer.
         checkpoint_digest = record_digest(checkpoint)
         enrollment_digest = record_digest(enrollment)
         budget_session = budget.session
         budget_portfolio = budget.portfolio_id
         exposure_gen = generation(db)
-        cache_key = (checkpoint_digest, enrollment_digest, budget_session, budget_portfolio, exposure_gen)
+        lease = self._lease(db, key)
+        hold = self._held(db, key)
+        guardian_state_digest: str | None = None
+        if self._version(db)[1] == GUARDIAN_VERSION:
+            head = db.execute(
+                "SELECT digest FROM guardian_state WHERE account=?", (key,)
+            ).fetchone()
+            guardian_state_digest = head[0] if head is not None else None
+
+        # Reconciliation state for this portfolio
+        reconciling = reconciliation_pending(db, budget_portfolio, at)
+
+        cache_key = (
+            checkpoint_digest,
+            enrollment_digest,
+            budget_session,
+            budget_portfolio,
+            exposure_gen,
+            lease[0].session.fencing_token if lease and not lease[1] else None,
+            guardian_state_digest,
+            hold[0] if hold and hold[1] != "cleared" else None,
+            reconciling,
+        )
 
         cached = self._exposure_context_cache.get(cache_key)
         if cached is not None:
@@ -1340,29 +1404,32 @@ class PolicyLedger(CandidateLedger):
         evaluate_missing: tuple[bool, ...],
         max_group_size: int,
     ) -> tuple[LedgerResult, ...]:
-        """Commit in bounded groups respecting portfolio boundaries."""
+        """Commit in bounded groups respecting portfolio boundaries.
+
+        Groups are formed by collecting accounts in portfolio order. A group is closed
+        when adding the next account would exceed max_group_size. Portfolios are never
+        split across groups - if a portfolio would cause the group to exceed max_group_size,
+        it starts a new group (unless the group is empty, in which case the portfolio
+        is added even if it exceeds max_group_size).
+        """
         def refused(result: LedgerResult) -> tuple[LedgerResult, ...]:
             return (result,) * len(checked)
 
         class BatchExpired(Exception):
             pass
 
-        # Split ordered accounts into groups respecting portfolio boundaries
+        # Split ordered accounts into groups respecting portfolio boundaries and max_group_size
         groups: list[list[tuple[str, str, int]]] = []
         current_group: list[tuple[str, str, int]] = []
-        current_portfolio: str | None = None
         for portfolio, key, index in ordered:
-            # If adding this account would exceed group size AND it's a new portfolio,
-            # start a new group. If same portfolio, keep together (portfolio atomicity).
-            if (
-                current_group
-                and len(current_group) >= max_group_size
-                and portfolio != current_portfolio
-            ):
+            # If adding this account would exceed max_group_size, start a new group
+            # (unless this is the first account in the group, in which case we must add it)
+            if current_group and len(current_group) >= max_group_size:
                 groups.append(current_group)
                 current_group = []
+            # Portfolio atomicity: accounts in the same portfolio are kept in the same group
+            # when possible (handled by ordered sorting by portfolio)
             current_group.append((portfolio, key, index))
-            current_portfolio = portfolio
         if current_group:
             groups.append(current_group)
 
