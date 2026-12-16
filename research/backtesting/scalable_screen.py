@@ -6,6 +6,7 @@ requires the existing event-driven simulator and authoritative future gates.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from collections import OrderedDict
@@ -14,10 +15,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pipeline_v6 import validate_completed_batch
-from research_factory import Bar
+from research_factory import Bar, SessionGap
 from shared_features import FeatureSpec, FeatureStream
 from strategy_v5 import digest
 from strategy_v6 import ComposedStrategy, Expr
+
+SCREEN_ENGINE_VERSION = "research-screen-v11.1"
 
 
 class DecimalVectorUnavailable(Exception):
@@ -33,6 +36,7 @@ class ScreenWindow:
     timeframe: str
     bars: tuple[Bar, ...]
     decision_start: int = 0
+    session_gaps: tuple[SessionGap, ...] = ()
 
     def __post_init__(self):
         if not self.id or not 0 <= self.decision_start < len(self.bars):
@@ -92,16 +96,19 @@ class FeatureTape:
     """Bounded reusable feature columns for one immutable synthetic bar window."""
 
     def __init__(
-        self, bars: tuple[Bar, ...], *, instrument: str, timeframe: str, max_series: int = 64
+        self, bars: tuple[Bar, ...], *, instrument: str, timeframe: str,
+        max_series: int = 64, session_gaps: tuple[SessionGap, ...] = ()
     ):
         if not 3 <= len(bars) <= 512 or not 1 <= max_series <= 256 or not instrument:
             raise ValueError("bounded synthetic feature tape required")
-        validate_completed_batch(bars, timeframe)
+        validate_completed_batch(bars, timeframe, session_gaps=session_gaps)
         self.bars = bars
         self.instrument = instrument
         self.timeframe = timeframe
+        self.session_gaps = session_gaps
         self.dataset_digest = digest(
-            (instrument, timeframe, tuple(bar.model_dump(mode="json") for bar in bars))
+            (instrument, timeframe, tuple(bar.model_dump(mode="json") for bar in bars),
+             tuple((g.previous_at.isoformat(), g.next_at.isoformat(), g.reason) for g in session_gaps))
         )
         self.max_series = max_series
         self.series: OrderedDict[FeatureSpec, tuple] = OrderedDict()
@@ -168,6 +175,7 @@ def vector_screen_candidates(
         row = {
             "candidate": candidate.identity,
             "fingerprint": semantic_fingerprint(candidate),
+            "configuration_digest": candidate.configuration_digest,
             "status": "deferred",
             "reasons": (),
             "matched_bars": None,
@@ -219,51 +227,92 @@ def vector_screen_candidates(
 class BatchCheckpoint:
     """Single-writer SQLite checkpoint for synthetic research only."""
 
-    def __init__(self, path: Path, *, plan_id: str, dataset_digest: str, expected_candidates: int):
-        if not plan_id or not dataset_digest or expected_candidates < 1:
+    def __init__(self, path: Path, *, plan_id: str, dataset_digest: str,
+                 configuration_digest: str, expected_candidates: int):
+        if not plan_id or not dataset_digest or not configuration_digest or expected_candidates < 1:
             raise ValueError("checkpoint provenance required")
         self.connection = sqlite3.connect(path, timeout=5)
         self.connection.execute("PRAGMA synchronous=FULL")
         self.connection.execute(
             "CREATE TABLE IF NOT EXISTS plan "
             "(id TEXT PRIMARY KEY, dataset_digest TEXT NOT NULL, "
+            "configuration_digest TEXT NOT NULL, engine_version TEXT NOT NULL, "
             "candidate_count INTEGER NOT NULL)"
         )
         self.connection.execute(
             "CREATE TABLE IF NOT EXISTS outcome "
             "(position INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, "
-            "candidate TEXT NOT NULL, payload TEXT NOT NULL)"
+            "candidate TEXT NOT NULL, configuration_digest TEXT NOT NULL, "
+            "payload TEXT NOT NULL, payload_digest TEXT NOT NULL)"
         )
+        if (
+            {row[1] for row in self.connection.execute("PRAGMA table_info(plan)")}
+            != {"id", "dataset_digest", "configuration_digest", "engine_version", "candidate_count"}
+            or {row[1] for row in self.connection.execute("PRAGMA table_info(outcome)")}
+            != {"position", "fingerprint", "candidate", "configuration_digest", "payload", "payload_digest"}
+        ):
+            self.connection.close()
+            raise ValueError("checkpoint schema incompatible; reviewed migration required")
         with self.connection:
             self.connection.execute(
-                "INSERT OR IGNORE INTO plan VALUES (?,?,?)",
-                (plan_id, dataset_digest, expected_candidates),
+                "INSERT OR IGNORE INTO plan VALUES (?,?,?,?,?)",
+                (plan_id, dataset_digest, configuration_digest, SCREEN_ENGINE_VERSION,
+                 expected_candidates),
             )
         actual = self.connection.execute(
-            "SELECT id,dataset_digest,candidate_count FROM plan"
+            "SELECT id,dataset_digest,configuration_digest,engine_version,candidate_count FROM plan"
         ).fetchall()
-        if actual != [(plan_id, dataset_digest, expected_candidates)]:
+        if actual != [(plan_id, dataset_digest, configuration_digest,
+                       SCREEN_ENGINE_VERSION, expected_candidates)]:
             self.connection.close()
             raise ValueError("checkpoint plan or dataset identity mismatch")
 
-    def get(self, position: int, fingerprint: str, candidate: str) -> dict | None:
+    def get(self, position: int, fingerprint: str, candidate: str,
+            configuration_digest: str) -> dict | None:
         row = self.connection.execute(
-            "SELECT fingerprint,candidate,payload FROM outcome WHERE position=?", (position,)
+            "SELECT fingerprint,candidate,configuration_digest,payload,payload_digest "
+            "FROM outcome WHERE position=?", (position,)
         ).fetchone()
         if row is None:
             return None
-        if row[:2] != (fingerprint, candidate):
-            raise ValueError("candidate order or identity changed during resume")
-        result = json.loads(row[2])
+        if row[:3] != (fingerprint, candidate, configuration_digest):
+            raise ValueError("candidate order or identity changed during resume; configuration mismatch")
+        if hashlib.sha256(row[3].encode()).hexdigest() != row[4]:
+            raise ValueError("checkpoint payload integrity failure")
+        try:
+            result = json.loads(row[3])
+            valid = (
+                isinstance(result, dict)
+                and set(result) == {"candidate", "fingerprint", "configuration_digest",
+                                    "status", "reasons", "matched_bars", "engine", "resumed"}
+                and result["candidate"] == candidate
+                and result["fingerprint"] == fingerprint
+                and result["configuration_digest"] == configuration_digest
+                and result["status"] in {"deferred", "rejected", "event_replay_required"}
+                and isinstance(result["reasons"], list)
+                and all(isinstance(reason, str) for reason in result["reasons"])
+                and (result["matched_bars"] is None or (
+                    type(result["matched_bars"]) is int and result["matched_bars"] >= 0
+                ))
+                and result["engine"] in {"arrow_decimal_exact", "deduplication"}
+                and result["resumed"] is False
+            )
+            if not valid:
+                raise ValueError("invalid checkpoint result")
+        except (ValueError, TypeError, KeyError) as exc:
+            raise ValueError("checkpoint payload integrity failure") from exc
         result["reasons"] = tuple(result["reasons"])
         result["resumed"] = True
         return result
 
-    def put(self, position: int, fingerprint: str, candidate: str, result: dict):
+    def put(self, position: int, fingerprint: str, candidate: str,
+            configuration_digest: str, result: dict):
         payload = json.dumps(result, sort_keys=True, separators=(",", ":"))
         with self.connection:
             self.connection.execute(
-                "INSERT INTO outcome VALUES (?,?,?,?)", (position, fingerprint, candidate, payload)
+                "INSERT INTO outcome VALUES (?,?,?,?,?,?)",
+                (position, fingerprint, candidate, configuration_digest,
+                 payload, hashlib.sha256(payload.encode()).hexdigest()),
             )
 
     def close(self):
@@ -280,16 +329,19 @@ def screen_batches(
     max_candidates: int = 100000,
     expected_candidates: int,
     decision_start: int = 0,
+    configuration_id: str = "default",
 ) -> Iterator[dict]:
     """Lazy 1,000+ capable interface; keeps only one bounded candidate batch."""
     if not 1 <= batch_size <= 64 or not 1 <= expected_candidates <= max_candidates <= 100000:
         raise ValueError("bounded screening plan required")
-    if not 0 <= decision_start < len(tape.bars):
+    if not 0 <= decision_start < len(tape.bars) or not configuration_id:
         raise ValueError("invalid decision start")
     checkpoint = BatchCheckpoint(
         checkpoint_path,
         plan_id=plan_id,
         dataset_digest=digest((tape.dataset_digest, decision_start)),
+        configuration_digest=digest((configuration_id, SCREEN_ENGINE_VERSION,
+                                     "exact_no_entry_only")),
         expected_candidates=expected_candidates,
     )
     seen: set[str] = set()
@@ -305,13 +357,15 @@ def screen_batches(
             results = [None] * len(chunk)
             for offset, candidate in enumerate(chunk):
                 fingerprint = semantic_fingerprint(candidate)
-                prior = checkpoint.get(position + offset, fingerprint, candidate.identity)
+                prior = checkpoint.get(position + offset, fingerprint, candidate.identity,
+                                       candidate.configuration_digest)
                 if prior is not None:
                     results[offset] = prior
                 elif fingerprint in seen:
                     results[offset] = {
                         "candidate": candidate.identity,
                         "fingerprint": fingerprint,
+                        "configuration_digest": candidate.configuration_digest,
                         "status": "rejected",
                         "reasons": ("duplicate_candidate",),
                         "matched_bars": None,
@@ -332,7 +386,8 @@ def screen_batches(
                 result = results[offset]
                 if not result["resumed"]:
                     checkpoint.put(
-                        position + offset, result["fingerprint"], candidate.identity, result
+                        position + offset, result["fingerprint"], candidate.identity,
+                        candidate.configuration_digest, result
                     )
                 yield result
             position += len(chunk)
@@ -361,7 +416,8 @@ def screen_windows(
         if index >= max_windows or window.id in seen_ids:
             raise ValueError("window plan bound or identity conflict")
         seen_ids.add(window.id)
-        tape = FeatureTape(window.bars, instrument=window.instrument, timeframe=window.timeframe)
+        tape = FeatureTape(window.bars, instrument=window.instrument,
+                           timeframe=window.timeframe, session_gaps=window.session_gaps)
         filename = digest((plan_id, window.id)) + ".sqlite"
         for row in screen_batches(
             candidate_factory(window),

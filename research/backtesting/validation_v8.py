@@ -7,7 +7,7 @@ from fractions import Fraction
 
 from economic_simulator import AccountConfig, Instrument
 from pipeline_v6 import simulate_composed, validate_completed_batch
-from research_factory import Bar, bootstrap_blocks, walk_forward
+from research_factory import Bar, SessionGap, bootstrap_blocks, walk_forward
 from strategy_v6 import ComposedStrategy
 from trade_analytics import lifecycle_summary
 
@@ -26,9 +26,9 @@ def _causal_higher(strategy, rows, higher_bars):
     }
 
 
-def _validate_chronology(rows, timeframe):
+def _validate_chronology(rows, timeframe, session_gaps=()):
     try:
-        validate_completed_batch(rows, timeframe)
+        validate_completed_batch(rows, timeframe, session_gaps=session_gaps)
     except ValueError as exc:
         raise ValueError(f"invalid validation chronology or timeframe: {exc}") from exc
 
@@ -54,6 +54,7 @@ def _replay(
     portfolio_limit,
     higher_bars,
     warmup_bars=(),
+    session_gaps=(),
 ):
     sim, _runtime, signals = simulate_composed(
         candidate,
@@ -65,6 +66,7 @@ def _replay(
         portfolio_limit=portfolio_limit,
         higher_bars=_causal_higher(candidate, rows, higher_bars),
         warmup_bars=warmup_bars,
+        session_gaps=session_gaps,
     )
     summary = lifecycle_summary(sim.accounts[account.id])
     return {
@@ -95,6 +97,7 @@ def validate_actual(
     stress_spreads: tuple[Decimal, ...] = (),
     higher_bars: dict[str, tuple[Bar, ...]] | None = None,
     seed: int = 0,
+    session_gaps: tuple[SessionGap, ...] = (),
 ):
     """Walk-forward, complete-trade bootstrap, parameter and execution stress."""
     if (
@@ -109,7 +112,7 @@ def validate_actual(
     ):
         raise ValueError("bounded unsealed validation inputs required")
 
-    _validate_chronology(bars, strategy.timeframe)
+    _validate_chronology(bars, strategy.timeframe, session_gaps)
 
     def replay(candidate, rows, cost, warmup=()):
         return _replay(
@@ -122,6 +125,7 @@ def validate_actual(
             portfolio_limit,
             higher_bars,
             warmup,
+            session_gaps,
         )
 
     folds = []
@@ -186,6 +190,7 @@ def walk_forward_select(
     minimum_complete_trades: int = 1,
     max_open_liability: Fraction = Fraction(0),
     higher_bars: dict[str, tuple[Bar, ...]] | None = None,
+    session_gaps: tuple[SessionGap, ...] = (),
 ):
     """Select on each training slice; evaluate only that frozen choice on its test slice."""
     if (
@@ -207,7 +212,7 @@ def walk_forward_select(
         for candidate in candidates
     ):
         raise ValueError("mixed candidate market scopes")
-    _validate_chronology(bars, candidates[0].timeframe)
+    _validate_chronology(bars, candidates[0].timeframe, session_gaps)
     frozen_ids = tuple(c.configuration_digest for c in candidates)
     folds = []
     for start, middle, end in _nonoverlapping_folds(len(bars), train=train, test=test, step=step):
@@ -228,6 +233,7 @@ def walk_forward_select(
                     portfolio_limit,
                     higher_bars,
                     bars[:start],
+                    session_gaps,
                 ),
             )
             for candidate in candidates
@@ -264,6 +270,7 @@ def walk_forward_select(
                 portfolio_limit,
                 higher_bars,
                 bars[:middle],
+                session_gaps,
             )
             if chosen is not None
             else None

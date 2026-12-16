@@ -113,3 +113,14 @@ See [V9 review](V9_REVIEW.md), [reference vectors](V9_REFERENCE_EVIDENCE.md) and
 | Candidate orchestration | Lazy grid up to 100,000 declared combinations, 64-candidate batches, semantic duplicate feedback, per-candidate SQLite checkpoint/resume and bounded window interface. | Full 1,000+ run, multi-window state/financial aggregation, Kaggle environment and operations approval. |
 
 See [V10 review](V10_REVIEW.md), [acceleration assessment](V10_ACCELERATION_ASSESSMENT.md) and [evidence/tests](V10_EVIDENCE_AND_TESTS.md). No accepted application module, dependency or production backend changed.
+
+## Final targeted remediation — pending independent review
+
+| Capability | Implemented synthetic behavior | Remaining gate |
+| --- | --- | --- |
+| Mixed timeframe batches | Candidate-specific higher-stream subsets in economic screening; exact batch scope union required. | Accepted live feed alignment and authenticated source. |
+| Checkpoint provenance | Plan/dataset/boundary/configuration/engine/candidate bindings; payload digest and restore validation; incompatible legacy schema rejected. | Reviewed migration, adversarial authentication and physical durability. |
+| Session gaps | Explicit aligned `market_closed` interval declarations across Parquet, feature tape, replay and validation. | Verified venue calendar and session-specific feature reset policy. |
+| Research job interface | Lazy candidate factory to existing preliminary screen, economic replay and validation; structured per-candidate outcomes and bounded replay budget. | External scheduler authorization, final result persistence, resource and retry controls. |
+
+See [final remediation review](V11_FINAL_REMEDIATION_REVIEW.md). Local VISHNU operation remains intact. Engine freeze awaits independent review.

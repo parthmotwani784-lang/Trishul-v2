@@ -69,8 +69,28 @@ class Bar(Boundary):
         return self
 
 
+@dataclass(frozen=True)
+class SessionGap:
+    """Declared closed-market span between two consecutive source bar opens."""
+
+    previous_at: datetime
+    next_at: datetime
+    reason: str
+
+    def __post_init__(self):
+        if (
+            self.previous_at.utcoffset() != timedelta(0)
+            or self.next_at.utcoffset() != timedelta(0)
+            or self.previous_at >= self.next_at
+            or self.reason != "market_closed"
+        ):
+            raise ValueError("invalid explicit market-session gap")
+
+
 class DataView(Protocol):
-    def bars(self, dataset: Dataset, *, batch_size: int) -> Iterator[tuple[Bar, ...]]: ...
+    def bars(
+        self, dataset: Dataset, *, batch_size: int, session_gaps: tuple[SessionGap, ...] = ()
+    ) -> Iterator[tuple[Bar, ...]]: ...
 
 
 class ParquetResearchView:
@@ -80,7 +100,9 @@ class ParquetResearchView:
         self.path = path
         self.max_rows = max_rows
 
-    def bars(self, dataset: Dataset, *, batch_size: int) -> Iterator[tuple[Bar, ...]]:
+    def bars(
+        self, dataset: Dataset, *, batch_size: int, session_gaps: tuple[SessionGap, ...] = ()
+    ) -> Iterator[tuple[Bar, ...]]:
         if dataset.partition != "research":
             raise PermissionError("Vishnu research view is research-only")
         if not 1 <= batch_size <= 4096:
@@ -103,6 +125,9 @@ class ParquetResearchView:
         source_volume_kind = unset_volume_kind
         last_selected_event = None
         duration_minutes = {"M1": 1, "M5": 5, "M15": 15, "H1": 60}.get(dataset.timeframe)
+        gaps = {(gap.previous_at, gap.next_at) for gap in session_gaps}
+        if len(gaps) != len(session_gaps) or len(gaps) > 64:
+            raise ValueError("duplicate or unbounded market-session gaps")
         for batch in parquet.iter_batches(
             batch_size=batch_size,
             columns=columns,
@@ -129,6 +154,14 @@ class ParquetResearchView:
                         and last_selected_event is not None
                         and bar.event_at - last_selected_event
                         != timedelta(minutes=duration_minutes)
+                        and (
+                            bar.event_at - last_selected_event
+                            <= timedelta(minutes=duration_minutes)
+                            or (bar.event_at - last_selected_event)
+                            % timedelta(minutes=duration_minutes)
+                            != timedelta(0)
+                            or (last_selected_event, bar.event_at) not in gaps
+                        )
                     ):
                         raise ValueError("missing or mixed dataset timeframe interval")
                     last_selected_event = bar.event_at

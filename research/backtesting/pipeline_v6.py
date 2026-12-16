@@ -7,7 +7,7 @@ from decimal import Decimal
 from fractions import Fraction
 
 from economic_simulator import AccountConfig, Instrument, Order, Quote, Simulation
-from research_factory import Bar
+from research_factory import Bar, SessionGap
 from strategy_v5 import Approval, digest
 from strategy_v6 import BarEvent, ComposedStrategy, ExecutionFeedback, Runtime, timeframe_minutes
 from trade_analytics import lifecycle_summary, portfolio
@@ -24,7 +24,9 @@ def fixture_approval(strategy: ComposedStrategy) -> Approval:
     )
 
 
-def validate_completed_batch(bars: tuple[Bar, ...], timeframe: str):
+def validate_completed_batch(
+    bars: tuple[Bar, ...], timeframe: str, *, session_gaps: tuple[SessionGap, ...] = ()
+):
     """Fail closed on mixed or missing synthetic completed-bar intervals."""
     minutes = timeframe_minutes(timeframe)
     period = timedelta(minutes=minutes)
@@ -32,6 +34,9 @@ def validate_completed_batch(bars: tuple[Bar, ...], timeframe: str):
         raise ValueError("empty timeframe batch")
     if len({bar.volume_kind for bar in bars}) > 1:
         raise ValueError("mixed volume provenance in completed-bar batch")
+    gaps = {(gap.previous_at, gap.next_at) for gap in session_gaps}
+    if len(gaps) != len(session_gaps) or len(gaps) > 64:
+        raise ValueError("duplicate or unbounded market-session gaps")
     for bar in bars:
         if (
             bar.timeframe is not None
@@ -42,7 +47,12 @@ def validate_completed_batch(bars: tuple[Bar, ...], timeframe: str):
         ):
             raise ValueError("mixed or misaligned timeframe batch")
     for left, right in zip(bars, bars[1:], strict=False):
-        if right.event_at - left.event_at != period:
+        elapsed = right.event_at - left.event_at
+        if elapsed != period and (
+            elapsed <= period
+            or elapsed % period != timedelta(0)
+            or (left.event_at, right.event_at) not in gaps
+        ):
             raise ValueError("missing or mixed timeframe interval")
         if left.available_at >= right.event_at:
             raise ValueError("noncausal timeframe availability")
@@ -60,6 +70,7 @@ def simulate_composed(
     authorized_quantities: dict[str, Fraction] | None = None,
     higher_bars: dict[str, tuple[Bar, ...]] | None = None,
     warmup_bars: tuple[Bar, ...] = (),
+    session_gaps: tuple[SessionGap, ...] = (),
 ):
     """Route explicit synthetic simulator lifecycle events to the V7 runtime."""
     if (
@@ -70,7 +81,7 @@ def simulate_composed(
         or strategy.instrument != instrument.symbol
     ):
         raise ValueError("bounded replay required")
-    validate_completed_batch((*warmup_bars, *bars), strategy.timeframe)
+    validate_completed_batch((*warmup_bars, *bars), strategy.timeframe, session_gaps=session_gaps)
     rt = Runtime((strategy,), (fixture_approval(strategy),), tuple(a.id for a in accounts))
     sim = Simulation((instrument,), accounts, portfolio_limit, lambda *_: "allow")
     requested = authorized_quantities or {}
@@ -267,6 +278,8 @@ def screen_composed(
     max_open_liability: Fraction | None = None,
     minimum_marked_net: Fraction = Fraction(0),
     higher_bars: dict[str, tuple[Bar, ...]] | None = None,
+    warmup_bars: tuple[Bar, ...] = (),
+    session_gaps: tuple[SessionGap, ...] = (),
 ):
     if not 1 <= len(strategies) <= 32:
         raise ValueError("bounded candidate batch required")
@@ -278,7 +291,16 @@ def screen_composed(
     ):
         raise ValueError("invalid screening risk threshold")
     results = []
+    required_scopes = {
+        c.source_timeframe
+        for strategy in strategies
+        for c in strategy.components
+        if c.source_timeframe
+    }
+    if set(higher_bars or {}) != required_scopes:
+        raise ValueError("mixed candidate batch requires exact higher timeframe sources")
     for strategy in strategies:
+        strategy_scopes = {c.source_timeframe for c in strategy.components if c.source_timeframe}
         sim, _rt, signals = simulate_composed(
             strategy,
             bars,
@@ -287,7 +309,9 @@ def screen_composed(
             spread=spread,
             max_fill=max_fill,
             portfolio_limit=portfolio_limit,
-            higher_bars=higher_bars,
+            higher_bars={scope: higher_bars[scope] for scope in strategy_scopes},
+            warmup_bars=warmup_bars,
+            session_gaps=session_gaps,
         )
         metrics = portfolio(sim.accounts)[account.id]
         lifecycle = lifecycle_summary(sim.accounts[account.id])
