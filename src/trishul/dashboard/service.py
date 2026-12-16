@@ -1,0 +1,142 @@
+"""Replaceable, bounded read-only source and scoped projection service."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Literal, Protocol
+
+from trishul.contracts.types import utc_datetime
+
+from .models import DashboardSnapshot
+
+Scope = Literal[
+    "overview",
+    "accounts",
+    "portfolio",
+    "rules",
+    "guardian",
+    "risk",
+    "research",
+    "jobs",
+    "execution",
+    "coverage",
+    "performance",
+    "audit",
+]
+ALL_SCOPES: frozenset[Scope] = frozenset(
+    (
+        "overview",
+        "accounts",
+        "portfolio",
+        "rules",
+        "guardian",
+        "risk",
+        "research",
+        "jobs",
+        "execution",
+        "coverage",
+        "performance",
+        "audit",
+    )
+)
+
+
+@dataclass(frozen=True)
+class Principal:
+    name: str
+    scopes: frozenset[Scope]
+    account_keys: frozenset[str] = frozenset()
+
+    def __post_init__(self) -> None:
+        if not self.name or not self.scopes or not self.scopes <= ALL_SCOPES:
+            raise ValueError("explicit dashboard identity and scopes required")
+        if "*" in self.account_keys and len(self.account_keys) != 1:
+            raise ValueError("wildcard account access cannot be combined with aliases")
+
+    def permits_account(self, key: str) -> bool:
+        return "*" in self.account_keys or key in self.account_keys
+
+
+class SnapshotSource(Protocol):
+    """Cold-path adapter: returns a bounded immutable read model, never mutations."""
+
+    def read_snapshot(self, at: datetime) -> DashboardSnapshot: ...
+
+
+class DashboardService:
+    def __init__(self, source: SnapshotSource, *, max_age: timedelta = timedelta(seconds=30)):
+        if not timedelta(0) < max_age <= timedelta(minutes=5):
+            raise ValueError("bounded dashboard snapshot age required")
+        self.source = source
+        self.max_age = max_age
+
+    def view(self, principal: Principal, *, at: datetime) -> DashboardSnapshot:
+        at = utc_datetime(at)
+        snapshot = DashboardSnapshot.model_validate(self.source.read_snapshot(at))
+        if snapshot.generated_at > at:
+            raise ValueError("future dashboard snapshot")
+
+        def visible(key: str) -> bool:
+            return principal.permits_account(key)
+
+        accounts = tuple(account for account in snapshot.accounts if visible(account.key))
+        if "guardian" not in principal.scopes or "risk" not in principal.scopes:
+            accounts = tuple(
+                account.model_copy(
+                    update={
+                        "guardian_mode": account.guardian_mode
+                        if "guardian" in principal.scopes
+                        else None,
+                        "risk_state": account.risk_state if "risk" in principal.scopes else None,
+                    }
+                )
+                for account in accounts
+            )
+        if "accounts" not in principal.scopes:
+            accounts = ()
+        audit = tuple(
+            event
+            for event in snapshot.audit
+            if event.account_key is None or visible(event.account_key)
+        )
+        return snapshot.model_copy(
+            update={
+                "read_freshness": "fresh" if at - snapshot.generated_at < self.max_age else "stale",
+                "modules": snapshot.modules if "overview" in principal.scopes else (),
+                "accounts": accounts,
+                "portfolio_exposure_risk": (
+                    snapshot.portfolio_exposure_risk
+                    if "portfolio" in principal.scopes and "*" in principal.account_keys
+                    else None
+                ),
+                "rules": snapshot.rules if "rules" in principal.scopes else (),
+                "strategies": snapshot.strategies if "research" in principal.scopes else (),
+                "research_jobs": snapshot.research_jobs if "jobs" in principal.scopes else (),
+                "execution": snapshot.execution
+                if "execution" in principal.scopes
+                else snapshot.execution.model_copy(
+                    update={
+                        "status": "unavailable",
+                        "submission_latency_ms": None,
+                        "first_last_skew_ms": None,
+                        "acknowledgement_state": None,
+                        "provenance": "unavailable",
+                    }
+                ),
+                "coverage": snapshot.coverage if "coverage" in principal.scopes else (),
+                "performance": snapshot.performance
+                if "performance" in principal.scopes
+                else snapshot.performance.model_copy(
+                    update={
+                        "cpu_percent": None,
+                        "ram_bytes": None,
+                        "disk_bytes": None,
+                        "p95_ms": None,
+                        "as_of": None,
+                        "provenance": "unavailable",
+                    }
+                ),
+                "audit": audit if "audit" in principal.scopes else (),
+            }
+        )

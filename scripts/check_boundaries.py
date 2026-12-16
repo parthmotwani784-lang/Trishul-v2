@@ -34,6 +34,7 @@ LAYERS = {
     "account_management": {"contracts", "risk_authority", "account_management"},
     "rule_evidence": {"contracts", "ports", "rule_evidence"},
     "ruleswatcher": {"contracts", "ports", "rule_evidence", "ruleswatcher"},
+    "dashboard": {"contracts", "dashboard"},
 }
 
 
@@ -117,6 +118,33 @@ def validate(root: Path) -> list[str]:
                     ):
                         issues.append(f"{path.name}:{node.lineno}: unknown local module {target}")
                 elif top == "pydantic" and layer(module) == "contracts":
+                    continue
+                elif (
+                    module == "trishul.dashboard.models"
+                    and isinstance(node, ast.ImportFrom)
+                    and node.module == "pydantic"
+                    and all(
+                        alias.name in {"BaseModel", "ConfigDict", "Field", "model_validator"}
+                        for alias in node.names
+                    )
+                ):
+                    continue
+                elif (
+                    module == "trishul.dashboard.web"
+                    and isinstance(node, ast.ImportFrom)
+                    and node.module == "http.server"
+                    and all(
+                        alias.name in {"BaseHTTPRequestHandler", "HTTPServer"}
+                        for alias in node.names
+                    )
+                ):
+                    continue
+                elif (
+                    module == "trishul.dashboard.__main__"
+                    and isinstance(node, ast.ImportFrom)
+                    and node.module == "os"
+                    and all(alias.name == "getenv" for alias in node.names)
+                ):
                     continue
                 elif top == "sqlite3" and module in {
                     "trishul.risk_authority.ledger",

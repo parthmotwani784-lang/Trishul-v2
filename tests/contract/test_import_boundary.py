@@ -77,6 +77,18 @@ def test_import_cycle_fixture(tmp_path: Path) -> None:
         ("risk_authority/ledger.py", "import sqlite3", 0, "boundaries passed"),
         ("risk_authority/sizing.py", "import sqlite3", 1, "forbidden import sqlite3"),
         ("risk_authority/ledger.py", "import socket", 1, "forbidden import socket"),
+        ("dashboard/web.py", "from http.server import HTTPServer", 0, "boundaries passed"),
+        ("dashboard/web.py", "import http.client", 1, "forbidden import http"),
+        ("dashboard/web.py", "from urllib.parse import urlsplit", 1, "forbidden import urllib"),
+        ("dashboard/__main__.py", "from os import getenv", 0, "boundaries passed"),
+        ("dashboard/__main__.py", "import os", 1, "forbidden import os"),
+        ("outside.py", "from http.server import HTTPServer", 1, "forbidden import http"),
+        (
+            "dashboard/web.py",
+            "from ..risk_authority import ledger",
+            1,
+            "forbidden layer import",
+        ),
         (
             "risk_authority/sizing.py",
             "from ..data_factory.store import read",
@@ -120,11 +132,14 @@ def test_phase_two_layer_fixture(
         "data_factory/calendar.py",
         "firm_intelligence.py",
         "risk_authority/__init__.py",
+        "risk_authority/ledger.py",
     ):
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("", encoding="utf-8")
-    (tmp_path / file).write_text(code, encoding="utf-8")
+    target = tmp_path / file
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(code, encoding="utf-8")
     result = subprocess.run(
         [sys.executable, "-I", str(CHECK), str(tmp_path)],
         capture_output=True,

@@ -683,3 +683,93 @@ or backend promotion has occurred.
 
 ## P7.6 acceptance and P7.7 authorization — 2026-12-14
 Owner accepted P7.6 experimental offline foundation only; PR17 head e3514c79cfa668af520a775876745d43460fc594, CI 49157911506 verified 456 tests on each OS, merged 428520c612e3a73bede49d528fcfdc05b27ba525. Main had advanced only by docs/SYSTEM_REQUIREMENTS.md; no code divergence. A11 remains proposed; accepted P7.5 authorization remains available. P7.6 performance and policy-hold parity gates remain open (single p95 36.110ms, shared 100 p95 4411.347ms, 1142/1200 prospective eligible commits, 46 preparation refusals, 12 legitimate Guardian vetoes, 0/12 complete waves; protective claims 606.919–837.453ms). Owner approves A12–A23 directions and P7.7 offline redesign milestones A–E as one phase. Independent account execution default with exact shared portfolio conservation and explicit partial-wave outcomes; no automatic Shiva authorization. Existing pre-P8 performance gate remains until separately revised by owner. Preserve all prior safety gates, 11 firms/43 seed sources, 35 inactive sources, 146 unapproved observations, deferred Scrapling, manual/automatic/hybrid policies, P3-D independent historical data workstream and no production backend selection. See tasks/CURRENT_TASK.md and docs/SYSTEM_REQUIREMENTS.md.
+
+## 2026-12-17 — Phase 13 read-only dashboard foundation draft
+
+Explicit owner request authorizes a separate Phase 13 **foundation** only while official P7.7 and later gates remain open. Base: accepted main `5f1c4567ec394e6b3dd7b0df878bf59f0f177303`; branch `phase-13-dashboard-foundation` in its own worktree. Source provenance: accepted immutable `AccountSnapshot`, `GuardianState`, `ExposureFeed`, `Checkpoint`, `FirmRule` and RulesWatcher `SourceHealth` contracts used by pure projection adapters, plus explicitly synthetic display fixtures. No legacy port, historical-data read, live feed, broker adapter, dependency or production authority change.
+
+Changed files: new `src/trishul/dashboard/{__init__,__main__,models,service,adapters,synthetic,web}.py`, `tests/unit/test_dashboard.py`, `docs/specifications/PHASE_13_DASHBOARD_FOUNDATION.md` and this status. Affected contracts are dashboard-only `DashboardSnapshot`, `SnapshotSource`, `Principal`, `DashboardService`, `CredentialStore`, and read-only contract projections; accepted trading contracts are unchanged. Tests planned and run: exact/fresh account projection, stale/cross-session rejection, firm/Watcher binding, scoped account/portfolio/audit filtering, HTML escaping, local HTTP authentication and read-only methods, existing import boundary/contracts/firm-rule regression. Initial Windows hosted CI failed at Ruff formatting before tests. Formatting was corrected; the final local focused run passed **138 tests in 9.24 seconds** on pinned CPython 3.14.11, one worker; Ruff format/check and strict mypy passed for seven dashboard source files. The hosted rerun is pending at this status entry. These are synthetic/source-contract checks, not live or performance proof.
+
+Open risks: local Basic authentication is not approved production security; audit source and access events are not durably integrated; data and metrics providers, verified historical coverage, Night Backtester reports, SHIVA execution evidence and hot-path resource isolation remain future gates. P7.7, P8–P12, production backend, broker connectivity and formal Phase 13 acceptance remain open. Next gate: review of the dashboard draft PR and explicit owner decision before integration or deployment. Commit: local dashboard delivery commit containing this status entry. No merge or phase advancement.
+
+## 2026-12-17 — Dashboard import-boundary correction
+
+Hosted run 49889444219 failed on both platforms at the import-boundary
+check for `urllib` in the dashboard. The review also found that the local
+checker did not register the dashboard as a layer. The dashboard now matches
+only its two literal HTTP paths. The checker registers the read-only dashboard
+layer with explicit contracts-only access and narrowly scoped imports for the
+existing Pydantic models, loopback HTTP server and external credential lookup.
+The other layers retain their restrictions. Tests cover forbidden outbound URL
+and HTTP imports, unrestricted OS imports, and dashboard access to the risk
+ledger. Changed files: `scripts/check_boundaries.py`,
+`src/trishul/dashboard/{__main__,web}.py`,
+`tests/contract/test_import_boundary.py`, `tests/unit/test_dashboard.py`, and
+this status entry.
+
+On the existing pinned Python 3.14.11 environment, the full source-based
+suite passed 468 tests before the final additional boundary fixture; the
+updated focused dashboard and boundary selection passed 42 tests. Ruff
+format/lint, strict mypy and the import-boundary checker passed. These are
+local checks, not installed-wheel or hosted evidence for this commit. The
+draft PR records the pushed commit and any subsequent hosted checks. The
+next gate remains independent review, with no live controls or merge.
+
+Hosted run 49892612522 passed Windows but failed Linux with 468 tests passing
+and one failing: its isolated network namespace has loopback disabled. The
+HTTP test now exercises the same parser, authentication, paths and methods
+over an AF_UNIX socket pair on Linux; Windows retains the TCP loopback test.
+No namespace or firewall control changed. The updated focused selection
+passed 42 tests on Windows, and the socket-pair handler path also passed a
+local simulated-platform check. Ruff and strict mypy passed. This follow-up
+changes `tests/unit/test_dashboard.py` and this status entry; hosted proof of
+the updated Linux path remains pending at this commit.
+
+Run 49893649956 passed Windows but the Linux socket-pair test failed because
+the standard HTTP client applies a TCP-only socket option. The test adapter
+now connects the socket pair without that TCP option while retaining the same
+HTTP parser and assertions. The Windows focused selection again passed 42
+tests; the simulated socket-pair path passed locally. Ruff passed. Hosted
+Linux verification is pending at this follow-up commit.
+
+## 2026-12-17 — Local dashboard owner review
+
+Launched the existing synthetic, read-only dashboard at `127.0.0.1:8765`
+from branch `phase-13-dashboard-foundation`, code commit `578b45d`. The
+authenticated local API returned 200 and an unauthenticated request returned
+401; the listening address was verified as loopback. No functionality was
+changed. The hosted acceptance run 49894800659 passed 469 tests per OS at
+the code commit. This task changes only `HANDOFF.md` and this status entry;
+these documentation changes are uncommitted. The next gate is owner review
+of draft PR #20. Synthetic fixtures do not constitute live integration or
+production authentication evidence.
+
+## 2026-12-17 — Dashboard terminal redesign
+
+The owner authorized a frontend-only redesign of draft PR #20. The existing
+scoped snapshot now renders eleven sidebar module views, responsive dark
+layout, visible-account and risk cards, current equity/balance comparisons,
+drawdown gauges, research progress, row filters and configurable refresh.
+Historical time series and report contents remain unavailable in the existing
+contract and are not invented. The data source, scopes, authentication,
+synthetic provenance and read-only routes remain intact. A fixed browser script
+uses a CSP hash and does not submit mutations. Changed files: dashboard
+`terminal.py` and `web.py`, dashboard tests, the Phase 13 specification,
+`HANDOFF.md`, and this status record.
+
+The source-based full regression passed 470 tests before final copy-label
+adjustments; the targeted dashboard and boundary tests were rerun afterward.
+Ruff, strict mypy and import boundaries passed. A headless desktop preview
+confirmed the initial layout and navigation to Risk/Guardian. This does not
+prove production deployment or data integration. The PR records the commit
+and hosted checks; the next gate is owner review, without merge or promotion.
+
+## 2026-12-17 — Dashboard presentation freeze
+
+The final dashboard-only corrections format source Decimal amounts without
+rounding, display bounded status colors and constrain narrow-screen overflow.
+Changed `src/trishul/dashboard/terminal.py`, `tests/unit/test_dashboard.py`,
+`HANDOFF.md` and this status. Focused dashboard and import-boundary tests
+passed 44 tests on Python 3.14.11; Ruff, strict mypy and boundary checks passed.
+Hosted verification and the final commit are recorded on PR #20. The dashboard
+is frozen for owner review; the synthetic foundation is not production approval.
