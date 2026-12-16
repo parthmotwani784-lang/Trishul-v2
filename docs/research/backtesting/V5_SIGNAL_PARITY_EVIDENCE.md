@@ -1,0 +1,7 @@
+# Historical and offline-live signal parity
+
+The focused `test_historical_live_parity_and_unavailable_research` feeds the same twelve strictly ordered completed synthetic XAUUSD bars to two independent `StrategyRuntime` instances loaded with the same immutable strategy and fixture approval. One is used as historical replay and one as an offline continuous evaluator. The test compares every emitted `Signal` object and the final shared rolling feature state for exact equality. Identical final-bar delivery emits no duplicate; an older bar and a conflicting duplicate are rejected. This is deterministic parity of the implemented completed-bar semantics, not a claim about live feed transport or execution parity.
+
+`test_shadow_does_not_publish_and_unsupported_rule_is_rejected` makes the research generator unavailable after runtime construction. The preloaded shadow runtime continues evaluating the market sequence without publishing signals. Production process isolation and resource independence require separate verification. The current runtime has no tick, forming-candle, session or multi-timeframe strategy semantics, and there is no accepted Brahma feed connection.
+
+`test_unapproved_stale_duplicate_and_account_specific_signal_permission` verifies that an unapproved or changed strategy cannot load, and the synthetic Decision gate rejects an ineligible account, repeated delivery and an expired signal. Actual account authorization still belongs to accepted Decision Engine, Risk Authority and Guardian contracts.

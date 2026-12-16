@@ -1,0 +1,7 @@
+# V10 synthetic evidence and test record
+
+Environment: existing pinned Python 3.14.11, one pytest worker, synthetic bars and temporary SQLite/Parquet files only. V9 baseline: **158 passing research tests**. Before correction, the five defect reproductions in `test_v10_defects.py` failed as expected (5 failed). After correction, the focused defect and scalable-interface tests passed. Final serial research, Ruff and Git whitespace outcomes are recorded in `docs/PROJECT_STATUS.md`.
+
+Focused regressions cover late train availability, nonoverlapping test slices, mislabeled primary/Parquet timeframes, 200-period prewarmed test signals, real/tick volume changes, higher-timeframe warm-up crossover fencing, exact Arrow predicate reuse, no-entry parity against event replay, complex-rule/insufficient-warm-up/decimal-overflow deferral, semantic duplicate keys, interrupted checkpoint resume, plan/dataset/candidate-order mismatch, bounded multi-batch iteration and two-window restart. The 70-candidate batch and three-item sample from a declared 2,048-combination grid are functional fixtures, not scaling measurements.
+
+The bounded synthetic V6 workflow still reports per-account closed net `58` and `-62`, marked net `47` and `-53`, and open modeled liabilities `203/2` and `263/2`. It remains `awaiting_independent_review`. This source and synthetic runtime evidence does not establish historical-data readiness, accepted production performance, live parity, secure holdout isolation or physical crash durability.

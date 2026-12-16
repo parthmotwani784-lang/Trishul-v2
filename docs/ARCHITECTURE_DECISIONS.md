@@ -15,6 +15,8 @@ Confirmed by prior owner direction: separate new V2 repository; preserve Trishul
 | A09 | Bounded hot path, isolated cold path, measured SLOs | Reproducible baseline and owner-approved budgets |
 | A10 | Brahma disabled for execution until calibrated | Labels, quality, freshness, retraining and decision policy |
 
+Research branch note (2026-12-16): owner-approved A24 supersedes the **Brahma responsibility** in A10 for future architecture. A10 remains historical evidence; A24's production contract migration and all execution gates remain pending. See [A24](adr/A24-brahma-live-strategy-runtime.md). This note is local to the research branch and does not amend accepted main.
+
 Source: docs/migration/10_open_architecture_decisions.md. Additional proposed decisions: Python/Pydantic/FastAPI, Parquet/DuckDB, initial package layout, exact ten-gate taxonomy, roadmap phase ordering. Ratify or revise before dependent work. No unapproved ADR may silently become production policy.
 
 

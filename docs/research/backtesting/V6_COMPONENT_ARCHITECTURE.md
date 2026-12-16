@@ -1,0 +1,7 @@
+# V6 executable component contract
+
+`ComposedStrategy` binds stable name/version, instrument/timeframe, sorted unique component definitions, four entry/exit expressions, risk-level/quantity proposals and research provenance into a deterministic configuration digest. `Expr` implements binary AND/OR, unary NOT and keyed leaves. Unsupported keys, operations, malformed trees and nonfinite proposals are rejected. `executable_combinations` generates a small finite set from known supported components without touching historical data.
+
+Implemented operations: `close_above_mean`, `close_below_mean`, `bullish_bar`, `bearish_bar`, `up_close`, `down_close`. Rolling means are incremental, shared per instrument/timeframe/period and require `period` completed bars. Prior-close logic is causal. The threshold and protective/size proposals are deterministic Decimal values. The typed category vocabulary also lists entry, exit, trend, volatility, market structure, regime, session and risk, but those categories do not have executable operations in this increment and are rejected. Tick, forming-bar, multi-timeframe and session events are interface/design work only. No ROLEX strategy engine was introduced.
+
+The same component evaluator is called by synthetic live operation and `pipeline_v6` replay/screening. V6 state is not a drop-in production replacement for accepted Decision Engine or risk contracts. Proposals may be resized or rejected by account-specific authoritative checks. Strategy identity changes when any versioned component or parameter changes.

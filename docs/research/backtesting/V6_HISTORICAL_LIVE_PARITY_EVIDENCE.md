@@ -1,0 +1,5 @@
+# V6 historical and offline-live parity evidence
+
+The parity test instantiates two independent V6 runtimes from the same immutable composed strategy and fixture approval. It feeds the same ordered completed bars and the same account-specific acceptance, authorization, submission and fill sequence to each. The test compares stable signal IDs, actions and feature digests at every event, then compares actual account exposure. These outputs match. Evaluation monotonic timestamps differ by design and are excluded from semantic parity. No cross-process scheduler, actual live market feed, broker or durable recovery was tested.
+
+The queue test confirms a full bounded queue raises instead of discarding a market event. Signal retention and recent feedback maps obey their configured capacities. A missing sequence or stale completed bar blocks new risk until explicit feed recovery; feature state is reset for warm-up. Feedback for protective position management remains available while the feed is blocked. An old feedback replay beyond recent-ID retention fails its sequence fence. No live latency percentile or throughput measurement was made.
