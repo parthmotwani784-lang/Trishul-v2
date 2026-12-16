@@ -23,6 +23,7 @@ from trishul.dashboard.adapters import project_account, project_firm_rule
 from trishul.dashboard.models import AccountView
 from trishul.dashboard.service import DashboardService, Principal
 from trishul.dashboard.synthetic import SyntheticSource
+from trishul.dashboard.terminal import SCRIPT_HASH
 from trishul.dashboard.web import CredentialStore, make_server, render_dashboard
 
 NOW = datetime(2026, 1, 1, 12, 0, 30, tzinfo=UTC)
@@ -218,6 +219,32 @@ def test_html_escapes_source_content_and_renders_all_read_only_panels() -> None:
     ):
         assert title in html
     assert "Read-only monitoring" in html
+    for module in (
+        "overview",
+        "accounts",
+        "risk",
+        "brahma",
+        "vishnu",
+        "night",
+        "shiva",
+        "rules",
+        "data",
+        "system",
+        "audit",
+    ):
+        assert f"data-view='{module}'" in html
+        assert f"data-target='{module}'" in html
+    assert "Historical series unavailable" in html
+    assert "data-filter" in html and "id='refresh'" in html
+
+
+def test_terminal_does_not_invent_portfolio_totals_for_scoped_or_incomplete_accounts() -> None:
+    service = DashboardService(SyntheticSource())
+    principal = Principal("viewer", frozenset({"accounts"}), frozenset({"synthetic-alpha"}))
+    html = render_dashboard(service.view(principal, at=NOW))
+    assert "synthetic-beta" not in html
+    assert "Visible account equity</div><div class='metric'>Unknown" in html
+    assert "Visible account balance</div><div class='metric'>Unknown" in html
 
 
 def test_loopback_http_requires_scope_credentials_and_rejects_mutations(
@@ -267,6 +294,10 @@ def test_loopback_http_requires_scope_credentials_and_rejects_mutations(
             assert response.headers["Cache-Control"] == "no-store"
         assert [row["key"] for row in payload["accounts"]] == ["synthetic-alpha"]
         assert payload["portfolio_exposure_risk"] is None and payload["audit"] == []
+        with urlopen(Request(root + "/", headers={"Authorization": header}), timeout=2) as response:
+            assert f"'sha256-{SCRIPT_HASH}'" in response.headers["Content-Security-Policy"]
+            page = response.read().decode()
+            assert "synthetic-alpha" in page and "synthetic-beta" not in page
         for path in ("/?ignored=1", "/api/v1/snapshot?ignored=1", "/api/v1/snapshot/extra"):
             with pytest.raises(HTTPError) as invalid_route:
                 urlopen(Request(root + path, headers={"Authorization": header}), timeout=2)

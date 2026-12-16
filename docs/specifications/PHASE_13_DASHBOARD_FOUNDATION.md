@@ -40,6 +40,16 @@ Loopback Basic authentication and in-memory credentials are a local offline revi
 
 ## Verification and limitations
 
+The owner-review terminal presents eleven responsive sidebar views with scoped
+snapshot cards, current equity-versus-balance comparisons, drawdown gauges,
+research progress, row filters and an optional 15/30/60-second browser refresh.
+The existing contracts and server-side access filtering are unchanged. Equity
+and drawdown history remain explicitly unavailable because the read model has
+no historical series; report references are displayed without inventing report
+contents. BRAHMA remains an unavailable placeholder. The only browser script is
+fixed and admitted by a SHA-256 Content Security Policy hash; it navigates,
+filters already-authorized rows and reloads the read-only view.
+
 On pinned CPython 3.14.11 with one worker, focused dashboard plus accepted contract, import-boundary and firm-rule tests: **138 passed in 9.24 seconds** after applying the repository's Ruff formatter. Ruff format/check passed for the new dashboard/test code; strict mypy passed for seven dashboard source files. Synthetic loopback HTTP checks covered authentication, account filtering, no-store and 405 mutation denial. No broker, live data, historical archive, sustained benchmark or full project regression suite was run.
 
 Open: official phase ordering/acceptance, approved production authentication and audit, verified provider freshness, real P&L and portfolio aggregation, Night Backtester integration, Phase 8 SHIVA evidence, historical coverage, deployment and performance isolation. The next gate is owner review of this draft PR. Do not merge or advance phases automatically.

@@ -731,3 +731,35 @@ now connects the socket pair without that TCP option while retaining the same
 HTTP parser and assertions. The Windows focused selection again passed 42
 tests; the simulated socket-pair path passed locally. Ruff passed. Hosted
 Linux verification is pending at this follow-up commit.
+
+## 2026-12-17 — Local dashboard owner review
+
+Launched the existing synthetic, read-only dashboard at `127.0.0.1:8765`
+from branch `phase-13-dashboard-foundation`, code commit `578b45d`. The
+authenticated local API returned 200 and an unauthenticated request returned
+401; the listening address was verified as loopback. No functionality was
+changed. The hosted acceptance run 49894800659 passed 469 tests per OS at
+the code commit. This task changes only `HANDOFF.md` and this status entry;
+these documentation changes are uncommitted. The next gate is owner review
+of draft PR #20. Synthetic fixtures do not constitute live integration or
+production authentication evidence.
+
+## 2026-12-17 — Dashboard terminal redesign
+
+The owner authorized a frontend-only redesign of draft PR #20. The existing
+scoped snapshot now renders eleven sidebar module views, responsive dark
+layout, visible-account and risk cards, current equity/balance comparisons,
+drawdown gauges, research progress, row filters and configurable refresh.
+Historical time series and report contents remain unavailable in the existing
+contract and are not invented. The data source, scopes, authentication,
+synthetic provenance and read-only routes remain intact. A fixed browser script
+uses a CSP hash and does not submit mutations. Changed files: dashboard
+`terminal.py` and `web.py`, dashboard tests, the Phase 13 specification,
+`HANDOFF.md`, and this status record.
+
+The source-based full regression passed 470 tests before final copy-label
+adjustments; the targeted dashboard and boundary tests were rerun afterward.
+Ruff, strict mypy and import boundaries passed. A headless desktop preview
+confirmed the initial layout and navigation to Risk/Guardian. This does not
+prove production deployment or data integration. The PR records the commit
+and hosted checks; the next gate is owner review, without merge or promotion.
