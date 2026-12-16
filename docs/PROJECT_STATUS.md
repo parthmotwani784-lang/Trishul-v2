@@ -691,3 +691,26 @@ Explicit owner request authorizes a separate Phase 13 **foundation** only while 
 Changed files: new `src/trishul/dashboard/{__init__,__main__,models,service,adapters,synthetic,web}.py`, `tests/unit/test_dashboard.py`, `docs/specifications/PHASE_13_DASHBOARD_FOUNDATION.md` and this status. Affected contracts are dashboard-only `DashboardSnapshot`, `SnapshotSource`, `Principal`, `DashboardService`, `CredentialStore`, and read-only contract projections; accepted trading contracts are unchanged. Tests planned and run: exact/fresh account projection, stale/cross-session rejection, firm/Watcher binding, scoped account/portfolio/audit filtering, HTML escaping, local HTTP authentication and read-only methods, existing import boundary/contracts/firm-rule regression. Initial Windows hosted CI failed at Ruff formatting before tests. Formatting was corrected; the final local focused run passed **138 tests in 9.24 seconds** on pinned CPython 3.14.11, one worker; Ruff format/check and strict mypy passed for seven dashboard source files. The hosted rerun is pending at this status entry. These are synthetic/source-contract checks, not live or performance proof.
 
 Open risks: local Basic authentication is not approved production security; audit source and access events are not durably integrated; data and metrics providers, verified historical coverage, Night Backtester reports, SHIVA execution evidence and hot-path resource isolation remain future gates. P7.7, P8–P12, production backend, broker connectivity and formal Phase 13 acceptance remain open. Next gate: review of the dashboard draft PR and explicit owner decision before integration or deployment. Commit: local dashboard delivery commit containing this status entry. No merge or phase advancement.
+
+## 2026-12-17 — Dashboard import-boundary correction
+
+Hosted run 49889444219 failed on both platforms at the import-boundary
+check for `urllib` in the dashboard. The review also found that the local
+checker did not register the dashboard as a layer. The dashboard now matches
+only its two literal HTTP paths. The checker registers the read-only dashboard
+layer with explicit contracts-only access and narrowly scoped imports for the
+existing Pydantic models, loopback HTTP server and external credential lookup.
+The other layers retain their restrictions. Tests cover forbidden outbound URL
+and HTTP imports, unrestricted OS imports, and dashboard access to the risk
+ledger. Changed files: `scripts/check_boundaries.py`,
+`src/trishul/dashboard/{__main__,web}.py`,
+`tests/contract/test_import_boundary.py`, `tests/unit/test_dashboard.py`, and
+this status entry.
+
+On the existing pinned Python 3.14.11 environment, the full source-based
+suite passed 468 tests before the final additional boundary fixture; the
+updated focused dashboard and boundary selection passed 42 tests. Ruff
+format/lint, strict mypy and the import-boundary checker passed. These are
+local checks, not installed-wheel or hosted evidence for this commit. The
+draft PR records the pushed commit and any subsequent hosted checks. The
+next gate remains independent review, with no live controls or merge.

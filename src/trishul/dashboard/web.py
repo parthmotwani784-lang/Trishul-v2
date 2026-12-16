@@ -9,7 +9,6 @@ import json
 from datetime import UTC, datetime
 from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import urlsplit
 
 from .models import DashboardSnapshot
 from .service import DashboardService, Principal
@@ -222,8 +221,7 @@ def make_server(
             if principal is None:
                 self._send(401, b"Authentication required", "text/plain; charset=utf-8")
                 return
-            route = urlsplit(self.path)
-            if route.query or route.fragment or route.path not in {"/", "/api/v1/snapshot"}:
+            if self.path not in {"/", "/api/v1/snapshot"}:
                 self._send(404, b"Not found", "text/plain; charset=utf-8")
                 return
             try:
@@ -231,7 +229,7 @@ def make_server(
             except ValueError, OSError:
                 self._send(503, b"Snapshot unavailable", "text/plain; charset=utf-8")
                 return
-            if route.path == "/api/v1/snapshot":
+            if self.path == "/api/v1/snapshot":
                 body = json.dumps(
                     snapshot.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
                 ).encode()

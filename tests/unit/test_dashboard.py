@@ -237,6 +237,10 @@ def test_loopback_http_requires_scope_credentials_and_rejects_mutations() -> Non
             assert response.headers["Cache-Control"] == "no-store"
         assert [row["key"] for row in payload["accounts"]] == ["synthetic-alpha"]
         assert payload["portfolio_exposure_risk"] is None and payload["audit"] == []
+        for path in ("/?ignored=1", "/api/v1/snapshot?ignored=1", "/api/v1/snapshot/extra"):
+            with pytest.raises(HTTPError) as invalid_route:
+                urlopen(Request(root + path, headers={"Authorization": header}), timeout=2)
+            assert invalid_route.value.code == 404
         with pytest.raises(HTTPError) as forbidden:
             urlopen(
                 Request(root + "/", data=b"{}", method="POST", headers={"Authorization": header}),

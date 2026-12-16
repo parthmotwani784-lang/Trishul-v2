@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-import os
+from os import getenv
 
 from .service import ALL_SCOPES, DashboardService, Principal
 from .synthetic import SyntheticSource
@@ -14,7 +14,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="TRISHUL read-only synthetic dashboard")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
-    token = os.environ.get("TRISHUL_DASHBOARD_TOKEN", "")
+    token = getenv("TRISHUL_DASHBOARD_TOKEN", "")
     if len(token) < 16:
         parser.error("set an external TRISHUL_DASHBOARD_TOKEN of at least 16 characters")
     principal = Principal("local-reviewer", ALL_SCOPES, frozenset({"*"}))
