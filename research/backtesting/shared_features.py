@@ -120,6 +120,7 @@ class FeatureStream:
         self.value_history: deque[Decimal | None] = deque(maxlen=17)
         self.rolling_sum = Decimal(0)
         self.weighted_sum = Decimal(0)
+        self.volume_kind: str | None = None
 
     def update(self, bar: Bar) -> Decimal | None:
         key = (bar.available_at, bar.event_at)
@@ -130,6 +131,14 @@ class FeatureStream:
                 raise ValueError("out-of-order or conflicting feature bar")
         if self.spec.name in VOLUME_OPS and (bar.volume is None or bar.volume_kind is None):
             raise ValueError("volume provenance required")
+        if (
+            self.spec.name in VOLUME_OPS
+            and self.volume_kind is not None
+            and bar.volume_kind != self.volume_kind
+        ):
+            raise ValueError("volume provenance changed within feature stream")
+        if self.spec.name in VOLUME_OPS:
+            self.volume_kind = bar.volume_kind
         previous = self.bars[-1] if self.bars else None
         if self.spec.name in {"sma", "wma"}:
             if len(self.bars) >= self.spec.period:
@@ -469,10 +478,19 @@ class SharedFeatureFactory:
 
     def update(self, instrument: str, timeframe: str, bar: Bar):
         streams = self.by_scope.get((instrument, timeframe), ())
+        if bar.timeframe is not None and bar.timeframe != timeframe:
+            raise ValueError("bar timeframe disagrees with feature scope")
         if (bar.volume is None or bar.volume_kind is None) and any(
             stream.spec.name in VOLUME_OPS for stream in streams
         ):
             raise ValueError("volume provenance required")
+        if any(
+            stream.spec.name in VOLUME_OPS
+            and stream.volume_kind is not None
+            and stream.volume_kind != bar.volume_kind
+            for stream in streams
+        ):
+            raise ValueError("volume provenance changed within feature scope")
         for stream in streams:
             stream.update(bar)
 
@@ -535,6 +553,7 @@ class CompletedBarAggregator:
                 high=self.high,
                 low=self.low,
                 close=self.close,
+                timeframe="H1" if self.minutes == 60 else f"M{self.minutes}",
                 volume=self.volume if self.volume_known else None,
                 volume_kind="tick" if self.volume_known else None,
             )

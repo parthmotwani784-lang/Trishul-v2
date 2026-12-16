@@ -102,3 +102,14 @@ See [V8 review](V8_REVIEW.md), [feature semantics](V8_FEATURE_FACTORY.md) and [e
 | Validation | Training-only walk-forward selection, frozen test evaluation, purge, explicit eligibility, train sensitivity and selection-frequency evidence; higher-timeframe replay on every validation path. | Secure holdout, process/durable state continuity and independent acceptance criteria. |
 
 See [V9 review](V9_REVIEW.md), [reference vectors](V9_REFERENCE_EVIDENCE.md) and [validation/parity record](V9_VALIDATION_AND_PARITY.md). This is local research, not formal phase advancement.
+
+## V10 independent scalability continuation
+
+| Capability | Implemented research behavior | Remaining gate |
+| --- | --- | --- |
+| Validation integrity | Ordered strict chronology; no overlapping test slices; causal feature-only warm-up including higher-timeframe crossover fencing. | Continuous economic state across folds, accepted session/gap policy and secure holdout. |
+| Data provenance | Explicit optional bar timeframe, aligned contiguous synthetic cadence, consistent real/tick/missing volume in Parquet, replay and features. | Authenticated venue data, calendar-aware gaps and unit/source validation. |
+| Shared preliminary screen | Bounded `FeatureTape` and exact PyArrow Decimal predicate masks reused across candidates; no-entry rejection only, all uncertain cases deferred to event replay. | Independent broad parity and measured resource/capacity evidence. |
+| Candidate orchestration | Lazy grid up to 100,000 declared combinations, 64-candidate batches, semantic duplicate feedback, per-candidate SQLite checkpoint/resume and bounded window interface. | Full 1,000+ run, multi-window state/financial aggregation, Kaggle environment and operations approval. |
+
+See [V10 review](V10_REVIEW.md), [acceleration assessment](V10_ACCELERATION_ASSESSMENT.md) and [evidence/tests](V10_EVIDENCE_AND_TESTS.md). No accepted application module, dependency or production backend changed.

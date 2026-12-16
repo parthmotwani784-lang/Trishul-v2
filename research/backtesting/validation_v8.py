@@ -6,7 +6,7 @@ from decimal import Decimal
 from fractions import Fraction
 
 from economic_simulator import AccountConfig, Instrument
-from pipeline_v6 import simulate_composed
+from pipeline_v6 import simulate_composed, validate_completed_batch
 from research_factory import Bar, bootstrap_blocks, walk_forward
 from strategy_v6 import ComposedStrategy
 from trade_analytics import lifecycle_summary
@@ -26,7 +26,35 @@ def _causal_higher(strategy, rows, higher_bars):
     }
 
 
-def _replay(candidate, rows, instrument, account, spread, max_fill, portfolio_limit, higher_bars):
+def _validate_chronology(rows, timeframe):
+    try:
+        validate_completed_batch(rows, timeframe)
+    except ValueError as exc:
+        raise ValueError(f"invalid validation chronology or timeframe: {exc}") from exc
+
+
+def _nonoverlapping_folds(count, *, train, test, step):
+    previous_test_end = -1
+    for start, middle, end in walk_forward(
+        count, train=train, test=test, step=step, anchored=False
+    ):
+        if middle < previous_test_end:
+            continue
+        previous_test_end = end
+        yield start, middle, end
+
+
+def _replay(
+    candidate,
+    rows,
+    instrument,
+    account,
+    spread,
+    max_fill,
+    portfolio_limit,
+    higher_bars,
+    warmup_bars=(),
+):
     sim, _runtime, signals = simulate_composed(
         candidate,
         rows,
@@ -36,6 +64,7 @@ def _replay(candidate, rows, instrument, account, spread, max_fill, portfolio_li
         max_fill=max_fill,
         portfolio_limit=portfolio_limit,
         higher_bars=_causal_higher(candidate, rows, higher_bars),
+        warmup_bars=warmup_bars,
     )
     summary = lifecycle_summary(sim.accounts[account.id])
     return {
@@ -70,7 +99,7 @@ def validate_actual(
     """Walk-forward, complete-trade bootstrap, parameter and execution stress."""
     if (
         partition not in {"research", "validation"}
-        or not 6 <= len(bars) <= 128
+        or not 6 <= len(bars) <= 512
         or not 1 <= train < len(bars)
         or not 3 <= test <= len(bars) - train
         or not 1 <= step <= 32
@@ -80,22 +109,30 @@ def validate_actual(
     ):
         raise ValueError("bounded unsealed validation inputs required")
 
-    def replay(candidate, rows, cost):
+    _validate_chronology(bars, strategy.timeframe)
+
+    def replay(candidate, rows, cost, warmup=()):
         return _replay(
-            candidate, rows, instrument, account, cost, max_fill, portfolio_limit, higher_bars
+            candidate,
+            rows,
+            instrument,
+            account,
+            cost,
+            max_fill,
+            portfolio_limit,
+            higher_bars,
+            warmup,
         )
 
     folds = []
-    for start, middle, end in walk_forward(
-        len(bars), train=train, test=test, step=step, anchored=False
-    ):
+    for start, middle, end in _nonoverlapping_folds(len(bars), train=train, test=test, step=step):
         if len(folds) == 8:
             break
         folds.append(
             {
                 "bounds": (start, middle, end),
-                "train": replay(strategy, bars[start:middle], spread),
-                "test": replay(strategy, bars[middle:end], spread),
+                "train": replay(strategy, bars[start:middle], spread, bars[:start]),
+                "test": replay(strategy, bars[middle:end], spread, bars[:middle]),
             }
         )
     profits = tuple(
@@ -155,7 +192,7 @@ def walk_forward_select(
         partition not in {"research", "validation"}
         or not 1 <= len(candidates) <= 8
         or len({c.configuration_digest for c in candidates}) != len(candidates)
-        or not 6 <= len(bars) <= 128
+        or not 6 <= len(bars) <= 512
         or not 3 <= train < len(bars)
         or not 3 <= test <= len(bars) - train
         or not 1 <= step <= 32
@@ -164,11 +201,16 @@ def walk_forward_select(
         or max_open_liability < 0
     ):
         raise ValueError("bounded predeclared walk-forward selection required")
+    if any(
+        candidate.timeframe != candidates[0].timeframe
+        or candidate.instrument != candidates[0].instrument
+        for candidate in candidates
+    ):
+        raise ValueError("mixed candidate market scopes")
+    _validate_chronology(bars, candidates[0].timeframe)
     frozen_ids = tuple(c.configuration_digest for c in candidates)
     folds = []
-    for start, middle, end in walk_forward(
-        len(bars), train=train, test=test, step=step, anchored=False
-    ):
+    for start, middle, end in _nonoverlapping_folds(len(bars), train=train, test=test, step=step):
         if len(folds) >= 8:
             break
         train_rows = bars[start : middle - purge]
@@ -185,6 +227,7 @@ def walk_forward_select(
                     max_fill,
                     portfolio_limit,
                     higher_bars,
+                    bars[:start],
                 ),
             )
             for candidate in candidates
@@ -220,6 +263,7 @@ def walk_forward_select(
                 max_fill,
                 portfolio_limit,
                 higher_bars,
+                bars[:middle],
             )
             if chosen is not None
             else None

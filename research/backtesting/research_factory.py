@@ -47,6 +47,7 @@ class Bar(Boundary):
     high: Decimal
     low: Decimal
     close: Decimal
+    timeframe: str | None = None
     volume: Decimal | None = None
     volume_kind: Literal["real", "tick"] | None = None
 
@@ -62,6 +63,7 @@ class Bar(Boundary):
             or not self.low <= min(self.open, self.close) <= max(self.open, self.close) <= self.high
             or (self.volume is None) != (self.volume_kind is None)
             or (self.volume is not None and (not self.volume.is_finite() or self.volume < 0))
+            or (self.timeframe is not None and self.timeframe not in {"M1", "M5", "M15", "H1"})
         ):
             raise ValueError("invalid bar")
         return self
@@ -92,9 +94,15 @@ class ParquetResearchView:
         if ("volume" in names) != ("volume_kind" in names):
             raise ValueError("volume provenance columns must be paired")
         columns = ["event_at", "available_at", "open", "high", "low", "close"]
+        if "timeframe" in names:
+            columns.append("timeframe")
         if "volume" in names:
             columns.extend(("volume", "volume_kind"))
         last = None
+        unset_volume_kind = object()
+        source_volume_kind = unset_volume_kind
+        last_selected_event = None
+        duration_minutes = {"M1": 1, "M5": 5, "M15": 15, "H1": 60}.get(dataset.timeframe)
         for batch in parquet.iter_batches(
             batch_size=batch_size,
             columns=columns,
@@ -102,6 +110,8 @@ class ParquetResearchView:
             selected = []
             for row in batch.to_pylist():
                 bar = Bar.model_validate(row)
+                if bar.timeframe is not None and bar.timeframe != dataset.timeframe:
+                    raise ValueError("bar timeframe disagrees with dataset")
                 key = (bar.available_at, bar.event_at)
                 if last is not None and key <= last:
                     raise ValueError("bar order must be strict")
@@ -110,6 +120,18 @@ class ParquetResearchView:
                     dataset.start <= bar.event_at < dataset.end
                     and bar.available_at <= dataset.availability_cutoff
                 ):
+                    if source_volume_kind is unset_volume_kind:
+                        source_volume_kind = bar.volume_kind
+                    elif bar.volume_kind != source_volume_kind:
+                        raise ValueError("mixed volume provenance in dataset")
+                    if (
+                        duration_minutes is not None
+                        and last_selected_event is not None
+                        and bar.event_at - last_selected_event
+                        != timedelta(minutes=duration_minutes)
+                    ):
+                        raise ValueError("missing or mixed dataset timeframe interval")
+                    last_selected_event = bar.event_at
                     selected.append(bar)
             if selected:
                 yield tuple(selected)

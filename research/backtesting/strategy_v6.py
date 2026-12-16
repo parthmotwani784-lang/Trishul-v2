@@ -333,7 +333,7 @@ def parameter_search(
     for dimension in dimensions:
         count *= len(dimension)
     if (
-        not 1 <= count <= limit <= 64
+        not 1 <= count <= limit <= 100000
         or not set(modes) <= supported
         or not 1 <= lookback <= 16
         or not 1 <= sequence_length <= 16
@@ -360,8 +360,10 @@ def parameter_search(
         or (set(modes) & {"slope", "divergence"} and any(threshold < 0 for threshold in thresholds))
         or any(spec.max_bars < max(lookback + 1, sequence_length) for spec in specifications)
         or any(
-            c.key
-            in {f"{side}_{index}" for side in ("buy", "sell") for index in range(1, count + 1)}
+            (parts := c.key.split("_", 1))[0] in {"buy", "sell"}
+            and len(parts) == 2
+            and parts[1].isdigit()
+            and 1 <= int(parts[1]) <= count
             for c in filters
         )
         or any(
@@ -798,7 +800,27 @@ class Runtime:
                 self.market_blocked.add(scope)
             raise
 
-    def _on_market(self, event: BarEvent, *, now: datetime) -> tuple[AccountSignal, ...]:
+    def prewarm_market(self, event: BarEvent, *, now: datetime):
+        """Advance causal features before a partition without creating financial work."""
+        if any(
+            state.outstanding is not None
+            or state.feedback_sequence
+            or state.actual
+            or state.pending
+            for state in self.states.values()
+        ):
+            raise ValueError("feature prewarm requires untouched account state")
+        try:
+            self._on_market(event, now=now, emit=False)
+        except Exception:
+            scope = (event.instrument, event.timeframe)
+            if scope in self.allowed_scopes:
+                self.market_blocked.add(scope)
+            raise
+
+    def _on_market(
+        self, event: BarEvent, *, now: datetime, emit: bool = True
+    ) -> tuple[AccountSignal, ...]:
         scope = (event.instrument, event.timeframe)
         if scope not in self.allowed_scopes:
             raise ValueError("unsubscribed market scope")
@@ -851,6 +873,20 @@ class Runtime:
             stream = self.features.setdefault((*scope, period), FeatureStream(period))
             self.previous_means[(*scope, period)] = stream.mean
             means[period] = stream.update(event.bar)
+        if not emit:
+            for strategy, _record in self.strategies.values():
+                for component in strategy.components:
+                    if (
+                        strategy.instrument,
+                        component.source_timeframe,
+                    ) == scope and component.operation in {
+                        "feature_cross_above",
+                        "feature_cross_below",
+                    }:
+                        self.edge_consumed[(strategy.identity, component.key)] = event.sequence
+            self.previous_close[scope] = event.bar.close
+            self.last_market[scope] = event
+            return ()
         output = []
         for sid, (strategy, record) in self.strategies.items():
             if (

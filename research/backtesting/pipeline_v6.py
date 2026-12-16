@@ -9,7 +9,7 @@ from fractions import Fraction
 from economic_simulator import AccountConfig, Instrument, Order, Quote, Simulation
 from research_factory import Bar
 from strategy_v5 import Approval, digest
-from strategy_v6 import BarEvent, ComposedStrategy, ExecutionFeedback, Runtime
+from strategy_v6 import BarEvent, ComposedStrategy, ExecutionFeedback, Runtime, timeframe_minutes
 from trade_analytics import lifecycle_summary, portfolio
 from validation_v3 import reproducible_report
 
@@ -24,6 +24,30 @@ def fixture_approval(strategy: ComposedStrategy) -> Approval:
     )
 
 
+def validate_completed_batch(bars: tuple[Bar, ...], timeframe: str):
+    """Fail closed on mixed or missing synthetic completed-bar intervals."""
+    minutes = timeframe_minutes(timeframe)
+    period = timedelta(minutes=minutes)
+    if not bars:
+        raise ValueError("empty timeframe batch")
+    if len({bar.volume_kind for bar in bars}) > 1:
+        raise ValueError("mixed volume provenance in completed-bar batch")
+    for bar in bars:
+        if (
+            bar.timeframe is not None
+            and bar.timeframe != timeframe
+            or (bar.event_at.hour * 60 + bar.event_at.minute) % minutes
+            or bar.event_at.second
+            or bar.event_at.microsecond
+        ):
+            raise ValueError("mixed or misaligned timeframe batch")
+    for left, right in zip(bars, bars[1:], strict=False):
+        if right.event_at - left.event_at != period:
+            raise ValueError("missing or mixed timeframe interval")
+        if left.available_at >= right.event_at:
+            raise ValueError("noncausal timeframe availability")
+
+
 def simulate_composed(
     strategy: ComposedStrategy,
     bars: tuple[Bar, ...],
@@ -35,10 +59,18 @@ def simulate_composed(
     portfolio_limit: Decimal,
     authorized_quantities: dict[str, Fraction] | None = None,
     higher_bars: dict[str, tuple[Bar, ...]] | None = None,
+    warmup_bars: tuple[Bar, ...] = (),
 ):
     """Route explicit synthetic simulator lifecycle events to the V7 runtime."""
-    if not 3 <= len(bars) <= 512 or spread < 0 or not accounts:
+    if (
+        not 3 <= len(bars) <= 512
+        or len(warmup_bars) > 512
+        or spread < 0
+        or not accounts
+        or strategy.instrument != instrument.symbol
+    ):
         raise ValueError("bounded replay required")
+    validate_completed_batch((*warmup_bars, *bars), strategy.timeframe)
     rt = Runtime((strategy,), (fixture_approval(strategy),), tuple(a.id for a in accounts))
     sim = Simulation((instrument,), accounts, portfolio_limit, lambda *_: "allow")
     requested = authorized_quantities or {}
@@ -52,11 +84,9 @@ def simulate_composed(
         raise ValueError("all and only required higher timeframe streams must be supplied")
     higher_cursor = {scope: 0 for scope in higher_bars}
     for _scope, rows in higher_bars.items():
-        if not 1 <= len(rows) <= 512 or any(
-            left.available_at >= right.available_at or left.event_at >= right.event_at
-            for left, right in zip(rows, rows[1:], strict=False)
-        ):
+        if not 1 <= len(rows) <= 512:
             raise ValueError("bounded ordered higher timeframe stream required")
+        validate_completed_batch(rows, _scope)
 
     def feedback(
         account,
@@ -134,8 +164,7 @@ def simulate_composed(
                 raise ValueError("unsupported simulator lifecycle event")
         cursor = len(sim.lifecycle)
 
-    emitted = []
-    for index, bar in enumerate(bars):
+    def deliver_higher(bar, *, prewarm):
         for scope, rows in higher_bars.items():
             while (
                 higher_cursor[scope] < len(rows)
@@ -144,11 +173,21 @@ def simulate_composed(
                 row = rows[higher_cursor[scope]]
                 if row.event_at > bar.event_at:
                     raise ValueError("higher timeframe look-ahead")
-                rt.on_market(
-                    BarEvent(higher_cursor[scope] + 1, instrument.symbol, scope, row),
-                    now=row.available_at,
-                )
+                event = BarEvent(higher_cursor[scope] + 1, instrument.symbol, scope, row)
+                if prewarm:
+                    rt.prewarm_market(event, now=row.available_at)
+                else:
+                    rt.on_market(event, now=row.available_at)
                 higher_cursor[scope] += 1
+
+    for index, bar in enumerate(warmup_bars):
+        deliver_higher(bar, prewarm=True)
+        rt.prewarm_market(
+            BarEvent(index + 1, instrument.symbol, strategy.timeframe, bar), now=bar.available_at
+        )
+    emitted = []
+    for index, bar in enumerate(bars):
+        deliver_higher(bar, prewarm=False)
         quote = Quote(
             instrument.symbol,
             bar.event_at,
@@ -162,7 +201,7 @@ def simulate_composed(
         sim.on_quote(quote, max_fill=max_fill)
         deliver_lifecycle()
         for signal in rt.on_market(
-            BarEvent(index + 1, instrument.symbol, strategy.timeframe, bar),
+            BarEvent(len(warmup_bars) + index + 1, instrument.symbol, strategy.timeframe, bar),
             now=bar.available_at,
         ):
             emitted.append(signal)
@@ -307,6 +346,7 @@ def validate_composed(
 ):
     if not train or not validation or train[-1].available_at >= validation[0].event_at:
         raise ValueError("strict chronological partitions required")
+    validate_completed_batch((*train, *validation), strategy.timeframe)
     rows = []
     for partition in (train, validation):
         sim, _rt, _signals = simulate_composed(
@@ -321,13 +361,14 @@ def validate_composed(
                 scope: tuple(
                     row
                     for row in rows
-                    if partition[0].event_at <= row.event_at <= partition[-1].event_at
+                    if row.event_at <= partition[-1].event_at
                     and row.available_at <= partition[-1].available_at
                 )
                 for scope, rows in (higher_bars or {}).items()
             }
             if higher_bars
             else None,
+            warmup_bars=train if partition is validation else (),
         )
         result = portfolio(sim.accounts)[account.id]
         lifecycle = lifecycle_summary(sim.accounts[account.id])
