@@ -15,13 +15,18 @@ SUPPORTED = frozenset(
         "ema",
         "wma",
         "macd",
+        "macd_signal",
+        "macd_histogram",
         "rsi",
+        "rsi_wilder",
         "stochastic",
+        "stochastic_d",
         "stoch_rsi",
         "cci",
         "williams_r",
         "roc",
         "atr",
+        "atr_wilder",
         "bb_upper",
         "bb_lower",
         "keltner_upper",
@@ -42,6 +47,7 @@ SUPPORTED = frozenset(
         "trend_regime",
         "utc_hour",
         "adx",
+        "adx_wilder",
         "supertrend",
         "ichimoku_conversion",
         "ichimoku_base",
@@ -59,14 +65,19 @@ class FeatureSpec:
     fast: int = 12
     slow: int = 26
     multiplier: Decimal = Decimal(2)
+    max_bars: int = 512
+    signal_period: int = 9
 
     def __post_init__(self):
         if (
             self.name not in SUPPORTED
-            or not 2 <= self.period <= 64
-            or not 2 <= self.fast < self.slow <= 64
+            or not 2 <= self.period < self.max_bars <= 4096
+            or not 2 <= self.fast < self.slow < self.max_bars
+            or not 2 <= self.signal_period < self.max_bars
             or not self.multiplier.is_finite()
             or self.multiplier <= 0
+            or (self.name in {"adx", "adx_wilder"} and 2 * self.period + 1 > self.max_bars)
+            or (self.name.startswith("ichimoku_") and self.max_bars < 78)
         ):
             raise ValueError("unsupported or unbounded feature specification")
 
@@ -76,7 +87,14 @@ class FeatureStream:
 
     def __init__(self, spec: FeatureSpec):
         self.spec = spec
-        self.bars: deque[Bar] = deque(maxlen=128)
+        history = max(
+            spec.period + 1,
+            spec.slow,
+            min(17, spec.max_bars),
+            78 if spec.name.startswith("ichimoku_") else 0,
+            2 * spec.period + 1 if spec.name in {"adx", "adx_wilder"} else 0,
+        )
+        self.bars: deque[Bar] = deque(maxlen=min(history, spec.max_bars))
         self.last_key: tuple[datetime, datetime] | None = None
         self.last_bar: Bar | None = None
         self.value: Decimal | None = None
@@ -88,6 +106,20 @@ class FeatureStream:
         self._rsi_values: deque[Decimal] = deque(maxlen=spec.period)
         self._supertrend: Decimal | None = None
         self._supertrend_direction = 1
+        self._signal: Decimal | None = None
+        self._signal_count = 0
+        self._stochastic_values: deque[Decimal] = deque(maxlen=spec.signal_period)
+        self._wilder_gain: Decimal | None = None
+        self._wilder_loss: Decimal | None = None
+        self._wilder_atr: Decimal | None = None
+        self._wilder_tr: Decimal | None = None
+        self._wilder_plus: Decimal | None = None
+        self._wilder_minus: Decimal | None = None
+        self._wilder_adx: Decimal | None = None
+        self._dx_seed: deque[Decimal] = deque(maxlen=spec.period)
+        self.value_history: deque[Decimal | None] = deque(maxlen=17)
+        self.rolling_sum = Decimal(0)
+        self.weighted_sum = Decimal(0)
 
     def update(self, bar: Bar) -> Decimal | None:
         key = (bar.available_at, bar.event_at)
@@ -99,40 +131,59 @@ class FeatureStream:
         if self.spec.name in VOLUME_OPS and (bar.volume is None or bar.volume_kind is None):
             raise ValueError("volume provenance required")
         previous = self.bars[-1] if self.bars else None
+        if self.spec.name in {"sma", "wma"}:
+            if len(self.bars) >= self.spec.period:
+                expired = self.bars[-self.spec.period].close
+                if self.spec.name == "wma":
+                    self.weighted_sum -= self.rolling_sum
+                self.rolling_sum -= expired
+            self.rolling_sum += bar.close
+            if self.spec.name == "wma":
+                self.weighted_sum += min(len(self.bars) + 1, self.spec.period) * bar.close
         self.bars.append(bar)
         self.last_key, self.last_bar = key, bar
         self.updates += 1
         n, name = self.spec.period, self.spec.name
-        rows = list(self.bars)
-        window = rows[-n:]
-        closes = [b.close for b in window]
+        fast_path = name in {"ema", "macd", "macd_signal", "macd_histogram", "obv"}
+        rows = [] if fast_path else list(self.bars)
         value = None
         if name == "ema":
             self._ema = self._ewma(self._ema, bar.close, n)
-            value = self._ema if len(rows) >= n else None
-        elif name == "macd":
+            value = self._ema if self.updates >= n else None
+        elif name in {"macd", "macd_signal", "macd_histogram"}:
             self._ema_fast = self._ewma(self._ema_fast, bar.close, self.spec.fast)
             self._ema_slow = self._ewma(self._ema_slow, bar.close, self.spec.slow)
-            value = self._ema_fast - self._ema_slow if len(rows) >= self.spec.slow else None
+            if self.updates >= self.spec.slow:
+                line = self._ema_fast - self._ema_slow
+                self._signal = self._ewma(self._signal, line, self.spec.signal_period)
+                self._signal_count += 1
+                if name == "macd":
+                    value = line
+                elif self._signal_count >= self.spec.signal_period:
+                    value = self._signal if name == "macd_signal" else line - self._signal
         elif name == "obv":
             if previous is not None:
                 self._obv += bar.volume * (
                     1 if bar.close > previous.close else -1 if bar.close < previous.close else 0
                 )
-            value = self._obv if len(rows) >= n else None
+            value = self._obv if self.updates >= n else None
+        elif name in {"rsi_wilder", "atr_wilder", "adx_wilder"}:
+            value = self._update_wilder(bar, previous, rows)
         elif len(rows) >= n:
+            window = rows[-n:]
+            closes = [b.close for b in window]
             sma = sum(closes, Decimal(0)) / n
             if name == "sma":
-                value = sma
+                value = self.rolling_sum / n
             elif name == "wma":
-                value = sum((i + 1) * x for i, x in enumerate(closes)) / (n * (n + 1) // 2)
+                value = self.weighted_sum / (n * (n + 1) // 2)
             elif name == "stddev":
                 value = (sum((x - sma) ** 2 for x in closes) / n).sqrt()
             elif name in {"bb_upper", "bb_lower"}:
                 dev = (sum((x - sma) ** 2 for x in closes) / n).sqrt()
                 value = sma + dev * self.spec.multiplier * (1 if name == "bb_upper" else -1)
             elif name == "roc":
-                value = (bar.close / rows[-n].close - 1) * 100
+                value = (bar.close / rows[-n - 1].close - 1) * 100 if len(rows) > n else None
             elif name in {"donchian_upper", "resistance", "breakout_high"}:
                 prior = rows[-n - 1 : -1]
                 value = max(b.high for b in prior) if len(prior) == n else None
@@ -152,18 +203,31 @@ class FeatureStream:
                 if len(changes) == n:
                     gain = sum((max(x, Decimal(0)) for x in changes), Decimal(0))
                     loss = sum((-min(x, Decimal(0)) for x in changes), Decimal(0))
-                    rsi = Decimal(100) if loss == 0 else 100 * gain / (gain + loss)
+                    rsi = (
+                        Decimal(50)
+                        if gain + loss == 0
+                        else Decimal(100)
+                        if loss == 0
+                        else 100 * gain / (gain + loss)
+                    )
                     self._rsi_values.append(rsi)
                     if name == "rsi":
                         value = rsi
                     elif len(self._rsi_values) == n:
                         lo, hi = min(self._rsi_values), max(self._rsi_values)
                         value = 100 * (rsi - lo) / (hi - lo) if hi > lo else Decimal(50)
-            elif name in {"stochastic", "williams_r"}:
+            elif name in {"stochastic", "stochastic_d", "williams_r"}:
                 low, high = min(b.low for b in window), max(b.high for b in window)
                 value = 100 * (bar.close - low) / (high - low) if high > low else Decimal(50)
                 if name == "williams_r":
                     value -= 100
+                elif name == "stochastic_d":
+                    self._stochastic_values.append(value)
+                    value = (
+                        sum(self._stochastic_values, Decimal(0)) / self.spec.signal_period
+                        if len(self._stochastic_values) == self.spec.signal_period
+                        else None
+                    )
             elif name == "cci":
                 typical = [(b.high + b.low + b.close) / 3 for b in window]
                 center = sum(typical, Decimal(0)) / n
@@ -210,11 +274,19 @@ class FeatureStream:
                     pos = neg = Decimal(0)
                     for b, p in pairs:
                         flow = (b.high + b.low + b.close) / 3 * b.volume
-                        if b.close > p.close:
+                        prior_typical = (p.high + p.low + p.close) / 3
+                        typical = (b.high + b.low + b.close) / 3
+                        if typical > prior_typical:
                             pos += flow
-                        elif b.close < p.close:
+                        elif typical < prior_typical:
                             neg += flow
-                    value = Decimal(100) if neg == 0 else 100 * pos / (pos + neg)
+                    value = (
+                        Decimal(50)
+                        if pos + neg == 0
+                        else Decimal(100)
+                        if neg == 0
+                        else 100 * pos / (pos + neg)
+                    )
             elif name == "tick_volume":
                 value = bar.volume
             elif name == "range":
@@ -298,7 +370,78 @@ class FeatureStream:
 
                     value = (past_mid(9) + past_mid(26)) / 2 if name.endswith("a") else past_mid(52)
         self.value = value
+        self.value_history.append(value)
         return value
+
+    def _update_wilder(self, bar: Bar, previous: Bar | None, rows: list[Bar]):
+        if previous is None:
+            return None
+        n = self.spec.period
+        name = self.spec.name
+        change = bar.close - previous.close
+        gain, loss = max(change, Decimal(0)), max(-change, Decimal(0))
+        tr = max(bar.high - bar.low, abs(bar.high - previous.close), abs(bar.low - previous.close))
+        up, down = bar.high - previous.high, previous.low - bar.low
+        plus = up if up > down and up > 0 else Decimal(0)
+        minus = down if down > up and down > 0 else Decimal(0)
+        if name == "rsi_wilder":
+            if self._wilder_gain is None and self.updates >= n + 1:
+                changes = [
+                    b.close - p.close for b, p in zip(rows[-n:], rows[-n - 1 : -1], strict=True)
+                ]
+                self._wilder_gain = sum((max(x, Decimal(0)) for x in changes), Decimal(0)) / n
+                self._wilder_loss = sum((max(-x, Decimal(0)) for x in changes), Decimal(0)) / n
+            elif self._wilder_gain is not None:
+                self._wilder_gain = (self._wilder_gain * (n - 1) + gain) / n
+                self._wilder_loss = (self._wilder_loss * (n - 1) + loss) / n
+            if self._wilder_gain is None:
+                return None
+            total = self._wilder_gain + self._wilder_loss
+            return Decimal(50) if total == 0 else 100 * self._wilder_gain / total
+        if name == "atr_wilder":
+            if self._wilder_atr is None and self.updates >= n + 1:
+                pairs = zip(rows[-n:], rows[-n - 1 : -1], strict=True)
+                self._wilder_atr = (
+                    sum(
+                        (
+                            max(b.high - b.low, abs(b.high - p.close), abs(b.low - p.close))
+                            for b, p in pairs
+                        ),
+                        Decimal(0),
+                    )
+                    / n
+                )
+            elif self._wilder_atr is not None:
+                self._wilder_atr = (self._wilder_atr * (n - 1) + tr) / n
+            return self._wilder_atr
+        if self._wilder_tr is None and self.updates >= n + 1:
+            section = rows[-n - 1 :]
+            sums = [Decimal(0), Decimal(0), Decimal(0)]
+            for b, p in zip(section[1:], section[:-1], strict=True):
+                rise, fall = b.high - p.high, p.low - b.low
+                sums[0] += max(b.high - b.low, abs(b.high - p.close), abs(b.low - p.close))
+                sums[1] += rise if rise > fall and rise > 0 else 0
+                sums[2] += fall if fall > rise and fall > 0 else 0
+            self._wilder_tr, self._wilder_plus, self._wilder_minus = sums
+        elif self._wilder_tr is not None:
+            self._wilder_tr = self._wilder_tr - self._wilder_tr / n + tr
+            self._wilder_plus = self._wilder_plus - self._wilder_plus / n + plus
+            self._wilder_minus = self._wilder_minus - self._wilder_minus / n + minus
+        if self._wilder_tr is None:
+            return None
+        directional = self._wilder_plus + self._wilder_minus
+        dx = (
+            100 * abs(self._wilder_plus - self._wilder_minus) / directional
+            if directional
+            else Decimal(0)
+        )
+        if self._wilder_adx is None:
+            self._dx_seed.append(dx)
+            if len(self._dx_seed) == n:
+                self._wilder_adx = sum(self._dx_seed, Decimal(0)) / n
+        else:
+            self._wilder_adx = (self._wilder_adx * (n - 1) + dx) / n
+        return self._wilder_adx
 
     @staticmethod
     def _ewma(old: Decimal | None, new: Decimal, period: int) -> Decimal:
@@ -306,18 +449,26 @@ class FeatureStream:
 
 
 class SharedFeatureFactory:
-    def __init__(self):
+    def __init__(self, *, max_streams: int = 1024):
+        if not 1 <= max_streams <= 4096:
+            raise ValueError("bounded feature registry required")
+        self.max_streams = max_streams
         self.streams: dict[tuple[str, str, FeatureSpec], FeatureStream] = {}
+        self.by_scope: dict[tuple[str, str], list[FeatureStream]] = {}
 
     def register(self, instrument: str, timeframe: str, spec: FeatureSpec) -> FeatureStream:
-        return self.streams.setdefault((instrument, timeframe, spec), FeatureStream(spec))
+        key = (instrument, timeframe, spec)
+        stream = self.streams.get(key)
+        if stream is None:
+            if len(self.streams) >= self.max_streams:
+                raise ValueError("feature registry capacity exceeded")
+            stream = FeatureStream(spec)
+            self.streams[key] = stream
+            self.by_scope.setdefault((instrument, timeframe), []).append(stream)
+        return stream
 
     def update(self, instrument: str, timeframe: str, bar: Bar):
-        streams = tuple(
-            stream
-            for (symbol, source, _), stream in self.streams.items()
-            if (symbol, source) == (instrument, timeframe)
-        )
+        streams = self.by_scope.get((instrument, timeframe), ())
         if (bar.volume is None or bar.volume_kind is None) and any(
             stream.spec.name in VOLUME_OPS for stream in streams
         ):
@@ -330,6 +481,7 @@ class SharedFeatureFactory:
         return stream.value if stream is not None else None
 
     def reset(self, instrument: str, timeframe: str):
+        self.by_scope.pop((instrument, timeframe), None)
         self.streams = {
             key: value for key, value in self.streams.items() if key[:2] != (instrument, timeframe)
         }

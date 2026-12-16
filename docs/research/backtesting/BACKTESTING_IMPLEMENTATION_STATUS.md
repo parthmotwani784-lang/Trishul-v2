@@ -91,3 +91,14 @@ See [V7 review](V7_REVIEW.md), [financial evidence](V7_FINANCIAL_EVIDENCE.md), [
 | Validation | Actual simulator walk-forward, complete-trade block bootstrap, parameter sensitivity and spread stress; holdout partition denied. | Secure holdout isolation, independent acceptance criteria and execution calibration. |
 
 See [V8 review](V8_REVIEW.md), [feature semantics](V8_FEATURE_FACTORY.md) and [evidence/test record](V8_EVIDENCE_AND_TESTS.md). V8 is a local experimental continuation. No official phase promotion or deployment is authorized.
+
+## V9 independent continuation
+
+| Capability | Current synthetic implementation | Remaining gate |
+| --- | --- | --- |
+| Indicators | Configurable bounded memory supports 100/200-period SMA/EMA/WMA; corrected ROC/MFI; explicit Wilder RSI/ATR/ADX, MACD signal/histogram and stochastic %D. Every exposed name has at least one independent synthetic arithmetic vector. | Broader nonlinear and cross-library numerical vectors, market-specific warm-up conventions and missing-data semantics. |
+| Shared calculation | Exact scope/spec registry reuse, bounded registry, rolling SMA/WMA sums and fast EMA/MACD/OBV updates. | Measured production throughput and memory; no benchmark authorized here. |
+| Discovery | Predeclared capped grid, numeric levels, feature crossover, slope, two-point divergence and sequential conditions with compatibility checks. | Pivot-based divergence and accepted strategy grammar/risk policy. |
+| Validation | Training-only walk-forward selection, frozen test evaluation, purge, explicit eligibility, train sensitivity and selection-frequency evidence; higher-timeframe replay on every validation path. | Secure holdout, process/durable state continuity and independent acceptance criteria. |
+
+See [V9 review](V9_REVIEW.md), [reference vectors](V9_REFERENCE_EVIDENCE.md) and [validation/parity record](V9_VALIDATION_AND_PARITY.md). This is local research, not formal phase advancement.

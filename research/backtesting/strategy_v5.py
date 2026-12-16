@@ -43,10 +43,14 @@ class ExecutableStrategy:
             raise ValueError("unsupported version or warm-up")
         if self.mode not in {"momentum", "mean_reversion"}:
             raise ValueError("unsupported strategy component")
-        if any(
-            not isinstance(v, Decimal) or not v.is_finite() or v <= 0
-            for v in (self.stop_distance, self.take_distance, self.quantity)
-        ) or not self.threshold.is_finite() or self.threshold < 0:
+        if (
+            any(
+                not isinstance(v, Decimal) or not v.is_finite() or v <= 0
+                for v in (self.stop_distance, self.take_distance, self.quantity)
+            )
+            or not self.threshold.is_finite()
+            or self.threshold < 0
+        ):
             raise ValueError("invalid strategy financial proposal")
 
     @property
@@ -86,7 +90,9 @@ class Approval:
     deployment: Literal["shadow", "active", "suspended"]
 
     def __post_init__(self):
-        if not all((self.strategy_id, self.configuration_digest, self.reviewer, self.evidence_digest)):
+        if not all(
+            (self.strategy_id, self.configuration_digest, self.reviewer, self.evidence_digest)
+        ):
             raise ValueError("independent approval evidence required")
 
 
@@ -114,7 +120,7 @@ class FeatureStream:
     """One bounded causal rolling mean per instrument/timeframe/period."""
 
     def __init__(self, period: int):
-        if not 2 <= period <= 64:
+        if not 2 <= period <= 4096:
             raise ValueError("unsupported period")
         self.period = period
         self.values: deque[Decimal] = deque(maxlen=period)
@@ -146,7 +152,9 @@ class StrategyRuntime:
 
     def __init__(self, strategies: tuple[ExecutableStrategy, ...], approvals: tuple[Approval, ...]):
         approved = {a.strategy_id: a for a in approvals}
-        if len(approved) != len(approvals) or len({s.identity for s in strategies}) != len(strategies):
+        if len(approved) != len(approvals) or len({s.identity for s in strategies}) != len(
+            strategies
+        ):
             raise ValueError("duplicate deployment identity")
         self.strategies = {}
         for strategy in strategies:
@@ -173,7 +181,10 @@ class StrategyRuntime:
         staged = []
         means = {}
         for strategy, record in self.strategies.values():
-            if (strategy.instrument, strategy.timeframe) != scope or record.deployment == "suspended":
+            if (
+                strategy.instrument,
+                strategy.timeframe,
+            ) != scope or record.deployment == "suspended":
                 continue
             feature_key = (instrument, timeframe, strategy.period)
             if feature_key not in means:
@@ -184,8 +195,11 @@ class StrategyRuntime:
                 continue
             difference = bar.close - mean
             desired = (
-                "buy" if difference > strategy.threshold else
-                "sell" if difference < -strategy.threshold else None
+                "buy"
+                if difference > strategy.threshold
+                else "sell"
+                if difference < -strategy.threshold
+                else None
             )
             if strategy.mode == "mean_reversion":
                 desired = "sell" if desired == "buy" else "buy" if desired == "sell" else None
@@ -200,19 +214,34 @@ class StrategyRuntime:
             event_id = digest((scope, key, bar.model_dump(mode="json")))
             state_id = digest((feature_key, tuple(self.features[feature_key].values), key))
             stop = (
-                bar.close - strategy.stop_distance if action == "buy" else
-                bar.close + strategy.stop_distance if action == "sell" else None
+                bar.close - strategy.stop_distance
+                if action == "buy"
+                else bar.close + strategy.stop_distance
+                if action == "sell"
+                else None
             )
             take = (
-                bar.close + strategy.take_distance if action == "buy" else
-                bar.close - strategy.take_distance if action == "sell" else None
+                bar.close + strategy.take_distance
+                if action == "buy"
+                else bar.close - strategy.take_distance
+                if action == "sell"
+                else None
             )
             signal = Signal(
-                digest((strategy.identity, event_id, action)), strategy.identity,
-                strategy.version, instrument, action, event_id, bar.event_at,
-                bar.available_at, bar.close, stop, take,
+                digest((strategy.identity, event_id, action)),
+                strategy.identity,
+                strategy.version,
+                instrument,
+                action,
+                event_id,
+                bar.event_at,
+                bar.available_at,
+                bar.close,
+                stop,
+                take,
                 strategy.quantity if action != "close" else None,
-                bar.available_at + timedelta(minutes=3), state_id,
+                bar.available_at + timedelta(minutes=3),
+                state_id,
                 f"completed_bar_{strategy.mode}",
             )
             staged.append((signal, record))
@@ -223,8 +252,7 @@ class StrategyRuntime:
         return emitted
 
 
-def rule_candidates(*, name: str, instrument: str, timeframe: str, modes,
-                    periods, limit: int = 32):
+def rule_candidates(*, name: str, instrument: str, timeframe: str, modes, periods, limit: int = 32):
     """Bounded generation requires no historical-data service."""
     if not 1 <= limit <= 128:
         raise ValueError("invalid search limit")
@@ -234,21 +262,43 @@ def rule_candidates(*, name: str, instrument: str, timeframe: str, modes,
             count += 1
             if count > limit:
                 raise ValueError("search limit exceeded")
-            yield ExecutableStrategy(name, 1, instrument, timeframe, mode, period,
-                                     Decimal("0.05"), Decimal("10"), Decimal("20"),
-                                     Decimal("0.1"), "synthetic_rule")
+            yield ExecutableStrategy(
+                name,
+                1,
+                instrument,
+                timeframe,
+                mode,
+                period,
+                Decimal("0.05"),
+                Decimal("10"),
+                Decimal("20"),
+                Decimal("0.1"),
+                "synthetic_rule",
+            )
 
 
 def calibrated_candidate(dataset: Dataset, bars: tuple[Bar, ...], *, name: str):
     """Synthetic discovery from authorized research bars only; no holdout access."""
     if dataset.partition != "research" or not 3 <= len(bars) <= 128:
         raise PermissionError("bounded research partition required")
-    if any(not dataset.start <= b.event_at < dataset.end or
-           b.available_at > dataset.availability_cutoff for b in bars):
+    if any(
+        not dataset.start <= b.event_at < dataset.end
+        or b.available_at > dataset.availability_cutoff
+        for b in bars
+    ):
         raise ValueError("bar outside authorized research interval")
     changes = tuple(abs(bars[i].close - bars[i - 1].close) for i in range(1, len(bars)))
     threshold = sum(changes, Decimal(0)) / len(changes) / 2
-    return ExecutableStrategy(name, 1, dataset.instrument, dataset.timeframe,
-                              "momentum", 2, threshold, Decimal("10"),
-                              Decimal("20"), Decimal("0.1"),
-                              f"synthetic_calibration:{dataset.version}:{dataset.lineage}")
+    return ExecutableStrategy(
+        name,
+        1,
+        dataset.instrument,
+        dataset.timeframe,
+        "momentum",
+        2,
+        threshold,
+        Decimal("10"),
+        Decimal("20"),
+        Decimal("0.1"),
+        f"synthetic_calibration:{dataset.version}:{dataset.lineage}",
+    )

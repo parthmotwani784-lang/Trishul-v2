@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from fractions import Fraction
+from itertools import product
 from time import perf_counter_ns
 from typing import Literal
 
@@ -61,6 +62,9 @@ class Component:
     session_start: time | None = None
     session_end: time | None = None
     feature: FeatureSpec | None = None
+    other_feature: FeatureSpec | None = None
+    lookback: int = 1
+    sequence_length: int = 1
 
     def __post_init__(self):
         supported = {
@@ -92,16 +96,60 @@ class Component:
             ("session", "feature_above"),
             ("session", "feature_below"),
         }
-        if not self.key or (self.category, self.operation) not in supported:
+        advanced = {
+            "feature_cross_above",
+            "feature_cross_below",
+            "feature_slope_up",
+            "feature_slope_down",
+            "feature_bullish_divergence",
+            "feature_bearish_divergence",
+            "feature_above_n",
+            "feature_below_n",
+        }
+        if not self.key or (
+            (self.category, self.operation) not in supported
+            and not (
+                self.category in {"indicator", "trend", "momentum", "regime"}
+                and self.operation in advanced
+            )
+        ):
             raise ValueError("component is declared but not implemented")
         if (
-            not 2 <= self.period <= 64
+            not 2 <= self.period <= 4096
             or not self.threshold.is_finite()
             or (not self.operation.startswith("feature_") and self.threshold < 0)
         ):
             raise ValueError("invalid component parameters")
         if self.operation.startswith("feature_") != (self.feature is not None):
             raise ValueError("feature specification required only for feature predicates")
+        if (
+            not 1 <= self.lookback <= 16
+            or not 1 <= self.sequence_length <= 16
+            or (
+                self.feature is not None
+                and self.feature.max_bars < max(self.lookback + 1, self.sequence_length)
+            )
+            or (
+                self.operation
+                in {
+                    "feature_slope_up",
+                    "feature_slope_down",
+                    "feature_bullish_divergence",
+                    "feature_bearish_divergence",
+                }
+                and self.threshold < 0
+            )
+            or (
+                self.other_feature is not None
+                and (
+                    self.operation not in {"feature_cross_above", "feature_cross_below"}
+                    or self.other_feature == self.feature
+                    or self.other_feature.max_bars < 2
+                    or self.threshold != 0
+                )
+            )
+        ):
+            raise ValueError("incompatible feature condition")
         if self.operation in {"return_above", "range_below"} and self.threshold <= 0:
             raise ValueError("positive component threshold required")
         if self.operation == "higher_mean_above":
@@ -258,6 +306,108 @@ def feature_combinations(
             take_distance,
             quantity,
             "synthetic_shared_feature_v8",
+        )
+
+
+def parameter_search(
+    *,
+    name: str,
+    instrument: str,
+    timeframe: str,
+    specifications: tuple[FeatureSpec, ...],
+    thresholds: tuple[Decimal, ...],
+    modes: tuple[str, ...],
+    stops: tuple[Decimal, ...],
+    takes: tuple[Decimal, ...],
+    filters: tuple[Component, ...] = (),
+    other_feature: FeatureSpec | None = None,
+    lookback: int = 1,
+    sequence_length: int = 2,
+    quantity: Decimal = Decimal("0.1"),
+    limit: int = 32,
+):
+    """Predeclared bounded search; generation never reads validation/test outcomes."""
+    supported = {"level", "cross", "slope", "divergence", "sequential"}
+    dimensions = (specifications, thresholds, modes, stops, takes)
+    count = 1
+    for dimension in dimensions:
+        count *= len(dimension)
+    if (
+        not 1 <= count <= limit <= 64
+        or not set(modes) <= supported
+        or not 1 <= lookback <= 16
+        or not 1 <= sequence_length <= 16
+        or len(filters) > 4
+        or len({c.key for c in filters}) != len(filters)
+        or any(not x.is_finite() for x in thresholds)
+        or any(not x.is_finite() or x <= 0 for x in (*stops, *takes, quantity))
+        or (
+            other_feature is not None
+            and (
+                set(modes) != {"cross"}
+                or any(other_feature == spec for spec in specifications)
+                or any(threshold != 0 for threshold in thresholds)
+            )
+        )
+        or (
+            "divergence" in modes
+            and any(
+                spec.name
+                not in {"rsi", "rsi_wilder", "macd", "macd_histogram", "roc", "obv", "mfi"}
+                for spec in specifications
+            )
+        )
+        or (set(modes) & {"slope", "divergence"} and any(threshold < 0 for threshold in thresholds))
+        or any(spec.max_bars < max(lookback + 1, sequence_length) for spec in specifications)
+        or any(
+            c.key
+            in {f"{side}_{index}" for side in ("buy", "sell") for index in range(1, count + 1)}
+            for c in filters
+        )
+        or any(
+            c.source_timeframe is not None
+            and timeframe_minutes(c.source_timeframe) <= timeframe_minutes(timeframe)
+            for c in filters
+        )
+    ):
+        raise ValueError("unsupported, incompatible or unbounded parameter search")
+    mapping = {
+        "level": ("feature_above", "feature_below"),
+        "cross": ("feature_cross_above", "feature_cross_below"),
+        "slope": ("feature_slope_up", "feature_slope_down"),
+        "divergence": ("feature_bullish_divergence", "feature_bearish_divergence"),
+        "sequential": ("feature_above_n", "feature_below_n"),
+    }
+    for index, (spec, threshold, mode, stop, take) in enumerate(product(*dimensions), 1):
+        above_op, below_op = mapping[mode]
+        params = dict(
+            feature=spec,
+            threshold=threshold,
+            lookback=lookback,
+            sequence_length=sequence_length,
+            other_feature=other_feature if mode == "cross" else None,
+        )
+        above = Component(f"buy_{index}", "indicator", above_op, **params)
+        below = Component(f"sell_{index}", "indicator", below_op, **params)
+        components = tuple(sorted((above, below, *filters), key=lambda c: c.key))
+        buy, sell = leaf(above.key), leaf(below.key)
+        for component in filters:
+            buy = Expr("and", (buy, leaf(component.key)))
+            sell = Expr("and", (sell, leaf(component.key)))
+        yield ComposedStrategy(
+            name,
+            index,
+            instrument,
+            timeframe,
+            components,
+            buy,
+            sell,
+            leaf(below.key),
+            leaf(above.key),
+            stop,
+            take,
+            quantity,
+            "synthetic_v9_parameter_search",
         )
 
 
@@ -484,8 +634,15 @@ class Runtime:
                         component.source_timeframe or strategy.timeframe,
                         component.feature,
                     )
+                if component.other_feature is not None:
+                    self.feature_factory.register(
+                        strategy.instrument,
+                        component.source_timeframe or strategy.timeframe,
+                        component.other_feature,
+                    )
         self.previous_close: dict[tuple[str, str], Decimal] = {}
         self.previous_means: dict[tuple[str, str, int], Decimal | None] = {}
+        self.edge_consumed: dict[tuple[str, str], int] = {}
         self.last_market: dict[tuple[str, str], BarEvent] = {}
         self.market_blocked: set[tuple[str, str]] = set()
         self.signals: deque[AccountSignal] = deque(maxlen=signal_retention)
@@ -557,16 +714,79 @@ class Runtime:
                 ].mean
                 values[component.key] = event.bar.close > higher + component.threshold
             elif component.operation.startswith("feature_"):
-                value = self.feature_factory.value(
-                    event.instrument,
-                    component.source_timeframe or event.timeframe,
-                    component.feature,
-                )
-                values[component.key] = (
-                    value > component.threshold
-                    if component.operation == "feature_above"
-                    else value < component.threshold
-                )
+                source = component.source_timeframe or event.timeframe
+                stream = self.feature_factory.streams[(event.instrument, source, component.feature)]
+                history = stream.value_history
+                value = stream.value
+                operation = component.operation
+                if value is None:
+                    return None
+                if operation in {"feature_above", "feature_below"}:
+                    values[component.key] = (
+                        value > component.threshold
+                        if operation == "feature_above"
+                        else value < component.threshold
+                    )
+                elif operation in {"feature_above_n", "feature_below_n"}:
+                    samples = tuple(history)[-component.sequence_length :]
+                    if len(samples) < component.sequence_length or any(x is None for x in samples):
+                        return None
+                    values[component.key] = all(
+                        x > component.threshold
+                        if operation == "feature_above_n"
+                        else x < component.threshold
+                        for x in samples
+                    )
+                elif operation in {"feature_cross_above", "feature_cross_below"}:
+                    if len(history) < 2 or history[-2] is None:
+                        return None
+                    other = (
+                        self.feature_factory.streams[
+                            (event.instrument, source, component.other_feature)
+                        ].value_history
+                        if component.other_feature is not None
+                        else None
+                    )
+                    if other is not None and (
+                        len(other) < 2 or other[-1] is None or other[-2] is None
+                    ):
+                        return None
+                    current_target = other[-1] if other is not None else component.threshold
+                    prior_target = other[-2] if other is not None else component.threshold
+                    values[component.key] = (
+                        history[-2] <= prior_target and value > current_target
+                        if operation == "feature_cross_above"
+                        else history[-2] >= prior_target and value < current_target
+                    )
+                    if component.source_timeframe is not None:
+                        source_event = self.last_market[(event.instrument, source)]
+                        edge_key = (strategy.identity, component.key)
+                        if self.edge_consumed.get(edge_key) == source_event.sequence:
+                            values[component.key] = False
+                        else:
+                            self.edge_consumed[edge_key] = source_event.sequence
+                else:
+                    if (
+                        len(history) <= component.lookback
+                        or history[-component.lookback - 1] is None
+                    ):
+                        return None
+                    delta = value - history[-component.lookback - 1]
+                    if operation == "feature_slope_up":
+                        values[component.key] = delta > component.threshold
+                    elif operation == "feature_slope_down":
+                        values[component.key] = delta < -component.threshold
+                    else:
+                        if len(stream.bars) <= component.lookback:
+                            return None
+                        price_delta = (
+                            stream.bars[-1].close - stream.bars[-component.lookback - 1].close
+                        )
+                        values[component.key] = (
+                            price_delta < 0 and delta > component.threshold
+                            if operation == "feature_bullish_divergence"
+                            else price_delta > 0 and delta < -component.threshold
+                        )
         return values
 
     def on_market(self, event: BarEvent, *, now: datetime) -> tuple[AccountSignal, ...]:
@@ -664,6 +884,14 @@ class Runtime:
                 for c in strategy.components
             ):
                 continue
+            if any(
+                c.other_feature is not None
+                and c.source_timeframe is None
+                and self.feature_factory.value(event.instrument, event.timeframe, c.other_feature)
+                is None
+                for c in strategy.components
+            ):
+                continue
             higher_evidence = {}
             missing_higher = False
             for component in strategy.components:
@@ -690,6 +918,7 @@ class Runtime:
                     or source_event is None
                     or higher_scope in self.market_blocked
                     or source_event.bar.available_at > event.bar.available_at
+                    or source_event.bar.event_at > event.bar.event_at
                     or event.bar.available_at - source_event.bar.available_at
                     >= timedelta(minutes=timeframe_minutes(component.source_timeframe))
                 ):
@@ -698,11 +927,20 @@ class Runtime:
                 higher_evidence[component.key] = (
                     source_event.sequence,
                     str(feature_value),
+                    str(
+                        self.feature_factory.value(
+                            event.instrument, component.source_timeframe, component.other_feature
+                        )
+                    )
+                    if component.other_feature is not None
+                    else None,
                     source_event.bar.available_at.isoformat(),
                 )
             if missing_higher:
                 continue
             values = self._conditions(strategy, event, means)
+            if values is None:
+                continue
             buy = strategy.buy_when.evaluate(values)
             sell = strategy.sell_when.evaluate(values)
             if buy and sell:
@@ -1057,9 +1295,26 @@ class Runtime:
                     == scope
                 ):
                     self.feature_factory.register(*scope, component.feature)
+                if (
+                    component.other_feature is not None
+                    and (strategy.instrument, component.source_timeframe or strategy.timeframe)
+                    == scope
+                ):
+                    self.feature_factory.register(*scope, component.other_feature)
         self.previous_close.pop(scope, None)
         self.previous_means = {
             key: value for key, value in self.previous_means.items() if key[:2] != scope
+        }
+        self.edge_consumed = {
+            key: value
+            for key, value in self.edge_consumed.items()
+            if not any(
+                strategy.identity == key[0]
+                and (strategy.instrument, component.source_timeframe) == scope
+                and component.key == key[1]
+                for strategy, _record in self.strategies.values()
+                for component in strategy.components
+            )
         }
         discarded = tuple(
             event for event in self.queue if (event.instrument, event.timeframe) == scope

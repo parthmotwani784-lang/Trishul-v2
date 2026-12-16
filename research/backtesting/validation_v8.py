@@ -3,12 +3,50 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from fractions import Fraction
 
 from economic_simulator import AccountConfig, Instrument
 from pipeline_v6 import simulate_composed
 from research_factory import Bar, bootstrap_blocks, walk_forward
 from strategy_v6 import ComposedStrategy
 from trade_analytics import lifecycle_summary
+
+
+def _causal_higher(strategy, rows, higher_bars):
+    required = {c.source_timeframe for c in strategy.components if c.source_timeframe}
+    if required != set(higher_bars or {}):
+        raise ValueError("all required higher timeframe streams must be supplied")
+    return {
+        scope: tuple(
+            bar
+            for bar in source
+            if bar.event_at <= rows[-1].event_at and bar.available_at <= rows[-1].available_at
+        )
+        for scope, source in (higher_bars or {}).items()
+    }
+
+
+def _replay(candidate, rows, instrument, account, spread, max_fill, portfolio_limit, higher_bars):
+    sim, _runtime, signals = simulate_composed(
+        candidate,
+        rows,
+        instrument,
+        (account,),
+        spread=spread,
+        max_fill=max_fill,
+        portfolio_limit=portfolio_limit,
+        higher_bars=_causal_higher(candidate, rows, higher_bars),
+    )
+    summary = lifecycle_summary(sim.accounts[account.id])
+    return {
+        "marked_net": summary["marked_net"],
+        "max_equity_drawdown": summary["max_equity_drawdown"],
+        "complete_trades": summary["complete_trade_count"],
+        "complete_trade_net": summary["complete_trade_net"],
+        "open_liability": sim.liabilities(sim.accounts[account.id]),
+        "signals": len(signals),
+        "trade_profits": tuple(row["net"] for row in summary["complete_trades"]),
+    }
 
 
 def validate_actual(
@@ -26,6 +64,7 @@ def validate_actual(
     step: int,
     sensitivity: tuple[ComposedStrategy, ...] = (),
     stress_spreads: tuple[Decimal, ...] = (),
+    higher_bars: dict[str, tuple[Bar, ...]] | None = None,
     seed: int = 0,
 ):
     """Walk-forward, complete-trade bootstrap, parameter and execution stress."""
@@ -42,25 +81,9 @@ def validate_actual(
         raise ValueError("bounded unsealed validation inputs required")
 
     def replay(candidate, rows, cost):
-        sim, _runtime, signals = simulate_composed(
-            candidate,
-            rows,
-            instrument,
-            (account,),
-            spread=cost,
-            max_fill=max_fill,
-            portfolio_limit=portfolio_limit,
+        return _replay(
+            candidate, rows, instrument, account, cost, max_fill, portfolio_limit, higher_bars
         )
-        summary = lifecycle_summary(sim.accounts[account.id])
-        return {
-            "marked_net": summary["marked_net"],
-            "max_equity_drawdown": summary["max_equity_drawdown"],
-            "complete_trades": summary["complete_trade_count"],
-            "complete_trade_net": summary["complete_trade_net"],
-            "open_liability": sim.liabilities(sim.accounts[account.id]),
-            "signals": len(signals),
-            "trade_profits": tuple(row["net"] for row in summary["complete_trades"]),
-        }
 
     folds = []
     for start, middle, end in walk_forward(
@@ -89,7 +112,7 @@ def validate_actual(
         else ()
     )
     variants = tuple(
-        (item.configuration_digest, replay(item, bars, spread)) for item in sensitivity
+        (item.configuration_digest, replay(item, bars[:train], spread)) for item in sensitivity
     )
     stresses = tuple((cost, replay(strategy, bars, cost)) for cost in stress_spreads)
     return {
@@ -106,4 +129,118 @@ def validate_actual(
             fold["test"]["marked_net"] >= 0 and fold["test"]["open_liability"] == 0
             for fold in folds
         ),
+    }
+
+
+def walk_forward_select(
+    candidates: tuple[ComposedStrategy, ...],
+    bars: tuple[Bar, ...],
+    instrument: Instrument,
+    account: AccountConfig,
+    *,
+    partition: str,
+    spread: Decimal,
+    max_fill: Decimal,
+    portfolio_limit: Decimal,
+    train: int,
+    test: int,
+    step: int,
+    purge: int = 0,
+    minimum_complete_trades: int = 1,
+    max_open_liability: Fraction = Fraction(0),
+    higher_bars: dict[str, tuple[Bar, ...]] | None = None,
+):
+    """Select on each training slice; evaluate only that frozen choice on its test slice."""
+    if (
+        partition not in {"research", "validation"}
+        or not 1 <= len(candidates) <= 8
+        or len({c.configuration_digest for c in candidates}) != len(candidates)
+        or not 6 <= len(bars) <= 128
+        or not 3 <= train < len(bars)
+        or not 3 <= test <= len(bars) - train
+        or not 1 <= step <= 32
+        or not 0 <= purge < train - 2
+        or minimum_complete_trades < 1
+        or max_open_liability < 0
+    ):
+        raise ValueError("bounded predeclared walk-forward selection required")
+    frozen_ids = tuple(c.configuration_digest for c in candidates)
+    folds = []
+    for start, middle, end in walk_forward(
+        len(bars), train=train, test=test, step=step, anchored=False
+    ):
+        if len(folds) >= 8:
+            break
+        train_rows = bars[start : middle - purge]
+        test_rows = bars[middle:end]
+        training = tuple(
+            (
+                candidate.configuration_digest,
+                _replay(
+                    candidate,
+                    train_rows,
+                    instrument,
+                    account,
+                    spread,
+                    max_fill,
+                    portfolio_limit,
+                    higher_bars,
+                ),
+            )
+            for candidate in candidates
+        )
+        eligible = [
+            (identity, result)
+            for identity, result in training
+            if result["complete_trades"] >= minimum_complete_trades
+            and result["open_liability"] <= max_open_liability
+        ]
+        selected = (
+            max(
+                eligible,
+                key=lambda row: (row[1]["marked_net"], -row[1]["max_equity_drawdown"], row[0]),
+            )[0]
+            if eligible
+            else None
+        )
+        training_spread = (
+            max(row[1]["marked_net"] for row in eligible)
+            - min(row[1]["marked_net"] for row in eligible)
+            if len(eligible) >= 2
+            else None
+        )
+        chosen = next((c for c in candidates if c.configuration_digest == selected), None)
+        test_result = (
+            _replay(
+                chosen,
+                test_rows,
+                instrument,
+                account,
+                spread,
+                max_fill,
+                portfolio_limit,
+                higher_bars,
+            )
+            if chosen is not None
+            else None
+        )
+        folds.append(
+            {
+                "bounds": (start, middle - purge, middle, end),
+                "training": training,
+                "selected": selected,
+                "training_score_spread": training_spread,
+                "test": test_result,
+            }
+        )
+    return {
+        "status": "descriptive_only",
+        "partition": partition,
+        "candidate_identities": frozen_ids,
+        "selection_rule": "training marked net, drawdown tie-break, frozen identity; minimum complete trades and liability gate",
+        "test_used_for_selection": False,
+        "folds": tuple(folds),
+        "selection_frequency": {
+            identity: sum(f["selected"] == identity for f in folds) for identity in frozen_ids
+        },
     }
