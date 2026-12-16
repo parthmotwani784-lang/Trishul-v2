@@ -174,6 +174,32 @@ class Lot:
     mfe: Fraction = Fraction(0)
     entry_fee: Fraction = Fraction(0)
     swap_cost: Fraction = Fraction(0)
+    source_order_id: str = ""
+
+
+@dataclass(frozen=True)
+class LifecycleEvent:
+    sequence: int
+    account: str
+    order_id: str
+    symbol: str
+    kind: str
+    cumulative_fill: Fraction = Fraction(0)
+    position_after: Fraction | None = None
+
+
+@dataclass(frozen=True)
+class CloseRecord:
+    lifecycle_id: str
+    symbol: str
+    opened: datetime
+    closed: datetime
+    quantity: Fraction
+    gross: Fraction
+    entry_fee: Fraction
+    exit_fee: Fraction
+    swap: Fraction
+    released_risk: Fraction
 
 
 @dataclass
@@ -194,6 +220,7 @@ class Account:
     commissions: Fraction = Fraction(0)
     swap: Fraction = Fraction(0)
     trades: list = field(default_factory=list)
+    close_records: list[CloseRecord] = field(default_factory=list)
     history: list = field(default_factory=list)
 
 
@@ -212,6 +239,7 @@ def atomic(method):
                 [copy(x) for x in account.lots],
                 [copy(x) for x in account.pending],
                 len(account.trades),
+                len(account.close_records),
                 len(account.history),
             )
         quotes = dict(self.quotes)
@@ -221,6 +249,7 @@ def atomic(method):
         new_id = new_order.id if new_order is not None else None
         existed = new_id in self.identities if new_id is not None else False
         event_count = len(self.events)
+        lifecycle_count = len(self.lifecycle)
         prior_fill = self.last_fill_cap
         try:
             return method(self, *args, **kwargs)
@@ -233,6 +262,7 @@ def atomic(method):
                 self.identities.discard(new_id)
                 self.order_identity.pop(new_id, None)
             del self.events[event_count:]
+            del self.lifecycle[lifecycle_count:]
             for key, state in snapshots.items():
                 account = self.accounts[key]
                 (
@@ -243,9 +273,11 @@ def atomic(method):
                     account.lots,
                     account.pending,
                     trades,
+                    closes,
                     history,
                 ) = state
                 del account.trades[trades:]
+                del account.close_records[closes:]
                 del account.history[history:]
             raise
 
@@ -276,12 +308,25 @@ class Simulation:
         self.order_identity: dict[str, Order] = {}
         self.last_fill_cap: Fraction | None = None
         self.events: list = []
+        self.lifecycle: list[LifecycleEvent] = []
         self.day_rollover: dict[tuple[str, str], datetime] = {}
 
     def liabilities(self, account: Account) -> Fraction:
         return sum((x.risk for x in account.lots), Fraction(0)) + sum(
             (x.liability for x in account.pending), Fraction(0)
         )
+
+    def _position(self, account: Account, symbol: str) -> Fraction:
+        return sum((lot.quantity * (1 if lot.side == "buy" else -1)
+                    for lot in account.lots if lot.symbol == symbol), Fraction(0))
+
+    def _emit(self, account: Account, order_id: str, kind: str,
+              cumulative: Fraction = Fraction(0)):
+        order = self.order_identity.get(order_id)
+        symbol = order.symbol if order is not None else ""
+        self.lifecycle.append(LifecycleEvent(len(self.lifecycle) + 1,
+                                             account.config.id, order_id, symbol, kind,
+                                             cumulative, self._position(account, symbol)))
 
     @atomic
     def offer(self, order: Order):
@@ -312,6 +357,7 @@ class Simulation:
             risk = self._modeled_risk(account, spec, order, quote, quantity)
             if self.policy(account.config, order, quote) != "allow":
                 self.events.append((order.id, "risk_denied"))
+                self._emit(account, order.id, "order_rejected")
                 return
             if (
                 self.liabilities(account) + risk > number(account.config.risk_limit)
@@ -319,12 +365,14 @@ class Simulation:
                 > self.limit
             ):
                 self.events.append((order.id, "risk_limit"))
+                self._emit(account, order.id, "order_rejected")
                 return
         else:
             risk = Fraction(0)
         account.pending.append(
             Pending(order, quantity, risk, order.created_at + account.config.latency)
         )
+        self._emit(account, order.id, "order_accepted")
 
     @atomic
     def cancel(self, account_id: str, order_id: str):
@@ -334,6 +382,8 @@ class Simulation:
         self.events.append(
             (order_id, "canceled" if len(account.pending) < prior else "cancel_unavailable")
         )
+        if len(account.pending) < prior:
+            self._emit(account, order_id, "cancellation")
 
     def _modeled_risk(
         self, account: Account, spec: Instrument, order: Order, quote: Quote, quantity: Fraction
@@ -396,7 +446,8 @@ class Simulation:
             lot.mfe = max(lot.mfe, pnl)
         return account.balance + floating, margin
 
-    def _close(self, account: Account, lot: Lot, quantity: Fraction, quote: Quote, at: datetime):
+    def _close(self, account: Account, lot: Lot, quantity: Fraction, quote: Quote, at: datetime,
+               *, reason: str = "discretionary"):
         spec = self.instruments[lot.symbol]
         rate = self._conversion(spec, account, quote)
         slip = number(account.config.slippage)
@@ -431,8 +482,14 @@ class Simulation:
                 released,
             )
         )
+        account.close_records.append(CloseRecord(
+            lot.source_order_id, lot.symbol, lot.opened, at, quantity,
+            gross, entry_fee, fee, swap_cost, released,
+        ))
         if not lot.quantity:
             account.lots.remove(lot)
+        if reason in {"stop_loss_execution", "take_profit_execution"}:
+            self._emit(account, lot.source_order_id, reason)
 
     @atomic
     def on_quote(self, quote: Quote, *, max_fill: Decimal):
@@ -465,6 +522,8 @@ class Simulation:
                     except ValueError:
                         account.pending.remove(item)
                         self.events.append((item.order.id, "stop_invalidated"))
+                        self._emit(account, item.order.id, "cancellation",
+                                   number(item.order.quantity) - item.remaining)
                         continue
                     item.liability = max(item.liability, revised)
             for lot in account.lots:
@@ -507,16 +566,18 @@ class Simulation:
                     account.swap += charge
                     lot.swap_cost += charge
                 mark = quote.bid if lot.side == "buy" else quote.ask
-                hit = (
+                stop_hit = (
                     lot.stop is not None
                     and (mark <= lot.stop if lot.side == "buy" else mark >= lot.stop)
-                ) or (
+                )
+                take_hit = (
                     lot.take is not None
                     and (mark >= lot.take if lot.side == "buy" else mark <= lot.take)
                 )
-                if hit:
+                if stop_hit or take_hit:
                     self._close(
-                        account, lot, min(fill_cap, lot.quantity), quote, quote.available_at
+                        account, lot, min(fill_cap, lot.quantity), quote, quote.available_at,
+                        reason="stop_loss_execution" if stop_hit else "take_profit_execution",
                     )
             self.day_rollover[(account.config.id, quote.symbol)] = quote.available_at
             for item in list(account.pending):
@@ -530,10 +591,14 @@ class Simulation:
                 ):
                     account.pending.remove(item)
                     self.events.append((order.id, "risk_repriced_over_limit"))
+                    self._emit(account, order.id, "cancellation",
+                               number(order.quantity) - item.remaining)
                     continue
                 if quote.available_at >= order.expires_at:
                     account.pending.remove(item)
                     self.events.append((order.id, "expired"))
+                    self._emit(account, order.id, "order_expired",
+                               number(order.quantity) - item.remaining)
                     continue
                 if (
                     quote.available_at <= order.created_at
@@ -570,6 +635,10 @@ class Simulation:
                     if quantity:
                         account.pending.remove(item)
                         self.events.append((order.id, "close_remainder_rejected"))
+                        cumulative = number(order.quantity) - item.remaining
+                        if cumulative:
+                            self._emit(account, order.id, "partial_fill", cumulative)
+                        self._emit(account, order.id, "order_expired", cumulative)
                         continue
                 else:
                     slip = number(account.config.slippage)
@@ -595,6 +664,8 @@ class Simulation:
                     if equity - margin < needed + fee:
                         account.pending.remove(item)
                         self.events.append((order.id, "margin_denied"))
+                        self._emit(account, order.id, "cancellation",
+                                   number(order.quantity) - item.remaining)
                         continue
                     liability = item.liability * quantity / item.remaining
                     account.lots.append(
@@ -608,12 +679,17 @@ class Simulation:
                             order.stop_loss,
                             order.take_profit,
                             entry_fee=fee,
+                            source_order_id=order.id,
                         )
                     )
                     account.balance -= fee
                     account.commissions += fee
                     item.remaining -= quantity
                     item.liability -= liability
+                cumulative = number(order.quantity) - item.remaining
+                self._emit(account, order.id,
+                           "complete_fill" if not item.remaining else "partial_fill",
+                           cumulative)
                 if not item.remaining:
                     account.pending.remove(item)
                     self.events.append((order.id, "filled"))

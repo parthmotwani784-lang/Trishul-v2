@@ -49,11 +49,16 @@ def event(index):
 
 
 def feed(rt, account, kind, sequence, signal=None, *, intent=None, fill=F(0),
-         after=None, event_id=None):
+         after=None, event_id=None, authorized=None, order_expires=None):
     signal = signal or rt.states[strategy().identity, account].outstanding
+    if kind == "order_authorized":
+        authorized = authorized if authorized is not None else signal.quantity_proposal
+        order_expires = order_expires or signal.expires_at + timedelta(minutes=2)
+    if kind in {"cancellation", "order_expired"}:
+        fill = rt.states[strategy().identity, account].cumulative_fill
     row = ExecutionFeedback(event_id or f"{account}-{sequence}", sequence, kind,
                             account, strategy().identity, signal.id if signal else None,
-                            intent, fill, after)
+                            intent, fill, after, authorized, order_expires)
     rt.on_feedback(row, at=signal.available_at if signal is not None else None)
     return row
 
@@ -102,7 +107,8 @@ def test_conflicting_feedback_quarantine_and_reviewed_reconciliation():
     assert rt.states[item.identity, "a"].quarantined
     with pytest.raises(ValueError):
         feed(rt, "a", "order_authorized", 2, intent="unsafe")
-    rt.reviewed_reconcile(item.identity, "a", position=F(0), review_id="synthetic-review")
+    rt.reviewed_reconcile(item.identity, "a", position=F(0), review_id="synthetic-review",
+                          terminal_confirmed=True)
     assert not rt.states[item.identity, "a"].quarantined
     rt.on_market(event(2), now=bars()[2].available_at)
     assert rt.states[item.identity, "a"].outstanding is not None
@@ -144,7 +150,11 @@ def test_stale_gap_recovery_queue_capacity_and_bounded_retention():
     rt.enqueue(event(0))
     with pytest.raises(OverflowError):
         rt.enqueue(event(1))
-    rt.drain_one(now=bars()[0].available_at)
+    assert ("XAUUSD", "M1") in rt.market_blocked
+    with pytest.raises(ValueError):
+        rt.drain_one(now=bars()[0].available_at)
+    rt.recover_feed("XAUUSD", "M1", next_sequence=1)
+    rt.on_market(event(0), now=bars()[0].available_at)
     rt.on_market(event(1), now=bars()[1].available_at)
     feed(rt, "a", "signal_rejected", 1)
     rt.on_market(event(2), now=bars()[2].available_at)
@@ -155,7 +165,8 @@ def test_stale_gap_recovery_queue_capacity_and_bounded_retention():
         rt.on_feedback(ExecutionFeedback("a-1", 1, "signal_rejected", "a",
                                          item.identity, "old-signal"))
     assert rt.states[item.identity, "a"].quarantined
-    rt.reviewed_reconcile(item.identity, "a", position=F(0), review_id="synthetic-review")
+    rt.reviewed_reconcile(item.identity, "a", position=F(0), review_id="synthetic-review",
+                          terminal_confirmed=True)
     with pytest.raises(ValueError):
         rt.on_market(event(4), now=bars()[4].available_at)
     assert ("XAUUSD", "M1") in rt.market_blocked
@@ -236,7 +247,8 @@ def test_expired_acceptance_and_uncertain_submitted_rejection_fail_closed():
     with pytest.raises(ValueError):
         rt.on_feedback(late, at=signal.expires_at)
     assert rt.states[item.identity, "a"].quarantined
-    rt.reviewed_reconcile(item.identity, "a", position=F(0), review_id="synthetic-review")
+    rt.reviewed_reconcile(item.identity, "a", position=F(0), review_id="synthetic-review",
+                          terminal_confirmed=True)
     new_signal = rt.on_market(event(2), now=bars()[2].available_at)[0]
     feed(rt, "a", "signal_accepted", 1, signal=new_signal)
     feed(rt, "a", "order_authorized", 2, signal=new_signal, intent="intent")

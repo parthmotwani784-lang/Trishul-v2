@@ -10,7 +10,7 @@ from economic_simulator import AccountConfig, Instrument, Order, Quote, Simulati
 from research_factory import Bar
 from strategy_v5 import Approval, digest
 from strategy_v6 import BarEvent, ComposedStrategy, ExecutionFeedback, Runtime
-from trade_analytics import portfolio
+from trade_analytics import lifecycle_summary, portfolio
 from validation_v3 import reproducible_report
 
 
@@ -21,28 +21,59 @@ def fixture_approval(strategy: ComposedStrategy) -> Approval:
 
 def simulate_composed(strategy: ComposedStrategy, bars: tuple[Bar, ...], instrument: Instrument,
                       accounts: tuple[AccountConfig, ...], *, spread: Decimal,
-                      max_fill: Decimal, portfolio_limit: Decimal):
-    """Synthetic feedback is inferred from simulator state; no broker semantics claimed."""
+                      max_fill: Decimal, portfolio_limit: Decimal,
+                      authorized_quantities: dict[str, Fraction] | None = None):
+    """Route explicit synthetic simulator lifecycle events to the V7 runtime."""
     if not 3 <= len(bars) <= 512 or spread < 0 or not accounts:
         raise ValueError("bounded replay required")
     rt = Runtime((strategy,), (fixture_approval(strategy),), tuple(a.id for a in accounts))
     sim = Simulation((instrument,), accounts, portfolio_limit, lambda *_: "allow")
-    links = {}
+    requested = authorized_quantities or {}
+    if set(requested) - {a.id for a in accounts}:
+        raise ValueError("unknown account authorization fixture")
+    signals_by_order = {}
+    cursor = 0
 
     def feedback(account, kind, *, signal=None, intent=None, cumulative=Fraction(0),
-                 position_after=None):
+                 position_after=None, authorized=None, order_expiry=None,
+                 event_id=None, at=None):
         state = rt.states[strategy.identity, account]
         signal = signal or state.outstanding
         sequence = state.feedback_sequence + 1
-        row = ExecutionFeedback(digest((strategy.identity, account, sequence, kind)),
-                                sequence, kind, account, strategy.identity,
-                                signal.id if signal else None, intent, cumulative,
-                                position_after)
-        rt.on_feedback(row, at=signal.available_at if signal is not None else None)
+        row = ExecutionFeedback(
+            event_id or digest((strategy.identity, account, sequence, kind)),
+            sequence, kind, account, strategy.identity,
+            signal.id if signal else None, intent, cumulative, position_after,
+            authorized, order_expiry,
+        )
+        rt.on_feedback(row, at=at)
+        return row
 
-    def simulator_position(account):
-        return sum((lot.quantity * (1 if lot.side == "buy" else -1)
-                    for lot in sim.accounts[account].lots), Fraction(0))
+    def deliver_lifecycle():
+        nonlocal cursor
+        for event in sim.lifecycle[cursor:]:
+            signal = signals_by_order.get(event.order_id)
+            if event.kind == "order_accepted":
+                continue
+            if event.kind == "order_rejected":
+                feedback(event.account, "order_rejected", signal=signal,
+                         intent=event.order_id, event_id=f"sim:{event.sequence}")
+            elif event.kind in {"partial_fill", "complete_fill"}:
+                feedback(event.account, event.kind, signal=signal,
+                         intent=event.order_id, cumulative=event.cumulative_fill,
+                         position_after=event.position_after,
+                         event_id=f"sim:{event.sequence}")
+            elif event.kind in {"cancellation", "order_expired"}:
+                feedback(event.account, event.kind, signal=signal,
+                         intent=event.order_id, cumulative=event.cumulative_fill,
+                         event_id=f"sim:{event.sequence}")
+            elif event.kind in {"stop_loss_execution", "take_profit_execution"}:
+                feedback(event.account, event.kind,
+                         position_after=event.position_after,
+                         event_id=f"sim:{event.sequence}")
+            else:
+                raise ValueError("unsupported simulator lifecycle event")
+        cursor = len(sim.lifecycle)
 
     emitted = []
     for index, bar in enumerate(bars):
@@ -51,65 +82,42 @@ def simulate_composed(strategy: ComposedStrategy, bars: tuple[Bar, ...], instrum
                       Decimal(1), bar.available_at,
                       bar.available_at + timedelta(minutes=3))
         sim.on_quote(quote, max_fill=max_fill)
-        for account in accounts:
-            key = (strategy.identity, account.id)
-            state = rt.states[key]
-            actual = simulator_position(account.id)
-            link = links.get(key)
-            if link is None:
-                if actual != state.actual:
-                    if abs(actual) > abs(state.actual):
-                        feedback(account.id, "reconciliation_mismatch", position_after=actual)
-                    else:
-                        feedback(account.id, "external_position_closure", position_after=actual)
-                continue
-            signal, order_id, base = link
-            if signal.action == "close":
-                cumulative = abs(base) - abs(actual)
-            else:
-                cumulative = abs(actual) - abs(base)
-            if cumulative > state.cumulative_fill:
-                kind = "complete_fill" if cumulative == state.authorized else "partial_fill"
-                feedback(account.id, kind, signal=signal, intent=order_id,
-                         cumulative=cumulative)
-                if kind == "complete_fill":
-                    links.pop(key)
-                    continue
-            if cumulative < state.cumulative_fill:
-                sim.cancel(account.id, order_id)
-                feedback(account.id, "external_position_closure", position_after=actual)
-                links.pop(key)
-                continue
-            if not any(p.order.id == order_id for p in sim.accounts[account.id].pending):
-                feedback(account.id, "expiration", signal=signal, intent=order_id)
-                links.pop(key)
-        for signal in rt.on_market(BarEvent(index + 1, instrument.symbol, strategy.timeframe, bar),
-                                   now=bar.available_at):
+        deliver_lifecycle()
+        for signal in rt.on_market(
+            BarEvent(index + 1, instrument.symbol, strategy.timeframe, bar),
+            now=bar.available_at,
+        ):
             emitted.append(signal)
-            state = rt.states[strategy.identity, signal.account]
-            feedback(signal.account, "signal_accepted", signal=signal)
+            feedback(signal.account, "signal_accepted", signal=signal,
+                     at=bar.available_at)
             order_id = digest((signal.id, "synthetic_order"))
+            quantity = requested.get(signal.account, signal.quantity_proposal)
+            if not isinstance(quantity, Fraction) or not 0 < quantity <= signal.quantity_proposal:
+                raise ValueError("invalid account-specific authorization fixture")
             if signal.action == "close":
+                state = rt.states[strategy.identity, signal.account]
                 side = "sell" if state.actual > 0 else "buy"
-                quantity = signal.quantity_proposal
             else:
                 side = signal.action
-                quantity = Fraction(strategy.quantity)
-            request = Order(order_id, signal.account, instrument.symbol, side,
-                            Decimal(quantity.numerator) / Decimal(quantity.denominator),
-                            "close" if signal.action == "close" else "market",
-                            bar.available_at, signal.expires_at, Decimal(0),
-                            stop_loss=signal.stop, take_profit=signal.take)
-            before = len(sim.accounts[signal.account].pending)
+            order_expiry = signal.expires_at + timedelta(minutes=2)
+            request = Order(
+                order_id, signal.account, instrument.symbol, side,
+                Decimal(quantity.numerator) / Decimal(quantity.denominator),
+                "close" if signal.action == "close" else "market",
+                bar.available_at, order_expiry, Decimal(0),
+                stop_loss=signal.stop, take_profit=signal.take,
+            )
+            signals_by_order[order_id] = signal
             sim.offer(request)
-            if len(sim.accounts[signal.account].pending) == before:
-                feedback(signal.account, "order_rejected", signal=signal)
-                continue
-            feedback(signal.account, "order_authorized", signal=signal, intent=order_id)
-            feedback(signal.account, "order_submitted", signal=signal, intent=order_id)
-            links[strategy.identity, signal.account] = (signal, order_id, state.actual)
+            accepted = sim.lifecycle[-1].kind == "order_accepted"
+            if accepted:
+                feedback(signal.account, "order_authorized", signal=signal,
+                         intent=order_id, authorized=quantity,
+                         order_expiry=order_expiry, at=bar.available_at)
+                feedback(signal.account, "order_submitted", signal=signal,
+                         intent=order_id, at=bar.available_at)
+            deliver_lifecycle()
     return sim, rt, tuple(emitted)
-
 
 def screen_composed(strategies: tuple[ComposedStrategy, ...], bars: tuple[Bar, ...],
                     instrument: Instrument, account: AccountConfig, *,
@@ -123,20 +131,27 @@ def screen_composed(strategies: tuple[ComposedStrategy, ...], bars: tuple[Bar, .
                                                spread=spread, max_fill=max_fill,
                                                portfolio_limit=portfolio_limit)
         metrics = portfolio(sim.accounts)[account.id]
+        lifecycle = lifecycle_summary(sim.accounts[account.id])
         reasons = []
-        if len(metrics["fragments"]) < minimum_trades:
-            reasons.append("minimum_closed_fragments")
-        if metrics["closed_net"] < 0:
-            reasons.append("negative_closed_net")
+        if lifecycle["complete_trade_count"] < minimum_trades:
+            reasons.append("minimum_complete_trades")
+        if lifecycle["marked_net"] < 0:
+            reasons.append("negative_marked_net")
         results.append({"strategy": strategy.identity,
                         "status": "rejected" if reasons else "screened",
                         "reasons": reasons, "closed_net": metrics["closed_net"],
                         "fragments": len(metrics["fragments"]),
+                        "complete_trades": lifecycle["complete_trade_count"],
+                        "complete_trade_net": lifecycle["complete_trade_net"],
+                        "marked_net": lifecycle["marked_net"],
+                        "marked_equity": lifecycle["equity"],
+                        "max_equity_drawdown": lifecycle["max_equity_drawdown"],
+                        "open_lifecycles": lifecycle["open_lifecycles"],
                         "signals": len(signals),
                         "open_liability": sim.liabilities(sim.accounts[account.id]),
                         "accuracy": "synthetic_quote_simulator"})
     return tuple(sorted(results, key=lambda row: (
-        row["status"] != "screened", -row["closed_net"], row["strategy"])))
+        row["status"] != "screened", -row["marked_net"], row["strategy"])))
 
 
 def validate_composed(strategy: ComposedStrategy, train: tuple[Bar, ...],
@@ -151,8 +166,13 @@ def validate_composed(strategy: ComposedStrategy, train: tuple[Bar, ...],
             strategy, partition, instrument, (account,), spread=spread,
             max_fill=max_fill, portfolio_limit=portfolio_limit)
         result = portfolio(sim.accounts)[account.id]
+        lifecycle = lifecycle_summary(sim.accounts[account.id])
         rows.append({"closed_net": str(result["closed_net"]),
                      "fragments": len(result["fragments"]),
+                     "complete_trades": lifecycle["complete_trade_count"],
+                     "complete_trade_net": str(lifecycle["complete_trade_net"]),
+                     "marked_net": str(lifecycle["marked_net"]),
+                     "max_equity_drawdown": str(lifecycle["max_equity_drawdown"]),
                      "open_liability": str(sim.liabilities(sim.accounts[account.id]))})
     return reproducible_report(strategy.configuration_digest,
                                digest(tuple(b.model_dump(mode="json") for b in validation)),

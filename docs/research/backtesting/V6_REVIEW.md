@@ -1,5 +1,7 @@
 # V6 independent research review
 
+V7 update: this remains the V6 milestone record. The focused V7 remediation in [V7 review](V7_REVIEW.md) supersedes V6's protective-order, expiration, queue-overflow, feedback-inference and fragment-screening behavior for current research workflows.
+
 Starting point: V5 local commit `a3a144d84b947475d00656a313932a8191b22427` on `research/backtesting-validation-factory`; accepted main baseline `5f1c4567ec394e6b3dd7b0df878bf59f0f177303`. This is an isolated, synthetic research increment. No accepted application module, broker, PR #18, F1/F2 branch or historical archive was changed.
 
 ## Implemented

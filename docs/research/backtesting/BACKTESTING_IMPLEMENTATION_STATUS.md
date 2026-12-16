@@ -67,3 +67,15 @@ See [V5 review](V5_REVIEW.md), [financial evidence](V5_FINANCIAL_EVIDENCE.md), [
 | Holdout identity | Holdout registration requires canonical manifest and supplied source bytes; source hash blocks renamed synthetic repeat attempts across restarts. | Authenticated dataset catalog, overlap analysis, content-to-file verification, OS-level isolation and approvals. |
 
 V5 runtime code remains a historical research artifact and is **superseded** for all V6 workflows by the feedback-driven runtime. Its assumed-position behavior must not be used operationally. See [V6 review](V6_REVIEW.md) and [A24](../../adr/A24-brahma-live-strategy-runtime.md). No official phase promotion, push or merge is authorized.
+
+## V7 focused remediation
+
+| Capability | Current research status | Remaining gate |
+| --- | --- | --- |
+| Feedback safety | Protective closures retain pending intents; quarantine permits protective/fill/terminal evidence while blocking new risk; signal and submitted-order expiry are distinct; account-specific authorization quantity is mandatory. | Durable authenticated feedback, long-lived terminal ownership/conflict evidence and independent recovery approval. |
+| Market scope | Queue overflow and invalid/missing/stale bars block new risk until explicit recovery and feature warm-up. | Durable queue replay, real feed completeness and process isolation. |
+| Simulator evidence | Ordered synthetic lifecycle events for acceptance/rejection, fills, cancellation/expiry and protective closes; atomic in-process rollback. | Broker event authenticity, crash recovery, hedged and multi-venue semantics. |
+| Screening | Original entry-order lifecycle grouping, marked equity/net, maximum equity drawdown, complete-trade count and open modeled liability. | Full cross-currency portfolio valuation, costs/MAE/MFE decomposition and real execution calibration. |
+| Components | Functional bounded trend, momentum return, volatility range, UTC session and higher-timeframe mean; existing AND/OR/NOT; causal aligned completed bars. | Tick construction, multi-timeframe aggregation, holiday/DST sessions, regime/market-structure breadth and accepted contracts. |
+
+See [V7 review](V7_REVIEW.md), [financial evidence](V7_FINANCIAL_EVIDENCE.md), [parity/components](V7_PARITY_AND_COMPONENTS.md), [workflow diagrams](V7_WORKFLOW_AND_FAILURE_PATHS.md) and [test record](V7_TEST_RESULTS.md). V5 and V6 reports remain historical evidence; V7 is the current synthetic research behavior. A24 remains owner-approved direction, not a production integration authorization.
