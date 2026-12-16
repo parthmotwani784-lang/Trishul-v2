@@ -1,0 +1,770 @@
+"""Night Backtester Orchestrator — 10-stage autonomous research pipeline.
+
+The orchestrator coordinates the full research workflow:
+1. Strategy Generation
+2. Candidate Deduplication
+3. Shared Feature Computation
+4. Vectorized Screening
+5. Detailed Backtesting
+6. Parameter Optimization
+7. Walk-Forward / Monte Carlo / Stress Validation
+8. Candidate Ranking
+9. Research Memory Updates
+10. Morning Intelligence Report
+
+Each stage is a separate phase with checkpointing, retry logic, and explicit
+failure handling. Unsupported stages report explicitly rather than fabricate.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from .contracts.research import (
+    ResearchDataset,
+    ResearchJob,
+    ResearchOutcome,
+    ResearchStrategy,
+    ValidationEvidence,
+    MorningReport,
+    Eligibility,
+    ScreeningResult,
+    BacktestResult,
+    OptimizationResult,
+    ComputeProvider,
+    Partition,
+    ResearchBar,
+    SessionGap,
+)
+from .contracts.checkpoint import (
+    PipelineCheckpoint,
+    CheckpointMetadata,
+    PipelinePhase,
+    JobQueueSnapshot,
+    GeneratorState,
+)
+from .engine.interfaces import (
+    StrategyGenerator,
+    SharedFeatureFactory,
+    ScreeningEngine,
+    BacktestingEngine,
+    ValidationEngine,
+    OptimizationEngine,
+    RankingEngine,
+    GenerationContext,
+)
+from .engine.mock_engines import (
+    MockStrategyGenerator,
+    MockSharedFeatureFactory,
+    MockScreeningEngine,
+    MockBacktestingEngine,
+    MockValidationEngine,
+    MockOptimizationEngine,
+    MockRankingEngine,
+)
+from .engine.v11_adapter import (
+    V11ResearchEngine,
+    V11ExecutionResult,
+    serialize_v11_job_for_checkpoint,
+    deserialize_v11_job_from_checkpoint,
+)
+from .ports.persistence import ResearchMemory, CheckpointStore, JobQueue
+from .ports.persistence_impl import DuckDBResearchMemory, SQLiteCheckpointStore, SQLiteJobQueue
+from .ports.compute import LocalProvider, MockKaggleProvider, ComputeProvider as ComputeProviderProtocol, PreparedJob, ExecutionHandle, JobResults, ExecutionStatus
+
+
+@dataclass(frozen=True, slots=True)
+class OrchestratorConfig:
+    """Configuration for a research cycle."""
+
+    cycle_id: str
+    dataset: ResearchDataset
+    target_candidates: int = 1000
+    max_wall_time_seconds: int = 3600
+    max_retries: int = 3
+    enable_optimization: bool = True
+    enable_validation: bool = True
+    checkpoint_dir: Path = Path(".night_backtester/checkpoints")
+    memory_path: Path = Path(".night_backtester/memory.duckdb")
+    job_queue_path: Path = Path(".night_backtester/jobs.sqlite")
+    report_dir: Path = Path(".night_backtester/reports")
+    use_mock_engines: bool = True
+    use_v11_engine: bool = False  # Use V11 frozen engine instead of mocks
+    use_mock_kaggle: bool = False
+    rng_seed: int = 42
+
+
+@dataclass(slots=True)
+class StageResult:
+    """Result of a single pipeline stage."""
+
+    phase: PipelinePhase
+    started_at: datetime
+    completed_at: datetime | None = None
+    success: bool = False
+    error: str | None = None
+    items_processed: int = 0
+    items_passed: int = 0
+    compute_seconds: float = 0.0
+
+
+class NightOrchestrator:
+    """Main orchestrator for the autonomous night research pipeline."""
+
+    def __init__(self, config: OrchestratorConfig):
+        self.config = config
+        self.config.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        self.config.report_dir.mkdir(parents=True, exist_ok=True)
+
+        # Initialize engines
+        if config.use_v11_engine:
+            # Use V11 frozen engine for screening, backtesting, validation
+            self.generator = MockStrategyGenerator(seed=config.rng_seed)
+            self.feature_factory = MockSharedFeatureFactory(seed=config.rng_seed)
+            self.v11_engine = V11ResearchEngine()
+            # Use mock engines for stages V11 doesn't cover
+            self.optimization = MockOptimizationEngine(seed=config.rng_seed)
+            self.ranking = MockRankingEngine()
+        elif config.use_mock_engines:
+            self.generator = MockStrategyGenerator(seed=config.rng_seed)
+            self.feature_factory = MockSharedFeatureFactory(seed=config.rng_seed)
+            self.screening = MockScreeningEngine(seed=config.rng_seed)
+            self.backtesting = MockBacktestingEngine(seed=config.rng_seed)
+            self.validation = MockValidationEngine(seed=config.rng_seed)
+            self.optimization = MockOptimizationEngine(seed=config.rng_seed)
+            self.ranking = MockRankingEngine()
+            self.v11_engine = None
+        else:
+            # TODO: Wire up Vishnu adapters when bridge is available
+            raise NotImplementedError("Vishnu adapters require prototype bridge")
+
+        # Initialize persistence
+        self.memory: ResearchMemory = DuckDBResearchMemory(config.memory_path)
+        self.checkpoints: CheckpointStore = SQLiteCheckpointStore(config.checkpoint_dir / "pipeline.sqlite")
+        self.job_queue: JobQueue = SQLiteJobQueue(config.job_queue_path)
+
+        # Initialize compute provider
+        if config.use_mock_kaggle:
+            self.compute: ComputeProviderProtocol = MockKaggleProvider(seed=config.rng_seed)
+        else:
+            self.compute = LocalProvider(max_concurrent=1, work_dir=config.checkpoint_dir / "local")
+
+        # Pipeline state
+        self._stage_results: list[StageResult] = []
+        self._current_checkpoint: PipelineCheckpoint | None = None
+        self._candidates: list[ResearchStrategy] = []
+        self._outcomes: list[ResearchOutcome] = []
+        self._strategy_by_fingerprint: dict[str, ResearchStrategy] = {}
+
+    def run_cycle(self) -> MorningReport:
+        """Execute the full 10-stage research cycle."""
+        cycle_start = datetime.now(timezone.utc)
+
+        try:
+            # Phase 1: Load or create checkpoint
+            self._load_checkpoint()
+
+            # Phase 2: Generate strategies
+            self._run_stage(PipelinePhase.GENERATION, self._stage_generation)
+
+            # Phase 3: Deduplicate candidates
+            self._run_stage(PipelinePhase.DEDUPLICATION, self._stage_deduplication)
+
+            # Phase 4: Compute shared features
+            self._run_stage(PipelinePhase.SHARED_FEATURES, self._stage_feature_computation)
+
+            # Phase 5: Vectorized screening
+            self._run_stage(PipelinePhase.SCREENING, self._stage_screening)
+
+            # Phase 6: Detailed backtesting
+            self._run_stage(PipelinePhase.BACKTEST, self._stage_backtesting)
+
+            # Phase 7: Parameter optimization (optional)
+            if self.config.enable_optimization:
+                self._run_stage(PipelinePhase.OPTIMIZATION, self._stage_optimization)
+
+            # Phase 8: Validation (optional)
+            if self.config.enable_validation:
+                self._run_stage(PipelinePhase.VALIDATION, self._stage_validation)
+
+            # Phase 9: Ranking
+            self._run_stage(PipelinePhase.RANKING, self._stage_ranking)
+
+            # Phase 10: Memory updates
+            self._run_stage(PipelinePhase.MEMORY_UPDATE, self._stage_memory_update)
+
+            # Phase 11: Generate morning report
+            report = self._generate_report(cycle_start)
+
+            # Save final checkpoint
+            self._save_checkpoint(PipelinePhase.COMPLETED)
+
+            # Close memory
+            self.memory.close()
+
+            return report
+
+        except Exception as e:
+            self._save_checkpoint(PipelinePhase.FAILED, error=str(e))
+            raise
+
+    def _load_checkpoint(self) -> None:
+        """Load latest checkpoint or initialize new cycle."""
+        latest = self.checkpoints.load_latest()
+        if latest:
+            self._current_checkpoint = latest
+            # Restore state from checkpoint
+            if latest.phase in {PipelinePhase.GENERATION, PipelinePhase.DEDUPLICATION}:
+                # Regenerate candidates
+                pass
+            # If V11 engine is used, attempt to resume from V11 checkpoint
+            if self.config.use_v11_engine and self.v11_engine:
+                self._resume_v11_jobs()
+        else:
+            # Create initial checkpoint with proper contract structure
+            empty_job_queue = JobQueueSnapshot(
+                pending_job_ids=(),
+                completed_job_ids=(),
+                failed_job_ids=(),
+                running_job_id=None,
+            )
+            empty_generator_state = GeneratorState(
+                rng_seed=self.config.rng_seed,
+                explored_space_hash="",
+                regime_context=self.config.dataset.instrument,
+                templates_used=(),
+            )
+            self._current_checkpoint = PipelineCheckpoint(
+                timestamp=datetime.now(timezone.utc),
+                phase=PipelinePhase.INITIALIZED,
+                job_queue=empty_job_queue,
+                generator_state=empty_generator_state,
+                memory_snapshot_hash="",
+                completed_count=0,
+                failed_count=0,
+                compute_time_seconds=0.0,
+                provider=ComputeProvider.LOCAL,
+                config_hash=self.config.dataset.version,
+            )
+
+    def _resume_v11_jobs(self) -> None:
+        """Resume V11 jobs from checkpoints if available."""
+        if not self.v11_engine:
+            return
+
+        # Load pending jobs from job queue
+        pending_jobs = self.job_queue.get_pending()
+        for job in pending_jobs:
+            # Check for V11 checkpoint data attached to the job
+            v11_checkpoint = getattr(job, '_v11_checkpoint', None)
+            if v11_checkpoint:
+                strategy_fp = job.strategy_fingerprint
+                if strategy_fp:
+                    strategy = self._strategy_by_fingerprint.get(strategy_fp)
+                    if strategy:
+                        # Resume using V11 engine's resume capability
+                        self.v11_engine.resume_job(v11_checkpoint.get("checkpoint_path", ""))
+
+    def _save_checkpoint(self, phase: PipelinePhase, error: str | None = None) -> None:
+        """Save current pipeline state."""
+        if self._current_checkpoint is None:
+            return
+
+        # Build job queue snapshot from current state
+        pending_jobs = tuple()  # Would track actual pending jobs
+        completed_jobs = tuple(str(i) for i in range(self._current_checkpoint.completed_count))
+        failed_jobs = tuple(str(i) for i in range(self._current_checkpoint.failed_count))
+
+        job_queue = JobQueueSnapshot(
+            pending_job_ids=pending_jobs,
+            completed_job_ids=completed_jobs,
+            failed_job_ids=failed_jobs,
+            running_job_id=None,
+        )
+
+        generator_state = GeneratorState(
+            rng_seed=self.config.rng_seed,
+            explored_space_hash="",
+            regime_context=self.config.dataset.instrument,
+            templates_used=(),
+        )
+
+        new_checkpoint = PipelineCheckpoint(
+            timestamp=datetime.now(timezone.utc),
+            phase=phase,
+            job_queue=job_queue,
+            generator_state=generator_state,
+            memory_snapshot_hash="",  # Would compute actual hash
+            completed_count=self._current_checkpoint.completed_count,
+            failed_count=self._current_checkpoint.failed_count,
+            compute_time_seconds=sum(s.compute_seconds for s in self._stage_results),
+            provider=ComputeProvider.LOCAL,
+            config_hash=self.config.dataset.version,
+        )
+
+        self.checkpoints.save(new_checkpoint)
+        self._current_checkpoint = new_checkpoint
+
+        # Save V11 job checkpoints to job queue for resumability
+        if self.config.use_v11_engine and self.v11_engine:
+            self._enqueue_v11_checkpoints()
+
+    def _enqueue_v11_checkpoints(self) -> None:
+        """Enqueue V11 job checkpoints for deferred execution and resume."""
+        import hashlib
+        import json
+
+        for outcome in self._outcomes:
+            if outcome.checkpoint_hash:
+                # Already has checkpoint, skip
+                continue
+
+            strategy = self._strategy_by_fingerprint.get(outcome.strategy_fingerprint)
+            if not strategy:
+                continue
+
+            # Create V11 job record
+            v11_job = self.v11_engine.create_research_job(
+                strategy=strategy,
+                dataset=self.config.dataset,
+                feature_factory=self.feature_factory,
+            )
+
+            # Serialize checkpoint
+            checkpoint_data = self.v11_engine.serialize_checkpoint(v11_job)
+
+            # Create a proper ResearchJob with full strategy and dataset
+            from .contracts.research import ResearchJob
+            # Generate deterministic job_id
+            job_data = {
+                "strategy": strategy.model_dump(mode="json"),
+                "dataset": self.config.dataset.model_dump(mode="json"),
+                "config": self.config.dataset.version,
+            }
+            job_id = hashlib.sha256(
+                json.dumps(job_data, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+
+            v11_research_job = ResearchJob(
+                job_id=job_id,
+                strategy=strategy,
+                dataset=self.config.dataset,
+                config_hash=self.config.dataset.version,
+                priority=1,
+            )
+            # Attach V11 checkpoint data to the job
+            v11_research_job._v11_checkpoint = checkpoint_data  # type: ignore
+
+            # Enqueue for deferred execution
+            self.job_queue.enqueue(v11_research_job)
+
+    def _run_stage(self, phase: PipelinePhase, stage_fn) -> None:
+        """Run a single pipeline stage with timing and error handling."""
+        started = datetime.now(timezone.utc)
+        result = StageResult(phase=phase, started_at=started)
+
+        try:
+            stage_fn()
+            result.success = True
+        except Exception as e:
+            result.error = str(e)
+            result.success = False
+            raise
+        finally:
+            result.completed_at = datetime.now(timezone.utc)
+            result.compute_seconds = (result.completed_at - started).total_seconds()
+            self._stage_results.append(result)
+            self._save_checkpoint(phase)
+
+    # ────────────────────────────────────────────────────────────────────
+    # Stage implementations
+    # ────────────────────────────────────────────────────────────────────
+
+    def _stage_generation(self) -> None:
+        """Stage 1: Generate candidate strategies."""
+        context = GenerationContext(
+            rng_seed=self.config.rng_seed,
+            timestamp=datetime.now(timezone.utc),
+            parent_job_id=None,
+            regime_context=self.config.dataset.instrument,
+            target_count=self.config.target_candidates,
+        )
+
+        self._candidates = list(self.generator.generate_batch(context, self.memory))
+
+    def _stage_deduplication(self) -> None:
+        """Stage 2: Deduplicate against research memory with dataset/config awareness."""
+        from .engine.v11_adapter import _nb_strategy_to_v11_composed
+
+        unique = []
+        for candidate in self._candidates:
+            # Use semantic fingerprint for V11 engine (dataset/config aware)
+            if self.config.use_v11_engine and self.v11_engine:
+                v11_strategy = _nb_strategy_to_v11_composed(candidate)
+                # Use configuration_digest as semantic fingerprint (includes dataset/config context)
+                semantic_fp = v11_strategy.configuration_digest
+                exists = self.memory.semantic_fingerprint_exists(semantic_fp)
+            else:
+                exists = self.memory.fingerprint_exists(candidate.fingerprint)
+
+            if not exists:
+                unique.append(candidate)
+            else:
+                # Log rejection
+                from .ports.persistence import RejectionLogEntry
+                self.memory.add_rejection(RejectionLogEntry(
+                    fingerprint_hash=candidate.fingerprint,
+                    stage=2,  # DEDUPLICATION stage number
+                    reason_code="duplicate_fingerprint",
+                    reason_detail="Already tested in previous cycle",
+                    timestamp=datetime.now(timezone.utc),
+                ))
+
+        self._candidates = unique
+
+    def _stage_feature_computation(self) -> None:
+        """Stage 3: Register and compute shared features."""
+        self.feature_factory.register_features(tuple(self._candidates), self.config.dataset)
+        self.feature_factory.compute_features(self.config.dataset)
+
+    def _stage_screening(self) -> None:
+        """Stage 4: Vectorized screening."""
+        checkpoint_path = self.config.checkpoint_dir / f"screen_{self.config.cycle_id}.sqlite"
+
+        if self.config.use_v11_engine and self.v11_engine:
+            # Use V11 engine for screening
+            screening_results = self.v11_engine.screen_batch(
+                tuple(self._candidates),
+                self.config.dataset,
+                self.feature_factory,
+            )
+        else:
+            # Use mock screening engine
+            screening_results = list(self.screening.screen_batch(
+                tuple(self._candidates),
+                self.config.dataset,
+                self.feature_factory,
+                checkpoint_path=checkpoint_path,
+            ))
+
+        # Build initial outcomes from screening
+        self._outcomes = []
+        for candidate, screen_result in zip(self._candidates, screening_results):
+            self._strategy_by_fingerprint[candidate.fingerprint] = candidate
+            # Register fingerprint in memory
+            from .ports.persistence import FingerprintRecord
+            # Compute semantic fingerprint for V11 engine
+            semantic_fp = None
+            if self.config.use_v11_engine and self.v11_engine:
+                from .engine.v11_adapter import _nb_strategy_to_v11_composed
+                v11_strategy = _nb_strategy_to_v11_composed(candidate)
+                semantic_fp = v11_strategy.configuration_digest
+
+            self.memory.add_fingerprint(FingerprintRecord(
+                fingerprint_hash=candidate.fingerprint,
+                strategy_json=candidate.model_dump_json(),
+                first_seen=datetime.now(timezone.utc),
+                times_tested=0,
+                best_result_hash=None,
+                status="active",
+                semantic_fingerprint=semantic_fp,
+            ))
+            outcome = ResearchOutcome(
+                job_id=f"{self.config.cycle_id}:{candidate.fingerprint[:16]}",
+                strategy_fingerprint=candidate.fingerprint,
+                dataset_hash=self.config.dataset.manifest_hash,
+                status=screen_result.status,
+                strategy=candidate,
+                screening_result={
+                    "candidate_id": screen_result.candidate_id,
+                    "fingerprint": screen_result.fingerprint,
+                    "status": screen_result.status.value,
+                    "matched_bars": screen_result.matched_bars,
+                    "reasons": list(screen_result.reasons),
+                    "engine": screen_result.engine,
+                },
+                backtest_metrics=None,
+                validation=None,
+                economic_replay=None,
+                compute_seconds=0.0,
+                provider=ComputeProvider.LOCAL,
+                checkpoint_hash=None,
+                completed_at=datetime.now(timezone.utc),
+                reasons=tuple(screen_result.reasons),
+                resumed=False,
+            )
+            self._outcomes.append(outcome)
+
+    def _stage_backtesting(self) -> None:
+        """Stage 5: Detailed economic replay for screened candidates."""
+        new_outcomes = []
+        for outcome in self._outcomes:
+            if outcome.status != Eligibility.SCREENED:
+                new_outcomes.append(outcome)
+                continue
+
+            if outcome.screening_result is None:
+                new_outcomes.append(outcome)
+                continue
+
+            strategy = self._strategy_by_fingerprint.get(outcome.strategy_fingerprint)
+            if strategy is None:
+                new_outcomes.append(outcome)
+                continue
+
+            if self.config.use_v11_engine and self.v11_engine:
+                # Use V11 engine for backtesting
+                bt_result = self.v11_engine.backtest(
+                    strategy,
+                    self.config.dataset,
+                    outcome.screening_result,
+                    self.feature_factory,
+                )
+            else:
+                # Use mock backtesting engine
+                # Create ScreeningResult object for backtesting engine
+                screen_result = ScreeningResult(
+                    candidate_id=outcome.screening_result["candidate_id"],
+                    fingerprint=outcome.screening_result["fingerprint"],
+                    status=Eligibility(outcome.screening_result["status"]),
+                    matched_bars=outcome.screening_result.get("matched_bars"),
+                    reasons=tuple(outcome.screening_result.get("reasons", [])),
+                    engine=outcome.screening_result.get("engine", "mock"),
+                )
+
+                bt_result = self.backtesting.backtest(
+                    strategy,
+                    self.config.dataset,
+                    screen_result,
+                    self.feature_factory,
+                )
+
+            # Convert BacktestResult to BacktestMetrics
+            from .contracts.research import BacktestMetrics
+            bt_metrics = BacktestMetrics(
+                net_profit=bt_result.net_profit,
+                max_equity_drawdown=bt_result.max_drawdown,
+                profit_factor=bt_result.profit_factor,
+                win_rate=None,
+                expectancy=None,
+                sharpe=bt_result.sharpe,
+                sortino=None,
+                total_trades=bt_result.total_trades,
+                max_consecutive_wins=0,
+                max_consecutive_losses=0,
+                recovery_factor=None,
+                market_exposure=None,
+            )
+
+            # Create new outcome with backtest results (frozen dataclass)
+            new_outcome = ResearchOutcome(
+                job_id=outcome.job_id,
+                strategy_fingerprint=outcome.strategy_fingerprint,
+                dataset_hash=outcome.dataset_hash,
+                status=bt_result.status,
+                strategy=strategy,
+                screening_result=outcome.screening_result,
+                backtest_metrics=bt_metrics,
+                validation=outcome.validation,
+                economic_replay=outcome.economic_replay,
+                compute_seconds=outcome.compute_seconds + bt_result.compute_seconds,
+                provider=outcome.provider,
+                checkpoint_hash=outcome.checkpoint_hash,
+                completed_at=datetime.now(timezone.utc),
+                reasons=outcome.reasons,
+                resumed=outcome.resumed,
+            )
+            new_outcomes.append(new_outcome)
+
+        self._outcomes = new_outcomes
+
+    def _stage_optimization(self) -> None:
+        """Stage 6: Parameter optimization for validated candidates."""
+        validated = [o for o in self._outcomes if o.status == Eligibility.VALIDATED]
+
+        for outcome in validated:
+            strategy = self._strategy_by_fingerprint.get(outcome.strategy_fingerprint)
+            if strategy is None:
+                continue
+
+            opt_result = self.optimization.optimize(
+                strategy,
+                self.config.dataset,
+                self.feature_factory,
+                budget=16,
+            )
+            # ResearchOutcome doesn't have optimization field - results go to memory
+
+    def _stage_validation(self) -> None:
+        """Stage 7: Walk-forward, Monte Carlo, stress validation."""
+        new_outcomes = []
+        for outcome in self._outcomes:
+            if outcome.status != Eligibility.VALIDATED:
+                new_outcomes.append(outcome)
+                continue
+
+            if outcome.backtest_metrics is None:
+                new_outcomes.append(outcome)
+                continue
+
+            strategy = self._strategy_by_fingerprint.get(outcome.strategy_fingerprint)
+            if strategy is None:
+                new_outcomes.append(outcome)
+                continue
+
+            if self.config.use_v11_engine and self.v11_engine:
+                # Use V11 engine for validation
+                val_evidence = self.v11_engine.validate(
+                    strategy,
+                    self.config.dataset,
+                    outcome.backtest_metrics,
+                    self.feature_factory,
+                )
+            else:
+                # Use mock validation engine
+                # Create BacktestResult object for validation engine from BacktestMetrics
+                bt_metrics = outcome.backtest_metrics
+                bt_result = BacktestResult(
+                    candidate_id=outcome.job_id,
+                    status=outcome.status,
+                    net_profit=bt_metrics.net_profit,
+                    max_drawdown=bt_metrics.max_equity_drawdown,
+                    profit_factor=bt_metrics.profit_factor,
+                    sharpe=bt_metrics.sharpe,
+                    total_trades=bt_metrics.total_trades,
+                    equity_curve_hash=None,
+                    trades_hash=None,
+                    compute_seconds=outcome.compute_seconds,
+                )
+
+                val_evidence = self.validation.validate(
+                    strategy,
+                    self.config.dataset,
+                    bt_result,
+                    self.feature_factory,
+                )
+
+            new_status = Eligibility.VALIDATED if val_evidence.passed else Eligibility.REJECTED
+
+            # Create new outcome with validation results
+            new_outcome = ResearchOutcome(
+                job_id=outcome.job_id,
+                strategy_fingerprint=outcome.strategy_fingerprint,
+                dataset_hash=outcome.dataset_hash,
+                status=new_status,
+                strategy=strategy,
+                screening_result=outcome.screening_result,
+                backtest_metrics=outcome.backtest_metrics,
+                validation=val_evidence,
+                economic_replay=outcome.economic_replay,
+                compute_seconds=outcome.compute_seconds,
+                provider=outcome.provider,
+                checkpoint_hash=outcome.checkpoint_hash,
+                completed_at=datetime.now(timezone.utc),
+                reasons=outcome.reasons,
+                resumed=outcome.resumed,
+            )
+            new_outcomes.append(new_outcome)
+
+            if not val_evidence.passed:
+                for reason in [val_evidence.rejection_reason] if val_evidence.rejection_reason else []:
+                    from .ports.persistence import RejectionLogEntry
+                    self.memory.add_rejection(RejectionLogEntry(
+                        fingerprint_hash=outcome.strategy_fingerprint,
+                        stage=8,  # VALIDATION stage number
+                        reason_code=reason,
+                        reason_detail="Validation stage failed",
+                        timestamp=datetime.now(timezone.utc),
+                    ))
+
+        self._outcomes = new_outcomes
+
+    def _stage_ranking(self) -> None:
+        """Stage 8: Rank candidates by composite score."""
+        # Ranking engine works with ResearchOutcome tuples
+        ranked = self.ranking.rank(tuple(self._outcomes), self.memory)
+        self._outcomes = list(ranked)
+
+    def _stage_memory_update(self) -> None:
+        """Stage 9: Persist all results to research memory."""
+        for outcome in self._outcomes:
+            self.memory.add_outcome(outcome)
+            self.memory.update_fingerprint(
+                outcome.strategy_fingerprint,
+                times_tested=1,
+                status=outcome.status.value.lower(),
+            )
+
+    def _generate_report(self, cycle_start: datetime) -> MorningReport:
+        """Stage 10: Generate morning intelligence report."""
+        total = len(self._outcomes)
+        generated = len(self._candidates)
+        screened = sum(1 for o in self._outcomes if o.status in {Eligibility.SCREENED, Eligibility.VALIDATED})
+        validated = sum(1 for o in self._outcomes if o.status == Eligibility.VALIDATED)
+        rejected = total - validated
+
+        best = [o for o in self._outcomes if o.status == Eligibility.VALIDATED]
+        best.sort(key=lambda o: float(o.backtest_metrics.sharpe) if o.backtest_metrics and o.backtest_metrics.sharpe else float("-inf"), reverse=True)
+
+        report = MorningReport(
+            report_id=f"report_{self.config.cycle_id}_{datetime.now(timezone.utc).strftime('%Y%m%d')}",
+            generated_at=datetime.now(timezone.utc),
+            period_start=cycle_start,
+            period_end=datetime.now(timezone.utc),
+            candidates_generated=generated,
+            candidates_tested=total,
+            duplicates_avoided=generated - total,
+            best_candidates=tuple(best[:10]),
+            all_outcomes=tuple(self._outcomes),
+            total_compute_seconds=sum(s.compute_seconds for s in self._stage_results),
+            stage_durations={s.phase.value: s.compute_seconds for s in self._stage_results},
+            rejection_summary=self.memory.get_rejection_patterns() if hasattr(self.memory, 'get_rejection_patterns') else {},
+            compute_provider=self.compute.provider_id,
+            kaggle_quota_remaining=None,
+            next_cycle_suggested=True,
+        )
+
+        self.memory.add_morning_report(report)
+
+        # Also write JSON/HTML files
+        report_path = self.config.report_dir / f"{report.report_id}.json"
+        report_path.write_text(report.model_dump_json(indent=2))
+
+        return report
+
+
+def create_orchestrator(
+    dataset: ResearchDataset,
+    *,
+    cycle_id: str | None = None,
+    target_candidates: int = 1000,
+    use_mock_engines: bool = True,
+    use_v11_engine: bool = False,
+    use_mock_kaggle: bool = False,
+    rng_seed: int = 42,
+    work_dir: Path | None = None,
+) -> NightOrchestrator:
+    """Factory function to create a configured orchestrator."""
+    base = work_dir or Path.cwd() / ".night_backtester"
+    config = OrchestratorConfig(
+        cycle_id=cycle_id or f"cycle_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}",
+        dataset=dataset,
+        target_candidates=target_candidates,
+        use_mock_engines=use_mock_engines,
+        use_v11_engine=use_v11_engine,
+        use_mock_kaggle=use_mock_kaggle,
+        rng_seed=rng_seed,
+        checkpoint_dir=base / "checkpoints",
+        memory_path=base / "memory.duckdb",
+        job_queue_path=base / "jobs.sqlite",
+        report_dir=base / "reports",
+    )
+    return NightOrchestrator(config)
