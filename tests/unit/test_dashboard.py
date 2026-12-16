@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import socket
 import sys
@@ -245,6 +246,13 @@ def test_loopback_http_requires_scope_credentials_and_rejects_mutations(
             return client
 
         monkeypatch.setattr(socket, "create_connection", local_connection)
+
+        def connect_local(connection: http.client.HTTPConnection) -> None:
+            connection.sock = connection._create_connection(
+                (connection.host, connection.port), connection.timeout, connection.source_address
+            )
+
+        monkeypatch.setattr(http.client.HTTPConnection, "connect", connect_local)
     worker = Thread(target=server.serve_forever, daemon=True)
     worker.start()
     root = f"http://127.0.0.1:{server.server_port}"

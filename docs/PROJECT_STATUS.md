@@ -724,3 +724,10 @@ passed 42 tests on Windows, and the socket-pair handler path also passed a
 local simulated-platform check. Ruff and strict mypy passed. This follow-up
 changes `tests/unit/test_dashboard.py` and this status entry; hosted proof of
 the updated Linux path remains pending at this commit.
+
+Run 49893649956 passed Windows but the Linux socket-pair test failed because
+the standard HTTP client applies a TCP-only socket option. The test adapter
+now connects the socket pair without that TCP option while retaining the same
+HTTP parser and assertions. The Windows focused selection again passed 42
+tests; the simulated socket-pair path passed locally. Ruff passed. Hosted
+Linux verification is pending at this follow-up commit.
