@@ -714,3 +714,13 @@ format/lint, strict mypy and the import-boundary checker passed. These are
 local checks, not installed-wheel or hosted evidence for this commit. The
 draft PR records the pushed commit and any subsequent hosted checks. The
 next gate remains independent review, with no live controls or merge.
+
+Hosted run 49892612522 passed Windows but failed Linux with 468 tests passing
+and one failing: its isolated network namespace has loopback disabled. The
+HTTP test now exercises the same parser, authentication, paths and methods
+over an AF_UNIX socket pair on Linux; Windows retains the TCP loopback test.
+No namespace or firewall control changed. The updated focused selection
+passed 42 tests on Windows, and the socket-pair handler path also passed a
+local simulated-platform check. Ruff and strict mypy passed. This follow-up
+changes `tests/unit/test_dashboard.py` and this status entry; hosted proof of
+the updated Linux path remains pending at this commit.

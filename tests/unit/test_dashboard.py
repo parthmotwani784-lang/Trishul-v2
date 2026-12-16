@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import json
+import socket
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Thread
@@ -217,12 +219,32 @@ def test_html_escapes_source_content_and_renders_all_read_only_panels() -> None:
     assert "Read-only monitoring" in html
 
 
-def test_loopback_http_requires_scope_credentials_and_rejects_mutations() -> None:
+def test_loopback_http_requires_scope_credentials_and_rejects_mutations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     principal = Principal(
         "viewer", frozenset({"overview", "accounts"}), frozenset({"synthetic-alpha"})
     )
     credentials = CredentialStore({"viewer": ("synthetic-secret-1234", principal)})
     server = make_server(DashboardService(SyntheticSource()), credentials)
+    if sys.platform == "linux":
+        # The acceptance namespace can have loopback down. Keep the real HTTP
+        # parser and handler under test using an AF_UNIX socket pair instead.
+        def local_connection(
+            address: object, timeout: object = None, *args: object
+        ) -> socket.socket:
+            client, peer = socket.socketpair()
+
+            def handle() -> None:
+                try:
+                    server.RequestHandlerClass(peer, ("127.0.0.1", 0), server)
+                finally:
+                    peer.close()
+
+            Thread(target=handle, daemon=True).start()
+            return client
+
+        monkeypatch.setattr(socket, "create_connection", local_connection)
     worker = Thread(target=server.serve_forever, daemon=True)
     worker.start()
     root = f"http://127.0.0.1:{server.server_port}"
