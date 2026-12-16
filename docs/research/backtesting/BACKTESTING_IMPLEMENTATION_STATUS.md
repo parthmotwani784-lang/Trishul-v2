@@ -79,3 +79,15 @@ V5 runtime code remains a historical research artifact and is **superseded** for
 | Components | Functional bounded trend, momentum return, volatility range, UTC session and higher-timeframe mean; existing AND/OR/NOT; causal aligned completed bars. | Tick construction, multi-timeframe aggregation, holiday/DST sessions, regime/market-structure breadth and accepted contracts. |
 
 See [V7 review](V7_REVIEW.md), [financial evidence](V7_FINANCIAL_EVIDENCE.md), [parity/components](V7_PARITY_AND_COMPONENTS.md), [workflow diagrams](V7_WORKFLOW_AND_FAILURE_PATHS.md) and [test record](V7_TEST_RESULTS.md). V5 and V6 reports remain historical evidence; V7 is the current synthetic research behavior. A24 remains owner-approved direction, not a production integration authorization.
+
+## V8 independent continuation
+
+| Capability | Current synthetic implementation | Remaining gate |
+| --- | --- | --- |
+| Feature factory | Shared registered/cached incremental Decimal streams; 36 named indicator, price action, structure and UTC functions; warm-up and volume provenance; M1/M5/M15/H1 tick aggregation. | Independent reference vectors for each indicator, venue calendars, bounded tick burst capacity and authenticated source. |
+| Runtime safety | Original source timestamp freshness, retained terminal intent history with saturation quarantine, protective observation during quarantine without capacity release. | Durable authenticated broker evidence and recovery; accepted Guardian and F1/F2 integration. |
+| Multi-timeframe | Explicit completed higher streams merged by availability into the historical simulator bridge; shared runtime semantics. | Production feed sequence and stronger missing-window/calendar handling. |
+| Screening and VISHNU | Exact marked/drawdown/liability thresholds; lazy bounded feature combinations, filters and protective-level proposals. | Strategy-specific risk authority integration, accepted rule catalog and wider semantic validation. |
+| Validation | Actual simulator walk-forward, complete-trade block bootstrap, parameter sensitivity and spread stress; holdout partition denied. | Secure holdout isolation, independent acceptance criteria and execution calibration. |
+
+See [V8 review](V8_REVIEW.md), [feature semantics](V8_FEATURE_FACTORY.md) and [evidence/test record](V8_EVIDENCE_AND_TESTS.md). V8 is a local experimental continuation. No official phase promotion or deployment is authorized.

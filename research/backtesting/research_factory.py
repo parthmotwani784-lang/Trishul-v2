@@ -47,6 +47,8 @@ class Bar(Boundary):
     high: Decimal
     low: Decimal
     close: Decimal
+    volume: Decimal | None = None
+    volume_kind: Literal["real", "tick"] | None = None
 
     @model_validator(mode="after")
     def valid(self):
@@ -58,6 +60,8 @@ class Bar(Boundary):
                 x.is_finite() and x > 0 for x in (self.open, self.high, self.low, self.close)
             )
             or not self.low <= min(self.open, self.close) <= max(self.open, self.close) <= self.high
+            or (self.volume is None) != (self.volume_kind is None)
+            or (self.volume is not None and (not self.volume.is_finite() or self.volume < 0))
         ):
             raise ValueError("invalid bar")
         return self
@@ -84,10 +88,16 @@ class ParquetResearchView:
         parquet = pq.ParquetFile(self.path)
         if parquet.metadata.num_rows > self.max_rows:
             raise ValueError("synthetic fixture exceeds row bound")
+        names = set(parquet.schema_arrow.names)
+        if ("volume" in names) != ("volume_kind" in names):
+            raise ValueError("volume provenance columns must be paired")
+        columns = ["event_at", "available_at", "open", "high", "low", "close"]
+        if "volume" in names:
+            columns.extend(("volume", "volume_kind"))
         last = None
         for batch in parquet.iter_batches(
             batch_size=batch_size,
-            columns=["event_at", "available_at", "open", "high", "low", "close"],
+            columns=columns,
         ):
             selected = []
             for row in batch.to_pylist():

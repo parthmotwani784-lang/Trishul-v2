@@ -16,15 +16,37 @@ from time import perf_counter_ns
 from typing import Literal
 
 from research_factory import Bar
+from shared_features import FeatureSpec, SharedFeatureFactory
 from strategy_v5 import Approval, FeatureStream, digest
 
-Kind = Literal["entry", "exit", "indicator", "trend", "momentum", "volatility",
-               "price_action", "market_structure", "regime", "session", "risk"]
+Kind = Literal[
+    "entry",
+    "exit",
+    "indicator",
+    "trend",
+    "momentum",
+    "volatility",
+    "price_action",
+    "market_structure",
+    "regime",
+    "session",
+    "risk",
+]
 FeedbackKind = Literal[
-    "signal_accepted", "signal_rejected", "order_authorized", "order_rejected",
-    "order_submitted", "partial_fill", "complete_fill", "cancellation",
-    "signal_expired", "order_expired", "stop_loss_execution", "take_profit_execution",
-    "external_position_closure", "reconciliation_mismatch",
+    "signal_accepted",
+    "signal_rejected",
+    "order_authorized",
+    "order_rejected",
+    "order_submitted",
+    "partial_fill",
+    "complete_fill",
+    "cancellation",
+    "signal_expired",
+    "order_expired",
+    "stop_loss_execution",
+    "take_profit_execution",
+    "external_position_closure",
+    "reconciliation_mismatch",
 ]
 
 
@@ -38,32 +60,63 @@ class Component:
     source_timeframe: str | None = None
     session_start: time | None = None
     session_end: time | None = None
+    feature: FeatureSpec | None = None
 
     def __post_init__(self):
         supported = {
-            ("indicator", "close_above_mean"), ("indicator", "close_below_mean"),
-            ("price_action", "bullish_bar"), ("price_action", "bearish_bar"),
-            ("momentum", "up_close"), ("momentum", "down_close"),
-            ("momentum", "return_above"), ("trend", "mean_rising"),
-            ("volatility", "range_below"), ("session", "utc_session"),
+            ("indicator", "close_above_mean"),
+            ("indicator", "close_below_mean"),
+            ("price_action", "bullish_bar"),
+            ("price_action", "bearish_bar"),
+            ("momentum", "up_close"),
+            ("momentum", "down_close"),
+            ("momentum", "return_above"),
+            ("trend", "mean_rising"),
+            ("volatility", "range_below"),
+            ("session", "utc_session"),
             ("indicator", "higher_mean_above"),
+            ("indicator", "feature_above"),
+            ("indicator", "feature_below"),
+            ("trend", "feature_above"),
+            ("trend", "feature_below"),
+            ("momentum", "feature_above"),
+            ("momentum", "feature_below"),
+            ("volatility", "feature_above"),
+            ("volatility", "feature_below"),
+            ("regime", "feature_above"),
+            ("regime", "feature_below"),
+            ("price_action", "feature_above"),
+            ("price_action", "feature_below"),
+            ("market_structure", "feature_above"),
+            ("market_structure", "feature_below"),
+            ("session", "feature_above"),
+            ("session", "feature_below"),
         }
         if not self.key or (self.category, self.operation) not in supported:
             raise ValueError("component is declared but not implemented")
-        if not 2 <= self.period <= 64 or not self.threshold.is_finite() or self.threshold < 0:
+        if (
+            not 2 <= self.period <= 64
+            or not self.threshold.is_finite()
+            or (not self.operation.startswith("feature_") and self.threshold < 0)
+        ):
             raise ValueError("invalid component parameters")
+        if self.operation.startswith("feature_") != (self.feature is not None):
+            raise ValueError("feature specification required only for feature predicates")
         if self.operation in {"return_above", "range_below"} and self.threshold <= 0:
             raise ValueError("positive component threshold required")
         if self.operation == "higher_mean_above":
             if self.source_timeframe is None:
                 raise ValueError("higher timeframe source required")
-        elif self.source_timeframe is not None:
+        elif self.source_timeframe is not None and not self.operation.startswith("feature_"):
             raise ValueError("unexpected component source timeframe")
         if self.operation == "utc_session":
-            if (self.session_start is None or self.session_end is None or
-                    self.session_start.tzinfo is not None or
-                    self.session_end.tzinfo is not None or
-                    self.session_start >= self.session_end):
+            if (
+                self.session_start is None
+                or self.session_end is None
+                or self.session_start.tzinfo is not None
+                or self.session_end.tzinfo is not None
+                or self.session_start >= self.session_end
+            ):
                 raise ValueError("bounded same-day UTC session required")
         elif self.session_start is not None or self.session_end is not None:
             raise ValueError("unexpected session parameters")
@@ -99,8 +152,10 @@ class Expr:
         return any(child.evaluate(values) for child in self.children)
 
     def keys(self) -> tuple[str, ...]:
-        return (self.key,) if self.op == "leaf" else tuple(
-            key for child in self.children for key in child.keys()
+        return (
+            (self.key,)
+            if self.op == "leaf"
+            else tuple(key for child in self.children for key in child.keys())
         )
 
 
@@ -108,8 +163,14 @@ def leaf(key: str) -> Expr:
     return Expr("leaf", key=key)
 
 
-def executable_combinations(*, name: str, instrument: str, timeframe: str,
-                            variants: tuple[tuple[Component, ...], ...], limit: int = 16):
+def executable_combinations(
+    *,
+    name: str,
+    instrument: str,
+    timeframe: str,
+    variants: tuple[tuple[Component, ...], ...],
+    limit: int = 16,
+):
     """Bounded Vishnu-facing generator from explicitly supported components."""
     if not 1 <= limit <= 64 or len(variants) > limit:
         raise ValueError("candidate search bound exceeded")
@@ -124,10 +185,80 @@ def executable_combinations(*, name: str, instrument: str, timeframe: str,
         sell = below
         if "down_close" in keys:
             sell = Expr("or", (below, Expr("not", (leaf(keys["down_close"]),))))
-        yield ComposedStrategy(name, index + 1, instrument, timeframe,
-                               tuple(sorted(components, key=lambda c: c.key)),
-                               buy, sell, below, above, Decimal(10), Decimal(20),
-                               Decimal("0.1"), "synthetic_supported_components")
+        yield ComposedStrategy(
+            name,
+            index + 1,
+            instrument,
+            timeframe,
+            tuple(sorted(components, key=lambda c: c.key)),
+            buy,
+            sell,
+            below,
+            above,
+            Decimal(10),
+            Decimal(20),
+            Decimal("0.1"),
+            "synthetic_supported_components",
+        )
+
+
+def feature_combinations(
+    *,
+    name: str,
+    instrument: str,
+    timeframe: str,
+    specifications: tuple[FeatureSpec, ...],
+    thresholds: tuple[Decimal, ...],
+    filters: tuple[Component, ...] = (),
+    limit: int = 16,
+    stop_distance: Decimal = Decimal(10),
+    take_distance: Decimal = Decimal(20),
+    quantity: Decimal = Decimal("0.1"),
+):
+    """Lazy, bounded Vishnu proposals from executable shared features."""
+    if (
+        not 1 <= limit <= 64
+        or len(specifications) != len(thresholds)
+        or not 1 <= len(specifications) <= limit
+        or len(filters) > 4
+        or any(not threshold.is_finite() for threshold in thresholds)
+    ):
+        raise ValueError("bounded compatible feature proposals required")
+    for index, (spec, threshold) in enumerate(zip(specifications, thresholds, strict=True), 1):
+        above = Component(
+            f"entry_above_{index}", "indicator", "feature_above", threshold=threshold, feature=spec
+        )
+        below = Component(
+            f"entry_below_{index}", "indicator", "feature_below", threshold=threshold, feature=spec
+        )
+        if any(
+            item.source_timeframe is not None
+            and timeframe_minutes(item.source_timeframe) <= timeframe_minutes(timeframe)
+            for item in filters
+        ):
+            raise ValueError("incompatible filter timeframe")
+        components = tuple(sorted((above, below, *filters), key=lambda item: item.key))
+        condition = leaf(filters[0].key) if filters else None
+        buy = Expr("and", (leaf(above.key), condition)) if condition else leaf(above.key)
+        sell = Expr("and", (leaf(below.key), condition)) if condition else leaf(below.key)
+        for item in filters[1:]:
+            buy = Expr("and", (buy, leaf(item.key)))
+            sell = Expr("and", (sell, leaf(item.key)))
+        yield ComposedStrategy(
+            name,
+            index,
+            instrument,
+            timeframe,
+            components,
+            buy,
+            sell,
+            leaf(below.key),
+            leaf(above.key),
+            stop_distance,
+            take_distance,
+            quantity,
+            "synthetic_shared_feature_v8",
+        )
 
 
 @dataclass(frozen=True)
@@ -147,7 +278,10 @@ class ComposedStrategy:
     provenance: str
 
     def __post_init__(self):
-        if not all((self.name, self.instrument, self.timeframe, self.provenance)) or self.version < 1:
+        if (
+            not all((self.name, self.instrument, self.timeframe, self.provenance))
+            or self.version < 1
+        ):
             raise ValueError("strategy identity required")
         keys = tuple(c.key for c in self.components)
         if not keys or len(keys) != len(set(keys)) or keys != tuple(sorted(keys)):
@@ -161,8 +295,10 @@ class ComposedStrategy:
                 source_minutes = timeframe_minutes(component.source_timeframe)
                 if source_minutes <= primary_minutes or source_minutes % primary_minutes:
                     raise ValueError("higher timeframe must be an aligned multiple")
-        if any(not v.is_finite() or v <= 0 for v in
-               (self.stop_distance, self.take_distance, self.quantity)):
+        if any(
+            not v.is_finite() or v <= 0
+            for v in (self.stop_distance, self.take_distance, self.quantity)
+        ):
             raise ValueError("positive finite proposals required")
 
     @property
@@ -224,18 +360,42 @@ class ExecutionFeedback:
     order_expires_at: datetime | None = None
 
     def __post_init__(self):
-        allowed = {"signal_accepted", "signal_rejected", "order_authorized",
-                   "order_rejected", "order_submitted", "partial_fill", "complete_fill",
-                   "cancellation", "signal_expired", "order_expired", "stop_loss_execution",
-                   "take_profit_execution", "external_position_closure",
-                   "reconciliation_mismatch"}
-        if self.kind not in allowed or not self.event_id or self.sequence < 1 or not self.account or not self.strategy_id:
+        allowed = {
+            "signal_accepted",
+            "signal_rejected",
+            "order_authorized",
+            "order_rejected",
+            "order_submitted",
+            "partial_fill",
+            "complete_fill",
+            "cancellation",
+            "signal_expired",
+            "order_expired",
+            "stop_loss_execution",
+            "take_profit_execution",
+            "external_position_closure",
+            "reconciliation_mismatch",
+        }
+        if (
+            self.kind not in allowed
+            or not self.event_id
+            or self.sequence < 1
+            or not self.account
+            or not self.strategy_id
+        ):
             raise ValueError("feedback identity required")
-        if (not isinstance(self.cumulative_fill, Fraction) or self.cumulative_fill < 0 or
-                (self.position_after is not None and not isinstance(self.position_after, Fraction)) or
-                (self.authorized_quantity is not None and
-                 (not isinstance(self.authorized_quantity, Fraction) or
-                  self.authorized_quantity <= 0))):
+        if (
+            not isinstance(self.cumulative_fill, Fraction)
+            or self.cumulative_fill < 0
+            or (self.position_after is not None and not isinstance(self.position_after, Fraction))
+            or (
+                self.authorized_quantity is not None
+                and (
+                    not isinstance(self.authorized_quantity, Fraction)
+                    or self.authorized_quantity <= 0
+                )
+            )
+        ):
             raise ValueError("exact feedback quantity required")
         if self.order_expires_at is not None and self.order_expires_at.utcoffset() != timedelta(0):
             raise ValueError("UTC order expiry required")
@@ -261,22 +421,37 @@ class AccountState:
     terminal_kind: str | None = None
     terminal_fill: Fraction = Fraction(0)
     terminal_authorized: Fraction = Fraction(0)
+    terminal_history: OrderedDict[str, tuple[str, Fraction, Fraction]] = field(
+        default_factory=OrderedDict
+    )
+    protective_observation: Fraction | None = None
 
 
 class Runtime:
     """Single-worker synthetic evaluator; feedback is never silently queued or dropped."""
 
-    def __init__(self, strategies: tuple[ComposedStrategy, ...], approvals: tuple[Approval, ...],
-                 accounts: tuple[str, ...], *, signal_retention: int = 64,
-                 dedup_retention: int = 64, queue_capacity: int = 32,
-                 max_event_age: timedelta = timedelta(minutes=2),
-                 audit: Callable[[object], None] | None = None):
-        if (not 1 <= signal_retention <= 4096 or
-                not 1 <= dedup_retention <= 4096 or
-                not 1 <= queue_capacity <= 1024 or
-                not 1 <= len(strategies) <= 128 or
-                not 1 <= len(accounts) <= 128 or
-                max_event_age <= timedelta(0)):
+    def __init__(
+        self,
+        strategies: tuple[ComposedStrategy, ...],
+        approvals: tuple[Approval, ...],
+        accounts: tuple[str, ...],
+        *,
+        signal_retention: int = 64,
+        dedup_retention: int = 64,
+        queue_capacity: int = 32,
+        max_event_age: timedelta = timedelta(minutes=2),
+        max_source_age: timedelta | None = None,
+        audit: Callable[[object], None] | None = None,
+    ):
+        if (
+            not 1 <= signal_retention <= 4096
+            or not 1 <= dedup_retention <= 4096
+            or not 1 <= queue_capacity <= 1024
+            or not 1 <= len(strategies) <= 128
+            or not 1 <= len(accounts) <= 128
+            or max_event_age <= timedelta(0)
+            or (max_source_age is not None and max_source_age <= timedelta(0))
+        ):
             raise ValueError("bounded positive runtime configuration required")
         records = {a.strategy_id: a for a in approvals}
         if len(records) != len(approvals) or len(set(accounts)) != len(accounts):
@@ -292,10 +467,23 @@ class Runtime:
         self.allowed_scopes = {(s.instrument, s.timeframe) for s in strategies}
         self.allowed_scopes.update(
             (s.instrument, c.source_timeframe)
-            for s in strategies for c in s.components if c.source_timeframe is not None
+            for s in strategies
+            for c in s.components
+            if c.source_timeframe is not None
         )
-        self.states = {(sid, account): AccountState() for sid in self.strategies for account in accounts}
+        self.states = {
+            (sid, account): AccountState() for sid in self.strategies for account in accounts
+        }
         self.features: dict[tuple[str, str, int], FeatureStream] = {}
+        self.feature_factory = SharedFeatureFactory()
+        for strategy in strategies:
+            for component in strategy.components:
+                if component.feature is not None:
+                    self.feature_factory.register(
+                        strategy.instrument,
+                        component.source_timeframe or strategy.timeframe,
+                        component.feature,
+                    )
         self.previous_close: dict[tuple[str, str], Decimal] = {}
         self.previous_means: dict[tuple[str, str, int], Decimal | None] = {}
         self.last_market: dict[tuple[str, str], BarEvent] = {}
@@ -305,6 +493,7 @@ class Runtime:
         self.queue_capacity = queue_capacity
         self.dedup_retention = dedup_retention
         self.max_event_age = max_event_age
+        self.max_source_age = max_source_age or max_event_age
         self.audit = audit or (lambda _: None)
 
     def enqueue(self, event: BarEvent):
@@ -330,9 +519,13 @@ class Runtime:
         values = {}
         for component in strategy.components:
             if component.operation == "close_above_mean":
-                values[component.key] = event.bar.close > means[component.period] + component.threshold
+                values[component.key] = (
+                    event.bar.close > means[component.period] + component.threshold
+                )
             elif component.operation == "close_below_mean":
-                values[component.key] = event.bar.close < means[component.period] - component.threshold
+                values[component.key] = (
+                    event.bar.close < means[component.period] - component.threshold
+                )
             elif component.operation == "bullish_bar":
                 values[component.key] = event.bar.close > event.bar.open
             elif component.operation == "bearish_bar":
@@ -343,8 +536,8 @@ class Runtime:
                 values[component.key] = previous is not None and event.bar.close < previous
             elif component.operation == "return_above":
                 values[component.key] = (
-                    previous is not None and
-                    (event.bar.close - previous) / previous > component.threshold
+                    previous is not None
+                    and (event.bar.close - previous) / previous > component.threshold
                 )
             elif component.operation == "mean_rising":
                 earlier = self.previous_means.get((*key, component.period))
@@ -354,13 +547,26 @@ class Runtime:
             elif component.operation == "utc_session":
                 values[component.key] = (
                     component.session_start <= event.bar.event_at.time() < component.session_end
-                    and component.session_start <= event.bar.available_at.time()
+                    and component.session_start
+                    <= event.bar.available_at.time()
                     < component.session_end
                 )
             elif component.operation == "higher_mean_above":
-                higher = self.features[(event.instrument, component.source_timeframe,
-                                        component.period)].mean
+                higher = self.features[
+                    (event.instrument, component.source_timeframe, component.period)
+                ].mean
                 values[component.key] = event.bar.close > higher + component.threshold
+            elif component.operation.startswith("feature_"):
+                value = self.feature_factory.value(
+                    event.instrument,
+                    component.source_timeframe or event.timeframe,
+                    component.feature,
+                )
+                values[component.key] = (
+                    value > component.threshold
+                    if component.operation == "feature_above"
+                    else value < component.threshold
+                )
         return values
 
     def on_market(self, event: BarEvent, *, now: datetime) -> tuple[AccountSignal, ...]:
@@ -393,60 +599,105 @@ class Runtime:
                 self.market_blocked.add(scope)
                 raise ValueError("missing market sequence")
             if (event.bar.available_at, event.bar.event_at) <= (
-                prior.bar.available_at, prior.bar.event_at
+                prior.bar.available_at,
+                prior.bar.event_at,
             ):
                 self.market_blocked.add(scope)
                 raise ValueError("out-of-order market availability")
-        if (not event.complete or event.bar.available_at < event.bar.event_at or
-                now < event.bar.available_at or now - event.bar.available_at > self.max_event_age):
+        if (
+            not event.complete
+            or event.bar.available_at < event.bar.event_at
+            or now < event.bar.available_at
+            or now - event.bar.available_at > self.max_event_age
+            or now - event.bar.event_at > self.max_source_age
+        ):
             self.market_blocked.add(scope)
             raise ValueError("incomplete, future or stale market event")
         if scope in self.market_blocked:
             raise ValueError("feed blocked; explicit recovery required")
         ingested = now
-        mean_ops = {"close_above_mean", "close_below_mean", "mean_rising",
-                    "higher_mean_above"}
-        required = {c.period for strategy, record in self.strategies.values()
-                    if record.deployment != "suspended"
-                    for c in strategy.components
-                    if (strategy.instrument, c.source_timeframe or strategy.timeframe) == scope
-                    and c.operation in mean_ops}
+        mean_ops = {"close_above_mean", "close_below_mean", "mean_rising", "higher_mean_above"}
+        required = {
+            c.period
+            for strategy, record in self.strategies.values()
+            if record.deployment != "suspended"
+            for c in strategy.components
+            if (strategy.instrument, c.source_timeframe or strategy.timeframe) == scope
+            and c.operation in mean_ops
+        }
         means = {}
+        self.feature_factory.update(event.instrument, event.timeframe, event.bar)
         for period in required:
             stream = self.features.setdefault((*scope, period), FeatureStream(period))
             self.previous_means[(*scope, period)] = stream.mean
             means[period] = stream.update(event.bar)
         output = []
         for sid, (strategy, record) in self.strategies.items():
-            if record.deployment == "suspended" or (strategy.instrument, strategy.timeframe) != scope:
+            if (
+                record.deployment == "suspended"
+                or (strategy.instrument, strategy.timeframe) != scope
+            ):
                 continue
-            if any(means[c.period] is None for c in strategy.components
-                   if c.operation in mean_ops and c.source_timeframe is None):
+            if any(
+                means[c.period] is None
+                for c in strategy.components
+                if c.operation in mean_ops and c.source_timeframe is None
+            ):
                 continue
-            if any(c.operation == "mean_rising" and
-                   self.previous_means.get((*scope, c.period)) is None
-                   for c in strategy.components):
+            if any(
+                c.operation == "mean_rising" and self.previous_means.get((*scope, c.period)) is None
+                for c in strategy.components
+            ):
                 continue
-            if any(c.operation in {"up_close", "down_close", "return_above"}
-                   for c in strategy.components) and scope not in self.previous_close:
+            if (
+                any(
+                    c.operation in {"up_close", "down_close", "return_above"}
+                    for c in strategy.components
+                )
+                and scope not in self.previous_close
+            ):
+                continue
+            if any(
+                c.feature is not None
+                and c.source_timeframe is None
+                and self.feature_factory.value(event.instrument, event.timeframe, c.feature) is None
+                for c in strategy.components
+            ):
                 continue
             higher_evidence = {}
             missing_higher = False
             for component in strategy.components:
-                if component.operation != "higher_mean_above":
+                if component.source_timeframe is None:
                     continue
                 higher_scope = (event.instrument, component.source_timeframe)
-                stream = self.features.get((*higher_scope, component.period))
+                stream = (
+                    self.features.get((*higher_scope, component.period))
+                    if component.operation == "higher_mean_above"
+                    else None
+                )
                 source_event = self.last_market.get(higher_scope)
-                if (stream is None or stream.mean is None or source_event is None or
-                        higher_scope in self.market_blocked or
-                        source_event.bar.available_at > event.bar.available_at or
-                        event.bar.available_at - source_event.bar.available_at >=
-                        timedelta(minutes=timeframe_minutes(component.source_timeframe))):
+                feature_value = (
+                    stream.mean
+                    if stream is not None
+                    else self.feature_factory.value(
+                        event.instrument, component.source_timeframe, component.feature
+                    )
+                    if component.feature is not None
+                    else None
+                )
+                if (
+                    feature_value is None
+                    or source_event is None
+                    or higher_scope in self.market_blocked
+                    or source_event.bar.available_at > event.bar.available_at
+                    or event.bar.available_at - source_event.bar.available_at
+                    >= timedelta(minutes=timeframe_minutes(component.source_timeframe))
+                ):
                     missing_higher = True
                     break
                 higher_evidence[component.key] = (
-                    source_event.sequence, str(stream.mean),
+                    source_event.sequence,
+                    str(feature_value),
                     source_event.bar.available_at.isoformat(),
                 )
             if missing_higher:
@@ -457,9 +708,15 @@ class Runtime:
             if buy and sell:
                 continue  # conflicting entry evidence is not a trade
             desired = "buy" if buy else "sell" if sell else "flat"
-            feature_id = digest((scope, event.sequence, values,
-                                 {p: str(means[p]) for p in sorted(means)},
-                                 higher_evidence))
+            feature_id = digest(
+                (
+                    scope,
+                    event.sequence,
+                    values,
+                    {p: str(means[p]) for p in sorted(means)},
+                    higher_evidence,
+                )
+            )
             for (owner, account), state in self.states.items():
                 if owner != sid or state.quarantined:
                     continue
@@ -477,15 +734,35 @@ class Runtime:
                 if action is None:
                     continue
                 quantity = abs(actual) if action == "close" else Fraction(strategy.quantity)
-                stop = event.bar.close - strategy.stop_distance if action == "buy" else (
-                    event.bar.close + strategy.stop_distance if action == "sell" else None)
-                take = event.bar.close + strategy.take_distance if action == "buy" else (
-                    event.bar.close - strategy.take_distance if action == "sell" else None)
+                stop = (
+                    event.bar.close - strategy.stop_distance
+                    if action == "buy"
+                    else (event.bar.close + strategy.stop_distance if action == "sell" else None)
+                )
+                take = (
+                    event.bar.close + strategy.take_distance
+                    if action == "buy"
+                    else (event.bar.close - strategy.take_distance if action == "sell" else None)
+                )
                 signal = AccountSignal(
-                    digest((sid, account, event.sequence, action)), sid, strategy.version,
-                    account, event.instrument, action, event.sequence, event.bar.event_at,
-                    event.bar.available_at, ingested, perf_counter_ns(), now,
-                    now + self.max_event_age, event.bar.close, quantity, stop, take, feature_id,
+                    digest((sid, account, event.sequence, action)),
+                    sid,
+                    strategy.version,
+                    account,
+                    event.instrument,
+                    action,
+                    event.sequence,
+                    event.bar.event_at,
+                    event.bar.available_at,
+                    ingested,
+                    perf_counter_ns(),
+                    now,
+                    now + self.max_event_age,
+                    event.bar.close,
+                    quantity,
+                    stop,
+                    take,
+                    feature_id,
                 )
                 if record.deployment == "active":
                     self.audit(signal)
@@ -510,9 +787,10 @@ class Runtime:
         if feedback.sequence != state.feedback_sequence + 1:
             state.quarantined = True
             raise ValueError("feedback sequence gap or old replay")
-        if state.terminal_intent is not None and feedback.intent_id == state.terminal_intent:
-            if (feedback.kind == state.terminal_kind and
-                    feedback.cumulative_fill == state.terminal_fill):
+        terminal = state.terminal_history.get(feedback.intent_id)
+        if terminal is not None:
+            terminal_kind, terminal_fill, terminal_authorized = terminal
+            if feedback.kind == terminal_kind and feedback.cumulative_fill == terminal_fill:
                 state.feedback_sequence = feedback.sequence
                 state.recent_feedback[feedback.event_id] = feedback
                 while len(state.recent_feedback) > self.dedup_retention:
@@ -524,13 +802,20 @@ class Runtime:
                     raise
                 return
             state.quarantined = True
-            state.authorized = max(state.authorized, state.terminal_authorized)
-            state.pending = max(state.pending, state.terminal_authorized)
+            state.authorized = max(state.authorized, terminal_authorized)
+            state.pending = max(state.pending, terminal_authorized)
             raise ValueError("contradictory terminal or late fill requires reconciliation")
-        protective = feedback.kind in {"stop_loss_execution", "take_profit_execution",
-                                        "external_position_closure", "reconciliation_mismatch"}
+        protective = feedback.kind in {
+            "stop_loss_execution",
+            "take_profit_execution",
+            "external_position_closure",
+            "reconciliation_mismatch",
+        }
         can_reduce_uncertainty = protective or feedback.kind in {
-            "partial_fill", "complete_fill", "cancellation", "order_expired"
+            "partial_fill",
+            "complete_fill",
+            "cancellation",
+            "order_expired",
         }
         if state.quarantined and not can_reduce_uncertainty:
             raise ValueError("account state quarantined")
@@ -539,8 +824,11 @@ class Runtime:
             state.quarantined = True
             raise ValueError("feedback has no matching outstanding signal")
         if feedback.kind in {"signal_accepted", "order_authorized", "order_submitted"}:
-            if (not isinstance(at, datetime) or at.utcoffset() != timedelta(0) or
-                    not signal.available_at <= at < signal.expires_at):
+            if (
+                not isinstance(at, datetime)
+                or at.utcoffset() != timedelta(0)
+                or not signal.available_at <= at < signal.expires_at
+            ):
                 state.quarantined = True
                 raise ValueError("stale or untimeable new-risk feedback")
         if feedback.kind == "reconciliation_mismatch":
@@ -561,36 +849,56 @@ class Runtime:
             state.accepted = True
         elif feedback.kind == "order_authorized":
             quantity = feedback.authorized_quantity
-            if (not state.accepted or not feedback.intent_id or state.intent_id is not None or
-                    quantity is None or quantity > signal.quantity_proposal or
-                    feedback.order_expires_at is None or at >= feedback.order_expires_at):
+            if (
+                not state.accepted
+                or not feedback.intent_id
+                or state.intent_id is not None
+                or quantity is None
+                or quantity > signal.quantity_proposal
+                or feedback.order_expires_at is None
+                or at >= feedback.order_expires_at
+            ):
                 state.quarantined = True
                 raise ValueError("invalid account-specific authorization evidence")
             state.authorized = quantity
             state.intent_id = feedback.intent_id
             state.order_expires_at = feedback.order_expires_at
         elif feedback.kind == "order_submitted":
-            if (state.authorized <= 0 or feedback.intent_id != state.intent_id or
-                    state.submitted or at >= state.order_expires_at):
+            if (
+                state.authorized <= 0
+                or feedback.intent_id != state.intent_id
+                or state.submitted
+                or at >= state.order_expires_at
+            ):
                 state.quarantined = True
                 raise ValueError("duplicate or stale submission")
             state.pending = state.authorized - state.cumulative_fill
             state.submitted = True
         elif feedback.kind in {"partial_fill", "complete_fill"}:
-            if (not state.submitted or state.intent_id is None or
-                    feedback.intent_id != state.intent_id or
-                    feedback.cumulative_fill <= state.cumulative_fill or
-                    feedback.cumulative_fill > state.authorized or
-                    (feedback.kind == "complete_fill" and
-                     feedback.cumulative_fill != state.authorized)):
+            if (
+                not state.submitted
+                or state.intent_id is None
+                or feedback.intent_id != state.intent_id
+                or feedback.cumulative_fill <= state.cumulative_fill
+                or feedback.cumulative_fill > state.authorized
+                or (
+                    feedback.kind == "complete_fill"
+                    and feedback.cumulative_fill != state.authorized
+                )
+            ):
                 state.quarantined = True
                 raise ValueError("invalid cumulative fill")
             delta = feedback.cumulative_fill - state.cumulative_fill
             if signal.action == "close" and abs(state.actual) < delta:
                 state.quarantined = True
                 raise ValueError("late close fill exceeds reconciled exposure")
-            direction = 1 if signal.action == "buy" else -1 if signal.action == "sell" else (
-                -1 if state.actual > 0 else 1)
+            direction = (
+                1
+                if signal.action == "buy"
+                else -1
+                if signal.action == "sell"
+                else (-1 if state.actual > 0 else 1)
+            )
             updated = state.actual + direction * delta
             if feedback.position_after is not None and feedback.position_after != updated:
                 state.quarantined = True
@@ -604,6 +912,11 @@ class Runtime:
                 state.terminal_kind = feedback.kind
                 state.terminal_fill = feedback.cumulative_fill
                 state.terminal_authorized = state.authorized
+                state.terminal_history[state.intent_id] = (
+                    feedback.kind,
+                    feedback.cumulative_fill,
+                    state.authorized,
+                )
                 state.outstanding = None
                 state.accepted = False
                 state.authorized = state.pending = Fraction(0)
@@ -618,14 +931,22 @@ class Runtime:
             state.outstanding = None
             state.accepted = False
         elif feedback.kind in {"cancellation", "order_expired"}:
-            if (not state.submitted or feedback.intent_id != state.intent_id or
-                    feedback.cumulative_fill != state.cumulative_fill):
+            if (
+                not state.submitted
+                or feedback.intent_id != state.intent_id
+                or feedback.cumulative_fill != state.cumulative_fill
+            ):
                 state.quarantined = True
                 raise ValueError("terminal evidence does not match submitted intent")
             state.terminal_intent = state.intent_id
             state.terminal_kind = feedback.kind
             state.terminal_fill = feedback.cumulative_fill
             state.terminal_authorized = state.authorized
+            state.terminal_history[state.intent_id] = (
+                feedback.kind,
+                feedback.cumulative_fill,
+                state.authorized,
+            )
             state.outstanding = None
             state.accepted = False
             state.authorized = state.pending = Fraction(0)
@@ -633,11 +954,25 @@ class Runtime:
             state.order_expires_at = None
             state.submitted = False
             state.cumulative_fill = Fraction(0)
-        elif feedback.kind in {"stop_loss_execution", "take_profit_execution",
-                               "external_position_closure"}:
+        elif feedback.kind in {
+            "stop_loss_execution",
+            "take_profit_execution",
+            "external_position_closure",
+        }:
             after = feedback.position_after
-            if after is None or state.actual == 0 or abs(after) > abs(state.actual) or (
-                state.actual != 0 and after != 0 and (after > 0) != (state.actual > 0)
+            if state.quarantined and after is not None:
+                # Preserve the observation while the uncertain position and pending
+                # liability remain reserved for explicit reviewed reconciliation.
+                state.protective_observation = after
+                state.feedback_sequence = feedback.sequence
+                state.recent_feedback[feedback.event_id] = feedback
+                self.audit(feedback)
+                return
+            if (
+                after is None
+                or state.actual == 0
+                or abs(after) > abs(state.actual)
+                or (state.actual != 0 and after != 0 and (after > 0) != (state.actual > 0))
             ):
                 state.quarantined = True
                 raise ValueError("protective feedback contradicts actual exposure")
@@ -649,27 +984,43 @@ class Runtime:
         state.recent_feedback[feedback.event_id] = feedback
         while len(state.recent_feedback) > self.dedup_retention:
             state.recent_feedback.popitem(last=False)
+        if len(state.terminal_history) >= self.dedup_retention:
+            state.quarantined = True
         try:
             self.audit(feedback)
         except Exception:
             state.quarantined = True
             raise
 
-    def reviewed_reconcile(self, strategy_id: str, account: str, *,
-                           position: Fraction, review_id: str,
-                           terminal_confirmed: bool = False):
+    def reviewed_reconcile(
+        self,
+        strategy_id: str,
+        account: str,
+        *,
+        position: Fraction,
+        review_id: str,
+        terminal_confirmed: bool = False,
+    ):
         """Synthetic explicit review seam; no production authentication is implied."""
         if not review_id:
             raise ValueError("review provenance required")
         state = self.states[(strategy_id, account)]
-        if (state.outstanding is not None or state.accepted or state.authorized or
-                state.submitted) and not terminal_confirmed:
+        if (
+            state.outstanding is not None or state.accepted or state.authorized or state.submitted
+        ) and not terminal_confirmed:
             raise ValueError("unresolved signal or order requires confirmed reconciliation")
         if state.intent_id is not None:
             state.terminal_intent = state.intent_id
             state.terminal_kind = "reviewed_terminal"
             state.terminal_fill = state.cumulative_fill
             state.terminal_authorized = state.authorized
+            state.terminal_history[state.intent_id] = (
+                "reviewed_terminal",
+                state.cumulative_fill,
+                state.authorized,
+            )
+        if len(state.terminal_history) >= self.dedup_retention:
+            state.quarantined = True
         state.actual = state.reconciled = position
         state.outstanding = None
         state.accepted = False
@@ -677,7 +1028,8 @@ class Runtime:
         state.intent_id = None
         state.order_expires_at = None
         state.submitted = False
-        state.quarantined = False
+        state.quarantined = len(state.terminal_history) >= self.dedup_retention
+        state.protective_observation = None
 
     def interrupt_feed(self, instrument: str, timeframe: str):
         scope = (instrument, timeframe)
@@ -689,18 +1041,32 @@ class Runtime:
     def recover_feed(self, instrument: str, timeframe: str, *, next_sequence: int):
         scope = (instrument, timeframe)
         prior = self.last_market.get(scope)
-        if scope not in self.market_blocked or next_sequence < 1 or (
-            prior is not None and next_sequence <= prior.sequence
+        if (
+            scope not in self.market_blocked
+            or next_sequence < 1
+            or (prior is not None and next_sequence <= prior.sequence)
         ):
             raise ValueError("explicit forward recovery required")
         self.features = {key: value for key, value in self.features.items() if key[:2] != scope}
+        self.feature_factory.reset(*scope)
+        for strategy, _record in self.strategies.values():
+            for component in strategy.components:
+                if (
+                    component.feature is not None
+                    and (strategy.instrument, component.source_timeframe or strategy.timeframe)
+                    == scope
+                ):
+                    self.feature_factory.register(*scope, component.feature)
         self.previous_close.pop(scope, None)
-        self.previous_means = {key: value for key, value in self.previous_means.items()
-                               if key[:2] != scope}
-        discarded = tuple(event for event in self.queue
-                          if (event.instrument, event.timeframe) == scope)
-        self.queue = deque(event for event in self.queue
-                           if (event.instrument, event.timeframe) != scope)
+        self.previous_means = {
+            key: value for key, value in self.previous_means.items() if key[:2] != scope
+        }
+        discarded = tuple(
+            event for event in self.queue if (event.instrument, event.timeframe) == scope
+        )
+        self.queue = deque(
+            event for event in self.queue if (event.instrument, event.timeframe) != scope
+        )
         for event in discarded:
             self.audit(("reviewed_feed_recovery_discard", event))
         if prior is not None:
