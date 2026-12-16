@@ -8,6 +8,7 @@ import json
 import socket
 import sys
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from threading import Thread
 from urllib.error import HTTPError
@@ -23,10 +24,18 @@ from trishul.dashboard.adapters import project_account, project_firm_rule
 from trishul.dashboard.models import AccountView
 from trishul.dashboard.service import DashboardService, Principal
 from trishul.dashboard.synthetic import SyntheticSource
-from trishul.dashboard.terminal import SCRIPT_HASH
+from trishul.dashboard.terminal import SCRIPT_HASH, financial, status
 from trishul.dashboard.web import CredentialStore, make_server, render_dashboard
 
 NOW = datetime(2026, 1, 1, 12, 0, 30, tzinfo=UTC)
+
+
+def test_financial_display_is_exact_and_status_classes_are_bounded() -> None:
+    assert financial(Decimal("-12345.001200"), "USD") == "-12,345.001200 USD"
+    assert financial(None, "USD") == "Unknown"
+    assert "status hold" in status("hold")
+    assert "status unknown" in status("<script>")
+    assert "<script>" not in status("<script>")
 
 
 def test_accepted_account_contract_projects_exact_fresh_values_and_unknowns() -> None:

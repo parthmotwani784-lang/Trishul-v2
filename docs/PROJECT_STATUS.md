@@ -763,3 +763,13 @@ Ruff, strict mypy and import boundaries passed. A headless desktop preview
 confirmed the initial layout and navigation to Risk/Guardian. This does not
 prove production deployment or data integration. The PR records the commit
 and hosted checks; the next gate is owner review, without merge or promotion.
+
+## 2026-12-17 — Dashboard presentation freeze
+
+The final dashboard-only corrections format source Decimal amounts without
+rounding, display bounded status colors and constrain narrow-screen overflow.
+Changed `src/trishul/dashboard/terminal.py`, `tests/unit/test_dashboard.py`,
+`HANDOFF.md` and this status. Focused dashboard and import-boundary tests
+passed 44 tests on Python 3.14.11; Ruff, strict mypy and boundary checks passed.
+Hosted verification and the final commit are recorded on PR #20. The dashboard
+is frozen for owner review; the synthetic foundation is not production approval.

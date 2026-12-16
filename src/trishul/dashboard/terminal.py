@@ -45,6 +45,8 @@ CSS = """
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}a{color:inherit;text-decoration:none}[hidden]{display:none!important}
 .shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}.sidebar{background:#0a121e;border-right:1px solid var(--line);padding:24px 12px;position:sticky;top:0;height:100vh;overflow:auto}.brand{padding:0 12px 25px}.brand strong{font-size:20px;letter-spacing:.1em}.brand small,.eyebrow{display:block;color:var(--cyan);font-size:10px;letter-spacing:.15em;text-transform:uppercase}.nav-label{padding:12px;color:#708197;font-size:10px;letter-spacing:.16em}.nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;color:#9aaac0;border-radius:6px;margin:2px 0}.nav a:hover,.nav a.active{background:#183044;color:#d8fcfb}.nav .icon{width:20px;text-align:center;color:var(--cyan);font-size:12px}.sidebar-foot{margin:26px 12px;color:#8495aa;font-size:11px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px}.workspace{min-width:0}.topbar{height:66px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;gap:12px;background:#0b1320}.topbar h1{margin:0;font-size:17px;font-weight:650}.top-actions{display:flex;align-items:center;gap:12px;color:var(--muted)}select,input{background:#0b1421;color:var(--text);border:1px solid #304156;border-radius:5px;padding:7px 9px;font:inherit}main{padding:24px 28px 45px;max-width:1800px;margin:auto}.intro{display:flex;justify-content:space-between;align-items:end;gap:15px;margin-bottom:20px}.intro h2{font-size:24px;letter-spacing:-.025em;margin:4px 0}.intro p,.muted{color:var(--muted);margin:0}.badge{display:inline-flex;align-items:center;border:1px solid #35546a;color:#a9dce0;background:#132938;padding:3px 8px;border-radius:4px;font-size:10px;letter-spacing:.06em;text-transform:uppercase}.badge.warn{border-color:#725535;color:#ffcd83;background:#302419}.badge.good{border-color:#326952;color:#9de5ba;background:#163025}.grid{display:grid;gap:12px}.kpis{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}.card,.panel{background:var(--surface);border:1px solid var(--line);border-radius:7px}.card{padding:17px}.label{color:var(--muted);font-size:10px;letter-spacing:.1em;text-transform:uppercase}.metric{font-size:24px;font-weight:650;letter-spacing:-.03em;margin:8px 0 3px;font-variant-numeric:tabular-nums}.sub{color:var(--muted);font-size:11px}.split{grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr)}.equal{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{margin-bottom:12px;overflow:hidden}.panel-head{padding:15px 17px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}.panel-head h3{margin:0;font-size:13px;font-weight:650}.panel-body{padding:16px}.empty-chart{height:220px;display:grid;place-items:center;text-align:center;color:var(--muted);background:repeating-linear-gradient(to bottom,transparent 0,transparent 43px,#1a293a 44px);font-size:12px}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}th{color:#8294a9;text-transform:uppercase;letter-spacing:.08em;font-size:10px;font-weight:600;text-align:left}td,th{padding:11px 15px;border-bottom:1px solid #1b2b3b}tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#142335}.status{display:inline-flex;align-items:center;gap:6px}.status:before{content:'';width:6px;height:6px;background:#e3ab5f;border-radius:50%}.status.healthy:before,.status.fresh:before,.status.completed:before{background:var(--green)}.status.unavailable:before,.status.stale:before,.status.hold:before{background:#ef8f7f}.status.planned:before{background:#7c92ab}.filter{min-width:180px}.gauges{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.gauge{padding:15px;border:1px solid var(--line);border-radius:6px;background:#0b1522}.bar{height:6px;background:#273648;border-radius:8px;margin:12px 0;overflow:hidden}.bar span{height:100%;display:block;background:var(--cyan)}.notice{padding:14px 16px;background:#152333;border-left:2px solid var(--cyan);color:#b7c8d9;margin:0 0 16px}.report{padding:14px 0;border-bottom:1px solid var(--line)}.report:last-child{border:0}.report strong{display:block;margin-bottom:4px}.mono{font:11px ui-monospace,Consolas,monospace;overflow-wrap:anywhere}.footer{color:#6f8197;font-size:11px;margin-top:20px}
 @media(max-width:1000px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}}@media(max-width:700px){.shell{display:block}.sidebar{height:auto;position:static;padding:12px}.brand{padding:4px 8px 12px}.nav-label,.sidebar-foot{display:none}.nav{display:flex;overflow-x:auto}.nav a{white-space:nowrap}.topbar{padding:0 14px}.top-actions .context{display:none}main{padding:18px 14px}.equal{grid-template-columns:1fr}.intro{align-items:start;flex-direction:column}}@media(max-width:400px){.kpis{grid-template-columns:1fr}}
+.grid>*{min-width:0}.metric{overflow-wrap:anywhere}.panel-head{flex-wrap:wrap}.filter{max-width:100%;min-width:0}.topbar h1{min-width:0;overflow-wrap:anywhere}.top-actions{flex-shrink:0}.nav a{flex-shrink:0}
+.status.degraded:before,.status.running:before{background:var(--amber)}.status.blocked:before,.status.failed:before{background:#ef8f7f}.status.unknown:before{background:#7c92ab}
 """
 
 
@@ -52,11 +54,32 @@ def value(item: object) -> str:
     return "Unknown" if item is None else escape(str(item))
 
 
+def financial(item: Decimal | None, currency: str | None = None) -> str:
+    """Group exact source decimals without rounding or assuming a currency."""
+    if item is None:
+        return "Unknown"
+    amount = format(item, ",f")
+    return f"{amount} {currency}" if currency is not None else amount
+
+
 def status(item: str | None) -> str:
     label = "unknown" if item is None else item
     style = (
         label
-        if label in {"healthy", "fresh", "completed", "unavailable", "stale", "hold", "planned"}
+        if label
+        in {
+            "healthy",
+            "fresh",
+            "completed",
+            "unavailable",
+            "stale",
+            "hold",
+            "planned",
+            "degraded",
+            "blocked",
+            "running",
+            "failed",
+        }
         else "unknown"
     )
     return f"<span class='status {style}'>{value(label)}</span>"
@@ -66,7 +89,13 @@ def table(headers: tuple[str, ...], rows: tuple[tuple[object, ...], ...]) -> str
     head = "".join(f"<th scope='col'>{value(h)}</th>" for h in headers)
     body = (
         "".join(
-            "<tr data-row>" + "".join(f"<td>{value(c)}</td>" for c in row) + "</tr>" for row in rows
+            "<tr data-row>"
+            + "".join(
+                f"<td>{status(c) if h in {'Health', 'Guardian', 'Freshness', 'Watcher', 'Source health', 'Status'} and (isinstance(c, str) or c is None) else value(c)}</td>"
+                for h, c in zip(headers, row, strict=True)
+            )
+            + "</tr>"
+            for row in rows
         )
         or f"<tr><td colspan='{len(headers)}'>No authorized data</td></tr>"
     )
@@ -112,11 +141,11 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             (
                 a.key,
                 a.currency,
-                a.balance,
-                a.equity,
-                a.net_pnl,
-                a.available_margin,
-                a.exposure_risk,
+                financial(a.balance, a.currency),
+                financial(a.equity, a.currency),
+                financial(a.net_pnl, a.currency),
+                financial(a.available_margin, a.currency),
+                financial(a.exposure_risk),
                 a.guardian_mode,
                 a.risk_state,
                 a.freshness,
@@ -194,7 +223,7 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
                 else "<div class='bar'></div>"
             )
             gauges.append(
-                f"<div class='gauge'><div class='label'>{value(account.key)} · {value(drawdown.rule_key)}</div><div class='metric'>{value(drawdown.loss)} / {value(drawdown.allowance)}</div>{width}<div class='sub'>Limit used: {value(ratio)}% · Breached: {value(drawdown.breached)} · {value(account.provenance)}</div></div>"
+                f"<div class='gauge'><div class='label'>{value(account.key)} · {value(drawdown.rule_key)}</div><div class='metric'>{value(financial(drawdown.loss, account.currency))} / {value(financial(drawdown.allowance, account.currency))}</div>{width}<div class='sub'>Limit used: {value(ratio)}% · Breached: {value(drawdown.breached)} · {value(account.provenance)}</div></div>"
             )
     gauge_body = (
         "".join(gauges) or "<div class='muted'>No authorized drawdown evidence available.</div>"
@@ -213,8 +242,8 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
         balance_width = account.balance * 100 / scale
         equity_rows.append(
             f"<div class='report'><strong>{value(account.key)} · {value(account.currency)}</strong>"
-            f"<div class='sub'>Equity {value(account.equity)}</div><div class='bar'><span style='width:{equity_width}%'></span></div>"
-            f"<div class='sub'>Balance {value(account.balance)}</div><div class='bar'><span style='width:{balance_width}%'></span></div>"
+            f"<div class='sub'>Equity {value(financial(account.equity, account.currency))}</div><div class='bar'><span style='width:{equity_width}%'></span></div>"
+            f"<div class='sub'>Balance {value(financial(account.balance, account.currency))}</div><div class='bar'><span style='width:{balance_width}%'></span></div>"
             f"<div class='sub'>Current snapshot · {value(account.provenance)}</div></div>"
         )
     equity_chart = (
@@ -240,9 +269,21 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
     balance = account_total(snapshot, "balance")
     overview = (
         "<div class='grid kpis'>"
-        + metric("Visible account equity", equity, "Authorized accounts · same currency")
-        + metric("Visible account balance", balance, "Authorized accounts · same currency")
-        + metric("Portfolio risk exposure", snapshot.portfolio_exposure_risk, "Scoped snapshot")
+        + metric(
+            "Visible account equity",
+            financial(equity, snapshot.accounts[0].currency if equity is not None else None),
+            "Authorized accounts · same currency",
+        )
+        + metric(
+            "Visible account balance",
+            financial(balance, snapshot.accounts[0].currency if balance is not None else None),
+            "Authorized accounts · same currency",
+        )
+        + metric(
+            "Portfolio risk exposure",
+            financial(snapshot.portfolio_exposure_risk),
+            "Scoped snapshot · currency unspecified",
+        )
         + metric("Visible accounts", len(snapshot.accounts), "Authorized account aliases")
         + "</div>"
         + "<div class='grid split'>"

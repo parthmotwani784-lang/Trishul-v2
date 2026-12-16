@@ -27,3 +27,13 @@ existing snapshot provides no historical equity/drawdown series or readable
 report body, so those remain explicitly unavailable rather than invented.
 Source contracts and the synthetic-only source remain unchanged. The code
 commit and hosted verification for this update are recorded in PR #20.
+
+## Dashboard freeze — 2026-12-17
+
+Financial amounts are grouped without rounding, status indicators use bounded
+colors, and narrow layouts constrain cards, filters and navigation. Focused
+dashboard and import-boundary checks passed 44 tests on Python 3.14.11; Ruff,
+strict mypy and the import-boundary checker passed. PR #20 records the final
+commit and hosted checks. Dashboard development is frozen for owner review;
+production identity, live providers, deployment and phase acceptance remain
+separate gates. No merge is authorized.
