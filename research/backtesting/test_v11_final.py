@@ -180,4 +180,5 @@ def test_research_job_reaches_actual_validation_without_promotion(tmp_path):
     assert result["economic"]["status"] == "screened"
     assert result["validation"] is not None
     assert result["validation"]["partition"] == "research"
-    assert result["eligibility"] in {"rejected", "awaiting_independent_review"}
+    assert result["eligibility"] == "deferred"
+    assert result["deferred_reason"] == "insufficient_validation_trades"

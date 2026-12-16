@@ -124,3 +124,7 @@ See [V10 review](V10_REVIEW.md), [acceleration assessment](V10_ACCELERATION_ASSE
 | Research job interface | Lazy candidate factory to existing preliminary screen, economic replay and validation; structured per-candidate outcomes and bounded replay budget. | External scheduler authorization, final result persistence, resource and retry controls. |
 
 See [final remediation review](V11_FINAL_REMEDIATION_REVIEW.md). Local VISHNU operation remains intact. Engine freeze awaits independent review.
+
+## V11 final correction and local freeze
+
+Mixed single/higher-timeframe candidate sets now validate using candidate-specific streams. `decision_start` fences all validation scoring while keeping prior bars as feature warm-up. The versioned job manifest and result records are JSON-serializable and preserve exact financial scalars; generator resolution remains a caller responsibility. Warm-up, budget and insufficient-validation deferrals remain explicit. The local research engine is frozen after 187 passing serial synthetic tests; independent review and all official gates remain open. See [frozen interface handoff](V11_FROZEN_INTEGRATION_INTERFACE.md).

@@ -26,6 +26,13 @@ def _causal_higher(strategy, rows, higher_bars):
     }
 
 
+def _candidate_higher(candidate, higher_bars):
+    required = {c.source_timeframe for c in candidate.components if c.source_timeframe}
+    if not required <= set(higher_bars or {}):
+        raise ValueError("all required higher timeframe streams must be supplied")
+    return {scope: higher_bars[scope] for scope in required}
+
+
 def _validate_chronology(rows, timeframe, session_gaps=()):
     try:
         validate_completed_batch(rows, timeframe, session_gaps=session_gaps)
@@ -98,13 +105,15 @@ def validate_actual(
     higher_bars: dict[str, tuple[Bar, ...]] | None = None,
     seed: int = 0,
     session_gaps: tuple[SessionGap, ...] = (),
+    decision_start: int = 0,
 ):
     """Walk-forward, complete-trade bootstrap, parameter and execution stress."""
     if (
         partition not in {"research", "validation"}
         or not 6 <= len(bars) <= 512
-        or not 1 <= train < len(bars)
-        or not 3 <= test <= len(bars) - train
+        or not 0 <= decision_start <= len(bars) - 6
+        or not 1 <= train < len(bars) - decision_start
+        or not 3 <= test <= len(bars) - decision_start - train
         or not 1 <= step <= 32
         or len(sensitivity) > 8
         or len(stress_spreads) > 8
@@ -113,6 +122,20 @@ def validate_actual(
         raise ValueError("bounded unsealed validation inputs required")
 
     _validate_chronology(bars, strategy.timeframe, session_gaps)
+    if any(
+        item.instrument != strategy.instrument or item.timeframe != strategy.timeframe
+        for item in sensitivity
+    ):
+        raise ValueError("mixed candidate market scopes")
+    required_scopes = {
+        component.source_timeframe
+        for candidate in (strategy, *sensitivity)
+        for component in candidate.components
+        if component.source_timeframe
+    }
+    if set(higher_bars or {}) != required_scopes:
+        raise ValueError("mixed candidate validation requires exact higher timeframe sources")
+    decision_bars = bars[decision_start:]
 
     def replay(candidate, rows, cost, warmup=()):
         return _replay(
@@ -123,20 +146,25 @@ def validate_actual(
             cost,
             max_fill,
             portfolio_limit,
-            higher_bars,
+            _candidate_higher(candidate, higher_bars),
             warmup,
             session_gaps,
         )
 
     folds = []
-    for start, middle, end in _nonoverlapping_folds(len(bars), train=train, test=test, step=step):
+    for start, middle, end in _nonoverlapping_folds(
+        len(decision_bars), train=train, test=test, step=step
+    ):
         if len(folds) == 8:
             break
         folds.append(
             {
-                "bounds": (start, middle, end),
-                "train": replay(strategy, bars[start:middle], spread, bars[:start]),
-                "test": replay(strategy, bars[middle:end], spread, bars[:middle]),
+                "bounds": (decision_start + start, decision_start + middle,
+                           decision_start + end),
+                "train": replay(strategy, decision_bars[start:middle], spread,
+                                bars[:decision_start + start]),
+                "test": replay(strategy, decision_bars[middle:end], spread,
+                               bars[:decision_start + middle]),
             }
         )
     profits = tuple(
@@ -153,13 +181,16 @@ def validate_actual(
         else ()
     )
     variants = tuple(
-        (item.configuration_digest, replay(item, bars[:train], spread)) for item in sensitivity
+        (item.configuration_digest, replay(item, decision_bars[:train], spread,
+                                           bars[:decision_start])) for item in sensitivity
     )
-    stresses = tuple((cost, replay(strategy, bars, cost)) for cost in stress_spreads)
+    stresses = tuple((cost, replay(strategy, decision_bars, cost,
+                                  bars[:decision_start])) for cost in stress_spreads)
     return {
         "status": "descriptive_only",
         "partition": partition,
         "seed": seed,
+        "decision_start": decision_start,
         "folds": tuple(folds),
         "monte_carlo_net": monte_carlo,
         "sensitivity": variants,
@@ -191,6 +222,7 @@ def walk_forward_select(
     max_open_liability: Fraction = Fraction(0),
     higher_bars: dict[str, tuple[Bar, ...]] | None = None,
     session_gaps: tuple[SessionGap, ...] = (),
+    decision_start: int = 0,
 ):
     """Select on each training slice; evaluate only that frozen choice on its test slice."""
     if (
@@ -198,8 +230,9 @@ def walk_forward_select(
         or not 1 <= len(candidates) <= 8
         or len({c.configuration_digest for c in candidates}) != len(candidates)
         or not 6 <= len(bars) <= 512
-        or not 3 <= train < len(bars)
-        or not 3 <= test <= len(bars) - train
+        or not 0 <= decision_start <= len(bars) - 6
+        or not 3 <= train < len(bars) - decision_start
+        or not 3 <= test <= len(bars) - decision_start - train
         or not 1 <= step <= 32
         or not 0 <= purge < train - 2
         or minimum_complete_trades < 1
@@ -213,13 +246,24 @@ def walk_forward_select(
     ):
         raise ValueError("mixed candidate market scopes")
     _validate_chronology(bars, candidates[0].timeframe, session_gaps)
+    required_scopes = {
+        component.source_timeframe
+        for candidate in candidates
+        for component in candidate.components
+        if component.source_timeframe
+    }
+    if set(higher_bars or {}) != required_scopes:
+        raise ValueError("mixed candidate selection requires exact higher timeframe sources")
+    decision_bars = bars[decision_start:]
     frozen_ids = tuple(c.configuration_digest for c in candidates)
     folds = []
-    for start, middle, end in _nonoverlapping_folds(len(bars), train=train, test=test, step=step):
+    for start, middle, end in _nonoverlapping_folds(
+        len(decision_bars), train=train, test=test, step=step
+    ):
         if len(folds) >= 8:
             break
-        train_rows = bars[start : middle - purge]
-        test_rows = bars[middle:end]
+        train_rows = decision_bars[start : middle - purge]
+        test_rows = decision_bars[middle:end]
         training = tuple(
             (
                 candidate.configuration_digest,
@@ -231,8 +275,8 @@ def walk_forward_select(
                     spread,
                     max_fill,
                     portfolio_limit,
-                    higher_bars,
-                    bars[:start],
+                    _candidate_higher(candidate, higher_bars),
+                    bars[:decision_start + start],
                     session_gaps,
                 ),
             )
@@ -268,8 +312,8 @@ def walk_forward_select(
                 spread,
                 max_fill,
                 portfolio_limit,
-                higher_bars,
-                bars[:middle],
+                _candidate_higher(chosen, higher_bars),
+                bars[:decision_start + middle],
                 session_gaps,
             )
             if chosen is not None
@@ -277,7 +321,8 @@ def walk_forward_select(
         )
         folds.append(
             {
-                "bounds": (start, middle - purge, middle, end),
+                "bounds": (decision_start + start, decision_start + middle - purge,
+                           decision_start + middle, decision_start + end),
                 "training": training,
                 "selected": selected,
                 "training_score_spread": training_spread,
@@ -287,6 +332,7 @@ def walk_forward_select(
     return {
         "status": "descriptive_only",
         "partition": partition,
+        "decision_start": decision_start,
         "candidate_identities": frozen_ids,
         "selection_rule": "training marked net, drawdown tie-break, frozen identity; minimum complete trades and liability gate",
         "test_used_for_selection": False,
