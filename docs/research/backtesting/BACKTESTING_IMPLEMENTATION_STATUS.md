@@ -54,3 +54,16 @@ The independent continuation adds atomic mutation journaling, modeled stop-risk,
 | Financial analytics | V4 partial close fragments and exact simulator liability retained; differing candidate outcomes demonstrated. | Complete lifecycle and portfolio analytics, cost decomposition and synchronized cross-currency valuation. |
 
 See [V5 review](V5_REVIEW.md), [financial evidence](V5_FINANCIAL_EVIDENCE.md), [runtime architecture](LIVE_STRATEGY_RUNTIME_ARCHITECTURE.md), [strategy contract](STRATEGY_CONTRACT_AND_SIGNAL_SCHEMA.md), [isolation](RESEARCH_LIVE_ISOLATION.md) and the [proposed ADR](V5_PROPOSED_ADR.md). The V5 suite result is recorded in the local research status entry. No official phase advancement is authorized.
+
+## V6 independent continuation
+
+| Capability | Implemented synthetic V6 | Remaining review gate |
+| --- | --- | --- |
+| Architecture | Owner-approved A24 direction and blueprint/contract amendment proposal in isolated research branch. | Official accepted blueprint, roadmap and contract migration review; no accepted module changed. |
+| Account exposure | Signal, desired, authorized, pending, actual and reconciled state separated per strategy/account; typed synthetic feedback, sequence fence, quarantine and explicit synthetic review. | Authenticated durable broker feedback, F1/F2 contradiction handling, process-crash recovery, real multi-account authority. |
+| Composition | AND/OR/NOT and six functional completed-bar operations, deterministic digests and bounded generation. | Tick, multi-timeframe, session, volatility, regime, market structure, trailing exits and broad indicator library. |
+| Runtime resource/freshness | Bounded market queue, signal retention, feedback-ID cache and rolling features; duplicate, stale, incomplete, missing and out-of-order market handling; blocked feed still accepts protective feedback. | Cross-process isolation, durable audit/replay, wall-clock latency and sustained capacity evidence. |
+| Economic workflow | Candidate-specific synthetic quote simulator screening, independent account histories, close-fragment and liability reports, chronological train/validation from simulator. | Venue realism, exact stop/take cause, complete lifecycle/portfolio analytics, walk-forward/stress orchestration and accepted financial adapter. |
+| Holdout identity | Holdout registration requires canonical manifest and supplied source bytes; source hash blocks renamed synthetic repeat attempts across restarts. | Authenticated dataset catalog, overlap analysis, content-to-file verification, OS-level isolation and approvals. |
+
+V5 runtime code remains a historical research artifact and is **superseded** for all V6 workflows by the feedback-driven runtime. Its assumed-position behavior must not be used operationally. See [V6 review](V6_REVIEW.md) and [A24](../../adr/A24-brahma-live-strategy-runtime.md). No official phase promotion, push or merge is authorized.

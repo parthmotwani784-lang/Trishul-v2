@@ -1,5 +1,7 @@
 # V5 independent research review
 
+V6 update: the feedback-driven runtime in `strategy_v6.py` supersedes this report's position-assuming V5 runtime for current research workflows. A24 resolves the owner-direction conflict for future architecture, while official accepted-file migration remains pending.
+
 Scope: local experimental branch `research/backtesting-validation-factory`, continuing V4 `e17ea3b`. Accepted baseline remains `5f1c4567ec394e6b3dd7b0df878bf59f0f177303`. No official phase or production contract is promoted.
 
 ## Implemented and verified

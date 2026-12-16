@@ -120,10 +120,11 @@ def test_calibration_partition_validation_and_source_identity(tmp_path):
     report, report_digest = validate_strategy(strategy, data[:6], data[6:], cost=D("0.1"))
     assert len(report_digest) == 64 and "validation_net" in report
     registry = ValidationRegistry(tmp_path / "registry.sqlite")
-    one = registry.register_dataset(b"manifest with name one", "holdout",
-                                    source_bytes=b"same synthetic bytes")
-    two = registry.register_dataset(b"renamed and modified manifest", "holdout",
-                                    source_bytes=b"same synthetic bytes")
+    source = b"same synthetic bytes"
+    one = registry.register_dataset(registry.holdout_manifest("name one", "synthetic", source),
+                                    "holdout", source_bytes=source)
+    two = registry.register_dataset(registry.holdout_manifest("renamed", "synthetic", source),
+                                    "holdout", source_bytes=source)
     with pytest.raises(PermissionError):
         registry.register_dataset(b"relabeled", "research", source_bytes=b"same synthetic bytes")
     sid = registry.register_strategy(strategy.configuration_digest.encode())

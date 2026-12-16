@@ -57,7 +57,9 @@ def test_calculated_risk_ignores_caller_and_rollback_on_invalid_stop():
 def test_holdout_registry_persists_and_rejects_modified_strategy(tmp_path):
     path = tmp_path / "validation.sqlite"
     registry = ValidationRegistry(path)
-    dataset = registry.register_dataset(b"immutable synthetic holdout", "holdout")
+    source = b"immutable synthetic holdout"
+    manifest = registry.holdout_manifest("fixture", "synthetic", source)
+    dataset = registry.register_dataset(manifest, "holdout", source_bytes=source)
     one = registry.register_strategy(b"strategy v1")
     two = registry.register_strategy(b"strategy changed")
     for consumer in ("vishnu", "screening", "validation"):
@@ -73,7 +75,7 @@ def test_holdout_registry_persists_and_rejects_modified_strategy(tmp_path):
     with pytest.raises(ValueError):
         restarted.finish(attempt, b"overwrite")
     with pytest.raises(ValueError):
-        restarted.register_dataset(b"immutable synthetic holdout", "research")
+        restarted.register_dataset(manifest, "research")
 
 
 def test_gap_stress_increases_calculated_risk():

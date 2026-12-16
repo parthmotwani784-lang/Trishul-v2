@@ -195,7 +195,10 @@ def run():
     assert unknown.status == "unknown" and result["fragments"]
     with TemporaryDirectory() as tmp:
         ledger = ValidationRegistry(Path(tmp) / "validation.sqlite")
-        holdout = ledger.register_dataset(b"synthetic sealed data", "holdout")
+        source = b"synthetic sealed data"
+        holdout = ledger.register_dataset(
+            ledger.holdout_manifest("v4-fixture", "synthetic", source),
+            "holdout", source_bytes=source)
         strategy = ledger.register_strategy(rule.model_dump_json().encode())
         try:
             ledger.view(holdout, consumer="vishnu")

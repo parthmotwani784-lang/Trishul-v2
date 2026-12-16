@@ -62,10 +62,13 @@ def run():
             }
         validation = validate_strategy(rule[0], viewed[:6], viewed[6:], cost=D("0.1"))
         ledger = ValidationRegistry(Path(temporary) / "validation.sqlite")
-        holdout = ledger.register_dataset(b"synthetic holdout manifest", "holdout",
-                                          source_bytes=b"sealed synthetic holdout bytes")
-        changed_manifest = ledger.register_dataset(b"renamed holdout manifest", "holdout",
-                                                   source_bytes=b"sealed synthetic holdout bytes")
+        source = b"sealed synthetic holdout bytes"
+        holdout = ledger.register_dataset(
+            ledger.holdout_manifest("v5-fixture", "synthetic", source),
+            "holdout", source_bytes=source)
+        changed_manifest = ledger.register_dataset(
+            ledger.holdout_manifest("renamed-v5-fixture", "synthetic", source),
+            "holdout", source_bytes=source)
         identity = ledger.register_strategy(rule[0].configuration_digest.encode())
         denied = False
         try:

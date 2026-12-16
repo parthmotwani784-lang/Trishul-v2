@@ -1,6 +1,7 @@
 """Local validation journal with immutable identities and one-shot holdouts."""
 
 import hashlib
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -50,8 +51,28 @@ class ValidationRegistry:
     def digest(value: bytes) -> str:
         return hashlib.sha256(value).hexdigest()
 
+    @classmethod
+    def holdout_manifest(cls, dataset: str, lineage: str, source_bytes: bytes) -> bytes:
+        """Canonical synthetic identity; caller still controls source bytes and lineage."""
+        if not dataset or not lineage or not isinstance(source_bytes, bytes):
+            raise ValueError("dataset, lineage and source bytes required")
+        return json.dumps({"dataset": dataset, "lineage": lineage,
+                           "partition": "holdout", "source_digest": cls.digest(source_bytes)},
+                          sort_keys=True, separators=(",", ":")).encode()
+
     def register_dataset(self, manifest: bytes, partition: str, *, source_bytes: bytes | None = None):
         """Bind a synthetic source byte hash when available, independently of its name."""
+        if partition == "holdout":
+            if source_bytes is None:
+                raise ValueError("holdout source bytes are mandatory")
+            try:
+                decoded = json.loads(manifest)
+                expected = self.holdout_manifest(decoded["dataset"], decoded["lineage"],
+                                                 source_bytes)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("invalid canonical holdout manifest") from exc
+            if expected != manifest:
+                raise ValueError("noncanonical or mismatched holdout manifest")
         digest = self.digest(manifest)
         source_digest = self.digest(source_bytes) if source_bytes is not None else None
         with closing(sqlite3.connect(self.path)) as db, db:
