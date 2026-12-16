@@ -70,14 +70,14 @@ class GuardianLedger(PolicyLedger):
         return record(db, row[0], GuardianPolicy) if row else None
 
     @staticmethod
-    def _guardian_state(db: sqlite3.Connection, key: str) -> GuardianState | None:
+    def _get_guardian_state(db: sqlite3.Connection, key: str) -> GuardianState | None:
         row = db.execute("SELECT digest FROM guardian_state WHERE account=?", (key,)).fetchone()
         return record(db, row[0], GuardianState) if row else None
 
     def guardian_state(self, session: SessionIdentity) -> GuardianState | None:
         with self._connect() as db:
             self._guardian_schema(db)
-            current = self._guardian_state(db, _account_key(session.account))
+            current = self._get_guardian_state(db, _account_key(session.account))
             return current if current is not None and current.session == session else None
 
     @staticmethod
@@ -236,7 +236,7 @@ class GuardianLedger(PolicyLedger):
             if scope is None or item.feed != self.trust.checkpoint_actor or item.received_at > at:
                 return LedgerResult("denied", "guardian_unverified_feed_or_fence")
             key, policy, _, _ = scope
-            previous = self._guardian_state(db, key)
+            previous = self._get_guardian_state(db, key)
             digest = record_digest(item)
             session_key = record_digest(item.session)
             stored = db.execute(
@@ -343,7 +343,7 @@ class GuardianLedger(PolicyLedger):
             item = GuardianControl.model_validate(control)
             at = utc_datetime(self._clock.now_utc())
             key = _account_key(item.session.account)
-            previous = self._guardian_state(db, key)
+            previous = self._get_guardian_state(db, key)
             policy = self._guardian_policy(db, key)
             lease = self._lease(db, key)
             if (
@@ -430,7 +430,7 @@ class GuardianLedger(PolicyLedger):
         def write(db: sqlite3.Connection) -> LedgerResult:
             self._guardian_schema(db)
             key = _account_key(session.account)
-            previous = self._guardian_state(db, key)
+            previous = self._get_guardian_state(db, key)
             at = utc_datetime(self._clock.now_utc())
             if previous is None or previous.session != session:
                 return LedgerResult("denied", "guardian_unavailable")
@@ -621,7 +621,7 @@ class GuardianLedger(PolicyLedger):
                 return LedgerResult("denied", "guardian_protection_evidence_changed")
             if expected == "queued":
                 self._protective_status(db, digest, "claimed", digest, at)
-                previous = self._guardian_state(db, key)
+                previous = self._get_guardian_state(db, key)
                 if previous is not None and previous.session == session:
                     pending = Assessment("hold", "protective_effect_unresolved", at, at, digest)
                     self._transition(
