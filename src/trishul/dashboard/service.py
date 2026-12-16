@@ -11,13 +11,35 @@ from trishul.contracts.types import utc_datetime
 from .models import DashboardSnapshot
 
 Scope = Literal[
-    "overview", "accounts", "portfolio", "rules", "guardian", "risk", "research",
-    "jobs", "execution", "coverage", "performance", "audit",
+    "overview",
+    "accounts",
+    "portfolio",
+    "rules",
+    "guardian",
+    "risk",
+    "research",
+    "jobs",
+    "execution",
+    "coverage",
+    "performance",
+    "audit",
 ]
-ALL_SCOPES: frozenset[Scope] = frozenset((
-    "overview", "accounts", "portfolio", "rules", "guardian", "risk", "research",
-    "jobs", "execution", "coverage", "performance", "audit",
-))
+ALL_SCOPES: frozenset[Scope] = frozenset(
+    (
+        "overview",
+        "accounts",
+        "portfolio",
+        "rules",
+        "guardian",
+        "risk",
+        "research",
+        "jobs",
+        "execution",
+        "coverage",
+        "performance",
+        "audit",
+    )
+)
 
 
 @dataclass(frozen=True)
@@ -54,42 +76,67 @@ class DashboardService:
         snapshot = DashboardSnapshot.model_validate(self.source.read_snapshot(at))
         if snapshot.generated_at > at:
             raise ValueError("future dashboard snapshot")
+
         def visible(key: str) -> bool:
             return principal.permits_account(key)
+
         accounts = tuple(account for account in snapshot.accounts if visible(account.key))
         if "guardian" not in principal.scopes or "risk" not in principal.scopes:
-            accounts = tuple(account.model_copy(update={
-                "guardian_mode": account.guardian_mode if "guardian" in principal.scopes else None,
-                "risk_state": account.risk_state if "risk" in principal.scopes else None,
-            }) for account in accounts)
+            accounts = tuple(
+                account.model_copy(
+                    update={
+                        "guardian_mode": account.guardian_mode
+                        if "guardian" in principal.scopes
+                        else None,
+                        "risk_state": account.risk_state if "risk" in principal.scopes else None,
+                    }
+                )
+                for account in accounts
+            )
         if "accounts" not in principal.scopes:
             accounts = ()
         audit = tuple(
-            event for event in snapshot.audit
+            event
+            for event in snapshot.audit
             if event.account_key is None or visible(event.account_key)
         )
-        return snapshot.model_copy(update={
-            "read_freshness": "fresh" if at - snapshot.generated_at < self.max_age else "stale",
-            "modules": snapshot.modules if "overview" in principal.scopes else (),
-            "accounts": accounts,
-            "portfolio_exposure_risk": (
-                snapshot.portfolio_exposure_risk
-                if "portfolio" in principal.scopes and "*" in principal.account_keys else None
-            ),
-            "rules": snapshot.rules if "rules" in principal.scopes else (),
-            "strategies": snapshot.strategies if "research" in principal.scopes else (),
-            "research_jobs": snapshot.research_jobs if "jobs" in principal.scopes else (),
-            "execution": snapshot.execution if "execution" in principal.scopes else
-                snapshot.execution.model_copy(update={
-                    "status": "unavailable", "submission_latency_ms": None,
-                    "first_last_skew_ms": None, "acknowledgement_state": None,
-                    "provenance": "unavailable",
-                }),
-            "coverage": snapshot.coverage if "coverage" in principal.scopes else (),
-            "performance": snapshot.performance if "performance" in principal.scopes else
-                snapshot.performance.model_copy(update={
-                    "cpu_percent": None, "ram_bytes": None, "disk_bytes": None,
-                    "p95_ms": None, "as_of": None, "provenance": "unavailable",
-                }),
-            "audit": audit if "audit" in principal.scopes else (),
-        })
+        return snapshot.model_copy(
+            update={
+                "read_freshness": "fresh" if at - snapshot.generated_at < self.max_age else "stale",
+                "modules": snapshot.modules if "overview" in principal.scopes else (),
+                "accounts": accounts,
+                "portfolio_exposure_risk": (
+                    snapshot.portfolio_exposure_risk
+                    if "portfolio" in principal.scopes and "*" in principal.account_keys
+                    else None
+                ),
+                "rules": snapshot.rules if "rules" in principal.scopes else (),
+                "strategies": snapshot.strategies if "research" in principal.scopes else (),
+                "research_jobs": snapshot.research_jobs if "jobs" in principal.scopes else (),
+                "execution": snapshot.execution
+                if "execution" in principal.scopes
+                else snapshot.execution.model_copy(
+                    update={
+                        "status": "unavailable",
+                        "submission_latency_ms": None,
+                        "first_last_skew_ms": None,
+                        "acknowledgement_state": None,
+                        "provenance": "unavailable",
+                    }
+                ),
+                "coverage": snapshot.coverage if "coverage" in principal.scopes else (),
+                "performance": snapshot.performance
+                if "performance" in principal.scopes
+                else snapshot.performance.model_copy(
+                    update={
+                        "cpu_percent": None,
+                        "ram_bytes": None,
+                        "disk_bytes": None,
+                        "p95_ms": None,
+                        "as_of": None,
+                        "provenance": "unavailable",
+                    }
+                ),
+                "audit": audit if "audit" in principal.scopes else (),
+            }
+        )

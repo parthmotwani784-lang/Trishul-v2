@@ -32,7 +32,7 @@ class CredentialStore:
         try:
             raw = base64.b64decode(header[6:], validate=True).decode("utf-8")
             username, token = raw.split(":", 1)
-        except (ValueError, UnicodeDecodeError, binascii.Error):
+        except ValueError, UnicodeDecodeError, binascii.Error:
             return None
         entry = self._entries.get(username)
         return entry[1] if entry and hmac.compare_digest(token, entry[0]) else None
@@ -44,49 +44,105 @@ def _value(value: object) -> str:
 
 def _table(headers: tuple[str, ...], rows: tuple[tuple[object, ...], ...]) -> str:
     head = "".join(f"<th>{escape(item)}</th>" for item in headers)
-    body = "".join(
-        "<tr>" + "".join(f"<td>{_value(cell)}</td>" for cell in row) + "</tr>"
-        for row in rows
-    ) or f"<tr><td colspan='{len(headers)}'>No authorized data</td></tr>"
+    body = (
+        "".join(
+            "<tr>" + "".join(f"<td>{_value(cell)}</td>" for cell in row) + "</tr>" for row in rows
+        )
+        or f"<tr><td colspan='{len(headers)}'>No authorized data</td></tr>"
+    )
     return f"<div class='table-wrap'><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>"
 
 
 def render_dashboard(snapshot: DashboardSnapshot) -> str:
     """Escape all adapter-supplied text; show unknown values explicitly."""
-    modules = _table(("Module", "Health", "Detail", "Source"), tuple(
-        (m.name, m.health, m.detail, m.provenance) for m in snapshot.modules
-    ))
-    accounts = _table(
-        ("Account alias", "Balance", "Equity", "Realized P&L", "Net P&L",
-         "Floating delta", "Margin", "Risk exposure", "Drawdown", "Guardian", "Risk", "Freshness"),
-        tuple((a.key, a.balance, a.equity, a.realized_pnl, a.net_pnl,
-               a.floating_delta, a.available_margin, a.exposure_risk,
-               "; ".join(f"{d.rule_key}: {d.loss}/{d.allowance}" for d in a.drawdowns)
-               or None, a.guardian_mode, a.risk_state, a.freshness) for a in snapshot.accounts),
+    modules = _table(
+        ("Module", "Health", "Detail", "Source"),
+        tuple((m.name, m.health, m.detail, m.provenance) for m in snapshot.modules),
     )
-    rules = _table(("Firm", "Revision", "Daily", "Overall", "Reset", "Watcher", "Source"),
-                   tuple((r.label, r.revision, r.daily, r.overall, r.reset,
-                          r.watcher_health, r.source_health) for r in snapshot.rules))
-    strategies = _table(("Strategy", "Revision", "Research", "Review", "Evidence"),
-                        tuple((s.key, s.revision, s.research_status, s.approval_status,
-                               s.evidence_digest) for s in snapshot.strategies))
-    jobs = _table(("Job", "Status", "Completed", "Total", "Morning report", "Source"),
-                  tuple((j.key, j.status, j.completed, j.total,
-                         j.morning_report_digest, j.provenance) for j in snapshot.research_jobs))
-    coverage = _table(("Dataset", "Timeframe", "Start", "End", "Completeness", "Source"),
-                      tuple((c.dataset, c.timeframe, c.start, c.end, c.completeness,
-                             c.provenance) for c in snapshot.coverage))
-    audit = _table(("Event", "Time", "Category", "Outcome", "Account alias", "Correlation"),
-                   tuple((a.event_key, a.at, a.category, a.outcome, a.account_key,
-                          a.correlation) for a in snapshot.audit))
-    execution = _table(("Status", "Submission latency ms", "First-last skew ms", "ACK"),
-                       ((snapshot.execution.status, snapshot.execution.submission_latency_ms,
-                         snapshot.execution.first_last_skew_ms,
-                         snapshot.execution.acknowledgement_state),))
+    accounts = _table(
+        (
+            "Account alias",
+            "Balance",
+            "Equity",
+            "Realized P&L",
+            "Net P&L",
+            "Floating delta",
+            "Margin",
+            "Risk exposure",
+            "Drawdown",
+            "Guardian",
+            "Risk",
+            "Freshness",
+        ),
+        tuple(
+            (
+                a.key,
+                a.balance,
+                a.equity,
+                a.realized_pnl,
+                a.net_pnl,
+                a.floating_delta,
+                a.available_margin,
+                a.exposure_risk,
+                "; ".join(f"{d.rule_key}: {d.loss}/{d.allowance}" for d in a.drawdowns) or None,
+                a.guardian_mode,
+                a.risk_state,
+                a.freshness,
+            )
+            for a in snapshot.accounts
+        ),
+    )
+    rules = _table(
+        ("Firm", "Revision", "Daily", "Overall", "Reset", "Watcher", "Source"),
+        tuple(
+            (r.label, r.revision, r.daily, r.overall, r.reset, r.watcher_health, r.source_health)
+            for r in snapshot.rules
+        ),
+    )
+    strategies = _table(
+        ("Strategy", "Revision", "Research", "Review", "Evidence"),
+        tuple(
+            (s.key, s.revision, s.research_status, s.approval_status, s.evidence_digest)
+            for s in snapshot.strategies
+        ),
+    )
+    jobs = _table(
+        ("Job", "Status", "Completed", "Total", "Morning report", "Source"),
+        tuple(
+            (j.key, j.status, j.completed, j.total, j.morning_report_digest, j.provenance)
+            for j in snapshot.research_jobs
+        ),
+    )
+    coverage = _table(
+        ("Dataset", "Timeframe", "Start", "End", "Completeness", "Source"),
+        tuple(
+            (c.dataset, c.timeframe, c.start, c.end, c.completeness, c.provenance)
+            for c in snapshot.coverage
+        ),
+    )
+    audit = _table(
+        ("Event", "Time", "Category", "Outcome", "Account alias", "Correlation"),
+        tuple(
+            (a.event_key, a.at, a.category, a.outcome, a.account_key, a.correlation)
+            for a in snapshot.audit
+        ),
+    )
+    execution = _table(
+        ("Status", "Submission latency ms", "First-last skew ms", "ACK"),
+        (
+            (
+                snapshot.execution.status,
+                snapshot.execution.submission_latency_ms,
+                snapshot.execution.first_last_skew_ms,
+                snapshot.execution.acknowledgement_state,
+            ),
+        ),
+    )
     perf = snapshot.performance
-    performance = _table(("CPU %", "RAM bytes", "Disk bytes", "p95 ms", "As of"),
-                         ((perf.cpu_percent, perf.ram_bytes, perf.disk_bytes,
-                           perf.p95_ms, perf.as_of),))
+    performance = _table(
+        ("CPU %", "RAM bytes", "Disk bytes", "p95 ms", "As of"),
+        ((perf.cpu_percent, perf.ram_bytes, perf.disk_bytes, perf.p95_ms, perf.as_of),),
+    )
     status = escape(snapshot.read_freshness)
     sections = (
         ("overview", "System overview and module health", modules),
@@ -124,13 +180,19 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
         f"<span class='badge'>Snapshot {status}</span> "
         f"<span class='badge'>Portfolio exposure: {_value(snapshot.portfolio_exposure_risk)}</span>"
         "<p class='note'>Read-only monitoring. Synthetic values are labeled; unknown values are not zero.</p>"
-        "<a href='/'>Refresh view</a></header><nav>" + nav + "</nav><main>" + panels
+        "<a href='/'>Refresh view</a></header><nav>"
+        + nav
+        + "</nav><main>"
+        + panels
         + "</main></body></html>"
     )
 
 
 def make_server(
-    service: DashboardService, credentials: CredentialStore, *, port: int = 0,
+    service: DashboardService,
+    credentials: CredentialStore,
+    *,
+    port: int = 0,
 ) -> HTTPServer:
     """Bind only to loopback. No mutation route or trading-system dependency."""
     if not 0 <= port <= 65535:
@@ -146,8 +208,10 @@ def make_server(
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy",
-                             "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+            )
             if code == 401:
                 self.send_header("WWW-Authenticate", 'Basic realm="TRISHUL read-only"')
             self.end_headers()
@@ -164,16 +228,16 @@ def make_server(
                 return
             try:
                 snapshot = service.view(principal, at=datetime.now(UTC))
-            except (ValueError, OSError):
+            except ValueError, OSError:
                 self._send(503, b"Snapshot unavailable", "text/plain; charset=utf-8")
                 return
             if route.path == "/api/v1/snapshot":
-                body = json.dumps(snapshot.model_dump(mode="json"),
-                                  sort_keys=True, separators=(",", ":")).encode()
+                body = json.dumps(
+                    snapshot.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+                ).encode()
                 self._send(200, body, "application/json; charset=utf-8")
             else:
-                self._send(200, render_dashboard(snapshot).encode(),
-                           "text/html; charset=utf-8")
+                self._send(200, render_dashboard(snapshot).encode(), "text/html; charset=utf-8")
 
         def do_POST(self) -> None:
             self._send(405, b"Read-only endpoint", "text/plain; charset=utf-8")

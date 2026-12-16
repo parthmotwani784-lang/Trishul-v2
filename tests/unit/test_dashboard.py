@@ -50,19 +50,35 @@ def test_accepted_account_contract_projects_exact_fresh_values_and_unknowns() ->
 
 def test_scopes_hide_other_accounts_global_portfolio_and_audit() -> None:
     service = DashboardService(SyntheticSource())
-    principal = Principal("viewer", frozenset({"overview", "accounts", "audit"}),
-                          frozenset({"synthetic-alpha"}))
+    principal = Principal(
+        "viewer", frozenset({"overview", "accounts", "audit"}), frozenset({"synthetic-alpha"})
+    )
     view = service.view(principal, at=NOW)
     assert [account.key for account in view.accounts] == ["synthetic-alpha"]
     assert view.portfolio_exposure_risk is None
     assert view.accounts[0].guardian_mode is None and view.accounts[0].risk_state is None
     assert len(view.audit) == 1 and view.audit[0].account_key == "synthetic-alpha"
     assert view.strategies == () and view.research_jobs == () and view.rules == ()
-    privileged = Principal("risk", frozenset({"overview", "accounts", "portfolio",
-                                               "guardian", "risk", "rules", "research",
-                                               "jobs", "execution", "coverage",
-                                               "performance", "audit"}),
-                           frozenset({"*"}))
+    privileged = Principal(
+        "risk",
+        frozenset(
+            {
+                "overview",
+                "accounts",
+                "portfolio",
+                "guardian",
+                "risk",
+                "rules",
+                "research",
+                "jobs",
+                "execution",
+                "coverage",
+                "performance",
+                "audit",
+            }
+        ),
+        frozenset({"*"}),
+    )
     full = service.view(privileged, at=NOW)
     assert len(full.accounts) == 2 and str(full.portfolio_exposure_risk) == "200"
     assert full.accounts[1].guardian_mode == "hold"
@@ -71,32 +87,65 @@ def test_scopes_hide_other_accounts_global_portfolio_and_audit() -> None:
 
 
 def test_firm_rule_projection_requires_explicit_watcher_source_binding() -> None:
-    rule = FirmRule.model_validate({
-        "schema_version": 1,
-        "scope": {"schema_version": 1, "firm_id": "synthetic-firm",
-                  "program_id": "synthetic-program", "phase_id": "synthetic-phase"},
-        "revision": "fixture-r1",
-        "source": {"schema_version": 1, "reference": "Synthetic fixture",
-                   "digest": "a" * 64, "verification": "synthetic"},
-        "effective_from": "2025-01-01T00:00:00Z", "effective_until": None,
-        "currency": "USD",
-        "daily": {"schema_version": 1, "basis": "equity", "high_water": "static",
-                  "unit": "amount", "threshold": "500", "equality": "breach_on_equal"},
-        "overall": None,
-        "reset": {"schema_version": 1, "zone": "UTC", "tzdata_version": "2026.6",
-                  "hour": 0, "minute": 0, "fold": "reject", "gap": "reject"},
-        "cash_flows": "neutralize", "fees": "net", "max_age_seconds": 1800,
-    })
-    watcher = SourceHealth.model_validate({
-        "schema_version": 1, "source_digest": "b" * 64,
-        "recorded_at": "2026-01-01T12:00:00Z", "last_validated_at": None,
-        "fresh_until": None, "observation": None, "hold_recommended": True,
-        "authorizes_new_risk": False,
-    })
+    rule = FirmRule.model_validate(
+        {
+            "schema_version": 1,
+            "scope": {
+                "schema_version": 1,
+                "firm_id": "synthetic-firm",
+                "program_id": "synthetic-program",
+                "phase_id": "synthetic-phase",
+            },
+            "revision": "fixture-r1",
+            "source": {
+                "schema_version": 1,
+                "reference": "Synthetic fixture",
+                "digest": "a" * 64,
+                "verification": "synthetic",
+            },
+            "effective_from": "2025-01-01T00:00:00Z",
+            "effective_until": None,
+            "currency": "USD",
+            "daily": {
+                "schema_version": 1,
+                "basis": "equity",
+                "high_water": "static",
+                "unit": "amount",
+                "threshold": "500",
+                "equality": "breach_on_equal",
+            },
+            "overall": None,
+            "reset": {
+                "schema_version": 1,
+                "zone": "UTC",
+                "tzdata_version": "2026.6",
+                "hour": 0,
+                "minute": 0,
+                "fold": "reject",
+                "gap": "reject",
+            },
+            "cash_flows": "neutralize",
+            "fees": "net",
+            "max_age_seconds": 1800,
+        }
+    )
+    watcher = SourceHealth.model_validate(
+        {
+            "schema_version": 1,
+            "source_digest": "b" * 64,
+            "recorded_at": "2026-01-01T12:00:00Z",
+            "last_validated_at": None,
+            "fresh_until": None,
+            "observation": None,
+            "hold_recommended": True,
+            "authorizes_new_risk": False,
+        }
+    )
     with pytest.raises(ValueError, match="unverified RulesWatcher"):
         project_firm_rule("Synthetic firm", rule, at=NOW, watcher=watcher)
-    projected = project_firm_rule("Synthetic firm", rule, at=NOW, watcher=watcher,
-                                  watcher_source_digest="b" * 64)
+    projected = project_firm_rule(
+        "Synthetic firm", rule, at=NOW, watcher=watcher, watcher_source_digest="b" * 64
+    )
     assert projected.watcher_health == "blocked"
     assert "500" in projected.daily
     assert projected.source_health == "degraded"
@@ -117,35 +166,61 @@ def test_stale_snapshot_and_source_error_are_not_synthetic_health_proof() -> Non
             raise OSError("fixture source offline")
 
     with pytest.raises(OSError, match="fixture source offline"):
-        DashboardService(BrokenSource()).view(
-            Principal("viewer", frozenset({"overview"})), at=NOW
-        )
+        DashboardService(BrokenSource()).view(Principal("viewer", frozenset({"overview"})), at=NOW)
 
 
 def test_html_escapes_source_content_and_renders_all_read_only_panels() -> None:
     view = DashboardService(SyntheticSource()).view(
-        Principal("review", frozenset({"overview", "accounts", "rules", "research",
-                                        "jobs", "execution", "coverage", "performance",
-                                        "audit", "guardian", "risk", "portfolio"}),
-                  frozenset({"*"})), at=NOW,
+        Principal(
+            "review",
+            frozenset(
+                {
+                    "overview",
+                    "accounts",
+                    "rules",
+                    "research",
+                    "jobs",
+                    "execution",
+                    "coverage",
+                    "performance",
+                    "audit",
+                    "guardian",
+                    "risk",
+                    "portfolio",
+                }
+            ),
+            frozenset({"*"}),
+        ),
+        at=NOW,
     )
-    malicious = view.model_copy(update={
-        "accounts": (AccountView(key="<script>alert(1)</script>",
-                                 provenance="synthetic_fixture"),),
-    })
+    malicious = view.model_copy(
+        update={
+            "accounts": (
+                AccountView(key="<script>alert(1)</script>", provenance="synthetic_fixture"),
+            ),
+        }
+    )
     html = render_dashboard(malicious)
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
-    for title in ("Multi-account monitoring", "Prop firm rules", "VISHNU research",
-                  "Night Backtester", "SHIVA execution", "Historical data coverage",
-                  "System performance", "Audit log"):
+    for title in (
+        "Multi-account monitoring",
+        "Prop firm rules",
+        "VISHNU research",
+        "Night Backtester",
+        "SHIVA execution",
+        "Historical data coverage",
+        "System performance",
+        "Audit log",
+    ):
         assert title in html
     assert "Read-only monitoring" in html
 
 
 def test_loopback_http_requires_scope_credentials_and_rejects_mutations() -> None:
-    principal = Principal("viewer", frozenset({"overview", "accounts"}),
-                          frozenset({"synthetic-alpha"}))
+    principal = Principal(
+        "viewer", frozenset({"overview", "accounts"}), frozenset({"synthetic-alpha"})
+    )
     credentials = CredentialStore({"viewer": ("synthetic-secret-1234", principal)})
     server = make_server(DashboardService(SyntheticSource()), credentials)
     worker = Thread(target=server.serve_forever, daemon=True)
@@ -163,8 +238,10 @@ def test_loopback_http_requires_scope_credentials_and_rejects_mutations() -> Non
         assert [row["key"] for row in payload["accounts"]] == ["synthetic-alpha"]
         assert payload["portfolio_exposure_risk"] is None and payload["audit"] == []
         with pytest.raises(HTTPError) as forbidden:
-            urlopen(Request(root + "/", data=b"{}", method="POST",
-                            headers={"Authorization": header}), timeout=2)
+            urlopen(
+                Request(root + "/", data=b"{}", method="POST", headers={"Authorization": header}),
+                timeout=2,
+            )
         assert forbidden.value.code == 405
     finally:
         server.shutdown()

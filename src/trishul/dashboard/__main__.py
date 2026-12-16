@@ -20,7 +20,8 @@ def main() -> None:
     principal = Principal("local-reviewer", ALL_SCOPES, frozenset({"*"}))
     server = make_server(
         DashboardService(SyntheticSource()),
-        CredentialStore({principal.name: (token, principal)}), port=args.port,
+        CredentialStore({principal.name: (token, principal)}),
+        port=args.port,
     )
     print(f"Synthetic read-only dashboard on http://127.0.0.1:{server.server_port}/")
     try:
