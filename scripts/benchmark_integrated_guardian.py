@@ -147,7 +147,7 @@ def reconcile_fixture(
     if receipt is None:
         return {"status": "no_fixture_receipt"}
     began = perf_counter_ns()
-    ready.clock.at += timedelta(seconds=1)
+    ready.clock.at = max(ready.clock.at, receipt.at) + timedelta(seconds=1)
     ready.request = ready.request.model_copy(
         update={
             "snapshot": ready.request.snapshot.model_copy(update={"observed_at": ready.clock.at}),
@@ -161,7 +161,24 @@ def reconcile_fixture(
             ).fetchone()[0]
             + 1
         )
-    # P0: Use the latest checkpoint's observation event time for exposure as_of
+    # Reconciliation requires exposure newer than the protective receipt while
+    # the exposure timestamp must still match a committed equity observation.
+    previous_checkpoint = ledger.checkpoint(ready.enrollment.scope)
+    if previous_checkpoint is None:
+        return {"status": "denied", "reason": "fixture_checkpoint_unavailable"}
+    mark = env["FIXTURE"]["equity"](
+        ready.enrollment.scope,
+        ready.request.session,
+        previous_checkpoint.latest.observation.sequence + 1,
+        ready.clock.at,
+        prior=previous_checkpoint.latest,
+    )
+    updated = ledger.append_equity(mark)
+    if updated.status != "committed":
+        return {"status": updated.status, "reason": updated.reason}
+    ready.checkpoint = ledger.checkpoint(ready.enrollment.scope)
+    if ready.checkpoint is None:
+        return {"status": "denied", "reason": "fixture_checkpoint_unavailable"}
     checkpoint_time = ready.checkpoint.latest.observation.event_at
     pair = env["FIXTURE"]["observations"](
         ledger,

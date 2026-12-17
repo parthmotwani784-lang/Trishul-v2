@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from threading import Lock
 
-from ..contracts.execution import ExecutionReport
+from ..contracts.execution import BrokerOrderReplacement, ExecutionReport
 from ..contracts.guardian import GuardianControl, GuardianObservation
 from ..contracts.identity import AccountIdentity
 from ..contracts.policy_integration import EquityEvent, ExposureFeed, PolicyAdmission
@@ -147,12 +147,16 @@ class ContinuousRisk:
             item.session.account, lambda: self._ledger.control_guardian(item, approval, proposer)
         )
 
-    def apply_report(self, item: ExecutionReport) -> LedgerResult:
+    def apply_report(
+        self, item: ExecutionReport, *, replacement: BrokerOrderReplacement | None = None
+    ) -> LedgerResult:
         try:
             item = ExecutionReport.model_validate(item)
         except ValueError:
             return LedgerResult("denied", "invalid_execution_report")
-        return self._apply(item.session.account, lambda: self._ledger.apply_report(item))
+        return self._apply(
+            item.session.account, lambda: self._ledger.apply_report(item, replacement=replacement)
+        )
 
     def reserve(self, admissions: tuple[PolicyAdmission, ...]) -> tuple[LedgerResult, ...]:
         count = len(admissions)

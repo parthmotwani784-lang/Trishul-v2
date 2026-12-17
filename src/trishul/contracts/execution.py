@@ -155,58 +155,20 @@ class ExecutionReport(Contract):
 
 
 class TerminalExposureReview(Contract):
-    """F1: Reviewed final exposure after terminal execution evidence."""
-    kind: Literal["terminal_exposure_review"]
-    review_id: Identifier
-    account: AccountIdentity
-    portfolio_id: Identifier
-    portfolio_revision: Identifier
-    account_revision: Identifier
-    session: SessionIdentity
-    strategy: StrategyIdentity
-    signal_id: Identifier
-    original_intent_id: Identifier
-    original_broker_order_id: Identifier | None
-    terminal_broker_order_id: Identifier | None
-    terminal_broker_event_id: Identifier | None
-    terminal_cumulative_quantity: NonnegativeDecimal
-    terminal_fill_price: ExactDecimal | None
-    terminal_event_at: UtcTime
-    reviewed_at: UtcTime
-    reviewed_by: str
-    liability_delta: ExactDecimal
-    exposure_before: ExactDecimal
-    exposure_after: ExactDecimal
+    """Reviewed assertion of the final quantity and no live remainder."""
 
-    @model_validator(mode="after")
-    def coherent_review(self) -> Self:
-        if self.reviewed_at < self.terminal_event_at:
-            raise ValueError("Review time must not precede terminal event")
-        if self.terminal_cumulative_quantity > 0 and self.terminal_fill_price is None:
-            raise ValueError("Terminal fill requires a price")
-        if self.terminal_fill_price is not None and self.terminal_cumulative_quantity == 0:
-            raise ValueError("Terminal fill price requires a cumulative quantity")
-        return self
+    session: SessionIdentity
+    intent_id: Identifier
+    conflict_digests: tuple[Digest, ...]
+    evidence_digest: Digest
+    confirmed_at: UtcTime
+    final_quantity: NonnegativeDecimal
+    no_live_remainder: Literal[True]
 
 
 class BrokerOrderReplacement(Contract):
-    """F2: Broker order replacement for ownership tracking."""
-    kind: Literal["broker_order_replacement"]
-    replacement_id: Identifier
-    account: AccountIdentity
-    original_broker_order_id: Identifier
-    replacement_broker_order_id: Identifier
-    original_broker_event_id: Identifier | None
-    replacement_reason: Literal["retry", "modify", "cancel_replace", "unknown"]
-    session: SessionIdentity
-    strategy: StrategyIdentity
-    signal_id: Identifier
-    created_at: UtcTime
-    approved_at: UtcTime | None
-    approved_by: str | None
+    """Adapter evidence that an unfilled order was superseded without a live remainder."""
 
-    @model_validator(mode="after")
-    def coherent_replacement(self) -> Self:
-        if self.approved_at is not None and self.approved_at < self.created_at:
-            raise ValueError("Approval time must not precede creation")
-        return self
+    previous_ticket: Identifier
+    evidence_digest: Digest
+    predecessor_closed_unfilled: Literal[True]

@@ -947,3 +947,36 @@ stores. Only the diagnostic publication and this status entry changed.
 Stage E remains paused at 824/1,516. Review the proposed fixture, projection,
 transaction and recovery changes before implementation. Performance acceptance,
 production backend choice and Phase 8 remain open.
+
+### 2026-12-17 P7.7 offline execution-safety correction
+
+On a separate checkout of reviewed PR #18 head `3c016c3`, the previously
+reviewed offline F1/F2 design from safety branch `4d71841` was reconciled with
+the current P7.7 implementation. Late conflicting reports are retained and
+original exposure is restored conservatively. Reviewed resolution binds the
+full conflict set and assertion to scoped proposer/reviewer authorization;
+account-scoped broker ticket ownership and ambiguous legacy bindings fail
+closed. Pre-existing experimental terminal-review rows are preserved and keep
+their portfolio blocked pending separately reviewed migration with authoritative
+evidence. The replaced experimental review payload is not wire-compatible with
+the corrected reviewed-evidence contract; mixed-version writers are prohibited.
+
+Transaction fallback now re-evaluates on the active database transaction,
+Guardian prepared state requires an exact current lineage digest, and unsafe
+debug prints were removed. The synthetic protective test uses a committed
+post-receipt equity event before publishing fresh exposure. Changed files:
+execution contracts, ledger, policy ledger, continuous state, the integrated
+Guardian test harness, execution-safety and storage-race tests, `HANDOFF.md`,
+and this status. No broker connection or controlled benchmark was run.
+
+Local source-based full regression passed 527 tests before the last legacy
+review guard and its additional test; the final focused execution-safety and
+storage selection passed 36 tests. Ruff, strict mypy and import boundaries
+passed. The PR records the commit and hosted Windows/Linux results. Evidence
+digests are references to independently reviewed evidence, not authenticated
+broker origin. The pre-P8 performance gate remains open: the earlier 6581aa8
+interim report recorded no 99% eligible-admission cells, missed the 20 ms
+single-account p95 target and had no complete 100-account P7.7 signal for the
+500 ms target. This correction makes no new performance claim. Next gate:
+independent review of safety, migration and hosted acceptance; no merge,
+production promotion or Phase 8.

@@ -14,8 +14,8 @@ from zoneinfo import ZoneInfoNotFoundError
 from ..contracts.accounts import SessionLease
 from ..contracts.checkpoint_rebuild import RebuildCursor
 from ..contracts.execution import (
+    ExecutionReport,
     OrderIntent,
-    RiskReservation,
     TerminalExposureReview,
 )
 from ..contracts.guardian import GuardianObservation, GuardianState
@@ -180,21 +180,6 @@ class PolicyLedger(CandidateLedger):
         consume: bool = True,
     ) -> bool:
         approval = ReviewApproval.model_validate(approval)
-        print(
-            f"DEBUG _review: scope_digest={approval.scope_digest} vs {scope}, request_digest={approval.request_digest} vs {record_digest(record)}, reviewer={approval.reviewer} vs proposer={proposer}, issued_at={approval.issued_at}, expires_at={approval.expires_at}, at={at}"
-        )
-        print(
-            f"DEBUG _review: issued_at <= at < expires_at = {approval.issued_at <= at < approval.expires_at}, reviewer == proposer = {approval.reviewer == proposer}"
-        )
-        print(
-            f"DEBUG _review: actor proposer={self.policies._actor(proposer, 'proposer', scope)}, actor reviewer={self.policies._actor(approval.reviewer, 'reviewer', scope)}"
-        )
-        print(
-            f"DEBUG _review: at <= now < expires_at = {at <= utc_datetime(self._clock.now_utc()) < approval.expires_at}"
-        )
-        print(
-            f"DEBUG _review: integration_reviews exists = {db.execute('SELECT 1 FROM integration_reviews WHERE id=?', (approval.approval_id,)).fetchone() is not None}"
-        )
         if (
             approval.scope_digest != scope
             or approval.request_digest != record_digest(record)
@@ -208,14 +193,12 @@ class PolicyLedger(CandidateLedger):
             ).fetchone()
             is not None
         ):
-            print("DEBUG _review: FAILED")
             return False
         if consume:
             db.execute(
                 "INSERT INTO integration_reviews VALUES(?,?,?)",
                 (approval.approval_id, approval.request_digest, put(db, approval)),
             )
-        print("DEBUG _review: SUCCESS")
         return True
 
     def _enrollment(self, db: sqlite3.Connection, account: str, at: datetime) -> Enrollment | None:
@@ -225,18 +208,6 @@ class PolicyLedger(CandidateLedger):
         ).fetchone()
         enrolled = get(db, row[0], Enrollment) if row else None
         profile = self._profile(db, account)
-
-        # F2: Check for ambiguous legacy broker ownership (conflicting ownership claims)
-        if self._broker_ownership_schema(db):
-            conflict = db.execute(
-                """SELECT 1 FROM broker_ownership
-                   WHERE account = ?
-                   GROUP BY broker_order_id
-                   HAVING COUNT(DISTINCT intent) > 1""",
-                (account,),
-            ).fetchone()
-            if conflict is not None:
-                return None
 
         return (
             enrolled
@@ -249,13 +220,6 @@ class PolicyLedger(CandidateLedger):
             )
             else None
         )
-
-    def _broker_ownership_schema(self, db: sqlite3.Connection) -> bool:
-        """Check if broker_ownership table exists."""
-        row = db.execute(
-            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='broker_ownership'"
-        ).fetchone()
-        return row is not None
 
     def enroll(self, source: Enrollment, approval: ReviewApproval, proposer: str) -> LedgerResult:
         def write(db: sqlite3.Connection) -> LedgerResult:
@@ -273,14 +237,6 @@ class PolicyLedger(CandidateLedger):
                 or enrollment.legacy_binding.rule_digest != profile.rule_digest
                 or enrollment.legacy_binding.scope != profile.firm_scope
             ):
-                print(f"DEBUG enroll: profile={profile}")
-                print(
-                    f"DEBUG enroll: profile.firm_scope type={type(profile.firm_scope) if profile else None}"
-                )
-                print(
-                    f"DEBUG enroll: enrollment.legacy_binding.scope type={type(enrollment.legacy_binding.scope)}"
-                )
-                print("DEBUG enroll: validation failed")
                 return LedgerResult("denied", "enrollment_scope_or_predecessor")
             if (scope.firm, scope.program, scope.stage, scope.currency) != (
                 profile.firm_scope.firm_id,
@@ -288,26 +244,19 @@ class PolicyLedger(CandidateLedger):
                 profile.firm_scope.phase_id,
                 profile.currency,
             ) or enrollment.predecessor != (previous[0] if previous else None):
-                print("DEBUG enroll: validation failed")
                 return LedgerResult("denied", "enrollment_scope_or_predecessor")
             at = utc_datetime(self._clock.now_utc())
             review_result = self._review(
                 db, enrollment, record_digest(enrollment.scope), approval, proposer, at
             )
-            print(f"DEBUG enroll: review_result={review_result}")
             if not review_result:
                 return LedgerResult("denied", "enrollment_unreviewed")
             digest = put(db, enrollment)
             scope_digest = record_digest(enrollment.scope)
-            print(
-                f"DEBUG enroll: putting enrollment digest={digest}, scope_digest={scope_digest}, account={account}"
-            )
             db.execute(
                 "INSERT INTO integration_enrollments VALUES(?,?,?)", (account, scope_digest, digest)
             )
-            print("DEBUG enroll: INSERT succeeded")
             result = LedgerResult("committed", "enrollment_pinned")
-            print(f"DEBUG enroll: returning {result}")
             return result
 
         return self._write(write)
@@ -869,21 +818,9 @@ class PolicyLedger(CandidateLedger):
                     or (current[0], current[2]) != (state.version[0], state.version[2])
                 ):
                     return None
-                # GuardianLedger overrides _guardian_state with different signature
-                from .guardian import GuardianLedger
-
-                if isinstance(self, GuardianLedger):
-                    # GuardianLedger version (staticmethod taking db, key) - returns GuardianState object
-                    guardian_state_obj = GuardianLedger._get_guardian_state(db, key)
-                    head = record_digest(guardian_state_obj) if guardian_state_obj else None
-                    # state.guardian_state now stores digest; compare directly
-                    if head is not None and state.guardian_state not in ("none", None, ""):
-                        if head != state.guardian_state:
-                            return None
-                else:
-                    head = self._guardian_head(db, key)
-                    if head is None or head != state.guardian_state:
-                        return None
+                head = self._guardian_head(db, key)
+                if head is None or head != state.guardian_state:
+                    return None
                 lease, _ = self._managed_eligibility(db, key, request, at)
                 if lease is None:
                     return None
@@ -955,7 +892,10 @@ class PolicyLedger(CandidateLedger):
                     fresh = ExposureContext(
                         own=exposure_paired,
                         source_obligations=source_obligations,
-                        instruments=tuple(sorted(instruments.items())),
+                        instruments=tuple(
+                            (label, count, quantity)
+                            for label, (count, quantity) in sorted(instruments.items())
+                        ),
                         portfolio_external=extra_risk,
                         portfolio_expiry=expiry,
                         portfolio_members=members,
@@ -990,10 +930,10 @@ class PolicyLedger(CandidateLedger):
                     lease,
                     expiry,
                 )
-                if plan.authorization is None:
+                if plan.authorization is None or plan.proof is None:
                     return None
                 # Build health tuple for watcher sources
-                health = tuple(
+                health_tuple = tuple(
                     (source, self.watcher.health_version(db, source))
                     for source in enrolled.watcher_sources
                 )
@@ -1005,7 +945,7 @@ class PolicyLedger(CandidateLedger):
                     guardian_state = head[0] if head is not None else None
                 return PreparedAdmission(
                     versions=versions(db, key, budget.portfolio_id),
-                    watcher_sources=health,
+                    watcher_sources=health_tuple,
                     at=at,
                     authorization=plan.authorization,
                     proof=plan.proof,
@@ -1127,14 +1067,10 @@ class PolicyLedger(CandidateLedger):
                 and not exposure_match
             )
             preflight_rebase_reason = None
-            print(
-                f"DEBUG preflight: version_match={version_match}, records_match={records_match}, session_match={session_match}, time_match={time_match}, exposure_match={exposure_match}, only_exposure_changed={only_exposure_changed}"
-            )
             if only_exposure_changed:
                 # Try preflight re-evaluation with updated portfolio usage.
                 # Call authorize_integrated directly to avoid _evaluate_admission monkeypatch
                 # in tests, since this is an optimization path not a full evaluation.
-                print("DEBUG: Attempting preflight rebase via authorize_integrated")
                 enrolled = self._enrollment(db, key, at)
                 if enrolled is not None:
                     projection = self._projection(db, enrolled, at)
@@ -1156,9 +1092,6 @@ class PolicyLedger(CandidateLedger):
                             lease,
                             deadline,
                         )
-                        print(
-                            f"DEBUG preflight rebase: authorization={plan.authorization is not None}, proof={plan.proof is not None}, reason={plan.reason}"
-                        )
                         if plan.authorization is not None and plan.proof is not None:
                             # Rebase succeeded - return new authorization without full evaluation
                             return (
@@ -1168,17 +1101,9 @@ class PolicyLedger(CandidateLedger):
                             )
                         preflight_rebase_reason = plan.reason
             # Fall back to full evaluation for other changes or if rebase failed
-            # Try with current transaction connection first (production), fall back to
-            # no-arg call for test monkeypatch compatibility
-            print("DEBUG: Falling back to _prepare_admission with db connection")
-            try:
-                prepared_fallback = self._prepare_admission(admission, db=db, full_evaluation=True)
-            except TypeError:
-                # Test monkeypatch doesn't accept db/full_evaluation params
-                print("DEBUG: _prepare_admission TypeError, falling back to no-arg call")
-                prepared_fallback = self._prepare_admission(admission)
-            print(
-                f"DEBUG: _prepare_admission returned {prepared_fallback is not None}, auth={prepared_fallback.authorization is not None if prepared_fallback else None}, proof={prepared_fallback.proof is not None if prepared_fallback else None}"
+            # Re-evaluate only through the current locked transaction.
+            prepared_fallback = self._prepare_admission_internal(
+                db, admission, admission.request, at=at, full_evaluation=True
             )
             if prepared_fallback is not None:
                 return (
@@ -1189,11 +1114,7 @@ class PolicyLedger(CandidateLedger):
             # _prepare_admission returned None - call _evaluate_admission directly to get
             # specific reason, unless we already have a preflight rebase reason.
             if preflight_rebase_reason is not None:
-                print(f"DEBUG: Using preflight rebase reason: {preflight_rebase_reason}")
                 return None, None, preflight_rebase_reason
-            print(
-                "DEBUG: _prepare_admission failed, calling _evaluate_admission directly for reason"
-            )
             result, proof, reason = self._evaluate_admission(
                 db,
                 key,
@@ -1203,9 +1124,6 @@ class PolicyLedger(CandidateLedger):
                 portfolio_used,
                 at,
                 lease,
-            )
-            print(
-                f"DEBUG: _evaluate_admission returned auth={result is not None}, proof={proof is not None}, reason={reason}"
             )
             return result, proof, reason
         for source, previous in prepared.watcher_sources:
@@ -1306,7 +1224,6 @@ class PolicyLedger(CandidateLedger):
         *,
         db: sqlite3.Connection | None = None,
         full_evaluation: bool = False,
-        **kwargs,
     ) -> PreparedAdmission | None:
         """Compatibility method for tests - wraps _evaluate_admission.
 
@@ -1314,21 +1231,18 @@ class PolicyLedger(CandidateLedger):
         Otherwise opens a new connection (for standalone preparation).
         If full_evaluation is True, uses full evaluation mode (watcher_dependencies=None).
         Otherwise uses preflight mode (watcher_dependencies=[]).
-        Extra kwargs are ignored for test monkeypatch compatibility.
         """
         request = admission.request
-        own_connection = db is None
         try:
-            if own_connection:
-                with self._connect() as db:
-                    db.execute("BEGIN")
+            if db is None:
+                with self._connect() as connection:
+                    connection.execute("BEGIN")
                     return self._prepare_admission_internal(
-                        db, admission, request, at=None, full_evaluation=full_evaluation
+                        connection, admission, request, at=None, full_evaluation=full_evaluation
                     )
-            else:
-                return self._prepare_admission_internal(
-                    db, admission, request, at=None, full_evaluation=full_evaluation
-                )
+            return self._prepare_admission_internal(
+                db, admission, request, at=None, full_evaluation=full_evaluation
+            )
         except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
             return None
 
@@ -1388,82 +1302,6 @@ class PolicyLedger(CandidateLedger):
             account_used=account_used,
             portfolio_used=portfolio_used,
             portfolio_external=portfolio_external,
-            guardian_state=guardian_state,
-        )
-
-    def _prepare_admission_write(
-        self,
-        db: sqlite3.Connection,
-        admission: PolicyAdmission,
-    ) -> PreparedAdmission | None:
-        key = _account_key(admission.request.session.account)
-        at = utc_datetime(self._clock.now_utc())
-        budget_row = db.execute("SELECT config FROM accounts WHERE id=?", (key,)).fetchone()
-        if budget_row is None:
-            return None
-        budget = decode_contract(BudgetConfig, budget_row[0])
-        enrollment_row = self._enrollment(db, key, at)
-        if enrollment_row is None:
-            return None
-        lease = None
-        # Check for managed session
-        session_row = db.execute(
-            "SELECT session_id, fencing_token FROM sessions WHERE account=?", (key,)
-        ).fetchone()
-        if session_row:
-            from ..contracts.accounts import LeaseClaim, SessionLease
-
-            claim = LeaseClaim(
-                schema_version=1,
-                account=admission.request.session.account,
-                worker_id=session_row[0],  # using session_id as worker_id for simplicity
-                session_id=session_row[0],
-                expires_at=at + timedelta(hours=1),
-            )
-            session_identity = SessionIdentity(
-                schema_version=1,
-                account=admission.request.session.account,
-                session_id=session_row[0],
-                fencing_token=session_row[1],
-            )
-            lease = SessionLease(
-                schema_version=1,
-                claim=claim,
-                session=session_identity,
-                issued_at=at,
-            )
-        # Query account and portfolio exposure rows
-        account_row = db.execute(
-            "SELECT reserved, committed FROM accounts WHERE id=?", (key,)
-        ).fetchone()
-        portfolio_id = budget.portfolio_id
-        portfolio_key = sha256(canonical_bytes(portfolio_id)).hexdigest()
-        portfolio_row = db.execute(
-            "SELECT reserved, committed FROM portfolios WHERE id=?", (portfolio_key,)
-        ).fetchone()
-        account_used = _exposure(account_row).total if account_row else Decimal("0")
-        portfolio_used = _exposure(portfolio_row).total if portfolio_row else Decimal("0")
-        authorization, proof, reason = self._evaluate_admission(
-            db, key, admission, budget, account_used, portfolio_used, at, lease
-        )
-        if authorization is None:
-            return None
-        health = tuple((source, self.watcher.health_version(db, source)) for source in [])
-        guardian_state = None
-        if self._version(db)[1] == GUARDIAN_VERSION:
-            head = db.execute(
-                "SELECT digest FROM guardian_state WHERE account=?", (key,)
-            ).fetchone()
-            guardian_state = head[0] if head is not None else None
-        return PreparedAdmission(
-            versions=versions(db, key, budget.portfolio_id),
-            watcher_sources=health,
-            at=at,
-            authorization=authorization,
-            proof=proof,
-            account_used=account_used,
-            portfolio_used=portfolio_used,
-            portfolio_external=None,
             guardian_state=guardian_state,
         )
 
@@ -1759,7 +1597,6 @@ class PolicyLedger(CandidateLedger):
                                         updated_versions_j = versions(db, keys[j], portfolio_j_id)
                                         old_plan = plans_list[j]
                                         assert old_plan is not None
-                                        old_versions = old_plan.versions
                                         plans_list[j] = PreparedAdmission(
                                             versions=updated_versions_j,
                                             watcher_sources=old_plan.watcher_sources,
@@ -1770,9 +1607,6 @@ class PolicyLedger(CandidateLedger):
                                             portfolio_used=old_plan.portfolio_used,
                                             portfolio_external=old_plan.portfolio_external,
                                             guardian_state=old_plan.guardian_state,
-                                        )
-                                        print(
-                                            f"DEBUG fallback updated plan[{j}].versions: {old_versions} -> {updated_versions_j}"
                                         )
 
                     continue
@@ -1859,12 +1693,8 @@ class PolicyLedger(CandidateLedger):
                             results.append(LedgerResult("denied", reason))
                             continue
                     if guard is not None and (plan.guardian_state != guard.state):
-                        print(
-                            f"DEBUG preflight_invalidated: i={i}, key={key}, plan.guardian_state={plan.guardian_state}, guard.state={guard.state}"
-                        )
                         results.append(LedgerResult("denied", "preflight_invalidated"))
                         continue
-                    print(f"DEBUG preflight passed: i={i}, key={key}")
 
                     auth_result, proof, reason = self._integrated_authorization(
                         db,
@@ -1878,10 +1708,8 @@ class PolicyLedger(CandidateLedger):
                         plan,
                     )
                     if auth_result is None or proof is None:
-                        print(f"DEBUG integrated_auth failed: i={i}, key={key}, reason={reason}")
                         results.append(LedgerResult("denied", reason))
                         continue
-                    print(f"DEBUG integrated_auth passed: i={i}, key={key}")
                 else:
                     results.append(LedgerResult("denied", "integrated_schema_required"))
                     continue
@@ -1986,7 +1814,6 @@ class PolicyLedger(CandidateLedger):
                                 # Update only versions for this account
                                 old_plan = plans_list[j]
                                 assert old_plan is not None
-                                old_versions = old_plan.versions
                                 plans_list[j] = PreparedAdmission(
                                     versions=updated_versions_j,
                                     watcher_sources=old_plan.watcher_sources,
@@ -1997,9 +1824,6 @@ class PolicyLedger(CandidateLedger):
                                     portfolio_used=old_plan.portfolio_used,  # Keep original to trigger re-eval
                                     portfolio_external=old_plan.portfolio_external,
                                     guardian_state=old_plan.guardian_state,
-                                )
-                                print(
-                                    f"DEBUG updated plan[{j}].versions: {old_versions} -> {updated_versions_j}"
                                 )
 
                                 # Also recompute guardian state if guard is not None
@@ -2026,7 +1850,6 @@ class PolicyLedger(CandidateLedger):
                                         if guard_j is not None:
                                             current_plan = plans_list[j]
                                             assert current_plan is not None
-                                            old_state = current_plan.guardian_state
                                             plans_list[j] = PreparedAdmission(
                                                 versions=current_plan.versions,
                                                 watcher_sources=current_plan.watcher_sources,
@@ -2037,9 +1860,6 @@ class PolicyLedger(CandidateLedger):
                                                 portfolio_used=current_plan.portfolio_used,
                                                 portfolio_external=current_plan.portfolio_external,
                                                 guardian_state=guard_j.state,
-                                            )
-                                            print(
-                                                f"DEBUG updated plan[{j}].guardian_state: {old_state} -> {guard_j.state}"
                                             )
 
             # Post-commit guardian expiry check: verify all guardians are still valid
@@ -2129,16 +1949,8 @@ class PolicyLedger(CandidateLedger):
         """
         import sys
 
-        print(
-            f"DEBUG retry_reconciled: called with pending={pending}, deadline={deadline}",
-            file=sys.stderr,
-        )
         sys.stderr.flush()
         if pending.status != "busy" or pending.reason != "reconciliation_pending":
-            print(
-                "DEBUG retry_reconciled: not reconciliation_pending, returning denied",
-                file=sys.stderr,
-            )
             sys.stderr.flush()
             return LedgerResult("denied", "not_reconciliation_pending")
 
@@ -2169,27 +1981,16 @@ class PolicyLedger(CandidateLedger):
                 if rows is None:
                     return LedgerResult("denied", "unregistered_account")
                 budget = decode_contract(BudgetConfig, rows[0]["config"])
-                print(
-                    f"DEBUG retry_reconciled: budget.portfolio_id={budget.portfolio_id}",
-                    file=sys.stderr,
-                )
                 sys.stderr.flush()
 
                 # Check if reconciliation is still pending for this portfolio
                 pending_check = reconciliation_pending(db, budget.portfolio_id, at)
-                print(
-                    f"DEBUG retry_reconciled: reconciliation_pending={pending_check}",
-                    file=sys.stderr,
-                )
                 sys.stderr.flush()
                 if pending_check:
                     return LedgerResult("busy", "reconciliation_pending")
 
                 # Reconciliation complete - attempt reservation with refreshed data
                 # Pass the existing connection to avoid lock contention
-                print(
-                    f"DEBUG retry_reconciled: calling _reserve with request={request}, admission={refreshed}"
-                )
                 result = self._reserve(
                     request,
                     require_managed=True,
@@ -2197,7 +1998,6 @@ class PolicyLedger(CandidateLedger):
                     admission_deadline=deadline,
                     transaction=db,
                 )
-                print(f"DEBUG retry_reconciled: _reserve returned={result}")
                 # Commit the transaction since _reserve with transaction doesn't commit
                 db.execute("COMMIT")
                 return result
@@ -2205,10 +2005,8 @@ class PolicyLedger(CandidateLedger):
             code = getattr(error, "sqlite_errorcode", 0) & 255
             if code in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
                 return LedgerResult("busy", "write_contention")
-            print(f"DEBUG retry_reconciled: sqlite3.Error={error}")
             return LedgerResult("unknown", "reconcile_storage")
-        except (ValueError, OverflowError) as error:
-            print(f"DEBUG retry_reconciled: ValueError/OverflowError={error}")
+        except ValueError, OverflowError:
             return LedgerResult("unknown", "invalid_storage_or_clock")
 
     def balances(self, account: AccountIdentity) -> tuple[Exposure, Exposure] | None:
@@ -2736,245 +2534,78 @@ class PolicyLedger(CandidateLedger):
         with self._connect() as db:
             self._guard(db)
             result = self._read_checkpoint(db, _account_key(scope.binding.account))
-            print(f"DEBUG checkpoint: returning {type(result)}")
             return result
 
-    def reconcile_terminal_exposure(self, review: TerminalExposureReview) -> LedgerResult:
-        """Reconcile a terminal exposure review (F1 safety remediation)."""
+    def reconcile_terminal_exposure(
+        self,
+        resolution: TerminalExposureReview,
+        approval: ReviewApproval,
+        proposer: str,
+    ) -> LedgerResult:
+        """Record independently reviewed final exposure without executable authority."""
         try:
-            review = TerminalExposureReview.model_validate(review)
-            key = _account_key(review.account)
+            resolution = TerminalExposureReview.model_validate(resolution)
         except ValueError:
-            return LedgerResult("denied", "invalid_review")
+            return LedgerResult("denied", "invalid_terminal_review")
 
         def write(db: sqlite3.Connection) -> LedgerResult:
             self._guard(db)
-            if not self._execution_evidence_schema(db):
-                return LedgerResult("denied", "execution_evidence_schema_required")
-
-            # Verify the review is for a known reservation
+            self._execution_evidence_schema(db)
+            key = _account_key(resolution.session.account)
             state = db.execute(
-                "SELECT * FROM reservations WHERE account = ? AND intent = ?",
-                (key, review.original_intent_id),
+                "SELECT * FROM reservations WHERE account=? AND intent=?",
+                (key, resolution.intent_id),
             ).fetchone()
-            if state is None:
-                return LedgerResult("denied", "unknown_intent")
-
-            # Verify the original intent matches
-            intent = self._related_intent(db, key, review.original_intent_id)
+            if state is None or state["status"] not in {"canceled", "rejected", "filled"}:
+                return LedgerResult("denied", "terminal_intent_required")
+            intent = self._related_intent(db, key, resolution.intent_id)
+            at = utc_datetime(self._clock.now_utc())
+            enrollment = self._enrollment(db, key, at)
+            rows = db.execute(
+                """SELECT digest,payload,reason FROM execution_conflict_evidence
+                   WHERE account=? AND intent=? AND resolution IS NULL ORDER BY digest""",
+                (key, resolution.intent_id),
+            ).fetchall()
             if (
-                intent.session.account != review.account
-                or intent.signal_id != review.signal_id
-                or intent.strategy != review.strategy
+                intent.session != resolution.session
+                or enrollment is None
+                or state["last_event"] is None
+                or resolution.confirmed_at < utc_datetime(state["last_event"])
+                or not rows
+                or tuple(row[0] for row in rows) != resolution.conflict_digests
+                or any(row[2] != "terminal_exposure_conflict" for row in rows)
+                or not exact_decimal(state["filled"])
+                <= resolution.final_quantity
+                <= intent.quantity
+                or not max(decode_contract(ExecutionReport, row[1]).received_at for row in rows)
+                <= resolution.confirmed_at
+                <= at
             ):
-                return LedgerResult("denied", "intent_mismatch")
-
-            # F03: Check for existing review with same review_id (idempotent replay)
-            existing_review = db.execute(
-                "SELECT review_id, liability_delta, exposure_before, exposure_after FROM terminal_exposure_reviews WHERE review_id = ?",
-                (review.review_id,),
-            ).fetchone()
-            if existing_review is not None:
-                # Verify identical payload for replay
-                if (
-                    existing_review["liability_delta"] == str(review.liability_delta)
-                    and existing_review["exposure_before"] == str(review.exposure_before)
-                    and existing_review["exposure_after"] == str(review.exposure_after)
-                ):
-                    return LedgerResult("replayed", "terminal_exposure_review_replayed")
-                # Conflicting review payload
-                return LedgerResult("conflict", "terminal_exposure_review_payload_conflict")
-
-            # F03: Check for duplicate terminal evidence under different review_id
-            duplicate_evidence = db.execute(
-                """SELECT review_id FROM terminal_exposure_reviews
-                   WHERE original_intent_id = ? AND terminal_broker_order_id = ?
-                   AND terminal_broker_event_id = ? AND terminal_cumulative_quantity = ?
-                   AND terminal_fill_price = ? AND terminal_event_at = ?""",
-                (
-                    review.original_intent_id,
-                    review.terminal_broker_order_id,
-                    review.terminal_broker_event_id,
-                    str(review.terminal_cumulative_quantity),
-                    str(review.terminal_fill_price)
-                    if review.terminal_fill_price is not None
-                    else None,
-                    review.terminal_event_at.isoformat(),
-                ),
-            ).fetchone()
-            if duplicate_evidence is not None:
-                return LedgerResult("conflict", "duplicate_terminal_evidence")
-
-            # F04: Authoritative reconciliation validation
-            # Validate account identity and revision
-            if review.account_revision != state["account_revision"]:
-                return LedgerResult("denied", "account_revision_mismatch")
-
-            # Validate portfolio identity and revision
-            account_row = db.execute(
-                "SELECT portfolio_id FROM accounts WHERE id = ?", (key,)
-            ).fetchone()
-            if account_row is None or account_row["portfolio_id"] != review.portfolio_id:
-                return LedgerResult("denied", "portfolio_mismatch")
-            portfolio_row = db.execute(
-                "SELECT revision FROM portfolios WHERE id = ?", (review.portfolio_id,)
-            ).fetchone()
-            if portfolio_row is None or portfolio_row["revision"] != review.portfolio_revision:
-                return LedgerResult("denied", "portfolio_revision_mismatch")
-
-            # Validate session identity and fencing token
-            if review.session != intent.session:
-                return LedgerResult("denied", "session_mismatch")
-
-            # Validate strategy identity and version
-            if review.strategy != intent.strategy:
-                return LedgerResult("denied", "strategy_mismatch")
-
-            # Validate signal identity
-            if review.signal_id != intent.signal_id:
-                return LedgerResult("denied", "signal_mismatch")
-
-            # Validate original intent
-            if review.original_intent_id != intent.intent_id:
-                return LedgerResult("denied", "original_intent_mismatch")
-
-            # Validate original broker order
-            if review.original_broker_order_id != state["broker_order"]:
-                return LedgerResult("denied", "original_broker_order_mismatch")
-
-            # Validate terminal broker order and event
-            if review.terminal_broker_order_id is None:
-                return LedgerResult("denied", "terminal_broker_order_id_required")
-            if review.terminal_broker_event_id is None:
-                return LedgerResult("denied", "terminal_broker_event_id_required")
-
-            # Validate event chronology
-            now = utc_datetime(self._clock.now_utc())
-            if review.reviewed_at > now:
-                return LedgerResult("denied", "future_review_time")
-            if review.terminal_event_at > review.reviewed_at:
-                return LedgerResult("denied", "terminal_event_after_review")
-            if review.terminal_event_at < intent.created_at:
-                return LedgerResult("denied", "terminal_event_before_intent")
-
-            # Validate authorized quantity
-            if review.terminal_cumulative_quantity > intent.quantity:
-                return LedgerResult("denied", "excess_cumulative_quantity")
-
-            # Validate cumulative fill quantity against reservation
-            filled = exact_decimal(state["filled"])
-            if review.terminal_cumulative_quantity != filled:
-                return LedgerResult("denied", "cumulative_fill_mismatch")
-
-            # Validate fill price
-            if review.terminal_cumulative_quantity > 0 and review.terminal_fill_price is None:
-                return LedgerResult("denied", "terminal_fill_price_required")
-            if review.terminal_fill_price is not None and review.terminal_fill_price <= 0:
-                return LedgerResult("denied", "invalid_fill_price")
-
-            # F02: Reservation-level financial accounting
-            # Read original reservation financial state
-            original_reserved = exact_decimal(state["reserved"])
-            original_committed = exact_decimal(state["committed"])
-
-            # Independently calculate corrected reservation liability
-            if review.terminal_cumulative_quantity > 0:
-                # Use the same liability calculation as apply_report
-                request = decode_contract(RiskRequest, state["request"])
-                # terminal_fill_price is validated as not None when cumulative_quantity > 0
-                assert review.terminal_fill_price is not None
-                corrected_liability = _filled_liability(
-                    reservation_amount=decode_contract(
-                        RiskReservation, state["reservation"]
-                    ).reserved_amount,
-                    sizing=request.sizing,
-                    intent=intent,
-                    filled_qty=review.terminal_cumulative_quantity,
-                    fill_price=review.terminal_fill_price,
-                )
-            else:
-                corrected_liability = Decimal(0)
-
-            # Calculate exact reservation-level difference
-            liability_delta = corrected_liability - original_committed
-            new_reserved = original_reserved - liability_delta
-            new_committed = corrected_liability
-
-            # Prevent negative reserved or committed exposure
-            if new_reserved < 0 or new_committed < 0:
-                return LedgerResult("denied", "negative_exposure_calculated")
-
-            # Preserve liabilities for actual filled exposure
-            if review.terminal_cumulative_quantity == 0 and original_committed > 0:
-                return LedgerResult("denied", "cannot_reduce_filled_liability")
-
-            # Verify caller-supplied liability_delta matches independent calculation
-            if review.liability_delta != liability_delta:
-                return LedgerResult("denied", "liability_delta_mismatch")
-
-            # Store the review with explicit column list
+                return LedgerResult("denied", "terminal_review_evidence_changed")
+            if not self._review(
+                db, resolution, record_digest(enrollment.scope), approval, proposer, at
+            ):
+                return LedgerResult("denied", "terminal_review_unapproved")
+            budget = self._budget_rows(db, key)
+            if budget is None:
+                raise ValueError("Missing ledger budget")
+            before = _exposure(state)
+            committed = _filled_liability(state, resolution.final_quantity, intent.quantity)
             db.execute(
-                """INSERT INTO terminal_exposure_reviews (
-                    review_id, account, portfolio_id, portfolio_revision, account_revision,
-                    session, strategy, signal_id, original_intent_id,
-                    original_broker_order_id, terminal_broker_order_id, terminal_broker_event_id,
-                    terminal_cumulative_quantity, terminal_fill_price, terminal_event_at,
-                    reviewed_at, reviewed_by, liability_delta, exposure_before, exposure_after
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    review.review_id,
-                    key,
-                    review.portfolio_id,
-                    review.portfolio_revision,
-                    review.account_revision,
-                    review.session,
-                    review.strategy,
-                    review.signal_id,
-                    review.original_intent_id,
-                    review.original_broker_order_id,
-                    review.terminal_broker_order_id,
-                    review.terminal_broker_event_id,
-                    _wire(review.terminal_cumulative_quantity),
-                    _wire(review.terminal_fill_price)
-                    if review.terminal_fill_price is not None
-                    else None,
-                    review.terminal_event_at.isoformat(),
-                    review.reviewed_at.isoformat(),
-                    review.reviewed_by,
-                    _wire(review.liability_delta),
-                    _wire(original_reserved + original_committed),  # exposure_before (total)
-                    _wire(new_reserved + new_committed),  # exposure_after (total)
-                ),
+                "UPDATE reservations SET reserved='0', committed=?, filled=? WHERE account=? AND intent=?",
+                (_wire(committed), _wire(resolution.final_quantity), key, resolution.intent_id),
             )
-
-            # Apply only the verified difference to account and portfolio totals
-            if review.terminal_cumulative_quantity > 0:
-                rows = self._budget_rows(db, key)
-                if rows is None:
-                    raise ValueError("Missing ledger budget")
-
-                # Update only the specific reservation
-                db.execute(
-                    """UPDATE reservations SET reserved = ?, committed = ?, filled = ?, status = ?,
-                        broker_order = ?, last_event = ? WHERE account = ? AND intent = ?""",
-                    (
-                        _wire(new_reserved),
-                        _wire(new_committed),
-                        _wire(review.terminal_cumulative_quantity),
-                        "filled",
-                        review.terminal_broker_order_id,
-                        review.terminal_event_at.isoformat(),
-                        key,
-                        review.original_intent_id,
-                    ),
-                )
-
-                # Apply only the verified difference to totals
-                self._adjust_totals(
-                    db, *rows, new_reserved - original_reserved, new_committed - original_committed
-                )
-
-            return LedgerResult("committed", "terminal_exposure_reconciled")
+            self._adjust_totals(db, *budget, -before.reserved, committed - before.committed)
+            db.execute(
+                """UPDATE execution_conflict_evidence SET resolution=?
+                   WHERE account=? AND intent=? AND resolution IS NULL""",
+                (put(db, resolution), key, resolution.intent_id),
+            )
+            db.executemany(
+                "DELETE FROM conflicts WHERE account=? AND kind='exposure_conflict' AND digest=?",
+                ((key, row[0]) for row in rows),
+            )
+            return LedgerResult("committed", "terminal_exposure_reviewed")
 
         return self._write(write)
 
@@ -3119,14 +2750,6 @@ class PolicyLedger(CandidateLedger):
             return LedgerResult("committed", "protective_fixture_reviewed")
 
         return self._write(write)
-
-    def _execution_evidence_schema(self, db: sqlite3.Connection) -> bool:
-        """Check if terminal_exposure_reviews and broker_order_replacements tables exist."""
-        rows = db.execute(
-            "SELECT name FROM sqlite_schema WHERE type='table' AND name IN "
-            "('terminal_exposure_reviews', 'broker_order_replacements')"
-        ).fetchall()
-        return len(rows) == 2
 
     def preview_rejection_archive(self) -> RejectionArchive | None:
         with self._connect() as db:
