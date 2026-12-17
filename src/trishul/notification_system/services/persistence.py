@@ -209,6 +209,25 @@ class NotificationPersistenceService(NotificationPersistencePort):
         """Get expired outbox entries using current clock time."""
         return await self.get_expired_outbox(limit=limit, before=self._now())
 
+    async def get_retry_ready_outbox(
+        self,
+        *,
+        limit: int = 100,
+    ) -> list[NotificationOutbox]:
+        """Get outbox entries ready for retry (failed status with next_retry_at in past)."""
+        async with self._lock:
+            now = self._now()
+            results = []
+            for outbox in self._outbox.values():
+                if outbox.status != "failed":
+                    continue
+                if outbox.next_retry_at is None or outbox.next_retry_at >= now:
+                    continue
+                results.append(outbox)
+                if len(results) >= limit:
+                    break
+            return results
+
     # Deduplication
     async def check_deduplication(
         self,

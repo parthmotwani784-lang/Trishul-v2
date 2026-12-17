@@ -18,6 +18,7 @@ from ..contracts.notification import (
 from ..contracts.types import (
     DeduplicationKey,
     DeliveryAttempt,
+    DeliveryProvider,
     NotificationPriority,
     NotificationStatus,
     PersistResult,
@@ -457,6 +458,8 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
                         dedup_result = "stored"
                     else:
                         dedup_result = "duplicate"
+                        await conn.rollback()
+                        return (env_result, dedup_result, "not_attempted")
 
                 # 3. Write to outbox with backpressure check
                 # For P0 notifications, skip queue saturation check
@@ -572,7 +575,7 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
         conn = await self._ensure_initialized()
 
         async with conn.execute(
-            "SELECT outbox_id, notification_id, envelope_json, status, attempts_json, next_retry_at, expires_at, dead_letter_reason, created_at, updated_at FROM outbox WHERE outbox_id = ?",
+            "SELECT outbox_id, notification_id, envelope_json, status, attempts_json, next_retry_at, expires_at, dead_letter_reason, created_at, updated_at, recipient_status_json, recipient_provider_json FROM outbox WHERE outbox_id = ?",
             (outbox_id,),
         ) as cursor:
             row = await cursor.fetchone()
@@ -588,7 +591,7 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
         conn = await self._ensure_initialized()
 
         async with conn.execute(
-            "SELECT outbox_id, notification_id, envelope_json, status, attempts_json, next_retry_at, expires_at, dead_letter_reason, created_at, updated_at FROM outbox WHERE notification_id = ?",
+            "SELECT outbox_id, notification_id, envelope_json, status, attempts_json, next_retry_at, expires_at, dead_letter_reason, created_at, updated_at, recipient_status_json, recipient_provider_json FROM outbox WHERE notification_id = ?",
             (notification_id,),
         ) as cursor:
             row = await cursor.fetchone()
@@ -601,6 +604,9 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
         attempts = []
         if row["attempts_json"]:
             for a in json.loads(row["attempts_json"]):
+                # Convert provider string to DeliveryProvider enum
+                if "provider" in a and isinstance(a["provider"], str):
+                    a["provider"] = DeliveryProvider(a["provider"])
                 attempts.append(DeliveryAttempt(**a))
 
         # Parse recipient status and provider if present
@@ -748,6 +754,27 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
     ) -> list[NotificationOutbox]:
         """Get expired outbox entries using current clock time."""
         return await self.get_expired_outbox(limit=limit, before=self._now())
+
+    async def get_retry_ready_outbox(
+        self,
+        *,
+        limit: int = 100,
+    ) -> list[NotificationOutbox]:
+        """Get outbox entries ready for retry (failed status with next_retry_at in past)."""
+        conn = await self._ensure_initialized()
+
+        async with conn.execute(
+            """
+            SELECT outbox_id, notification_id, envelope_json, status, attempts_json, next_retry_at, expires_at, dead_letter_reason, created_at, updated_at
+            FROM outbox
+            WHERE status = 'failed' AND next_retry_at IS NOT NULL AND next_retry_at < ?
+            ORDER BY next_retry_at ASC
+            LIMIT ?
+            """,
+            (self._now_iso(), limit),
+        ) as cursor:
+            rows = await cursor.fetchall()
+            return [self._row_to_outbox(row) for row in rows]
 
     # Deduplication with atomic check-and-set
     async def check_deduplication(

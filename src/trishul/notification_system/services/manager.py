@@ -38,6 +38,8 @@ class NotificationManager:
     for producing and managing notifications.
     """
 
+    _persistence: NotificationPersistencePort
+
     def __init__(
         self,
         clock: Clock,

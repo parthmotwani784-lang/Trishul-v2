@@ -136,6 +136,12 @@ class NotificationDispatchService(NotificationDispatchPort):
 
                 # Process pending outbox entries
                 processed = await self._process_pending_batch()
+
+                # Process retry-ready entries (failed with next_retry_at in past)
+                if hasattr(self._persistence, "get_retry_ready_outbox"):
+                    retry_processed = await self._process_retry_batch()
+                    processed += retry_processed
+
                 if processed == 0:
                     # No work, continue to next poll
                     continue
@@ -228,6 +234,63 @@ class NotificationDispatchService(NotificationDispatchPort):
 
         return processed
 
+    async def _process_retry_batch(self) -> int:
+        """Fetch and process a batch of retry-ready outbox entries."""
+        retry_ready = await self._persistence.get_retry_ready_outbox(
+            limit=self._batch_size,
+        )
+
+        if not retry_ready:
+            return 0
+
+        processed = 0
+        for outbox in retry_ready:
+            if not self._running:
+                break
+
+            # Reset to pending for retry
+            claimed = outbox.model_copy(update={
+                "status": "pending",
+                "updated_at": self._clock.now_utc(),
+            })
+            await self._persistence.update_outbox(claimed)
+
+            try:
+                # Resolve routing (may have changed since intake)
+                resolution = await self._routing.resolve_routing(
+                    claimed.envelope,
+                    now=self._clock.now_utc(),
+                )
+
+                # P0 bypasses suppression and rate limiting
+                if claimed.envelope.payload.priority == NotificationPriority.P0:
+                    resolution = resolution.__class__(
+                        notification_id=resolution.notification_id,
+                        matched_policies=resolution.matched_policies,
+                        resolved_providers=resolution.resolved_providers,
+                        resolved_recipients=resolution.resolved_recipients,
+                        priority=resolution.priority,
+                        escalation_rules=resolution.escalation_rules,
+                        rate_limit_key=None,  # Bypass rate limiting
+                        deduplication_key=resolution.deduplication_key,
+                        suppressed=False,  # Bypass suppression
+                        suppression_reason=None,
+                    )
+
+                await self._dispatch_single(claimed.envelope, resolution, claimed.outbox_id)
+                processed += 1
+
+            except Exception as e:
+                logger.exception("Failed to process retry outbox entry %s: %s", claimed.outbox_id, e)
+                # Reset to pending for next retry cycle
+                claimed = claimed.model_copy(update={
+                    "status": "pending",
+                    "updated_at": self._clock.now_utc(),
+                })
+                await self._persistence.update_outbox(claimed)
+
+        return processed
+
     async def dispatch(
         self,
         envelope: NotificationEnvelope,
@@ -245,7 +308,11 @@ class NotificationDispatchService(NotificationDispatchPort):
         resolution: RoutingResolution,
         outbox_id: Identifier | None,
     ) -> DispatchResult:
-        """Dispatch a single notification to all resolved recipients."""
+        """Dispatch a single notification to all resolved recipients.
+
+        For retries, only sends to recipients that haven't succeeded yet
+        (based on outbox.recipient_status).
+        """
         if not resolution.resolved_recipients:
             if outbox_id:
                 await self._mark_outbox_failed(outbox_id, "No recipients resolved")
@@ -256,17 +323,37 @@ class NotificationDispatchService(NotificationDispatchPort):
                 await self._mark_outbox_suppressed(outbox_id, resolution.suppression_reason or "suppressed")
             return "suppressed"
 
-        # Get recipient configs
+        # Load outbox to check per-recipient status (for retries)
+        existing_recipient_status: dict[str, str] = {}
+        if outbox_id:
+            outbox = await self._persistence.read_outbox(outbox_id)
+            if outbox:
+                existing_recipient_status = dict(outbox.recipient_status)
+
+        # Get recipient configs, filtering out already-succeeded recipients
         recipients: list[RecipientConfig] = []
         for recipient_id in resolution.resolved_recipients:
+            # Skip recipients that already succeeded
+            if existing_recipient_status.get(recipient_id) == "success":
+                logger.debug("Skipping already-delivered recipient %s for notification %s",
+                            recipient_id, envelope.notification_id)
+                continue
             recipient = await self._routing.get_recipient(recipient_id)
             if recipient and recipient.enabled:
                 recipients.append(recipient)
 
         if not recipients:
+            # All recipients already succeeded
             if outbox_id:
-                await self._mark_outbox_failed(outbox_id, "No enabled recipients")
-            return "no_recipients"
+                # Update status to delivered
+                outbox = await self._persistence.read_outbox(outbox_id)
+                if outbox:
+                    outbox = outbox.model_copy(update={
+                        "status": "delivered",
+                        "updated_at": self._clock.now_utc(),
+                    })
+                    await self._persistence.update_outbox(outbox)
+            return "delivered"
 
         # Deliver to each provider for each matching recipient
         delivery_tasks = []
@@ -406,14 +493,19 @@ class NotificationDispatchService(NotificationDispatchPort):
         envelope: NotificationEnvelope,
         results: list[DeliveryAttempt | BaseException],
     ) -> None:
-        """Update outbox with delivery results using immutable updates."""
+        """Update outbox with delivery results using immutable updates.
+
+        Per-recipient tracking:
+        - Overall status "delivered" only if ALL resolved recipients succeeded
+        - Overall status "failed" if ALL recipients failed and max retries exhausted
+        - Overall status "pending" if some recipients still need retry
+        - Failed recipients are retried independently; successful ones are not resent
+        """
         outbox = await self._persistence.read_outbox(outbox_id)
         if not outbox:
             return
 
         # Process results and track per-recipient status
-        any_success = False
-        all_failed = True
         attempts = list(outbox.attempts)
         recipient_status = dict(outbox.recipient_status)
         recipient_provider = dict(outbox.recipient_provider)
@@ -424,10 +516,6 @@ class NotificationDispatchService(NotificationDispatchPort):
                 # Track per-recipient status
                 recipient_status[result.recipient] = result.status
                 recipient_provider[result.recipient] = result.provider.value
-                if result.status == "success":
-                    any_success = True
-                if result.status != "failed":
-                    all_failed = False
             elif isinstance(result, Exception):
                 attempts.append(DeliveryAttempt(
                     attempt_id=f"error-{envelope.notification_id}",
@@ -441,12 +529,34 @@ class NotificationDispatchService(NotificationDispatchPort):
                     retryable=True,
                 ))
 
-        # Determine new status
+        # Determine overall status based on per-recipient status
+        # Get all resolved recipients for this notification
+        resolution = await self._routing.resolve_routing(
+            envelope,
+            now=self._clock.now_utc(),
+        )
+        all_recipients = resolution.resolved_recipients
+
+        # Check per-recipient status
+        all_succeeded = all(
+            recipient_status.get(rid) == "success"
+            for rid in all_recipients
+        )
+        any_pending = any(
+            recipient_status.get(rid) in ("pending", "", None)
+            for rid in all_recipients
+        )
+        all_failed_or_dead = all(
+            recipient_status.get(rid) in ("failed", "dead_letter")
+            for rid in all_recipients
+        )
+
         new_status = outbox.status
         next_retry = outbox.next_retry_at
-        if any_success:
+
+        if all_succeeded:
             new_status = "delivered"
-        elif all_failed:
+        elif all_failed_or_dead:
             # Check if we should move to dead letter
             max_attempts = envelope.payload.retry_policy.max_attempts
             total_attempts = len(attempts)
@@ -458,10 +568,15 @@ class NotificationDispatchService(NotificationDispatchPort):
                 new_status = "dead_letter"
             else:
                 new_status = "failed"
-                # Schedule next retry
-                next_retry = self._clock.now_utc()  # Will be computed by retry policy on next dispatch
-        else:
+                # Schedule next retry - compute from retry policy
+                next_retry = self._clock.now_utc()
+        elif any_pending:
             new_status = "pending"
+            next_retry = self._clock.now_utc()
+        else:
+            # Some succeeded, some failed - keep as pending for failed recipients to retry
+            new_status = "pending"
+            next_retry = self._clock.now_utc()
 
         outbox = outbox.model_copy(update={
             "status": new_status,

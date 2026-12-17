@@ -7,7 +7,7 @@ from trishul.contracts.types import Identifier
 from ..contracts.notification import NotificationEnvelope
 from ..contracts.routing import RoutingResolution
 
-DispatchResult = Literal["dispatched", "queued", "failed", "no_recipients", "suppressed"]
+DispatchResult = Literal["dispatched", "queued", "failed", "no_recipients", "suppressed", "delivered"]
 
 
 class NotificationDispatchPort(Protocol):

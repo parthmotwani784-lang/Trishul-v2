@@ -127,35 +127,31 @@ class NotificationIntakeService(NotificationIntakePort):
         # P0 notifications bypass queue saturation protection
         bypass_p0 = payload.priority == NotificationPriority.P0
 
-        try:
-            # Check if persistence supports atomic intake
-            if hasattr(self._persistence, "intake_event_atomic"):
-                env_result, dedup_result, outbox_result = await self._persistence.intake_event_atomic(
-                    envelope=envelope,
-                    outbox=outbox,
-                    dedup_key=dedup_key,
-                    received_at=received,
-                    priority=payload.priority,
-                    bypass_p0_queue_protection=bypass_p0,
-                )
+        # Check if persistence supports atomic intake (SQLite does)
+        if hasattr(self._persistence, "intake_event_atomic"):
+            env_result, dedup_result, outbox_result = await self._persistence.intake_event_atomic(
+                envelope=envelope,
+                outbox=outbox,
+                dedup_key=dedup_key,
+                received_at=received,
+                priority=payload.priority,
+                bypass_p0_queue_protection=bypass_p0,
+            )
 
-                if env_result == "duplicate":
-                    return "duplicate"
-                if env_result == "conflict":
-                    return "rejected"
-                if dedup_result == "duplicate":
-                    return "duplicate"
-                if outbox_result == "backpressure":
-                    return "rejected"  # Queue saturated (non-P0)
-                if outbox_result in ("duplicate", "conflict"):
-                    return "rejected"
+            if env_result == "duplicate":
+                return "duplicate"
+            if env_result == "conflict":
+                return "rejected"
+            if dedup_result == "duplicate":
+                return "duplicate"
+            if outbox_result == "backpressure":
+                return "rejected"  # Queue saturated (non-P0)
+            if outbox_result in ("duplicate", "conflict"):
+                return "rejected"
 
-                return "accepted"
-        except Exception:
-            # Fall through to non-atomic path
-            pass
+            return "accepted"
 
-        # Fallback: non-atomic path for back-compat with in-memory persistence
+        # Fallback: non-atomic path for in-memory persistence (no true ACID)
         # Store envelope
         result = await self._persistence.store_envelope(envelope)
         if result == "duplicate":

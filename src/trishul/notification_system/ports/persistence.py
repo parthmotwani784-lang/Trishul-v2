@@ -224,6 +224,38 @@ class NotificationPersistencePort(Protocol):
         """
         ...
 
+    async def get_retry_ready_outbox(
+        self,
+        *,
+        limit: int = 100,
+    ) -> list[NotificationOutbox]:
+        """Get outbox entries ready for retry (failed status with next_retry_at in past).
+
+        Args:
+            limit: Maximum entries to return
+
+        Returns:
+            List of outbox entries ready for retry
+        """
+        ...
+
+    async def claim_outbox(
+        self,
+        outbox_id: Identifier,
+    ) -> NotificationOutbox | None:
+        """Atomically claim an outbox entry for dispatching.
+
+        Uses database-level locking (SELECT FOR UPDATE equivalent) to prevent
+        multiple dispatch workers from processing the same entry.
+
+        Args:
+            outbox_id: The outbox entry ID to claim
+
+        Returns:
+            The claimed outbox entry if successful, None if already claimed or not found
+        """
+        ...
+
     async def intake_event_atomic(
         self,
         envelope: NotificationEnvelope,
