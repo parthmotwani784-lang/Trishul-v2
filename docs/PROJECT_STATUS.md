@@ -1,5 +1,23 @@
 # Project status
 
+## 2026-12-18 - A24 freeze and consolidated integration planning
+
+The owner froze the reviewed synthetic A24 lifecycle at
+`eabd61f7bcbd2d60b984b27ba1f9f8d462df913a` on PR #24. Hosted Windows 2025
+and Ubuntu 24.04 each passed 574 installed-wheel tests on Python 3.14.11.
+The PR description now records the completed lifecycle and the exact check
+run. [Hosted CI](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50150856219)
+
+This documentation commit on `docs/pr18-24-integration-plan` updates
+`HANDOFF.md`, adds `docs/INTEGRATION_PLAN_PRS_18_24.md` and records this
+status. The freeze task checked Git ancestry, branch pins, four shared V11
+source files, current PR check records, Markdown links and whitespace. It
+ran no new runtime tests. The plan documents package and lockfile conflicts,
+notification retry/claim gaps, and a proposed offline startup order. Those
+corrections and the unified launcher await authorization. The outstanding
+P7.7 performance, migration, operational isolation and venue evidence gates
+remain open. The next gate is owner review of the integration plan.
+
 ## 2026-12-18 — A24 synthetic lifecycle milestone
 
 PR #24 resumed at `2bfc2bf`. The commit containing this entry integrates
