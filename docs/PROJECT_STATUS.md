@@ -1009,3 +1009,8 @@ strict mypy and import boundaries passed. The draft PR records
 the commit and subsequent checks. The next gate is independent offline review;
 there is no merge, production backend choice, live connectivity or phase
 promotion.
+
+The existing foundation workflow's pull-request branch filter also includes
+the frozen P7.7 branch so the stacked Phase 8 draft receives the same offline
+Windows/Linux checks. The acceptance commands and isolation controls are
+unchanged.
