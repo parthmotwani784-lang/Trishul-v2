@@ -1,5 +1,48 @@
 # Project status
 
+## 2026-12-18 - Consolidated offline integration candidate
+
+Owner authorized the integration of PRs #18-#24 from `94d4f8c`. This delivery
+commit on `integration/consolidated-offline-18-24` inherits #18 `d0e09a9`,
+#23 `9cef4ff` and #24 `eabd61f` exactly once. It reuses the canonical V11
+source at #19 `16150c3`, Dashboard #20 `c59dcc6`, Notifications #21
+`05ef3ea` and Night Backtester #22 `7031ee7`. Frozen inputs were checked
+against their Git trees and remote refs. All V11 Python files match the
+frozen source manifest. The Prop Firm Simulator workstream remains separate.
+
+Changed the packaging manifest, lock and acceptance scripts, integrated
+`src/night_backtester` and its tests, ported `src/trishul/dashboard` and
+`src/trishul/notification_system` with scoped corrections, and added
+`src/trishul/offline` for fixture startup/shutdown, research supervision,
+notification delivery and Dashboard snapshots. Changed A24 Decision Engine
+only to stop new entries during shutdown and expanded the synthetic
+regressions, import checker and handoff.
+
+The candidate fixtures exercise market signal, protected dispatch, lost
+acknowledgement lookup, reconciled fill, restart, scoped Dashboard visibility
+and independent durable notification delivery. Claims, recipient retries,
+recorded successes and uncertain effects are verified separately under
+competing workers and restarts. The installed research process consumes the
+same pinned V11 source, using a distinct process, store and bounded job.
+The existing protective and version-ownership tests remain in the regression
+matrix. These are fixture results, including the bounded worker separation.
+
+Local Windows CPython 3.14.11 verified the locked wheel bundle (25 wheel
+hashes), reproducible builds, installed schemas, Ruff, strict mypy and import
+boundaries. The installed consolidated suite passed 728 tests. The frozen
+V11 suite passed 187 against that same installed wheel after staging the
+risk-sizing oracle fixture required by the unchanged V11 test. Hosted
+Windows/Linux acceptance is tracked on the consolidated draft PR.
+
+Next gate is independent offline review of the draft PR. Retain the open
+P7.7 capacity and latency targets, historical data validation, real
+market and venue authentication, legacy and mixed-version migrations,
+physical durability, production resource isolation and external notification
+idempotency. Review deployment scope, production authentication and any
+phase promotion separately. Roll back with a prior compatible fixture
+store copy and wheel, then reconcile outstanding original effects. No live
+connectivity, deployment, promotion or merge was performed.
+
 ## 2026-12-18 - A24 freeze and consolidated integration planning
 
 The owner froze the reviewed synthetic A24 lifecycle at

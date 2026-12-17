@@ -24,6 +24,9 @@ from trishul.contracts.guardian import GuardianResolution
 from trishul.contracts.identity import StrategyIdentity
 from trishul.contracts.rule_evidence import record_digest
 from trishul.contracts.types import decode_contract
+from trishul.dashboard.service import ALL_SCOPES, DashboardService, Principal
+from trishul.offline.observer import FixtureObserver
+from trishul.offline.runtime import OfflineRuntime
 from trishul.risk_authority.eligibility import allocation_intent_id
 from trishul.risk_authority.guardian import GuardianLedger
 from trishul.risk_authority.guardian_adapter import FakeProtectiveAdapter, FixtureTarget
@@ -53,9 +56,9 @@ def bar(strategy, at, sequence, price):
     )
 
 
-def setup(tmp_path, *, lose_ack=False):
+def setup(tmp_path, *, lose_ack=False, feature_name="features.sqlite"):
     risk_path = tmp_path / "risk.sqlite"
-    feature_path = tmp_path / "features.sqlite"
+    feature_path = tmp_path / feature_name
     registry_path = tmp_path / "registry.sqlite"
     kit = FIXTURE["prepare"]()
     sizing = kit.request.sizing
@@ -415,3 +418,84 @@ def test_blocked_research_worker_does_not_own_live_lifecycle(tmp_path):
             assert worker.poll() is None
         finally:
             worker.communicate(input="release\n", timeout=10)
+
+
+async def test_consolidated_fixture_restart_publishes_reconciled_delivery_and_dashboard(tmp_path):
+    db, clock, ready, _, strategy, _, _, _, candidate, intent_id, _ = setup(
+        tmp_path, feature_name="reference-features.sqlite"
+    )
+    account = ready.request.session.account
+    accounts = {"primary": account}
+    bindings = ((strategy, "primary"),)
+    features = ((strategy.instrument, "M1", strategy.components[0].feature),)
+    reviewers = frozenset({"reviewer"})
+
+    def open_runtime(*, lose_ack=False):
+        return OfflineRuntime(
+            tmp_path, db.trust, clock, accounts, bindings, features, reviewers, lose_ack=lose_ack
+        )
+
+    original = open_runtime(lose_ack=True)
+    for sequence in range(1, 4):
+        at = clock.at - timedelta(minutes=3 - sequence)
+        _, decisions = original.ingest(
+            bar(strategy, at, sequence, ready.request.sizing.entry),
+            at=at,
+            admission=lambda _signal: candidate.admission,
+        )
+    assert [item.status for item in decisions] == ["unknown"]
+    original.stop_intake()
+    with pytest.raises(RuntimeError, match="intake is stopped"):
+        original.ingest(
+            bar(strategy, clock.at + timedelta(minutes=1), 4, ready.request.sizing.entry),
+            at=clock.at + timedelta(minutes=1),
+            admission=lambda _: None,
+        )
+
+    recovered = open_runtime()
+    assert recovered.engine.runtime.position("primary", strategy) == 0
+    notices = tmp_path / "notifications.sqlite"
+    observer = FixtureObserver(recovered.ledger, accounts, clock, notifications=notices)
+    await observer.start()
+    try:
+        acknowledged = await observer.refresh()
+        assert [item.outcome for item in acknowledged.audit] == ["accepted"]
+        fill = recovered.engine.advance(
+            "primary",
+            intent_id,
+            "filled",
+            cumulative=Decimal(1),
+            fill_price=ready.request.sizing.entry,
+        )
+        assert fill.status == "committed"
+        await observer.refresh()
+        assert await observer.drain_notifications() == 2
+        view = DashboardService(observer)
+        snapshot = view.view(Principal("reader", ALL_SCOPES, frozenset({"primary"})), at=clock.at)
+        assert snapshot.execution.acknowledgement_state == "filled"
+        assert [item.outcome for item in snapshot.audit] == ["accepted", "filled"]
+        assert snapshot.accounts[0].key == "primary"
+        assert snapshot.accounts[0].exposure_risk > 0
+        assert account.account_id not in snapshot.model_dump_json()
+        empty = view.view(Principal("other", ALL_SCOPES, frozenset({"different"})), at=clock.at)
+        assert empty.accounts == empty.audit == ()
+    finally:
+        recovered.stop_intake()
+        await observer.stop()
+
+    restarted = open_runtime()
+    assert restarted.engine.runtime.position("primary", strategy) == 1
+    observer = FixtureObserver(restarted.ledger, accounts, clock, notifications=notices)
+    await observer.start()
+    try:
+        snapshot = await observer.refresh()
+        assert await observer.drain_notifications() == 0
+        for item in snapshot.audit:
+            saved = await observer._store.read_outbox_by_notification_id(
+                "execution-" + item.event_key
+            )
+            assert saved.status == "delivered"
+            assert len(saved.attempts) == 1
+    finally:
+        restarted.stop_intake()
+        await observer.stop()

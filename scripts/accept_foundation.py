@@ -169,8 +169,38 @@ def main() -> None:
             [*py, str(ROOT / "scripts/generate_guardian.py"), "--check"],
             work,
         )
-        run("test collection", [*py, "-m", "pytest", "--collect-only", str(ROOT / "tests")], work)
-        run("installed wheel tests", [*py, "-m", "pytest", "-ra", str(ROOT / "tests")], work)
+        run(
+            "test collection",
+            [
+                *py,
+                "-m",
+                "pytest",
+                "-p",
+                "pytest_asyncio.plugin",
+                "--collect-only",
+                str(ROOT / "tests"),
+            ],
+            work,
+        )
+        run(
+            "installed wheel tests",
+            [*py, "-m", "pytest", "-p", "pytest_asyncio.plugin", "-ra", str(ROOT / "tests")],
+            work,
+        )
+        frozen_tests = work / "frozen-v11-tests"
+        frozen_tests.mkdir()
+        for test in sorted((ROOT / "research/backtesting").glob("test_*.py")):
+            shutil.copyfile(test, frozen_tests / test.name)
+        if not list(frozen_tests.iterdir()):
+            raise RuntimeError("Frozen V11 tests unavailable")
+        oracle = work / "tests/unit/test_risk_authority.py"
+        oracle.parent.mkdir(parents=True)
+        shutil.copyfile(ROOT / "tests/unit/test_risk_authority.py", oracle)
+        run(
+            "installed frozen V11 tests",
+            [*py, "-m", "pytest", "--import-mode=prepend", "-q", str(frozen_tests)],
+            work,
+        )
 
 
 if __name__ == "__main__":

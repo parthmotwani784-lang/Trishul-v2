@@ -66,6 +66,7 @@ class DecisionEngine:
         if shiva._ledger is not ledger:
             raise ValueError("SHIVA and Decision Engine must share the Guardian ledger")
         self._runtime = runtime
+        self._entries_open = True
 
     @classmethod
     def recover(
@@ -88,10 +89,18 @@ class DecisionEngine:
     def runtime(self) -> LiveRuntime:
         return self._runtime
 
+    def stop_entries(self) -> None:
+        self._entries_open = False
+
     def route(
         self, candidates: tuple[Candidate, ...], *, at: datetime
     ) -> tuple[DecisionOutcome, ...]:
         at = utc_datetime(at)
+        if not self._entries_open:
+            return tuple(
+                DecisionOutcome(item.account_alias, "denied", "intake_stopped")
+                for item in candidates
+            )
         if not 1 <= len(candidates) <= 100:
             return tuple(
                 DecisionOutcome(c.account_alias, "denied", "invalid_batch_size") for c in candidates

@@ -86,3 +86,7 @@ history/
 [Tt][Rr][Ii][Ss][Hh][Uu][Ll]/
 [Rr][Oo][Ll][Ee][Xx]/
 !/src/trishul/
+
+# Local offline worker state
+notification_data/
+.night_backtester/

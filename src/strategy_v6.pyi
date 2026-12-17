@@ -1,10 +1,11 @@
+from collections.abc import Iterator
 from datetime import datetime
 from decimal import Decimal
 from fractions import Fraction
 from typing import Any, Literal
 
 from research_factory import Bar
-from shared_features import SharedFeatureFactory
+from shared_features import FeatureSpec, SharedFeatureFactory
 from strategy_v5 import Approval
 
 class ComposedStrategy:
@@ -72,3 +73,17 @@ class Runtime:
     ) -> None: ...
     def on_market(self, event: BarEvent, *, now: datetime) -> tuple[AccountSignal, ...]: ...
     def on_feedback(self, feedback: ExecutionFeedback, *, at: datetime | None = ...) -> None: ...
+
+def feature_combinations(
+    *,
+    name: str,
+    instrument: str,
+    timeframe: str,
+    specifications: tuple[FeatureSpec, ...],
+    thresholds: tuple[Decimal, ...],
+    filters: tuple[Any, ...] = ...,
+    limit: int = ...,
+    stop_distance: Decimal = ...,
+    take_distance: Decimal = ...,
+    quantity: Decimal = ...,
+) -> Iterator[ComposedStrategy]: ...

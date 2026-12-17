@@ -30,16 +30,74 @@ mixed-version store migration, real venue authentication, P7.7 performance,
 physical durability and production resource-isolation gates remain open.
 [Project status and prior evidence](docs/PROJECT_STATUS.md)
 
-## Consolidated review
+## Consolidated offline candidate
 
-Use the [PRs #18–#24 integration plan](docs/INTEGRATION_PLAN_PRS_18_24.md) for
-the pinned dependency graph, packaging reconciliation, notification corrections,
-startup order and acceptance evidence. The plan starts from the frozen A24
-stack. It keeps Night Backtester, Notifications and Dashboard outside the
-execution authority path.
+The owner authorized implementation from `94d4f8c`. The candidate branch is
+`integration/consolidated-offline-18-24`. It inherits the reviewed risk,
+SHIVA and A24 stack exactly once. It adds pinned V11 source and Night Backtester
+from PRs #19/#22, durable notification corrections from #21 and the scoped
+Dashboard from #20. The A24 engine and its financial authority paths are
+inherited from the frozen stack. The consolidated integration adds an intake
+shutdown switch to the A24 Decision Engine.
 
-The handoff and plan live on the local documentation branch
-`docs/pr18-24-integration-plan`. The remote PR description records the milestone
-at the exact reviewed commit. The next gate is owner review of the plan and
-explicit authorization for integration work. Merge, production promotion and
-live connectivity remain gated.
+The wheel is still `trishul-v2`. It includes both package namespaces and
+canonical frozen V11 modules. Night Backtester uses those installed modules
+and has a standard-library CLI. The launcher runs optional V11 research in a
+separate child with its own working directory, a bounded candidate count,
+deadline and restricted environment. Dashboard and notification consumers
+observe committed evidence on the cold path. They have no activation or
+execution authority.
+
+### Local startup
+
+Run from the installed wheel using pinned CPython 3.14.11.
+
+```text
+python -m trishul.offline --help
+python -m trishul.offline --root PATH --config SETTINGS.json --scenario STEPS.jsonl
+python -m night_backtester.cli run --work-dir PATH --target 1
+```
+
+The offline launcher expects provisioned `risk.sqlite` and `registry.sqlite`
+under the fixture root and reconstructs `features.sqlite` on first use.
+`OfflineSettings` identifies offline accounts, trust, reviewers, frozen
+fixture strategy bindings and the injected start time. Bindings require the
+expected V11 configuration digest and approval in the existing registry.
+`MarketStep` forwards an aligned completed bar and optional, manually supplied
+`PolicyAdmission` per emitted signal. `FillStep` advances an already authorized
+fixture order. The scenario has a bounded file size and step count. Reviewed
+Guardian reductions retain their existing typed APIs and approval requirements.
+
+Optional settings enable a local notification outbox, a separate research
+process and the read-only Dashboard. Use `--watch` to keep the observers up.
+The dashboard binds to loopback and reads an externally supplied
+`TRISHUL_DASHBOARD_TOKEN`. The credential is scoped to configured display
+aliases. The fixture's time advances from scenario steps. Stop intake first on
+shutdown. Reconciliation and separately reviewed protection retain their
+existing paths. Unknown effects need their original evidence.
+
+### Review scope and limitations
+
+Notification retry state is fenced by an expiring SQLite claim. The worker
+records a stable recipient attempt before calling the provider, persists results
+per recipient, retries only due failures within the configured bounds and
+explicitly dead-letters an unknown effect. P0 has finite reserved headroom.
+The external provider idempotency and delivery reconciliation gate remains open.
+
+The launcher supports the configured V11 fixture strategy family and
+provisioned offline stores. It performs no live data discovery or automatic
+strategy promotion. Research uses synthetic local datasets. The Dashboard
+publishes bounded scoped execution and notification observations and local
+research status. Production SLOs, host resource contention, legacy and
+mixed-version migration, physical durability, venue/data authentication,
+external notifications and production acceptance remain out of scope. P7.7
+capacity and latency acceptance remain open.
+
+Local Windows Python 3.14.11 passed 728 installed-wheel tests and 187 frozen
+V11 tests, plus reproducible builds, Ruff, strict mypy and import checks.
+
+Use the [integration plan](docs/INTEGRATION_PLAN_PRS_18_24.md) for source pins
+and the [project status](docs/PROJECT_STATUS.md) for executed checks and the
+review gate. Roll back the candidate as a wheel plus a compatible fixture
+store copy and reconcile outstanding original effects before resuming. The
+frozen branches remain reproducible review anchors.
