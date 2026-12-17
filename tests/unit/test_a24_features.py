@@ -103,12 +103,12 @@ def test_reader_gets_published_immutable_values_without_owning_live_worker(tmp_p
 def test_frozen_feature_source_matches_reviewed_v11():
     source = Path(__file__).parents[2] / "research/backtesting"
     expected = {
-        "research_factory.py": "0352275da3334d358053b25c5242548a302da6bb4df49ad7a55ba06bd0514efa",
+        "research_factory.py": "69bcd702452fb7151dc41680b6bcba294c8023eafef6499cb368e79b141c6d00",
         "shared_features.py": "71252b7f02f54bbc183ac1b67741b9b09597afc7ff439307a371d80c7a8d25f2",
         "strategy_v5.py": "5099f1b851abcddb680a3c9a56a28240ce268615ab08f2c8a220fda52bdcca79",
         "strategy_v6.py": "c4e08e4639c61b7f628b876e33921fd6000db729b29acce01893eac81fde67bc",
     }
     assert all(
-        sha256((source / name).read_bytes()).hexdigest() == digest
+        sha256((source / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest() == digest
         for name, digest in expected.items()
     )

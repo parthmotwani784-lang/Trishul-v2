@@ -21,6 +21,9 @@ phase promotion is authorized. Local Windows checks: 556 tests passed, followed
 by 39 import-boundary tests after adding six boundary cases; Ruff lint and
 formatting, strict mypy and import boundaries passed; a wheel build succeeded.
 Hosted results are recorded in the draft PR when available.
+Initial Linux CI ran 561 tests successfully and failed the V11 provenance hash
+check due to checkout line endings. The corrected check hashes canonical LF
+content, verified against the frozen Git blobs; its 11 local tests passed.
 Rollback is to the unchanged SHIVA base; do not remove its risk or Guardian gates.
 
 Updated 2026-12-12. Phases 0–5 accepted (Phase 5 offline prototype); Phase 6 authorized. Historical data acquisition remains separately gated.
