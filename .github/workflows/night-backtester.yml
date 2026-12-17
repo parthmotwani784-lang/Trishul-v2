@@ -37,8 +37,8 @@ jobs:
       - name: Install pinned test runtime
         shell: pwsh
         run: |
-          uv python install 3.14.11
-          uv venv --python 3.14.11 .venv
+          uv python install 3.14
+          uv venv --python 3.14 .venv
           uv pip install --python .venv pydantic==2.14.4 pyarrow==26.0.1 duckdb==2.0.1 tzdata==2026.6 pytest==9.2.0
       - name: Run V11 integration and regressions
         shell: pwsh

@@ -163,11 +163,11 @@ class MorningReporter:
         html_path = self.output_dir / f"{report.report_id}.html"
 
         # Write JSON
-        json_path.write_text(report.model_dump_json(indent=2))
+        json_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
 
         # Write HTML
         html = self._render_html(report)
-        html_path.write_text(html)
+        html_path.write_text(html, encoding="utf-8")
 
         return json_path, html_path
 
