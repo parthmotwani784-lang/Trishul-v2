@@ -155,6 +155,42 @@ class NotificationPersistencePort(Protocol):
         """
         ...
 
+    async def get_queue_depth(self, priority: str | None = None) -> int:
+        """Get current pending queue depth.
+
+        Args:
+            priority: Optional priority filter
+
+        Returns:
+            Count of pending notifications
+        """
+        ...
+
+    async def recover_stale_dispatching(
+        self,
+        *,
+        stale_threshold_seconds: float = 300.0,
+        limit: int = 100,
+    ) -> int:
+        """Recover entries stuck in dispatching state.
+
+        Args:
+            stale_threshold_seconds: Threshold to consider dispatching as stale
+            limit: Maximum entries to recover
+
+        Returns:
+            Number of entries recovered
+        """
+        ...
+
+    async def reset_stale_dispatching(self) -> int:
+        """Reset stale dispatching entries back to pending for retry.
+
+        Returns:
+            Number of entries reset
+        """
+        ...
+
     async def get_expired_outbox(
         self,
         *,
@@ -166,6 +202,21 @@ class NotificationPersistencePort(Protocol):
         Args:
             limit: Maximum entries to return
             before: Entries expiring before this timestamp
+
+        Returns:
+            List of expired outbox entries
+        """
+        ...
+
+    async def get_expired_outbox_auto(
+        self,
+        *,
+        limit: int = 100,
+    ) -> list[NotificationOutbox]:
+        """Get expired outbox entries using current time.
+
+        Args:
+            limit: Maximum entries to return
 
         Returns:
             List of expired outbox entries

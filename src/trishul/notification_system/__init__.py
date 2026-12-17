@@ -58,6 +58,7 @@ from .services import (
     NotificationPersistenceService,
     NotificationReportingService,
     NotificationRoutingService,
+    SQLiteNotificationPersistence,
 )
 
 __version__ = "0.1.0"
@@ -109,6 +110,7 @@ __all__ = [
     "NotificationRoutingService",
     "NotificationDispatchService",
     "NotificationPersistenceService",
+    "SQLiteNotificationPersistence",
     "NotificationReportingService",
     "NotificationMonitoringService",
     "NotificationManager",

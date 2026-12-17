@@ -266,7 +266,10 @@ class TestNotificationRoutingService:
         resolution = await routing.resolve_routing(envelope, now=outside_time)
         assert resolution.suppressed is False
 
-    async def test_rate_limiting(self, routing, envelope):
+    async def test_rate_limiting(self, routing):
+        # Use P3 priority to test rate limiting (P0 bypasses rate limiting)
+        envelope = make_envelope(notification_id="notif-1", priority=NotificationPriority.P3, category=NotificationCategory.MORNING_RESEARCH_REPORT)
+
         policy = AccountRoutingPolicy(
             schema_version=1,
             policy_id="pol-1",

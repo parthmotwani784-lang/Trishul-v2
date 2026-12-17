@@ -309,3 +309,43 @@ class NotificationPersistenceService(NotificationPersistencePort):
                     continue
                 counts[envelope.payload.delivery_status] += 1
             return dict(counts)
+
+    # Queue depth for monitoring
+    async def get_queue_depth(self, priority: str | None = None) -> int:
+        """Get current pending queue depth."""
+        async with self._lock:
+            count = 0
+            for outbox in self._outbox.values():
+                if outbox.status != "pending":
+                    continue
+                if priority and outbox.envelope.payload.priority.value != priority:
+                    continue
+                count += 1
+            return count
+
+    # Recovery methods for restart (no-op for in-memory)
+    async def recover_stale_dispatching(
+        self,
+        *,
+        stale_threshold_seconds: float = 300.0,
+        limit: int = 100,
+    ) -> int:
+        """Recover entries stuck in dispatching state (no-op for in-memory)."""
+        async with self._lock:
+            now = self._now()
+            cutoff = now.timestamp() - stale_threshold_seconds
+            cutoff_dt = datetime.fromtimestamp(cutoff, UTC)
+            count = 0
+            for outbox in self._outbox.values():
+                if outbox.status == "dispatching" and outbox.updated_at < cutoff_dt:
+                    outbox = outbox.model_copy(update={
+                        "status": "pending",
+                        "updated_at": now,
+                    })
+                    self._outbox[outbox.outbox_id] = outbox
+                    count += 1
+            return count
+
+    async def reset_stale_dispatching(self) -> int:
+        """Reset stale dispatching entries back to pending for retry (no-op for in-memory)."""
+        return await self.recover_stale_dispatching()

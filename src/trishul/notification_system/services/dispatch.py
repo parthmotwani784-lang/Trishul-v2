@@ -1,7 +1,7 @@
 """Notification dispatch service - handles delivery to providers."""
 
 import asyncio
-from collections import defaultdict
+import logging
 
 from trishul.contracts.types import Identifier
 from trishul.ports.clock import Clock
@@ -13,6 +13,7 @@ from ..contracts.routing import RecipientConfig, RoutingResolution
 from ..contracts.types import (
     DeliveryAttempt,
     DeliveryProvider,
+    NotificationPriority,
 )
 from ..ports.dispatch import DispatchResult, NotificationDispatchPort
 from ..ports.persistence import NotificationPersistencePort
@@ -22,9 +23,16 @@ from ..ports.provider import (
 )
 from ..ports.routing import NotificationRoutingPort
 
+logger = logging.getLogger(__name__)
+
 
 class NotificationDispatchService(NotificationDispatchPort):
-    """Service for dispatching notifications to delivery providers."""
+    """Service for dispatching notifications to delivery providers.
+
+    Pulls from durable outbox, processes with priority-aware scheduling,
+    implements retry with exponential backoff + jitter, and handles
+    partial delivery, expiry, cancellation, and dead-letter transitions.
+    """
 
     def __init__(
         self,
@@ -35,6 +43,9 @@ class NotificationDispatchService(NotificationDispatchPort):
         *,
         default_timeout: float = 30.0,
         max_concurrent_deliveries: int = 10,
+        poll_interval_seconds: float = 1.0,
+        batch_size: int = 50,
+        stale_dispatching_threshold_seconds: float = 300.0,
     ):
         """Initialize the dispatch service.
 
@@ -45,31 +56,44 @@ class NotificationDispatchService(NotificationDispatchPort):
             clock: Injected clock
             default_timeout: Default delivery timeout in seconds
             max_concurrent_deliveries: Max concurrent delivery tasks
+            poll_interval_seconds: Interval between outbox polls
+            batch_size: Max entries to process per poll cycle
+            stale_dispatching_threshold_seconds: Threshold to consider dispatching as stale
         """
         self._persistence = persistence
         self._routing = routing
         self._providers = providers
         self._clock = clock
         self._default_timeout = default_timeout
+        self._poll_interval = poll_interval_seconds
+        self._batch_size = batch_size
+        self._stale_threshold = stale_dispatching_threshold_seconds
         self._semaphore = asyncio.Semaphore(max_concurrent_deliveries)
 
-        # Priority queues for pending notifications
-        self._pending_queues: dict[str, asyncio.Queue[tuple[NotificationEnvelope, RoutingResolution]]] = defaultdict(
-            lambda: asyncio.Queue[tuple[NotificationEnvelope, RoutingResolution]]()
-        )
         self._dispatch_task: asyncio.Task[None] | None = None
         self._running = False
+        self._shutdown_event = asyncio.Event()
 
     async def start(self) -> None:
-        """Start the dispatch background task."""
+        """Start the dispatch background task and recover stale entries."""
         if self._running:
             return
+
+        # Recover stale dispatching entries from previous runs
+        await self._recover_stale_dispatching()
+
         self._running = True
+        self._shutdown_event.clear()
         self._dispatch_task = asyncio.create_task(self._dispatch_loop())
 
     async def stop(self) -> None:
-        """Stop the dispatch background task."""
+        """Stop the dispatch background task gracefully."""
+        if not self._running:
+            return
+
         self._running = False
+        self._shutdown_event.set()
+
         if self._dispatch_task:
             self._dispatch_task.cancel()
             try:
@@ -77,46 +101,136 @@ class NotificationDispatchService(NotificationDispatchPort):
             except asyncio.CancelledError:
                 pass
 
+    async def _recover_stale_dispatching(self) -> int:
+        """Recover entries stuck in dispatching state from previous run."""
+        try:
+            # Check if persistence supports recovery (SQLite does)
+            if hasattr(self._persistence, "recover_stale_dispatching"):
+                count = await self._persistence.recover_stale_dispatching()
+                if count > 0:
+                    logger.info("Recovered %d stale dispatching entries to pending", count)
+                return count
+            elif hasattr(self._persistence, "reset_stale_dispatching"):
+                count = await self._persistence.reset_stale_dispatching()
+                if count > 0:
+                    logger.info("Reset %d stale dispatching entries to pending", count)
+                return count
+        except Exception as e:
+            logger.warning("Failed to recover stale dispatching entries: %s", e)
+        return 0
+
     async def _dispatch_loop(self) -> None:
-        """Background loop to process pending notifications."""
+        """Background loop to process pending notifications from outbox."""
         while self._running:
             try:
-                # Process each priority level
-                for priority in ["P0", "P1", "P2", "P3", "P4"]:
-                    queue = self._pending_queues[priority]
-                    if not queue.empty():
-                        try:
-                            envelope, resolution = queue.get_nowait()
-                            await self._dispatch_single(envelope, resolution)
-                        except asyncio.QueueEmpty:
-                            pass
-                await asyncio.sleep(0.1)  # Small delay to prevent busy loop
+                # Wait for poll interval or shutdown
+                try:
+                    await asyncio.wait_for(
+                        self._shutdown_event.wait(),
+                        timeout=self._poll_interval,
+                    )
+                    break  # Shutdown requested
+                except TimeoutError:
+                    pass  # Normal poll cycle
+
+                # Process pending outbox entries
+                processed = await self._process_pending_batch()
+                if processed == 0:
+                    # No work, continue to next poll
+                    continue
+
             except asyncio.CancelledError:
                 break
-            except Exception:
-                # Log error but continue
-                await asyncio.sleep(1.0)
+            except Exception as e:
+                logger.exception("Error in dispatch loop: %s", e)
+                await asyncio.sleep(self._poll_interval * 2)
+
+    async def _process_pending_batch(self) -> int:
+        """Fetch and process a batch of pending outbox entries."""
+        # Get pending entries ordered by priority (P0 first) then age
+        pending = await self._persistence.get_pending_outbox(
+            limit=self._batch_size,
+            older_than=None,  # Process all pending
+        )
+
+        if not pending:
+            return 0
+
+        processed = 0
+        for outbox in pending:
+            if not self._running:
+                break
+
+            try:
+                # Mark as dispatching to prevent duplicate processing
+                outbox = outbox.model_copy(update={
+                    "status": "dispatching",
+                    "updated_at": self._clock.now_utc(),
+                })
+                await self._persistence.update_outbox(outbox)
+
+                # Resolve routing (may have changed since intake)
+                resolution = await self._routing.resolve_routing(
+                    outbox.envelope,
+                    now=self._clock.now_utc(),
+                )
+
+                # P0 bypasses suppression and rate limiting
+                if outbox.envelope.payload.priority == NotificationPriority.P0:
+                    resolution = resolution.__class__(
+                        notification_id=resolution.notification_id,
+                        matched_policies=resolution.matched_policies,
+                        resolved_providers=resolution.resolved_providers,
+                        resolved_recipients=resolution.resolved_recipients,
+                        priority=resolution.priority,
+                        escalation_rules=resolution.escalation_rules,
+                        rate_limit_key=None,  # Bypass rate limiting
+                        deduplication_key=resolution.deduplication_key,
+                        suppressed=False,  # Bypass suppression
+                        suppression_reason=None,
+                    )
+
+                await self._dispatch_single(outbox.envelope, resolution, outbox.outbox_id)
+                processed += 1
+
+            except Exception as e:
+                logger.exception("Failed to process outbox entry %s: %s", outbox.outbox_id, e)
+                # Reset to pending for retry
+                outbox = outbox.model_copy(update={
+                    "status": "pending",
+                    "updated_at": self._clock.now_utc(),
+                })
+                await self._persistence.update_outbox(outbox)
+
+        return processed
 
     async def dispatch(
         self,
         envelope: NotificationEnvelope,
         resolution: RoutingResolution,
     ) -> DispatchResult:
-        """Dispatch a notification immediately (bypassing queue)."""
-        return await self._dispatch_single(envelope, resolution)
+        """Dispatch a notification immediately (bypassing queue).
+
+        Used for testing and high-priority direct delivery.
+        """
+        return await self._dispatch_single(envelope, resolution, None)
 
     async def _dispatch_single(
         self,
         envelope: NotificationEnvelope,
         resolution: RoutingResolution,
+        outbox_id: Identifier | None,
     ) -> DispatchResult:
         """Dispatch a single notification to all resolved recipients."""
         if not resolution.resolved_recipients:
+            if outbox_id:
+                await self._mark_outbox_failed(outbox_id, "No recipients resolved")
             return "no_recipients"
 
         if resolution.suppressed:
+            if outbox_id:
+                await self._mark_outbox_suppressed(outbox_id, resolution.suppression_reason or "suppressed")
             return "suppressed"
-
 
         # Get recipient configs
         recipients: list[RecipientConfig] = []
@@ -126,37 +240,43 @@ class NotificationDispatchService(NotificationDispatchPort):
                 recipients.append(recipient)
 
         if not recipients:
+            if outbox_id:
+                await self._mark_outbox_failed(outbox_id, "No enabled recipients")
             return "no_recipients"
 
-        # Deliver to each provider for each recipient
+        # Deliver to each provider for each matching recipient
         delivery_tasks = []
         for provider_type in resolution.resolved_providers:
             provider = self._providers.get(provider_type)
             if not provider:
+                logger.warning("Provider %s not available", provider_type)
                 continue
 
             for recipient in recipients:
                 if provider_type != recipient.provider:
-                    continue  # Skip if recipient doesn't use this provider
+                    continue
 
                 delivery_tasks.append(
                     self._deliver_with_retry(envelope, recipient, provider, resolution)
                 )
 
         if not delivery_tasks:
+            if outbox_id:
+                await self._mark_outbox_failed(outbox_id, "No matching provider/recipient pairs")
             return "no_recipients"
 
         # Execute deliveries concurrently with semaphore
         results = await asyncio.gather(*delivery_tasks, return_exceptions=True)
+
+        # Process results and update outbox
+        if outbox_id:
+            await self._update_outbox_after_dispatch(outbox_id, envelope, results)
 
         # Check if any succeeded
         any_success = any(
             isinstance(r, DeliveryAttempt) and r.status == "success"
             for r in results
         )
-
-        # Update outbox status
-        await self._update_outbox_after_dispatch(envelope, results)
 
         return "dispatched" if any_success else "failed"
 
@@ -167,12 +287,13 @@ class NotificationDispatchService(NotificationDispatchPort):
         provider: DeliveryProviderPort,
         resolution: RoutingResolution,
     ) -> DeliveryAttempt:
-        """Deliver with retry logic."""
+        """Deliver with retry logic and proper error handling."""
         payload = envelope.payload
         retry_policy = payload.retry_policy
         max_attempts = retry_policy.max_attempts
 
         last_attempt: DeliveryAttempt | None = None
+        last_exception: Exception | None = None
 
         for attempt in range(1, max_attempts + 1):
             try:
@@ -188,12 +309,12 @@ class NotificationDispatchService(NotificationDispatchPort):
                 if attempt_result.status == "success":
                     return attempt_result
 
-                # Check if we should retry
-                if attempt < max_attempts:
-                    delay = retry_policy.compute_delay(attempt - 1)
-                    await asyncio.sleep(delay)
+                # Non-retryable failure
+                if not attempt_result.retryable:
+                    break
 
             except DeliveryError as e:
+                last_exception = e
                 last_attempt = DeliveryAttempt(
                     attempt_id=f"attempt-{attempt}-{envelope.notification_id}",
                     notification_id=envelope.notification_id,
@@ -203,13 +324,13 @@ class NotificationDispatchService(NotificationDispatchPort):
                     completed_at=self._clock.now_utc(),
                     status="failed",
                     error_message=str(e),
+                    retryable=e.retryable,
                 )
                 if not e.retryable or attempt >= max_attempts:
                     break
-                delay = retry_policy.compute_delay(attempt - 1)
-                await asyncio.sleep(delay)
 
             except Exception as e:
+                last_exception = e
                 last_attempt = DeliveryAttempt(
                     attempt_id=f"attempt-{attempt}-{envelope.notification_id}",
                     notification_id=envelope.notification_id,
@@ -219,11 +340,29 @@ class NotificationDispatchService(NotificationDispatchPort):
                     completed_at=self._clock.now_utc(),
                     status="failed",
                     error_message=f"Unexpected error: {type(e).__name__}: {e}",
+                    retryable=True,
                 )
                 if attempt >= max_attempts:
                     break
+
+            # Compute delay before next attempt
+            if attempt < max_attempts:
                 delay = retry_policy.compute_delay(attempt - 1)
                 await asyncio.sleep(delay)
+
+        # All attempts failed
+        if last_attempt is None and last_exception:
+            last_attempt = DeliveryAttempt(
+                attempt_id=f"failed-{envelope.notification_id}",
+                notification_id=envelope.notification_id,
+                provider=provider.provider_type,
+                recipient=recipient.recipient_id,
+                attempted_at=self._clock.now_utc(),
+                completed_at=self._clock.now_utc(),
+                status="failed",
+                error_message=str(last_exception),
+                retryable=True,
+            )
 
         return last_attempt or DeliveryAttempt(
             attempt_id=f"failed-{envelope.notification_id}",
@@ -234,62 +373,98 @@ class NotificationDispatchService(NotificationDispatchPort):
             completed_at=self._clock.now_utc(),
             status="failed",
             error_message="All attempts failed",
+            retryable=True,
         )
 
     async def _update_outbox_after_dispatch(
         self,
+        outbox_id: Identifier,
         envelope: NotificationEnvelope,
         results: list[DeliveryAttempt | BaseException],
     ) -> None:
-        """Update outbox with delivery results."""
-        notification_id = envelope.notification_id
-
-        # Get current outbox
-        outbox = await self._persistence.read_outbox(notification_id)
+        """Update outbox with delivery results using immutable updates."""
+        outbox = await self._persistence.read_outbox(outbox_id)
         if not outbox:
             return
 
         # Process results
         any_success = False
+        all_failed = True
+        attempts = list(outbox.attempts)
         for result in results:
             if isinstance(result, DeliveryAttempt):
-                outbox.attempts.append(result)
+                attempts.append(result)
                 if result.status == "success":
                     any_success = True
+                if result.status != "failed":
+                    all_failed = False
             elif isinstance(result, Exception):
-                outbox.attempts.append(DeliveryAttempt(
-                    attempt_id=f"error-{notification_id}",
-                    notification_id=notification_id,
-                    provider=DeliveryProvider.IN_MEMORY,  # placeholder for unknown
+                attempts.append(DeliveryAttempt(
+                    attempt_id=f"error-{envelope.notification_id}",
+                    notification_id=envelope.notification_id,
+                    provider=DeliveryProvider.IN_MEMORY,
                     recipient="unknown",
                     attempted_at=self._clock.now_utc(),
                     completed_at=self._clock.now_utc(),
                     status="failed",
                     error_message=str(result),
+                    retryable=True,
                 ))
 
-        # Update status
+        # Determine new status
+        new_status = outbox.status
+        next_retry = outbox.next_retry_at
         if any_success:
-            outbox.status = "delivered"
-        elif all(
-            isinstance(r, DeliveryAttempt) and r.status == "failed"
-            for r in results
-        ):
-            outbox.status = "failed"
+            new_status = "delivered"
+        elif all_failed:
             # Check if we should move to dead letter
-            if len(outbox.attempts) >= envelope.payload.retry_policy.max_attempts:
+            max_attempts = envelope.payload.retry_policy.max_attempts
+            total_attempts = len(attempts)
+            if total_attempts >= max_attempts:
                 await self._persistence.move_to_dead_letter(
-                    outbox.outbox_id,
-                    "Max retry attempts exhausted",
+                    outbox_id,
+                    f"Max retry attempts ({max_attempts}) exhausted after {total_attempts} total attempts",
                 )
-                outbox.status = "dead_letter"
+                new_status = "dead_letter"
+            else:
+                new_status = "failed"
+                # Schedule next retry
+                next_retry = self._clock.now_utc()  # Will be computed by retry policy on next dispatch
         else:
-            outbox.status = "pending"
+            new_status = "pending"
 
-        outbox.updated_at = self._clock.now_utc()
-        if outbox.attempts:
-            outbox.next_retry_at = self._clock.now_utc()  # Would compute from retry policy
+        outbox = outbox.model_copy(update={
+            "status": new_status,
+            "attempts": attempts,
+            "next_retry_at": next_retry,
+            "updated_at": self._clock.now_utc(),
+        })
+        await self._persistence.update_outbox(outbox)
 
+    async def _mark_outbox_failed(self, outbox_id: Identifier, reason: str) -> None:
+        """Mark outbox as failed with reason."""
+        outbox = await self._persistence.read_outbox(outbox_id)
+        if not outbox:
+            return
+
+        outbox = outbox.model_copy(update={
+            "status": "failed",
+            "dead_letter_reason": reason,
+            "updated_at": self._clock.now_utc(),
+        })
+        await self._persistence.update_outbox(outbox)
+
+    async def _mark_outbox_suppressed(self, outbox_id: Identifier, reason: str) -> None:
+        """Mark outbox as suppressed."""
+        outbox = await self._persistence.read_outbox(outbox_id)
+        if not outbox:
+            return
+
+        outbox = outbox.model_copy(update={
+            "status": "suppressed",
+            "dead_letter_reason": f"Suppressed: {reason}",
+            "updated_at": self._clock.now_utc(),
+        })
         await self._persistence.update_outbox(outbox)
 
     async def dispatch_priority_batch(
@@ -302,7 +477,7 @@ class NotificationDispatchService(NotificationDispatchPort):
         """Dispatch a batch of notifications of the same priority."""
         results = []
         for envelope, resolution in zip(envelopes, resolutions, strict=False):
-            result = await self._dispatch_single(envelope, resolution)
+            result = await self._dispatch_single(envelope, resolution, None)
             results.append(result)
         return results
 
@@ -317,8 +492,15 @@ class NotificationDispatchService(NotificationDispatchPort):
         if not outbox:
             return "failed"
 
+        # Reset to pending for retry
+        outbox = outbox.model_copy(update={
+            "status": "pending",
+            "updated_at": self._clock.now_utc(),
+        })
+        await self._persistence.update_outbox(outbox)
+
         resolution = await self._routing.resolve_routing(outbox.envelope, now=self._clock.now_utc())
-        return await self._dispatch_single(outbox.envelope, resolution)
+        return await self._dispatch_single(outbox.envelope, resolution, outbox.outbox_id)
 
     async def cancel_dispatch(
         self,
@@ -328,7 +510,7 @@ class NotificationDispatchService(NotificationDispatchPort):
     ) -> bool:
         """Cancel pending dispatch for a notification."""
         outbox = await self._persistence.read_outbox_by_notification_id(notification_id)
-        if not outbox or outbox.status in ("delivered", "dead_letter", "expired"):
+        if not outbox or outbox.status in ("delivered", "dead_letter", "expired", "suppressed"):
             return False
 
         outbox = outbox.model_copy(update={
@@ -340,21 +522,30 @@ class NotificationDispatchService(NotificationDispatchPort):
         return True
 
     async def get_pending_count(self, priority: str | None = None) -> int:
-        """Get count of pending notifications."""
-        if priority:
-            return self._pending_queues[priority].qsize()
-        return sum(q.qsize() for q in self._pending_queues.values())
+        """Get count of pending notifications from persistence."""
+        if hasattr(self._persistence, "get_queue_depth"):
+            return await self._persistence.get_queue_depth(priority)
+        return 0
 
     async def get_oldest_pending_age(self) -> float | None:
-        """Get age of oldest pending notification."""
-        # Would need to check outbox timestamps
-        return None
+        """Get age of oldest pending notification from persistence."""
+        return await self._persistence.get_oldest_pending_age()
 
-    def queue_for_dispatch(
-        self,
-        envelope: NotificationEnvelope,
-        resolution: RoutingResolution,
-    ) -> None:
-        """Queue a notification for background dispatch."""
-        priority = resolution.priority.value
-        self._pending_queues[priority].put_nowait((envelope, resolution))
+    async def process_expired(self, limit: int = 100) -> int:
+        """Process expired outbox entries. Returns count processed."""
+        expired = await self._persistence.get_expired_outbox(
+            limit=limit,
+            before=self._clock.now_utc(),
+        )
+        processed = 0
+
+        for outbox in expired:
+            outbox = outbox.model_copy(update={
+                "status": "expired",
+                "dead_letter_reason": "TTL expired",
+                "updated_at": self._clock.now_utc(),
+            })
+            await self._persistence.update_outbox(outbox)
+            processed += 1
+
+        return processed

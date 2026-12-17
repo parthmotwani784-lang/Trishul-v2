@@ -252,8 +252,15 @@ class NotificationRoutingService(NotificationRoutingPort):
         *,
         now: UtcTime,
     ) -> tuple[bool, str | None]:
-        """Check if notification should be suppressed."""
+        """Check if notification should be suppressed.
+
+        P0 (critical) notifications bypass suppression entirely.
+        """
         payload = envelope.payload
+
+        # P0 bypasses suppression
+        if payload.priority == NotificationPriority.P0:
+            return False, None
 
         # Check account quiet hours
         if payload.account_id:
@@ -283,8 +290,16 @@ class NotificationRoutingService(NotificationRoutingPort):
         *,
         now: UtcTime,
     ) -> tuple[bool, str | None]:
-        """Check if notification exceeds rate limits."""
+        """Check if notification exceeds rate limits.
+
+        P0 (critical) notifications bypass rate limiting entirely.
+        """
         payload = envelope.payload
+
+        # P0 bypasses rate limiting
+        if payload.priority == NotificationPriority.P0:
+            return False, None
+
         limit_key = None
 
         # Determine rate limit from policies

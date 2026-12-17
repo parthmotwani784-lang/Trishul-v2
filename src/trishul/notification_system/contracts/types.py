@@ -281,3 +281,4 @@ class DeliveryAttempt(Contract):
     error_message: str | None = None
     response_data: dict[str, Any] | None = None
     latency_ms: int | None = None
+    retryable: bool = True
