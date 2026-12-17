@@ -12,6 +12,7 @@ from ..contracts.notification import (
 )
 from ..contracts.types import (
     DeduplicationKey,
+    NotificationPriority,
     NotificationStatus,
 )
 from ..ports.intake import IntakeResult, NotificationIntakePort
@@ -57,24 +58,6 @@ class NotificationIntakeService(NotificationIntakePort):
         # Generate notification ID if not provided via source_event_id
         notification_id = event.source_event_id or f"notif-{uuid4().hex[:16]}"
 
-        # Check deduplication
-        if event.deduplication_key:
-            dedup_key = DeduplicationKey(
-                source_module=event.source_module,
-                event_category=event.event_category.value,
-                account_id=event.account_id,
-                firm_id=event.firm_id,
-                strategy_id=event.strategy_id,
-                instrument_id=event.instrument_id,
-                custom_key=event.deduplication_key,
-            )
-            exists = await self._persistence.check_deduplication(
-                dedup_key,
-                window_seconds=event.expiration_policy.ttl_seconds if event.expiration_policy else 86400,
-            )
-            if exists:
-                return "duplicate"
-
         # Build full payload
         payload = event.to_payload(notification_id, received)
 
@@ -114,16 +97,11 @@ class NotificationIntakeService(NotificationIntakePort):
             await self._persistence.store_envelope(envelope)
             return "rejected"
 
-        # Store envelope
-        result = await self._persistence.store_envelope(envelope)
-        if result == "duplicate":
-            return "duplicate"
-        elif result in ("conflict", "unknown"):
-            return "rejected"
-
-        # Record deduplication key
+        # Prepare deduplication key if provided
+        dedup_key = None
         if event.deduplication_key:
             dedup_key = DeduplicationKey(
+                schema_version=1,
                 source_module=event.source_module,
                 event_category=event.event_category.value,
                 account_id=event.account_id,
@@ -132,12 +110,8 @@ class NotificationIntakeService(NotificationIntakePort):
                 instrument_id=event.instrument_id,
                 custom_key=event.deduplication_key,
             )
-            expires_at = received
-            if payload.expiration_policy.expires_at:
-                expires_at = payload.expiration_policy.expires_at
-            await self._persistence.record_deduplication(dedup_key, notification_id, expires_at=expires_at)
 
-        # Write to outbox for dispatch
+        # Create outbox entry
         outbox = NotificationOutbox(
             schema_version=1,
             outbox_id=f"outbox-{uuid4().hex[:16]}",
@@ -148,6 +122,55 @@ class NotificationIntakeService(NotificationIntakePort):
             updated_at=received,
             expires_at=payload.expiration_policy.expires_at,
         )
+
+        # Atomically persist envelope, deduplication, and outbox
+        # P0 notifications bypass queue saturation protection
+        bypass_p0 = payload.priority == NotificationPriority.P0
+
+        try:
+            # Check if persistence supports atomic intake
+            if hasattr(self._persistence, "intake_event_atomic"):
+                env_result, dedup_result, outbox_result = await self._persistence.intake_event_atomic(
+                    envelope=envelope,
+                    outbox=outbox,
+                    dedup_key=dedup_key,
+                    received_at=received,
+                    priority=payload.priority,
+                    bypass_p0_queue_protection=bypass_p0,
+                )
+
+                if env_result == "duplicate":
+                    return "duplicate"
+                if env_result == "conflict":
+                    return "rejected"
+                if dedup_result == "duplicate":
+                    return "duplicate"
+                if outbox_result == "backpressure":
+                    return "rejected"  # Queue saturated (non-P0)
+                if outbox_result in ("duplicate", "conflict"):
+                    return "rejected"
+
+                return "accepted"
+        except Exception:
+            # Fall through to non-atomic path
+            pass
+
+        # Fallback: non-atomic path for back-compat with in-memory persistence
+        # Store envelope
+        result = await self._persistence.store_envelope(envelope)
+        if result == "duplicate":
+            return "duplicate"
+        elif result in ("conflict", "unknown"):
+            return "rejected"
+
+        # Record deduplication key
+        if dedup_key:
+            expires_at = received
+            if payload.expiration_policy.expires_at:
+                expires_at = payload.expiration_policy.expires_at
+            await self._persistence.record_deduplication(dedup_key, notification_id, expires_at=expires_at)
+
+        # Write to outbox for dispatch
         await self._persistence.write_outbox(outbox)
 
         return "accepted"

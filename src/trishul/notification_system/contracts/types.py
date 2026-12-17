@@ -17,7 +17,7 @@ from trishul.contracts.types import (
 )
 
 # Local definitions to avoid circular imports
-PersistResult = Literal["stored", "updated", "duplicate", "conflict", "not_found"]
+PersistResult = Literal["stored", "updated", "duplicate", "conflict", "not_found", "backpressure", "not_attempted"]
 CommitResult = Literal["committed", "replayed", "conflict", "denied", "unknown"]
 
 

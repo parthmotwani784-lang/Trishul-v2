@@ -11,10 +11,11 @@ from ..contracts.notification import (
 from ..contracts.types import (
     DeduplicationKey,
     DeliveryAttempt,
+    NotificationPriority,
     NotificationStatus,
 )
 
-PersistResult = Literal["stored", "updated", "duplicate", "conflict", "not_found"]
+PersistResult = Literal["stored", "updated", "duplicate", "conflict", "not_found", "backpressure", "not_attempted"]
 
 
 class NotificationPersistencePort(Protocol):
@@ -220,6 +221,35 @@ class NotificationPersistencePort(Protocol):
 
         Returns:
             List of expired outbox entries
+        """
+        ...
+
+    async def intake_event_atomic(
+        self,
+        envelope: NotificationEnvelope,
+        outbox: NotificationOutbox,
+        dedup_key: DeduplicationKey | None,
+        received_at: UtcTime,
+        priority: NotificationPriority,
+        *,
+        bypass_p0_queue_protection: bool = False,
+    ) -> tuple[PersistResult, PersistResult, PersistResult]:
+        """Atomically persist envelope, deduplication, and outbox in a single transaction.
+
+        This ensures that all three are persisted together, or none are (rolled back on failure).
+        This prevents the inconsistency where an envelope is accepted but the outbox entry is missing,
+        which would cause the dispatch system to never deliver the notification.
+
+        Args:
+            envelope: The notification envelope
+            outbox: The outbox entry
+            dedup_key: Optional deduplication key
+            received_at: Timestamp when event was received
+            priority: Notification priority (P0 bypasses queue protection)
+            bypass_p0_queue_protection: Explicitly bypass queue saturation for P0
+
+        Returns:
+            Tuple of (envelope_result, dedup_result, outbox_result)
         """
         ...
 

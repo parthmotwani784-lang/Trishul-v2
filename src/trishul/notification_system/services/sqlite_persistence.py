@@ -18,6 +18,7 @@ from ..contracts.notification import (
 from ..contracts.types import (
     DeduplicationKey,
     DeliveryAttempt,
+    NotificationPriority,
     NotificationStatus,
     PersistResult,
 )
@@ -58,7 +59,9 @@ CREATE TABLE IF NOT EXISTS outbox (
     expires_at TEXT,
     dead_letter_reason TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    recipient_status_json TEXT NOT NULL DEFAULT '{}',
+    recipient_provider_json TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE INDEX IF NOT EXISTS idx_outbox_status ON outbox(status);
@@ -178,6 +181,33 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
             await self._conn.close()
             self._conn = None
             self._initialized = False
+
+    async def execute_atomic(self, operations: list[tuple[str, tuple[Any, ...]]]) -> list[PersistResult]:
+        """Execute multiple operations atomically in a single transaction.
+
+        Args:
+            operations: List of (sql, params) tuples to execute
+
+        Returns:
+            List of PersistResult for each operation
+        """
+        conn = await self._ensure_initialized()
+
+        async with self._lock:
+            results: list[PersistResult] = []
+            try:
+                await conn.execute("BEGIN IMMEDIATE")
+                for sql, params in operations:
+                    cursor = await conn.execute(sql, params)
+                    if cursor.rowcount > 0:
+                        results.append("stored")
+                    else:
+                        results.append("not_found")
+                await conn.commit()
+            except Exception:
+                await conn.rollback()
+                raise
+            return results
 
     # Envelope storage
     async def store_envelope(self, envelope: NotificationEnvelope) -> PersistResult:
@@ -320,8 +350,8 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
             # Insert new outbox entry
             await conn.execute(
                 """
-                INSERT INTO outbox (outbox_id, notification_id, envelope_json, status, attempts_json, next_retry_at, expires_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO outbox (outbox_id, notification_id, envelope_json, status, attempts_json, next_retry_at, expires_at, created_at, updated_at, recipient_status_json, recipient_provider_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     outbox.outbox_id,
@@ -333,10 +363,209 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
                     outbox.expires_at.isoformat() if outbox.expires_at else None,
                     outbox.created_at.isoformat(),
                     outbox.updated_at.isoformat(),
+                    json.dumps(outbox.recipient_status),
+                    json.dumps(outbox.recipient_provider),
                 ),
             )
             await conn.commit()
             return "stored"
+
+    async def intake_event_atomic(
+        self,
+        envelope: NotificationEnvelope,
+        outbox: NotificationOutbox,
+        dedup_key: DeduplicationKey | None,
+        received_at: UtcTime,
+        priority: NotificationPriority,
+        *,
+        bypass_p0_queue_protection: bool = False,
+    ) -> tuple[PersistResult, PersistResult, PersistResult]:
+        """Atomically persist envelope, deduplication, and outbox in a single transaction.
+
+        This ensures that all three are persisted together, or none are (rolled back on failure).
+        This prevents the inconsistency where an envelope is accepted but the outbox entry is missing,
+        which would cause the dispatch system to never deliver the notification.
+
+        Returns:
+            Tuple of (envelope_result, dedup_result, outbox_result)
+        """
+        conn = await self._ensure_initialized()
+
+        content_digest = envelope.content_digest()
+        content_digest_hex = content_digest.hex() if hasattr(content_digest, 'hex') else content_digest
+
+        env_result: PersistResult = "stored"
+        dedup_result: PersistResult = "stored"
+        outbox_result: PersistResult = "stored"
+
+        async with self._lock:
+            try:
+                await conn.execute("BEGIN IMMEDIATE")
+
+                # 1. Check for existing envelope (dedup)
+                key_tuple = (envelope.identity[0], envelope.identity[1], envelope.identity[2])
+                async with conn.execute(
+                    "SELECT content_digest FROM envelopes WHERE environment = ? AND producer_id = ? AND notification_id = ?",
+                    (key_tuple[0], key_tuple[1], key_tuple[2]),
+                ) as cursor:
+                    row = await cursor.fetchone()
+                    if row:
+                        if row["content_digest"] == content_digest_hex:
+                            env_result = "duplicate"
+                        else:
+                            env_result = "conflict"
+                    else:
+                        # Insert new envelope
+                        await conn.execute(
+                            """
+                            INSERT INTO envelopes (environment, producer_id, notification_id, envelope_json, content_digest, delivery_status, created_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                key_tuple[0],
+                                key_tuple[1],
+                                key_tuple[2],
+                                envelope.model_dump_json(),
+                                content_digest_hex,
+                                envelope.payload.delivery_status.value,
+                                received_at.isoformat(),
+                            ),
+                        )
+                        env_result = "stored"
+
+                # If envelope was duplicate/conflict, don't proceed
+                if env_result != "stored":
+                    await conn.rollback()
+                    return (env_result, "duplicate", "not_attempted")
+
+                # 2. Record deduplication key (if provided)
+                if dedup_key:
+                    key_hash = self._hash_key(dedup_key)
+                    key_json = dedup_key.model_dump_json()
+                    expires_at = received_at
+                    if envelope.payload.expiration_policy.expires_at:
+                        expires_at = envelope.payload.expiration_policy.expires_at
+
+                    dedup_cursor = await conn.execute(
+                        """
+                        INSERT OR IGNORE INTO deduplication (key_hash, key_json, notification_id, expires_at)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (key_hash, key_json, envelope.notification_id, expires_at.isoformat()),
+                    )
+                    if dedup_cursor.rowcount > 0:
+                        dedup_result = "stored"
+                    else:
+                        dedup_result = "duplicate"
+
+                # 3. Write to outbox with backpressure check
+                # For P0 notifications, skip queue saturation check
+                if not (bypass_p0_queue_protection or priority.value == "P0"):
+                    async with conn.execute(
+                        "SELECT COUNT(*) as cnt FROM outbox WHERE status = 'pending'"
+                    ) as cursor:
+                        row = await cursor.fetchone()
+                        if row and row["cnt"] >= self._max_queue_size:
+                            outbox_result = "backpressure"
+                            await conn.rollback()
+                            return (env_result, dedup_result, outbox_result)
+
+                # Check for existing outbox by outbox_id
+                async with conn.execute(
+                    "SELECT envelope_json FROM outbox WHERE outbox_id = ?",
+                    (outbox.outbox_id,),
+                ) as cursor:
+                    row = await cursor.fetchone()
+                    if row:
+                        existing = NotificationOutbox.model_validate_json(row["envelope_json"])
+                        if existing.content_digest() == outbox.content_digest():
+                            outbox_result = "duplicate"
+                        else:
+                            outbox_result = "conflict"
+                        await conn.rollback()
+                        return (env_result, dedup_result, outbox_result)
+
+                # Check for existing notification_id in outbox (UNIQUE constraint)
+                async with conn.execute(
+                    "SELECT notification_id FROM outbox WHERE notification_id = ?",
+                    (outbox.notification_id,),
+                ) as cursor:
+                    row = await cursor.fetchone()
+                    if row:
+                        outbox_result = "conflict"  # notification_id already exists
+                        await conn.rollback()
+                        return (env_result, dedup_result, outbox_result)
+
+                # Insert new outbox entry
+                await conn.execute(
+                    """
+                    INSERT INTO outbox (outbox_id, notification_id, envelope_json, status, attempts_json, next_retry_at, expires_at, created_at, updated_at, recipient_status_json, recipient_provider_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        outbox.outbox_id,
+                        outbox.notification_id,
+                        outbox.envelope.model_dump_json(),
+                        outbox.status,
+                        json.dumps([a.model_dump(mode="json") for a in outbox.attempts]),
+                        outbox.next_retry_at.isoformat() if outbox.next_retry_at else None,
+                        outbox.expires_at.isoformat() if outbox.expires_at else None,
+                        outbox.created_at.isoformat(),
+                        outbox.updated_at.isoformat(),
+                        json.dumps(outbox.recipient_status),
+                        json.dumps(outbox.recipient_provider),
+                    ),
+                )
+                outbox_result = "stored"
+
+                await conn.commit()
+                return (env_result, dedup_result, outbox_result)
+
+            except Exception:
+                await conn.rollback()
+                raise
+
+    async def claim_outbox(self, outbox_id: Identifier) -> NotificationOutbox | None:
+        """Atomically claim an outbox entry for dispatching.
+
+        Uses SELECT FOR UPDATE pattern to prevent race conditions.
+        Returns the claimed outbox or None if not available/pending.
+        """
+        conn = await self._ensure_initialized()
+
+        async with self._lock:
+            # Use a transaction with row locking
+            try:
+                await conn.execute("BEGIN IMMEDIATE")
+
+                # Check current status and lock the row
+                async with conn.execute(
+                    "SELECT outbox_id, notification_id, envelope_json, status, attempts_json, next_retry_at, expires_at, dead_letter_reason, created_at, updated_at FROM outbox WHERE outbox_id = ?",
+                    (outbox_id,),
+                ) as cursor:
+                    row = await cursor.fetchone()
+                    if not row or row["status"] != "pending":
+                        await conn.rollback()
+                        return None
+
+                    outbox = self._row_to_outbox(row)
+
+                # Update to dispatching status atomically
+                await conn.execute(
+                    "UPDATE outbox SET status = 'dispatching', updated_at = ? WHERE outbox_id = ? AND status = 'pending'",
+                    (self._now_iso(), outbox_id),
+                )
+                await conn.commit()
+
+                # Return updated outbox
+                return outbox.model_copy(update={
+                    "status": "dispatching",
+                    "updated_at": self._now(),
+                })
+
+            except Exception:
+                await conn.rollback()
+                raise
 
     async def read_outbox(self, outbox_id: Identifier) -> NotificationOutbox | None:
         """Read outbox entry by ID."""
@@ -374,6 +603,14 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
             for a in json.loads(row["attempts_json"]):
                 attempts.append(DeliveryAttempt(**a))
 
+        # Parse recipient status and provider if present
+        recipient_status = {}
+        recipient_provider = {}
+        if "recipient_status_json" in row.keys() and row["recipient_status_json"]:
+            recipient_status = json.loads(row["recipient_status_json"])
+        if "recipient_provider_json" in row.keys() and row["recipient_provider_json"]:
+            recipient_provider = json.loads(row["recipient_provider_json"])
+
         return NotificationOutbox(
             schema_version=1,
             outbox_id=row["outbox_id"],
@@ -386,6 +623,8 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
             next_retry_at=datetime.fromisoformat(row["next_retry_at"]) if row["next_retry_at"] else None,
             expires_at=datetime.fromisoformat(row["expires_at"]) if row["expires_at"] else None,
             dead_letter_reason=row["dead_letter_reason"],
+            recipient_status=recipient_status,
+            recipient_provider=recipient_provider,
         )
 
     async def update_outbox(self, outbox: NotificationOutbox) -> PersistResult:
@@ -405,7 +644,8 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
                 """
                 UPDATE outbox
                 SET envelope_json = ?, status = ?, attempts_json = ?, next_retry_at = ?,
-                    expires_at = ?, dead_letter_reason = ?, updated_at = ?
+                    expires_at = ?, dead_letter_reason = ?, updated_at = ?,
+                    recipient_status_json = ?, recipient_provider_json = ?
                 WHERE outbox_id = ?
                 """,
                 (
@@ -416,6 +656,8 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
                     outbox.expires_at.isoformat() if outbox.expires_at else None,
                     outbox.dead_letter_reason,
                     outbox.updated_at.isoformat(),
+                    json.dumps(outbox.recipient_status),
+                    json.dumps(outbox.recipient_provider),
                     outbox.outbox_id,
                 ),
             )
@@ -724,12 +966,17 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
         cutoff_iso = datetime.fromtimestamp(cutoff, UTC).isoformat()
 
         async with self._lock:
+            # SQLite doesn't support LIMIT in UPDATE, use subquery
             result = await conn.execute(
                 """
                 UPDATE outbox
                 SET status = 'pending', updated_at = ?
-                WHERE status = 'dispatching' AND updated_at < ?
-                LIMIT ?
+                WHERE outbox_id IN (
+                    SELECT outbox_id FROM outbox
+                    WHERE status = 'dispatching' AND updated_at < ?
+                    ORDER BY updated_at ASC
+                    LIMIT ?
+                )
                 """,
                 (self._now_iso(), cutoff_iso, limit),
             )
@@ -744,11 +991,15 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
         cutoff_iso = datetime.fromtimestamp(cutoff, UTC).isoformat()
 
         async with self._lock:
+            # SQLite doesn't support LIMIT in UPDATE, use subquery
             result = await conn.execute(
                 """
                 UPDATE outbox
                 SET status = 'pending', updated_at = ?
-                WHERE status = 'dispatching' AND updated_at < ?
+                WHERE outbox_id IN (
+                    SELECT outbox_id FROM outbox
+                    WHERE status = 'dispatching' AND updated_at < ?
+                )
                 """,
                 (self._now_iso(), cutoff_iso),
             )

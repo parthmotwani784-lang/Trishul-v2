@@ -163,6 +163,12 @@ class NotificationOutbox(Contract):
     expires_at: UtcTime | None = None
     dead_letter_reason: str | None = None
 
+    # Per-recipient delivery status tracking
+    # Maps recipient_id -> delivery status ("pending", "delivered", "failed", "suppressed")
+    recipient_status: dict[str, str] = Field(default_factory=dict)
+    # Tracks which provider was used for each recipient
+    recipient_provider: dict[str, str] = Field(default_factory=dict)
+
     def content_digest(self) -> Digest:
         """Compute content digest for deduplication."""
         checked = type(self).model_validate(self)

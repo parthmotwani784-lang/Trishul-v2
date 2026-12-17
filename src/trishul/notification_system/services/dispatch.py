@@ -8,6 +8,7 @@ from trishul.ports.clock import Clock
 
 from ..contracts.notification import (
     NotificationEnvelope,
+    NotificationOutbox,
 )
 from ..contracts.routing import RecipientConfig, RoutingResolution
 from ..contracts.types import (
@@ -145,6 +146,30 @@ class NotificationDispatchService(NotificationDispatchPort):
                 logger.exception("Error in dispatch loop: %s", e)
                 await asyncio.sleep(self._poll_interval * 2)
 
+    async def _claim_outbox_atomic(self, outbox_id: Identifier) -> NotificationOutbox | None:
+        """Atomically claim an outbox entry for dispatching.
+
+        Uses database-level locking (SELECT FOR UPDATE equivalent) to prevent
+        multiple dispatch workers from processing the same entry.
+        """
+        # Try to use atomic claim if persistence supports it
+        if hasattr(self._persistence, "claim_outbox"):
+            return await self._persistence.claim_outbox(outbox_id)
+
+        # Fallback: read and update (race condition possible)
+        outbox = await self._persistence.read_outbox(outbox_id)
+        if not outbox or outbox.status != "pending":
+            return None
+
+        outbox = outbox.model_copy(update={
+            "status": "dispatching",
+            "updated_at": self._clock.now_utc(),
+        })
+        result = await self._persistence.update_outbox(outbox)
+        if result != "updated":
+            return None
+        return outbox
+
     async def _process_pending_batch(self) -> int:
         """Fetch and process a batch of pending outbox entries."""
         # Get pending entries ordered by priority (P0 first) then age
@@ -161,22 +186,21 @@ class NotificationDispatchService(NotificationDispatchPort):
             if not self._running:
                 break
 
-            try:
-                # Mark as dispatching to prevent duplicate processing
-                outbox = outbox.model_copy(update={
-                    "status": "dispatching",
-                    "updated_at": self._clock.now_utc(),
-                })
-                await self._persistence.update_outbox(outbox)
+            # Atomically claim this outbox entry
+            claimed = await self._claim_outbox_atomic(outbox.outbox_id)
+            if not claimed:
+                # Another worker claimed it, skip
+                continue
 
+            try:
                 # Resolve routing (may have changed since intake)
                 resolution = await self._routing.resolve_routing(
-                    outbox.envelope,
+                    claimed.envelope,
                     now=self._clock.now_utc(),
                 )
 
                 # P0 bypasses suppression and rate limiting
-                if outbox.envelope.payload.priority == NotificationPriority.P0:
+                if claimed.envelope.payload.priority == NotificationPriority.P0:
                     resolution = resolution.__class__(
                         notification_id=resolution.notification_id,
                         matched_policies=resolution.matched_policies,
@@ -190,17 +214,17 @@ class NotificationDispatchService(NotificationDispatchPort):
                         suppression_reason=None,
                     )
 
-                await self._dispatch_single(outbox.envelope, resolution, outbox.outbox_id)
+                await self._dispatch_single(claimed.envelope, resolution, claimed.outbox_id)
                 processed += 1
 
             except Exception as e:
-                logger.exception("Failed to process outbox entry %s: %s", outbox.outbox_id, e)
+                logger.exception("Failed to process outbox entry %s: %s", claimed.outbox_id, e)
                 # Reset to pending for retry
-                outbox = outbox.model_copy(update={
+                claimed = claimed.model_copy(update={
                     "status": "pending",
                     "updated_at": self._clock.now_utc(),
                 })
-                await self._persistence.update_outbox(outbox)
+                await self._persistence.update_outbox(claimed)
 
         return processed
 
@@ -387,13 +411,19 @@ class NotificationDispatchService(NotificationDispatchPort):
         if not outbox:
             return
 
-        # Process results
+        # Process results and track per-recipient status
         any_success = False
         all_failed = True
         attempts = list(outbox.attempts)
+        recipient_status = dict(outbox.recipient_status)
+        recipient_provider = dict(outbox.recipient_provider)
+
         for result in results:
             if isinstance(result, DeliveryAttempt):
                 attempts.append(result)
+                # Track per-recipient status
+                recipient_status[result.recipient] = result.status
+                recipient_provider[result.recipient] = result.provider.value
                 if result.status == "success":
                     any_success = True
                 if result.status != "failed":
@@ -438,6 +468,8 @@ class NotificationDispatchService(NotificationDispatchPort):
             "attempts": attempts,
             "next_retry_at": next_retry,
             "updated_at": self._clock.now_utc(),
+            "recipient_status": recipient_status,
+            "recipient_provider": recipient_provider,
         })
         await self._persistence.update_outbox(outbox)
 

@@ -1,5 +1,6 @@
 """Notification Manager - main entry point for the Notification System."""
 
+from pathlib import Path
 from typing import Any
 
 from trishul.contracts.types import Identifier, UtcTime
@@ -25,9 +26,9 @@ from ..ports.routing import NotificationRoutingPort
 from .dispatch import NotificationDispatchService
 from .intake import NotificationIntakeService
 from .monitoring import NotificationMonitoringService
-from .persistence import NotificationPersistenceService
 from .reporting import NotificationReportingService
 from .routing import NotificationRoutingService
+from .sqlite_persistence import SQLiteNotificationPersistence
 
 
 class NotificationManager:
@@ -44,19 +45,30 @@ class NotificationManager:
         persistence: NotificationPersistencePort | None = None,
         routing: NotificationRoutingPort | None = None,
         providers: dict[DeliveryProvider, DeliveryProviderPort] | None = None,
+        db_path: str | Path = "./notification_data/notification.db",
+        max_queue_size: int = 10000,
     ):
         """Initialize the Notification Manager.
 
         Args:
             clock: Injected clock for deterministic timestamps
-            persistence: Persistence implementation (defaults to in-memory)
+            persistence: Persistence implementation (defaults to SQLite for durability)
             routing: Routing implementation (defaults to in-memory)
             providers: Delivery providers (defaults to in-memory + control plane)
+            db_path: Path to SQLite database (used when persistence not provided)
+            max_queue_size: Maximum pending outbox entries for backpressure
         """
         self._clock = clock
 
-        # Initialize core services
-        self._persistence = persistence or NotificationPersistenceService()
+        # Initialize core services - default to SQLite for operational durability
+        if persistence is None:
+            self._persistence = SQLiteNotificationPersistence(
+                db_path=db_path,
+                clock=clock,
+                max_queue_size=max_queue_size,
+            )
+        else:
+            self._persistence = persistence
         self._routing = routing or NotificationRoutingService()
 
         # Initialize providers
@@ -108,6 +120,9 @@ class NotificationManager:
             return
         await self._dispatch.stop()
         self._running = False
+        # Close persistence connection
+        if hasattr(self._persistence, "close"):
+            await self._persistence.close()
 
     # Intake interface (producer-facing)
     async def notify(

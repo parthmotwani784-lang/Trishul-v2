@@ -15,6 +15,7 @@ from ..contracts.notification import (
 from ..contracts.types import (
     DeduplicationKey,
     DeliveryAttempt,
+    NotificationPriority,
     NotificationStatus,
     PersistResult,
 )
@@ -238,6 +239,11 @@ class NotificationPersistenceService(NotificationPersistencePort):
         """Record a deduplication key for future checks."""
         async with self._lock:
             dedup_str = key.to_string()
+            existing = self._deduplication.get(dedup_str)
+            if existing:
+                existing_notification_id, existing_expires = existing
+                if existing_expires >= self._now():
+                    return "duplicate"
             self._deduplication[dedup_str] = (notification_id, expires_at)
             return "stored"
 
@@ -349,3 +355,42 @@ class NotificationPersistenceService(NotificationPersistencePort):
     async def reset_stale_dispatching(self) -> int:
         """Reset stale dispatching entries back to pending for retry (no-op for in-memory)."""
         return await self.recover_stale_dispatching()
+
+    async def intake_event_atomic(
+        self,
+        envelope: NotificationEnvelope,
+        outbox: NotificationOutbox,
+        dedup_key: DeduplicationKey | None,
+        received_at: UtcTime,
+        priority: NotificationPriority,
+        *,
+        bypass_p0_queue_protection: bool = False,
+    ) -> tuple[PersistResult, PersistResult, PersistResult]:
+        """Atomically persist envelope, deduplication, and outbox (in-memory implementation).
+
+        For in-memory, this just calls the individual methods sequentially.
+        SQLite implementation provides true ACID transactions.
+        """
+        # For in-memory, we don't have true atomicity but we can simulate the logic
+        # Check envelope
+        env_result = await self.store_envelope(envelope)
+        if env_result != "stored":
+            return (env_result, "not_attempted", "not_attempted")
+
+        # Record dedup
+        if dedup_key:
+            expires_at = received_at
+            if envelope.payload.expiration_policy.expires_at:
+                expires_at = envelope.payload.expiration_policy.expires_at
+            dedup_result = await self.record_deduplication(dedup_key, envelope.notification_id, expires_at=expires_at)
+        else:
+            dedup_result = "stored"
+
+        # Write outbox with backpressure check
+        if bypass_p0_queue_protection or priority.value != "P0":
+            pending_count = await self.get_queue_depth()
+            if pending_count >= 10000:  # default max_queue_size
+                return (env_result, dedup_result, "backpressure")
+
+        outbox_result = await self.write_outbox(outbox)
+        return (env_result, dedup_result, outbox_result)
