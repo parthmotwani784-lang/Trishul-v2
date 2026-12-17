@@ -7,12 +7,16 @@ name = "trishul-v2"
 version = "0.1.0"
 description = "Offline foundation for TRISHUL V2"
 requires-python = ">=3.14,<3.15"
-dependencies = ["duckdb==2.0.1", "pyarrow==26.0.1", "pydantic==2.14.4", "tzdata==2026.6"]
+dependencies = ["duckdb==2.0.1", "pyarrow==26.0.1", "pydantic==2.14.4", "tzdata==2026.6", "aiofiles==25.1.0", "aiosqlite==0.21.0"]
 classifiers = ["Private :: Do Not Upload"]
 
 [dependency-groups]
 build = ["setuptools==84.2.1"]
-dev = ["pytest==9.2.0", "ruff==0.17.7", "mypy==2.4.1"]
+dev = ["pytest==9.2.0", "ruff==0.17.7", "mypy==2.4.1", "pytest-asyncio==1.4.0"]
+
+[tool.setuptools]
+py-modules = ["contracts_v2", "economic_simulator", "pipeline_v5", "pipeline_v6", "prototype", "research_factory", "research_job", "risk_oracle_adapter", "scalable_screen", "shared_features", "strategy_v5", "strategy_v6", "trade_analytics", "validation_registry", "validation_v3", "validation_v8", "workflow_v4", "workflow_v5", "workflow_v6"]
+package-dir = {"" = "research/backtesting", "trishul" = "src/trishul", "night_backtester" = "src/night_backtester"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -47,6 +51,8 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = "--strict-config --strict-markers --import-mode=importlib"
 markers = [
     "integration: checks using the installed wheel in a separate interpreter",

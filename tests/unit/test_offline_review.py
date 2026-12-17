@@ -1,0 +1,263 @@
+"""Failure injection for consolidated offline supervision and projections."""
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from trishul.dashboard.models import DashboardSnapshot, ExecutionView, PerformanceView
+from trishul.dashboard.service import ALL_SCOPES, DashboardService, Principal
+from trishul.offline import __main__ as launcher
+from trishul.offline.observer import FixtureObserver
+from trishul.offline.research import ResearchWorker
+
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+class Observer:
+    def __init__(self, *args, **kwargs):
+        self.snapshot = DashboardSnapshot(
+            generated_at=NOW,
+            read_freshness="fresh",
+            execution=ExecutionView(status="offline_fixture", provenance="synthetic_fixture"),
+            performance=PerformanceView(provenance="unavailable"),
+        )
+        self.calls = 0
+        self.warning = False
+
+    async def start(self):
+        pass
+
+    async def stop(self):
+        pass
+
+    async def refresh(self, research=None):
+        self.calls += 1
+        return self.snapshot
+
+    async def finish_notifications(self):
+        pass
+
+    def read_snapshot(self, at):
+        return self.snapshot
+
+    async def notification_health(self):
+        return "failed" if self.warning else "healthy"
+
+
+def settings(research_target=None):
+    return SimpleNamespace(
+        bindings=(),
+        at=NOW,
+        accounts={},
+        trust=None,
+        reviewers=frozenset(),
+        notifications=True,
+        dashboard_port=None,
+        research_target=research_target,
+    )
+
+
+@pytest.fixture
+def supervisor(monkeypatch):
+    class Core:
+        def __init__(self, *args):
+            self.ledger, self.accounts = None, {}
+            self.stopped = False
+
+        def stop_intake(self):
+            self.stopped = True
+
+    monkeypatch.setattr(launcher, "OfflineRuntime", Core)
+    monkeypatch.setattr(launcher, "FixtureObserver", Observer)
+
+
+async def test_research_failure_changes_only_auxiliary_exit(tmp_path, supervisor, monkeypatch):
+    class FailedResearch:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def start(self):
+            pass
+
+        async def view(self):
+            return SimpleNamespace(status="failed")
+
+        async def stop(self):
+            pass
+
+    monkeypatch.setattr(launcher, "ResearchWorker", FailedResearch)
+    assert await launcher._run(tmp_path, settings(1), (), watch=False) == 2
+
+
+async def test_terminal_notification_failure_changes_only_auxiliary_exit(
+    tmp_path, supervisor, monkeypatch
+):
+    class FailedDelivery(Observer):
+        warning = True
+
+        async def notification_health(self):
+            return "failed"
+
+    monkeypatch.setattr(launcher, "FixtureObserver", FailedDelivery)
+    assert await launcher._run(tmp_path, settings(), (), watch=False) == 2
+
+
+async def test_monitor_exception_observed_at_shutdown(tmp_path, supervisor, monkeypatch, capsys):
+    class CrashedMonitor(Observer):
+        broken = False
+
+        async def refresh(self, research=None):
+            if not self.broken:
+                self.broken = True
+                raise RuntimeError("synthetic diagnostic secret")
+            return self.snapshot
+
+    class DelayedResearch:
+        def __init__(self, *args, **kwargs):
+            self.calls = 0
+
+        async def start(self):
+            pass
+
+        async def view(self):
+            self.calls += 1
+            return SimpleNamespace(status="running" if self.calls < 3 else "completed")
+
+        async def stop(self):
+            pass
+
+    monkeypatch.setattr(launcher, "FixtureObserver", CrashedMonitor)
+    monkeypatch.setattr(launcher, "ResearchWorker", DelayedResearch)
+    assert await launcher._run(tmp_path, settings(1), (), watch=False) == 4
+    output = capsys.readouterr()
+    assert "monitor" in output.err
+    assert "synthetic diagnostic secret" not in output.err + output.out
+
+
+def test_source_unknown_is_never_reported_fresh():
+    snapshot = Observer().snapshot.model_copy(update={"read_freshness": "unknown"})
+    source = SimpleNamespace(read_snapshot=lambda at: snapshot)
+    result = DashboardService(source).view(Principal("owner", ALL_SCOPES, frozenset({"*"})), at=NOW)
+    assert result.read_freshness == "unknown"
+
+
+async def test_idle_refresh_cannot_make_fixture_fresh(tmp_path, monkeypatch):
+    from trishul.offline.observer import Evidence
+
+    clock = launcher.FixtureClock(NOW)
+    operational = launcher.FixtureClock(NOW)
+    import sqlite3
+
+    path = tmp_path / "risk.sqlite"
+    sqlite3.connect(path).close()
+    observer = FixtureObserver(
+        SimpleNamespace(_uri=path.as_uri()),
+        {},
+        clock,
+        notifications=None,
+        operational_clock=operational,
+    )
+    monkeypatch.setattr(observer, "_read", lambda: Evidence(NOW, (), ()))
+    try:
+        assert (await observer.refresh()).read_freshness == "fresh"
+        operational.at += timedelta(seconds=31)
+        refreshed = await observer.refresh()
+        assert refreshed.read_freshness == "stale"
+        assert clock.at == NOW
+    finally:
+        await observer.stop()
+
+
+async def test_subprocess_capture_is_bounded_and_sanitized(tmp_path, monkeypatch):
+    import sys
+
+    script = "import sys;print('Research cycle failed: private-token');sys.stderr.write('z'*150000);sys.exit(3)"
+    worker = ResearchWorker(tmp_path, launcher.FixtureClock(NOW), target=1)
+    spawn = asyncio.create_subprocess_exec
+
+    async def spawn_fixture(*args, **kwargs):
+        return await spawn(sys.executable, "-I", "-c", script, **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn_fixture)
+    await worker.start()
+    try:
+        async with asyncio.timeout(10):
+            while (view := await worker.view()).status in {"queued", "running"}:
+                await asyncio.sleep(0.02)
+        evidence = view.model_dump_json()
+        assert "exit 3" in evidence
+        assert "failure summary" in evidence
+        assert "private-token" not in evidence
+        assert len(evidence) < 1200
+    finally:
+        await worker.stop()
+
+
+def test_handoff_distinguishes_review_from_historical_gate():
+    root = Path(__file__).resolve().parents[2]
+    assert "Current status" in (root / "HANDOFF.md").read_text(encoding="utf-8")
+    raw = (root / "docs/PROJECT_STATUS.md").read_bytes()
+    assert b"Historical record" in raw
+
+
+async def test_idle_tick_uses_cached_verified_history(tmp_path, monkeypatch, mock_clock):
+    import sqlite3
+
+    from trishul.offline.observer import Evidence
+
+    path = tmp_path / "risk.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE updates (id INTEGER)")
+    observer = FixtureObserver(
+        SimpleNamespace(_uri=path.as_uri()), {}, mock_clock, notifications=None
+    )
+    reads = []
+
+    def verify():
+        reads.append(True)
+        return Evidence(mock_clock.now_utc(), (), ())
+
+    monkeypatch.setattr(observer, "_read", verify)
+    try:
+        await observer.refresh()
+        await observer.refresh()
+        assert len(reads) == 1
+        with sqlite3.connect(path) as db:
+            db.execute("INSERT INTO updates VALUES (1)")
+        await observer.refresh()
+        assert len(reads) == 2
+    finally:
+        await observer.stop()
+
+
+def test_execution_summary_cannot_disclose_hidden_account():
+    from trishul.dashboard.models import AuditView
+
+    snapshot = Observer().snapshot.model_copy(
+        update={
+            "execution": ExecutionView(
+                status="offline_fixture",
+                acknowledgement_state="filled",
+                provenance="synthetic_fixture",
+            ),
+            "audit": (
+                AuditView(
+                    event_key="event",
+                    at=NOW,
+                    account_key="hidden",
+                    category="execution",
+                    outcome="filled",
+                    provenance="synthetic_fixture",
+                ),
+            ),
+        }
+    )
+    source = SimpleNamespace(read_snapshot=lambda at: snapshot)
+    result = DashboardService(source).view(
+        Principal("owner", ALL_SCOPES, frozenset({"visible"})), at=NOW
+    )
+    assert result.execution.acknowledgement_state is None
+    assert result.audit == ()

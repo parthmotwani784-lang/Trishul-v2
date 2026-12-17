@@ -1,6 +1,7 @@
 """End-to-end offline Guardian regressions using accepted Phase 6 fixtures."""
 
 import runpy
+import shutil
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -21,6 +22,7 @@ from trishul.contracts.guardian import (
 from trishul.contracts.policy_integration import ExposureMember
 from trishul.contracts.rule_evidence import record_digest
 from trishul.risk_authority import ledger as ledger_storage
+from trishul.risk_authority.continuous_state import ContinuousRisk
 from trishul.risk_authority.guardian import GuardianLedger
 from trishul.risk_authority.guardian_adapter import FakeProtectiveAdapter, FixtureTarget
 from trishul.risk_authority.guardian_scheduler import GuardianScheduler
@@ -319,6 +321,7 @@ def test_floating_drawdown_and_exact_buffer_use_incremental_checkpoints(tmp_path
     )
     assert db.append_equity(mark).status == "committed"
     ready.checkpoint = db.checkpoint(kit.scope)
+    reports = FIXTURE["observations"](db, ready)  # Regenerate exposure feeds for updated checkpoint
     assert (
         db.observe_guardian(
             observation(ready, reports, sequence=2, predecessor=record_digest(item))
@@ -782,3 +785,714 @@ def test_prepared_batch_requires_reconciliation_after_uncertain_commit(tmp_path,
     assert batch.commit()[0].reason == "prepared_batch_consumed"
     saved = db.reconcile(request.request)
     assert (saved.status, saved.intent) == ("replayed", None)
+
+
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("warm", [False, True])
+def test_prepared_failed_evaluation_records_checkpoint_hold(tmp_path, batch, warm):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "prepared-hold.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    engine = PreparedAccounts(db)
+    if warm:
+        assert engine.refresh(request.request.session.account)
+    invalid_snapshot = request.request.snapshot.model_copy(
+        update={"balance": request.request.snapshot.balance + Decimal(1)}
+    )
+    invalid = request.model_copy(
+        update={"request": request.request.model_copy(update={"snapshot": invalid_snapshot})}
+    )
+    result = engine.prepare((invalid,)).commit()[0] if batch else engine.reserve(invalid)
+    assert result.reason == "checkpoint_not_current"
+    assert db.hold(kit.scope)[1] == "checkpoint_not_current"
+    assert db.proof(kit.scope, invalid.request.intent_id) is None
+
+
+def test_independent_wave_records_partial_outcomes_and_kill(tmp_path):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("wave-a", "wave-b"))
+    db, _, ready = use(tmp_path / "independent-wave.sqlite", *kits)
+    reports = [healthy(db, item)[1] for item in ready]
+    requests = tuple(
+        FIXTURE["admission"](item, pair) for item, pair in zip(ready, reports, strict=True)
+    )
+    engine = PreparedAccounts(db)
+    for request in requests:
+        assert engine.refresh(request.request.session.account)
+    assert control(db, ready[0], "kill", "independent-wave-kill").status == "committed"
+    results = engine.reserve_independent(requests)
+    assert results[0].reason == "guardian_kill"
+    assert results[1].status == "committed"
+    assert db.proof(kits[0].scope, requests[0].request.intent_id) is None
+    assert db.proof(kits[1].scope, requests[1].request.intent_id) is not None
+
+
+def test_independent_wave_conserves_shared_portfolio(tmp_path):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("shared-wave-a", "shared-wave-b"))
+    db, _, ready = use(tmp_path / "independent-shared.sqlite", *kits, portfolios=("pair", "pair"))
+    reports = [healthy(db, item)[1] for item in ready]
+    requests = tuple(
+        FIXTURE["admission"](item, pair) for item, pair in zip(ready, reports, strict=True)
+    )
+    engine = PreparedAccounts(db)
+    for request in requests:
+        assert engine.refresh(request.request.session.account)
+    outcomes = engine.reserve_independent(requests)
+    assert all(item.status == "committed" for item in outcomes)
+    account_a, portfolio_a = db.balances(requests[0].request.session.account)
+    account_b, portfolio_b = db.balances(requests[1].request.session.account)
+    assert portfolio_a == portfolio_b
+    assert portfolio_a.total == account_a.total + account_b.total
+    assert db.reconcile(requests[0].request).status == "replayed"
+    assert db.reconcile(requests[1].request).status == "replayed"
+
+
+def test_continuous_owner_rebuilds_and_matches_full_evaluator(tmp_path):
+    kit = FIXTURE["prepare"]()
+    left, clock, (ready,) = use(tmp_path / "continuous.sqlite", kit)
+    _, reports, previous = healthy(left, ready)
+    request = FIXTURE["admission"](ready, reports)
+    owner = ContinuousRisk(left)
+    assert owner.register(request.request.session.account)
+    initial = owner.snapshot(request.request.session.account)
+    assert initial is not None
+
+    # Changes made through an independent ledger invalidate the derived state.
+    changed = tuple(feed.model_copy(update={"sequence": feed.sequence + 1}) for feed in reports)
+    assert all(left.observe_exposure(feed).status == "committed" for feed in changed)
+    assert owner.snapshot(request.request.session.account) is None
+    evidence = observation(ready, changed, sequence=2, predecessor=record_digest(previous))
+    assert owner.observe_guardian(evidence).status == "committed"
+    snapshot = owner.snapshot(request.request.session.account)
+    assert snapshot is not None and snapshot.versions != initial.versions
+    fresh = FIXTURE["admission"](ready, changed)
+    oracle = left._prepare_admission(fresh)
+    assert oracle is not None
+
+    # A new owner has no volatile state. Registration rebuilds from committed evidence.
+    restarted = GuardianLedger(tmp_path / "continuous.sqlite", clock, left.trust)
+    recovered = ContinuousRisk(restarted)
+    assert recovered.snapshot(fresh.request.session.account) is None
+    assert recovered.register(fresh.request.session.account)
+    assert recovered.snapshot(fresh.request.session.account) == snapshot
+    result = recovered.reserve((fresh,))[0]
+    assert result.status == "committed"
+    assert result.intent == oracle.authorization.commit.intent
+    assert restarted.proof(kit.scope, fresh.request.intent_id) == oracle.proof
+
+
+def test_continuous_owner_exposure_sequence_gap_fails_closed(tmp_path):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "continuous-gap.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    gap = reports[0].model_copy(update={"sequence": reports[0].sequence + 2})
+    result = owner.observe_exposure(gap)
+    assert result.status != "unknown"
+    assert owner.snapshot(request.request.session.account) is None
+    assert owner.reserve((request,))[0].status != "committed"
+    assert db.proof(kit.scope, request.request.intent_id) is None
+
+
+def test_continuous_coordinator_orders_shared_wave_and_preserves_oracle(tmp_path):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("continuous-a", "continuous-b"))
+    db, _, ready = use(tmp_path / "continuous-wave.sqlite", *kits, portfolios=("pair", "pair"))
+    reports = [healthy(db, item)[1] for item in ready]
+    requests = tuple(
+        FIXTURE["admission"](item, pair) for item, pair in zip(ready, reports, strict=True)
+    )
+    owner = ContinuousRisk(db, capacity=2)
+    assert all(owner.register(request.request.session.account) for request in requests)
+    outcomes = owner.reserve(tuple(reversed(requests)))
+    assert all(result.status == "committed" for result in outcomes)
+    for kit, request in zip(kits, requests, strict=True):
+        proof = db.proof(kit.scope, request.request.intent_id)
+        assert proof is not None and proof.request_digest == record_digest(request)
+    first, portfolio = db.balances(requests[0].request.session.account)
+    second, other = db.balances(requests[1].request.session.account)
+    assert portfolio == other and portfolio.total == first.total + second.total
+
+
+def test_continuous_owner_capacity_and_busy_are_explicit(tmp_path):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("capacity-a", "capacity-b"))
+    db, _, ready = use(tmp_path / "continuous-capacity.sqlite", *kits)
+    reports = [healthy(db, item)[1] for item in ready]
+    requests = tuple(
+        FIXTURE["admission"](item, pair) for item, pair in zip(ready, reports, strict=True)
+    )
+    owner = ContinuousRisk(db, capacity=1)
+    assert owner.register(requests[0].request.session.account)
+    assert not owner.register(requests[1].request.session.account)
+    assert owner._owner.acquire(blocking=False)
+    try:
+        result = owner.reserve((requests[0],))[0]
+        assert result.reason == "risk_coordinator_busy"
+    finally:
+        owner._owner.release()
+    assert db.proof(kits[0].scope, requests[0].request.intent_id) is None
+
+
+def test_continuous_coordinator_unknown_commit_requires_reconciliation(tmp_path, monkeypatch):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "continuous-unknown.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    commit = ledger_storage._commit
+
+    def lose_receipt(connection):
+        commit(connection)
+        raise sqlite3.OperationalError("synthetic lost commit receipt")
+
+    monkeypatch.setattr(ledger_storage, "_commit", lose_receipt)
+    assert owner.reserve((request,))[0].status == "unknown"
+    assert owner.reserve((request,))[0].reason == "risk_reconciliation_required"
+    result = owner.reconcile(request)
+    assert result.status == "replayed" and result.intent is None
+    monkeypatch.setattr(ledger_storage, "_commit", commit)
+    replay = owner.reserve((request,))[0]
+    assert replay.status == "replayed" and replay.intent is None
+
+
+@pytest.mark.parametrize("mode", ["manual", "automatic", "hybrid", "news"])
+def test_continuous_admission_matches_authoritative_policy(tmp_path, mode):
+    kit = FIXTURE["prepare"](
+        mode="manual" if mode == "news" else mode,
+        extra=(FIXTURE["news_rule"](),) if mode == "news" else (),
+    )
+    path = tmp_path / "continuous-oracle.sqlite"
+    if mode == "news":
+        prior, clock = FIXTURE["open_ledger"](path, (kit,))
+        db = GuardianLedger(path, clock, prior.trust)
+        assert db.enable_guardian().status == "committed"
+        ready = FIXTURE["install"](
+            db,
+            clock,
+            kit,
+            news=(
+                FIXTURE["news_calendar"](
+                    kit.scope, clock.at, cutoff=clock.at + timedelta(seconds=30)
+                ),
+            ),
+        )
+    else:
+        db, _, (ready,) = use(path, kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    oracle = db._prepare_admission(request)
+    assert oracle is not None
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    outcome = owner.reserve((request,))[0]
+    assert outcome.status == "committed"
+    assert outcome.intent == oracle.authorization.commit.intent
+    assert db.proof(kit.scope, request.request.intent_id) == oracle.proof
+
+
+def test_continuous_equity_updates_durable_checkpoint_and_restarts(tmp_path):
+    kit = FIXTURE["prepare"]()
+    path = tmp_path / "continuous-equity.sqlite"
+    db, clock, (ready,) = use(path, kit)
+    healthy(db, ready)
+    owner = ContinuousRisk(db)
+    assert owner.register(ready.request.session.account)
+    initial = owner.snapshot(ready.request.session.account)
+    assert initial is not None
+    event = FIXTURE["equity"](
+        kit.scope,
+        ready.request.session,
+        ready.checkpoint.latest.observation.sequence + 1,
+        clock.at,
+        prior=ready.checkpoint.latest,
+    )
+    assert owner.append_equity(event).status == "committed"
+    checkpoint = db.checkpoint(kit.scope)
+    assert checkpoint.event_digest == record_digest(event)
+    # A later feed is required before new risk, preserving the evidence gate.
+    assert owner.snapshot(ready.request.session.account) is None
+    restarted = GuardianLedger(path, clock, db.trust)
+    assert restarted.checkpoint(kit.scope) == checkpoint
+    assert ContinuousRisk(restarted).snapshot(ready.request.session.account) is None
+
+
+def test_priority_writer_protects_between_independent_account_commits(tmp_path, monkeypatch):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("writer-a", "writer-b", "protect-c"))
+    db, _, ready = use(tmp_path / "wave-priority.sqlite", *kits)
+    reports = []
+    for index, item in enumerate(ready):
+        members = (position(item),) if index == 2 else ()
+        reports.append(healthy(db, item, members=members))
+    requests = tuple(FIXTURE["admission"](ready[index], reports[index][1]) for index in range(2))
+    owner = ContinuousRisk(db)
+    for request in requests:
+        assert owner.register(request.request.session.account)
+    member = position(ready[2])
+    action = protection(ready[2], reports[2][0], reports[2][1])
+    assert (
+        db.queue_protection(action, review(ready[2], action, "wave-protection"), OWNER).status
+        == "committed"
+    )
+    adapter = FakeProtectiveAdapter(
+        (FixtureTarget(action.session, action.target_id, "reduce", action.side, member.quantity),)
+    )
+    started, release = Event(), Event()
+    calls = []
+    reserve = owner.reserve
+    protect = db.step_protection
+
+    def controlled(items):
+        calls.append("admission")
+        if len(calls) == 1:
+            started.set()
+            assert release.wait(3)
+        return reserve(items)
+
+    def protective(*args):
+        calls.append("protection")
+        return protect(*args)
+
+    monkeypatch.setattr(owner, "reserve", controlled)
+    monkeypatch.setattr(db, "step_protection", protective)
+    writer = PriorityGuardianWriter(db, regular=2, protective=1)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        try:
+            wave = pool.submit(writer.reserve_wave, owner, requests, timeout=5)
+            assert started.wait(2)
+            protection_result = pool.submit(
+                writer.protect, action.session, action.request_id, adapter, timeout=5
+            )
+            with writer._monitor:
+                assert writer._monitor.wait_for(lambda: bool(writer._work[1]), timeout=2)
+            release.set()
+            assert protection_result.result(timeout=5).result.status == "committed"
+            outcomes = wave.result(timeout=5)
+            assert all(item.result.status == "committed" for item in outcomes)
+            assert calls == ["admission", "protection", "admission"]
+        finally:
+            release.set()
+            assert writer.close(timeout=5)
+
+
+def test_priority_wave_timeout_requires_finished_operation_and_reconciliation(
+    tmp_path, monkeypatch
+):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "wave-timeout.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    started, release, finished = Event(), Event(), Event()
+    original = owner.reserve
+
+    def stalled(items):
+        started.set()
+        assert release.wait(3)
+        try:
+            return original(items)
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(owner, "reserve", stalled)
+    writer = PriorityGuardianWriter(db, regular=1, protective=1)
+    try:
+        outcome = writer.reserve_wave(owner, (request,), timeout=0.2)[0]
+        assert started.is_set() and outcome.result.status == "unknown"
+        assert (
+            writer.reserve_wave(owner, (request,))[0].result.reason
+            == "risk_reconciliation_required"
+        )
+        assert writer.reconcile_wave(owner, request).reason == "priority_operation_running"
+        release.set()
+        assert finished.wait(3)
+        result = writer.reconcile_wave(owner, request)
+        assert result.status == "replayed" and result.intent is None
+        assert db.reconcile(request.request).status == "replayed"
+    finally:
+        release.set()
+        assert writer.close(timeout=5)
+
+
+def test_replayed_observation_reuses_only_current_projection(tmp_path, monkeypatch):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "replayed-projection.sqlite", kit)
+    _, reports, observation_record = healthy(db, ready)
+    owner = ContinuousRisk(db)
+    assert owner.register(ready.request.session.account)
+    original = owner.snapshot(ready.request.session.account)
+    assert original is not None
+    prepare = db._prepare_account
+    calls = []
+
+    def counted(account):
+        calls.append(account)
+        return prepare(account)
+
+    monkeypatch.setattr(db, "_prepare_account", counted)
+    assert owner.observe_guardian(observation_record).status == "replayed"
+    assert calls == []
+    assert owner.snapshot(ready.request.session.account) == original
+    updated = reports[0].model_copy(update={"sequence": reports[0].sequence + 1})
+    assert db.observe_exposure(updated).status == "committed"
+    assert owner.observe_guardian(observation_record).status == "replayed"
+    assert len(calls) == 1
+    assert owner.snapshot(ready.request.session.account) is None
+
+
+def test_priority_writer_bounds_regular_starvation_during_protection(tmp_path):
+    kit = FIXTURE["prepare"]()
+    db, _, _ = use(tmp_path / "priority-fairness.sqlite", kit)
+    writer = PriorityGuardianWriter(db, regular=2, protective=16)
+    started, release = Event(), Event()
+    order = []
+
+    def block():
+        started.set()
+        assert release.wait(3)
+        return LedgerResult("committed", "fixture_start")
+
+    def record(label):
+        order.append(label)
+        return LedgerResult("committed", "fixture_recorded")
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        try:
+            first = pool.submit(writer._submit, block, protective=False, timeout=5)
+            assert started.wait(2)
+            protected = [
+                pool.submit(writer._submit, lambda: record("protect"), protective=True, timeout=5)
+                for _ in range(10)
+            ]
+            regular = pool.submit(
+                writer._submit, lambda: record("regular"), protective=False, timeout=5
+            )
+            with writer._monitor:
+                assert writer._monitor.wait_for(
+                    lambda: len(writer._work[1]) == 10 and len(writer._work[0]) == 1,
+                    timeout=3,
+                )
+            release.set()
+            assert first.result(timeout=5).result.status == "committed"
+            assert all(item.result(timeout=5).result.status == "committed" for item in protected)
+            assert regular.result(timeout=5).result.status == "committed"
+            assert order == ["protect"] * 8 + ["regular"] + ["protect"] * 2
+        finally:
+            release.set()
+            assert writer.close(timeout=5)
+
+
+def test_sustained_protection_services_waiting_admission(tmp_path, monkeypatch):
+    kits = tuple(FIXTURE["prepare"](f"load-{index}") for index in range(12))
+    db, _, ready = use(tmp_path / "sustained-protection.sqlite", *kits)
+    records = [
+        healthy(db, item, members=(position(item),) if index >= 2 else ())
+        for index, item in enumerate(ready)
+    ]
+    requests = tuple(FIXTURE["admission"](ready[index], records[index][1]) for index in range(2))
+    owner = ContinuousRisk(db)
+    for item in requests:
+        assert owner.register(item.request.session.account)
+    actions = []
+    for index in range(2, 12):
+        item = ready[index]
+        member = position(item)
+        action = protection(item, records[index][0], records[index][1], label=f"protect-{index}")
+        assert (
+            db.queue_protection(
+                action, review(item, action, f"approve-protect-{index}"), OWNER
+            ).status
+            == "committed"
+        )
+        adapter = FakeProtectiveAdapter(
+            (
+                FixtureTarget(
+                    action.session, action.target_id, "reduce", action.side, member.quantity
+                ),
+            )
+        )
+        actions.append((action, adapter))
+    first_started, release_first = Event(), Event()
+    first_protection, release_protection = Event(), Event()
+    order = []
+    reserve = owner.reserve
+    protect = db.step_protection
+
+    def controlled(items):
+        order.append("admission")
+        if len(order) == 1:
+            first_started.set()
+            assert release_first.wait(5)
+        return reserve(items)
+
+    def protective(*args):
+        order.append("protect")
+        if not first_protection.is_set():
+            first_protection.set()
+            assert release_protection.wait(5)
+        return protect(*args)
+
+    monkeypatch.setattr(owner, "reserve", controlled)
+    monkeypatch.setattr(db, "step_protection", protective)
+    writer = PriorityGuardianWriter(db, regular=2, protective=16)
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        try:
+            wave = pool.submit(writer.reserve_wave, owner, requests, timeout=5)
+            assert first_started.wait(2)
+            protection_futures = [
+                pool.submit(writer.protect, action.session, action.request_id, adapter, timeout=5)
+                for action, adapter in actions
+            ]
+            with writer._monitor:
+                assert writer._monitor.wait_for(lambda: len(writer._work[1]) == 10, timeout=4)
+            release_first.set()
+            assert first_protection.wait(2)
+            with writer._monitor:
+                assert writer._monitor.wait_for(lambda: len(writer._work[0]) == 1, timeout=4)
+            release_protection.set()
+            results = wave.result(timeout=10)
+            assert all(item.result.status == "committed" for item in results)
+            assert all(
+                item.result(timeout=10).result.status == "committed" for item in protection_futures
+            )
+            second = order.index("admission", 1)
+            assert order[1:second] == ["protect"] * 8
+            assert order[second + 1 :] == ["protect"] * 2
+            for action, adapter in actions:
+                intent = db.protective_intent(action.session, action.request_id)
+                receipt = adapter.lookup(record_digest(intent))
+                assert receipt.outcome == "applied"
+        finally:
+            release_first.set()
+            release_protection.set()
+            assert writer.close(timeout=5)
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_prepared_policy_revocation_matches_current_ledger_hold(tmp_path, batch):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "prepared-revocation.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    engine = PreparedAccounts(db)
+    assert engine.refresh(request.request.session.account)
+    prepared = engine.prepare((request,))
+    assert prepared._plans[0] is not None
+    revocation = FIXTURE["request"](
+        kit.scope,
+        action="revoke",
+        predecessor=ready.checkpoint.policy_digest,
+        key="prepared-policy-revoke",
+    )
+    assert db.policies.change(revocation, FIXTURE["review"](revocation)).status == "committed"
+    assert db.hold(kit.scope)[1] == "reviewed_policy_transition"
+    result = prepared.commit()[0] if batch else engine.reserve(request)
+    assert (result.status, result.reason) == ("denied", "new_risk_hold")
+    assert db.reserve_policy(request).reason == "new_risk_hold"
+    assert db.proof(kit.scope, request.request.intent_id) is None
+
+
+@pytest.mark.parametrize("warm", [False, True])
+@pytest.mark.parametrize("batch", [False, True])
+def test_missing_operational_evidence_matches_accepted_evaluator(tmp_path, warm, batch):
+    kit = FIXTURE["prepare"]()
+    db, _, (ready,) = use(tmp_path / "missing-operational.sqlite", kit)
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    invalid = request.model_copy(update={"frame": "f" * 64})
+    engine = PreparedAccounts(db)
+    if warm:
+        assert engine.refresh(request.request.session.account)
+    result = engine.prepare((invalid,)).commit()[0] if batch else engine.reserve(invalid)
+    reference = db.reserve_policy(invalid)
+    assert (result.status, result.reason) == (reference.status, reference.reason)
+    assert (result.status, result.reason) == ("denied", "unverified_operational_evidence")
+    assert db.hold(kit.scope) is None
+    assert db.proof(kit.scope, invalid.request.intent_id) is None
+
+
+def test_portfolio_lookup_preserves_order_duplicates_and_missing_accounts(tmp_path):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("lookup-a", "lookup-b"))
+    db, _, ready = use(tmp_path / "lookup.sqlite", *kits, portfolios=("portfolio-a", "portfolio-b"))
+    key_a = record_digest(ready[0].request.session.account)
+    key_b = record_digest(ready[1].request.session.account)
+    assert db._account_portfolios((key_b, "f" * 64, key_a, key_b)) == (
+        "portfolio-b",
+        None,
+        "portfolio-a",
+        "portfolio-b",
+    )
+    assert db._account_portfolios(()) == ()
+    unavailable = GuardianLedger(tmp_path / "missing.sqlite", db._clock, db.trust)
+    assert unavailable._account_portfolios(()) is None
+
+
+@pytest.mark.parametrize("warm", [False, True])
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("changes_after_observation", [False, True])
+def test_unhealthy_mandatory_watcher_preserves_guardian_latch(
+    tmp_path, monkeypatch, warm, batch, changes_after_observation
+):
+    kit = FIXTURE["prepare"](mode="automatic")
+    path = tmp_path / "prepared-watcher.sqlite"
+    prior, clock = FIXTURE["open_ledger"](path, (kit,))
+    db = GuardianLedger(path, clock, prior.trust)
+    assert db.enable_guardian().status == "committed"
+    db.watcher.enable_watcher()
+    scope = record_digest(kit.scope)
+    source = FIXTURE["Source"](
+        **V,
+        source_id="fixture-watch",
+        revision=1,
+        predecessor=None,
+        scope=FIXTURE["Scope"](
+            **V, issuer="Fixture Firm", policy_scope=scope, locale="en", rights_id="fixture"
+        ),
+        url="https://issuer.fixture.test/terms",
+        format="text",
+        destinations=(
+            FIXTURE["Destination"](
+                **V,
+                host="issuer.fixture.test",
+                path="/terms",
+                allow_descendants=False,
+                query_keys=(),
+            ),
+        ),
+        role="terms",
+        effective=FIXTURE["Interval"](**V, start=FIXTURE["NOW"] - 30 * FIXTURE["DAY"], end=None),
+        rights="synthetic_bytes",
+        priority="active_mandatory",
+        enabled=True,
+        fresh_seconds=600,
+        authored_by=OWNER,
+    )
+    approval = FIXTURE["WatchReview"](
+        **V,
+        operation="register-authoritative-source",
+        subject=record_digest(source),
+        scope=scope,
+        proposer=OWNER,
+        reviewer="fixture-reviewer",
+        request_digest="0" * 64,
+        predecessor=None,
+        action="register",
+        rollback_target=None,
+        issued_at=FIXTURE["NOW"],
+        expires_at=FIXTURE["NOW"] + FIXTURE["HOUR"],
+    )
+    registered = db.watcher.register(
+        source,
+        approval.model_copy(update={"request_digest": FIXTURE["review_payload"](approval)}),
+    )
+    ready = FIXTURE["install"](db, clock, kit, watcher_sources=(registered,))
+    reports = FIXTURE["observations"](db, ready)
+    configuration(db, ready)
+    observed = observation(ready, reports)
+    if changes_after_observation:
+        monkeypatch.setattr(
+            db.watcher,
+            "health_within",
+            lambda connection, source, at: (True, at + timedelta(hours=1)),
+        )
+    outcome = db.observe_guardian(observed)
+    state = db.guardian_state(observed.session)
+    if changes_after_observation:
+        assert outcome.reason == "verified_observation" and state.mode == "healthy"
+    else:
+        assert outcome.reason == "mandatory_watcher_unavailable"
+        assert state.mode == "hold" and state.latch is not None
+    request = FIXTURE["admission"](ready, reports)
+    engine = PreparedAccounts(db)
+    if warm:
+        assert engine.refresh(request.request.session.account)
+    if changes_after_observation:
+        monkeypatch.setattr(
+            db.watcher, "health_within", lambda connection, source, at: (False, None)
+        )
+    oracle_path = tmp_path / "watcher-oracle.sqlite"
+    shutil.copyfile(path, oracle_path)
+    oracle = GuardianLedger(oracle_path, clock, db.trust)
+    reference = oracle.reserve_policy(request)
+    result = engine.prepare((request,)).commit()[0] if batch else engine.reserve(request)
+    assert (result.status, result.reason) == (reference.status, reference.reason)
+    expected = "watcher_material_uncertainty" if changes_after_observation else "guardian_hold"
+    assert result.reason == expected
+    if changes_after_observation:
+        assert db.hold(kit.scope)[1] == oracle.hold(kit.scope)[1] == expected
+    else:
+        assert db.guardian_state(observed.session) == state
+    assert db.proof(kit.scope, request.request.intent_id) is None
+
+
+@pytest.mark.parametrize("warm", [False, True])
+@pytest.mark.parametrize("batch", [False, True])
+def test_news_window_denial_matches_accepted_evaluator(tmp_path, warm, batch):
+    kit = FIXTURE["prepare"](extra=(FIXTURE["news_rule"](),))
+    path = tmp_path / "news-prohibited.sqlite"
+    prior, clock = FIXTURE["open_ledger"](path, (kit,))
+    db = GuardianLedger(path, clock, prior.trust)
+    assert db.enable_guardian().status == "committed"
+    ready = FIXTURE["install"](
+        db,
+        clock,
+        kit,
+        news=(
+            FIXTURE["news_calendar"](kit.scope, clock.at, cutoff=clock.at - timedelta(seconds=1)),
+        ),
+    )
+    _, reports, _ = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    engine = PreparedAccounts(db)
+    if warm:
+        assert engine.refresh(request.request.session.account)
+    result = engine.prepare((request,)).commit()[0] if batch else engine.reserve(request)
+    reference = db.reserve_policy(request)
+    assert (result.status, result.reason) == (reference.status, reference.reason)
+    assert (result.status, result.reason) == ("denied", "strategy_behavior_prohibited")
+    assert db.proof(kit.scope, request.request.intent_id) is None
+
+
+def test_priority_writer_bounds_repeated_regular_waits(tmp_path):
+    kit = FIXTURE["prepare"]()
+    db, _, _ = use(tmp_path / "priority-multiple-rounds.sqlite", kit)
+    writer = PriorityGuardianWriter(db, regular=4, protective=32)
+    started, release = Event(), Event()
+    order = []
+
+    def block():
+        started.set()
+        assert release.wait(5)
+        return LedgerResult("committed", "fixture_start")
+
+    def record(label):
+        order.append(label)
+        return LedgerResult("committed", "fixture_recorded")
+
+    with ThreadPoolExecutor(max_workers=28) as pool:
+        try:
+            first = pool.submit(writer._submit, block, protective=False, timeout=5)
+            assert started.wait(2)
+            protected = [
+                pool.submit(writer._submit, lambda: record("protect"), protective=True, timeout=5)
+                for _ in range(24)
+            ]
+            regular = [
+                pool.submit(writer._submit, lambda: record("regular"), protective=False, timeout=5)
+                for _ in range(3)
+            ]
+            with writer._monitor:
+                assert writer._monitor.wait_for(
+                    lambda: len(writer._work[1]) == 24 and len(writer._work[0]) == 3,
+                    timeout=4,
+                )
+            release.set()
+            assert first.result(timeout=5).result.status == "committed"
+            assert all(item.result(timeout=5).result.status == "committed" for item in protected)
+            assert all(item.result(timeout=5).result.status == "committed" for item in regular)
+            assert order == (["protect"] * 8 + ["regular"]) * 3
+        finally:
+            release.set()
+            assert writer.close(timeout=5)

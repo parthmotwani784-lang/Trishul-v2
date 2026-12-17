@@ -1,5 +1,254 @@
 # Project status
 
+## Current status - PR #25 independent review
+
+The consolidated offline candidate is the active review scope. The review
+started at `9514636`. Required gates are the installed-wheel and frozen V11
+suites on pinned Python 3.14.11, scope and recovery evidence, and independent
+offline review. Production, migration, authentication, deployment, physical
+durability and P7.7 performance approvals remain open.
+
+Changes are in the commit containing this entry. Updated the offline
+launcher, observer and research supervisor, Dashboard models/scope,
+notification dispatch, manager and SQLite store, and the corresponding
+failure-injection tests. The six R25 findings and review extensions for
+notification expiry/cancellation and Dashboard scope are recorded with
+source references in [the independent review](PR25_INDEPENDENT_REVIEW.md).
+The Guardian, risk ledger, SHIVA, A24 and frozen V11 sources are unchanged
+by this review. Current PR ancestry and source pins were checked against GitHub.
+
+The focused Windows CPython 3.14.11 selection passed 51 tests. Full local
+acceptance passed 739 installed-wheel tests and 187 frozen V11 tests. Ruff,
+strict mypy, import boundaries, installed schemas and two identical wheel
+builds passed. This local run used the standalone acceptance script. The initial
+hypothesis tests reproduced the reviewed behavior before the fixes. The
+decision gate remains owner acceptance of the remediated synthetic candidate.
+The draft PR tracks exact-head hosted acceptance. Rollback requires the
+reviewed wheel and a compatible copied fixture store plus reconciliation of
+outstanding effects. The Prop Firm Simulator worktree remains independent.
+
+## Historical record
+
+Dates and next-gate statements below describe the delivery at that point.
+The current status above governs the consolidated candidate.
+
+## 2026-12-18 - Consolidated offline integration candidate
+
+Owner authorized the integration of PRs #18-#24 from `94d4f8c`. This delivery
+commit on `integration/consolidated-offline-18-24` inherits #18 `d0e09a9`,
+#23 `9cef4ff` and #24 `eabd61f` exactly once. It reuses the canonical V11
+source at #19 `16150c3`, Dashboard #20 `c59dcc6`, Notifications #21
+`05ef3ea` and Night Backtester #22 `7031ee7`. Frozen inputs were checked
+against their Git trees and remote refs. All V11 Python files match the
+frozen source manifest. The Prop Firm Simulator workstream remains separate.
+
+Changed the packaging manifest, lock and acceptance scripts, integrated
+`src/night_backtester` and its tests, ported `src/trishul/dashboard` and
+`src/trishul/notification_system` with scoped corrections, and added
+`src/trishul/offline` for fixture startup/shutdown, research supervision,
+notification delivery and Dashboard snapshots. Changed A24 Decision Engine
+only to stop new entries during shutdown and expanded the synthetic
+regressions, import checker and handoff.
+
+The candidate fixtures exercise market signal, protected dispatch, lost
+acknowledgement lookup, reconciled fill, restart, scoped Dashboard visibility
+and independent durable notification delivery. Claims, recipient retries,
+recorded successes and uncertain effects are verified separately under
+competing workers and restarts. The installed research process consumes the
+same pinned V11 source, using a distinct process, store and bounded job.
+The existing protective and version-ownership tests remain in the regression
+matrix. These are fixture results, including the bounded worker separation.
+
+Local Windows CPython 3.14.11 verified the locked wheel bundle (25 wheel
+hashes), reproducible builds, installed schemas, Ruff, strict mypy and import
+boundaries. The installed consolidated suite passed 728 tests. The frozen
+V11 suite passed 187 against that same installed wheel after staging the
+risk-sizing oracle fixture required by the unchanged V11 test. Hosted
+Windows/Linux acceptance is tracked on the consolidated draft PR.
+
+Next gate is independent offline review of the draft PR. Retain the open
+P7.7 capacity and latency targets, historical data validation, real
+market and venue authentication, legacy and mixed-version migrations,
+physical durability, production resource isolation and external notification
+idempotency. Review deployment scope, production authentication and any
+phase promotion separately. Roll back with a prior compatible fixture
+store copy and wheel, then reconcile outstanding original effects. No live
+connectivity, deployment, promotion or merge was performed.
+
+## 2026-12-18 - A24 freeze and consolidated integration planning
+
+The owner froze the reviewed synthetic A24 lifecycle at
+`eabd61f7bcbd2d60b984b27ba1f9f8d462df913a` on PR #24. Hosted Windows 2025
+and Ubuntu 24.04 each passed 574 installed-wheel tests on Python 3.14.11.
+The PR description now records the completed lifecycle and the exact check
+run. [Hosted CI](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50150856219)
+
+This documentation commit on `docs/pr18-24-integration-plan` updates
+`HANDOFF.md`, adds `docs/INTEGRATION_PLAN_PRS_18_24.md` and records this
+status. The freeze task checked Git ancestry, branch pins, four shared V11
+source files, current PR check records, Markdown links and whitespace. It
+ran no new runtime tests. The plan documents package and lockfile conflicts,
+notification retry/claim gaps, and a proposed offline startup order. Those
+corrections and the unified launcher await authorization. The outstanding
+P7.7 performance, migration, operational isolation and venue evidence gates
+remain open. The next gate is owner review of the integration plan.
+
+## 2026-12-18 � A24 synthetic lifecycle milestone
+
+PR #24 resumed at `2bfc2bf`. The commit containing this entry integrates
+the frozen V11 evaluator and fixture feature journal with Decision Engine,
+Guardian's protected reservation transaction and SHIVA's synthetic venue.
+The reservation binds exact signal acceptance and authorization. SHIVA records
+the stop and take with its durable acknowledgement before accepting fills.
+The managed ledger requires the exact fixture witness for integrated A24
+reports. The runtime applies fills and closes from verified receipts in order
+and recovers them with the corresponding feature events after restart.
+Lost acknowledgements resolve by lookup of the original effect.
+
+The bracket and original strategy version own the synthetic position across
+revocation and upgrade. Stop, take and strategy close use Guardian's existing
+reviewed reduction path with a separately verified and reviewed exposure pair.
+Recovered protective receipts require reviewed reconciliation before restoring
+strategy position state. The fixture version retains conservative ledger
+liability accounting after reduction and needs the original immutable strategy
+definition for replay.
+
+Changed `src/trishul/a24/{decision,features,lifecycle,protected_reservation,protective_exit,registry,runtime}.py`,
+`src/trishul/shiva/{execution,protected_fixture,simulator}.py`,
+`src/trishul/risk_authority/{guardian,ledger}.py`, `src/strategy_v6.pyi`,
+`scripts/check_boundaries.py`, `tests/unit/test_a24_{lifecycle,protected_reservation}.py`,
+`tasks/CURRENT_TASK.md` and this status. Source provenance is frozen V11
+`16150c3`, frozen SHIVA `9cef4ff` and the A24 contract commits on PR #24.
+
+Focused Windows Python 3.14.11 verification covered V11 signal parity,
+partial and complete fills, cancellations, lost acknowledgements, unwitnessed
+fixture report rejection, modified coverage, restart, both price triggers and
+original-version strategy exits. A blocked subprocess holding a separate
+research store did not prevent the synthetic lifecycle from completing.
+The Windows acceptance script on pinned Python 3.14.11 and uv 0.13.14
+verified 22 wheel hashes, checked Ruff format/lint, strict mypy, import
+boundaries and schema reproducibility, built identical wheels twice and
+passed all 574 installed-wheel tests. The standalone local acceptance run
+used the script without the hosted Windows firewall wrapper. PR #24 records
+the separate hosted acceptance results for this commit.
+
+The research fixture gives evidence of workflow independence. OS resource isolation and
+production performance remain unverified. Mixed-version migration and real
+venue authentication remain gated. Keep all P7.7 gates. The next gate is
+independent offline review on PR #24. Use the pre-milestone checkout and a
+separate pre-milestone fixture store for rollback.
+
+## 2026-12-18 — A24 lifecycle evidence (partial)
+
+On PR #24 at `0182e7a`, protected reservations now atomically persist the
+exact intent, protection and Guardian-clock authorization time in
+`a24_authorization_evidence`. Replay refuses missing or changed evidence.
+Changed files: `src/trishul/a24/protected_reservation.py`,
+`tests/unit/test_a24_protected_reservation.py`, and this status. The commit is
+the commit containing this entry. On Windows with locally available Python
+3.15, `PYTHONPATH=src;research/backtesting python -m pytest -q
+tests/unit/test_a24_protected_reservation.py` passed 4 tests; Ruff check on the
+two Python files passed. The first test attempt exposed two fixture/replay
+issues which were corrected before the passing run. The project-pinned Python
+3.14 and hosted CI were not tested in this task.
+
+This is only ledger evidence, not the requested lifecycle integration: signal
+acceptance, proven submission, V11 feedback application, ordered replay and
+restart validation remain unimplemented. Existing reservations without this
+new evidence fail closed on protected reservation replay. Protected dispatch
+and runtime restart remain disabled. The next gate is completing and testing
+the lifecycle integration, followed by independent review; no phase promotion.
+
+## 2026-12-18 — A24 verified feedback reading (incomplete)
+
+Added bounded recovery reading of the existing synthetic feedback journal.
+Each decoded record is rechecked against its account, strategy, sequence,
+protection binding, intent, reconciled receipt and digest; over-limit histories
+and inconsistent records fail closed. An empty journal does not establish a
+flat position. Focused Windows A24, SHIVA, Guardian and import-boundary
+regressions passed 141 tests; Ruff, strict mypy and import boundaries passed.
+
+Runtime recovery is not enabled: V11 requires ordered signal acceptance,
+authorization and submission transitions before fills, but the current
+feedback journal contains only reconciled execution receipts. Safe recovery
+requires durable lifecycle evidence and ordering, not inferred events. SL/TP
+simulation, version-fenced exit ownership, end-to-end coverage and research
+resource isolation also remain unfinished. Preserve the existing dispatch and
+restart holds and all Phase 7.7 production gates. PR #22 is deferred until A24
+is complete as ordered by the owner. Roll back by reverting this task commit;
+hosted CI status is recorded on PR #24.
+
+## 2026-12-18 — A24 atomic protection and synthetic feedback, in progress
+
+The offline Guardian ledger now supports an atomic protection binding together
+with its existing reservation, intent and outbox transaction. It validates
+account, signal, exact risk entry and stop, and proposed quantity, rejects
+divergent replay, and checks Guardian expiry after binding. SHIVA refuses
+dispatch for these bindings pending protective simulation. An additive journal
+records sequenced fixture feedback only when the exact protection, intent and
+report are already present in the ledger. It rejects gaps, event reuse and
+divergent replays; fixture restart and partial-fill evidence are tested.
+Windows local regression: 566 tests passed, including 87 focused SHIVA,
+Guardian and binding/journal tests; Ruff, strict mypy and import boundaries
+passed. Hosted results for this commit are tracked in PR #24.
+
+Changed: `a24/protected_reservation.py`, `a24/feedback_journal.py`, SHIVA's
+claim guard, import-boundary rules and tests, status and handoff. These changes
+do not complete simulated SL/TP execution, runtime recovery, original-version
+exit ownership, end-to-end signal processing or research/live isolation. Entry
+and restart remain held. Synthetic database checks do not authenticate a real
+broker. Phase 7.7 performance and all production gates remain open. Revert the
+task commit to roll back; preserve the frozen base and existing safety gates.
+
+## 2026-12-17 — A24 contract approval and partial implementation
+
+The owner approved additive versioned protection and feedback contracts and
+offline migration. `contracts/strategy_protection.py` carries the account,
+unchanged signal/strategy identity, event sequence and time, feature digest,
+exact reference/stop/take prices, and rational proposed quantity; the runtime
+can produce evidence for an outstanding exact signal. `strategy_feedback.py`
+validates a scoped intent and synthetic execution report. These records grant
+no authorization and the evidence digest does not authenticate a broker.
+Local Windows regression: 562 tests passed; the updated focused contract test
+passed separately after its final assertions. Ruff, mypy and import boundaries
+passed. Hosted Windows/Linux CI is recorded in PR #24. Contract round-trip,
+mismatch and partial-fill fixtures were exercised locally.
+
+Not complete: atomic binding with Risk Authority reservation/intent/outbox,
+SHIVA protective coverage, durable witnessed feedback and reconciliation,
+restart recovery, original-version exit ownership, full end-to-end processing,
+and measured research/live resource isolation. The fail-closed entry and
+restart holds remain active. No broker or production gate is satisfied. Prior
+P7.7 performance, migration, authenticated evidence and Guardian requirements
+remain mandatory. Roll back this incremental change by reverting its commit;
+preserve PR #24's prior fail-closed baseline and frozen upstream branches.
+
+## 2026-12-17 — A24 offline integration (draft, not accepted)
+
+The owner authorized synthetic A24 integration in an isolated worktree based on
+SHIVA PR #23 at `9cef4ff`; V11 PR #19 and Dashboard PR #20 remain frozen. The
+working branch incorporates exact V11 feature and strategy sources and adds
+bounded market coordination, a feature journal/cache, a synthetic strategy
+registry, runtime and decision adapter. Feature history is replayed; runtime
+restart is deliberately refused until durable strategy feedback is available.
+Entries containing V11 protective proposals are refused before risk or broker
+effects because current execution contracts cannot carry them. Exit ownership,
+reconciled strategy feedback and end-to-end execution are not demonstrated.
+See `adr/A24-protective-feedback-contract-proposal.md` for the proposed decision.
+
+Nonblocking cached reads do not prove operating-system resource isolation;
+SQLite and CPU contention, authenticated approvals, real feed sequencing,
+durable protective coverage, all P7.7 safety/performance gates, and hosted CI
+remain open. No production deployment, broker connection, real order, merge or
+phase promotion is authorized. Local Windows checks: 556 tests passed, followed
+by 39 import-boundary tests after adding six boundary cases; Ruff lint and
+formatting, strict mypy and import boundaries passed; a wheel build succeeded.
+Hosted results are recorded in the draft PR when available.
+Initial Linux CI ran 561 tests successfully and failed the V11 provenance hash
+check due to checkout line endings. The corrected check hashes canonical LF
+content, verified against the frozen Git blobs; its 11 local tests passed.
+Rollback is to the unchanged SHIVA base; do not remove its risk or Guardian gates.
+
 Updated 2026-12-12. Phases 0–5 accepted (Phase 5 offline prototype); Phase 6 authorized. Historical data acquisition remains separately gated.
 
 | Item | Status |
@@ -683,3 +932,334 @@ or backend promotion has occurred.
 
 ## P7.6 acceptance and P7.7 authorization — 2026-12-14
 Owner accepted P7.6 experimental offline foundation only; PR17 head e3514c79cfa668af520a775876745d43460fc594, CI 49157911506 verified 456 tests on each OS, merged 428520c612e3a73bede49d528fcfdc05b27ba525. Main had advanced only by docs/SYSTEM_REQUIREMENTS.md; no code divergence. A11 remains proposed; accepted P7.5 authorization remains available. P7.6 performance and policy-hold parity gates remain open (single p95 36.110ms, shared 100 p95 4411.347ms, 1142/1200 prospective eligible commits, 46 preparation refusals, 12 legitimate Guardian vetoes, 0/12 complete waves; protective claims 606.919–837.453ms). Owner approves A12–A23 directions and P7.7 offline redesign milestones A–E as one phase. Independent account execution default with exact shared portfolio conservation and explicit partial-wave outcomes; no automatic Shiva authorization. Existing pre-P8 performance gate remains until separately revised by owner. Preserve all prior safety gates, 11 firms/43 seed sources, 35 inactive sources, 146 unapproved observations, deferred Scrapling, manual/automatic/hybrid policies, P3-D independent historical data workstream and no production backend selection. See tasks/CURRENT_TASK.md and docs/SYSTEM_REQUIREMENTS.md.
+
+## P7.7 interim offline work
+
+This branch starts from 5f1c456. A warmed prepared candidate that
+cannot produce a proof now invokes the accepted evaluator in its
+existing transaction, retaining its policy hold and diagnostic.
+Cold-cache refusals and invalidated prepared proofs retain their
+existing behavior. This addresses one parity case, with the remaining
+cold-cache and policy-revision cases still open.
+
+An opt-in independent wave sorts accounts by a read snapshot of
+portfolio and account identity, then records a separate durable
+outcome per account. The collective batch remains available. This
+prototype has no dedicated writer or cross-wave scheduling guarantees.
+
+The baseline installed-wheel suite passed 456 tests. The current
+installed-wheel acceptance passed 460 tests with zero skips, including
+prepared checkpoint hold, Guardian kill, partial wave and shared
+portfolio conservation. Ruff, strict typing, import boundaries,
+offline wheel verification, reproducible builds and installed schemas
+passed. Preliminary five-account profiling is non-isolated while
+historical processing runs, with only 2/45 offers committed. The raw
+synthetic observations are in research/PHASE_07_7_PRELIMINARY.jsonl.
+
+P7.7 remains incomplete. Continuous account owners, full policy-hold
+parity, bounded writer and protective starvation, WAL FULL recovery,
+50,000-event replay, measured capacity, controlled comparative
+benchmarks and hosted CI remain open. No performance or phase gate has
+passed. This is an interim branch for continued development.
+
+### P7.7 cold-cache diagnostics in progress
+
+The candidate evaluates missing prepared state through the existing
+transactional policy evaluator to persist mandatory policy holds.
+When evaluation would authorize risk, a cold cache continues to
+return a known busy result without a reservation. The Guardian veto
+still precedes policy evaluation. Warm and cold direct and batch
+checkpoint-hold regressions passed. The focused Guardian suite passed
+39 tests. Clean installed-wheel acceptance passed 462 tests with zero
+skips, including Ruff, strict mypy, import boundaries and verified
+offline wheel and schema checks.
+The remaining P7.7 milestones and full acceptance are still open.
+
+### P7.7 continuous account state and portfolio coordination
+
+The offline `ContinuousRisk` entry point now applies equity,
+exposure, Guardian and execution events through the authoritative
+ledger and refreshes bounded, immutable account projections. It checks
+durable scope versions and Guardian/checkpoint/exposure lineage before
+returning snapshots. It serializes a single instance's shared-account
+offers in deterministic portfolio/account order, committing each
+account through the existing atomic risk and Guardian checks.
+
+An uncertain admission stops later offers until the original request is
+reconciled. Unknown input mutations block further admissions for that
+instance. A new coordinator rebuilds from committed evidence after a
+restart. Recovery of an unrecorded acknowledgement still requires the
+caller to retain and reconcile the original request. Cross-instance
+arbitration remains the ledger's responsibility.
+
+The focused Guardian suite passed 49 tests. Clean installed-wheel
+acceptance passed 472 tests with zero skips, including Ruff, strict
+typing, import boundaries, offline wheel verification, reproducible
+builds and schema checks. Policy-mode and news outcomes match the
+accepted evaluator in the added tests. Sequence gaps, stale snapshots,
+restart, shared exposure, unknown acknowledgement and capacity are
+covered by synthetic fixtures.
+
+See specifications/PHASE_07_7_CONTINUOUS_STATE.md for the implemented
+boundary and limitations. The dedicated bounded writer, WAL FULL
+evaluation, long-history recovery and controlled benchmarks are not
+complete. P7.7 and all production and phase-promotion gates remain open.
+
+### P7.7 independent writer and storage evaluation
+
+The bounded priority writer now supports deterministic waves of
+individual account transactions. Reserved protective work can run
+between account commits. Started operations that time out block later
+waves until the worker has finished and the original admission is
+reconciled. Tests cover actual protection between two account commits,
+known busy and unknown outcomes, replay without an executable intent,
+and shared portfolio liability conservation. The original collective
+batch is retained. Protection is not preemptive, and regular-work
+starvation under sustained protective load remains unmeasured.
+
+A non-isolated profile measured 15 repeated Guardian observations
+with and without projection rebuilding. Median elapsed time was
+8.474 ms with version-checked reuse and 15.582 ms with forced
+rebuilding. This small sequential sample includes profiling overhead
+and is not a controlled performance result. The projection is reused
+only for a replay whose durable versions and Guardian lineage still
+match. New events continue to refresh from committed evidence.
+
+The disposable copied-store trial compared SQLite DELETE/EXTRA with
+WAL/FULL using shared synthetic Guardian fixtures. Lost commit
+acknowledgements reconciled without executable replay, auxiliary
+uncommitted writes rolled back across abrupt subprocess exit, committed
+probe writes survived, and backups and liabilities checked correctly.
+The test does not prove physical power-loss resilience or select a
+production backend. See specifications/PHASE_07_7_WRITER_AND_STORAGE.md
+and research/PHASE_07_7_STORAGE_PRELIMINARY.jsonl for measurements,
+pragmas and limitations.
+
+The current source replayed 50,003 events in 49 batches across four
+reopens. The checkpoint matched the full evaluator, retained the
+Guardian kill latch and required reviewed reset. Local installed-wheel
+acceptance passed 475 tests with zero skips. Ruff, strict mypy and
+import boundaries also passed after the final script changes.
+The PR records the pushed commit and hosted Windows/Linux checks.
+Controlled benchmarks, sustained-load starvation bounds, power-loss
+evidence and final P7.7 acceptance remain open.
+
+### 2026-12-15 P7.7 controlled benchmark preparation
+
+The priority writer now serves one waiting regular job after at most
+eight consecutive protective jobs. The bound is in completed jobs and
+assumes the active operation finishes. It is not a wall-clock guarantee.
+The non-isolated synthetic 10-action probe ran three repetitions with
+30 confirmed protective effects and reconciliations. Each waiting
+admission ran after eight protective jobs. Thirteen claim times exceeded
+the illustrative 500 ms target while historical work and acceptance
+tests were active.
+
+Prepared-path parity tests cover reviewed policy revocation, missing
+operational evidence, prohibited news, unavailable mandatory watcher
+evidence and watcher health changing after Guardian observation.
+Existing durable holds are returned when a prepared proof is invalidated,
+after the Guardian veto check. Account-to-portfolio lookup now uses a
+single parameterized read with equivalent ordered results. Non-isolated
+lookup and saturation observations are preserved in
+research/PHASE_07_7_MATRIX_PRELIMINARY.jsonl.
+
+The controlled benchmark plan covers both P7.6 and P7.7, all requested
+account and position counts, portfolio and traffic modes, policy modes
+and DELETE/EXTRA or WAL/FULL. It has 1,536 factorial cells plus eight
+longer tail cells. Each repetition adds two independent synthetic
+protective accounts, including zero-position primary workloads.
+The runner checks pinned source, lockfile and harness hashes and can
+resume from verified completed cells. See
+specifications/PHASE_07_7_CONTROLLED_BENCHMARK.md.
+
+Non-isolated calibration suggests a provisional 40–100 hours on the
+reference host, potentially split into coordinated windows. This is
+an estimate rather than a measured full-matrix duration. Clean local
+installed-wheel acceptance passed 501 tests with zero skips, including
+Ruff, strict typing, import boundaries, verified offline wheels,
+reproducible builds and installed contract schemas. The PR records
+hosted checks for the pushed commit.
+
+The isolated comparison has not run. Performance, wall-clock
+starvation bounds, physical power-loss resilience, production backend
+selection and Phase 8 remain gated. Await the owner's benchmark window.
+
+### 2026-12-15 P7.7 staged benchmark planning
+
+`specifications/PHASE_07_7_STAGED_BENCHMARK.md` defines prioritized,
+resumable stages A–E and a 4–5 hour initial planning target. Stage
+estimates are extrapolations from non-isolated calibration, not measured
+durations. The plan preserves the full acceptance targets and explicitly
+records missing combinations and insufficient independent wave counts.
+The complete matrix remains required.
+
+The current matrix runner cannot select these stages, and the sustained
+protective-load probe has no matched P7.6 driver. Stage selection and a
+matched sustained protocol must be implemented and tested before those
+isolated runs. No controlled benchmarks were started. Documentation was
+reviewed against the existing task, benchmark specification and raw
+calibration; no runtime tests were required for this planning-only change.
+Await owner confirmation before isolated execution; continue P7.7 review,
+with no production selection or Phase 8 promotion.
+
+### 2026-12-15 P7.7 benchmark preparation delivery
+
+Authorized by the Phase 7.7 handover under `tasks/CURRENT_TASK.md` and
+A12–A23. This delivery commit in draft PR #18 extends `scripts/run_p77_matrix.py`,
+`scripts/benchmark_p77_cell.py`, and `scripts/summarize_p77_matrix.py` with
+stage-specific plans, pause between cells, verified resume and explicit missing
+workloads. It adds `scripts/benchmark_p77_protection.py` for matched sustained
+offers, extends `tests/integration/test_p77_benchmark.py`, and updates
+`specifications/PHASE_07_7_STAGED_BENCHMARK.md` with the commands and review
+procedure. Sources are the previous P7.7 head `f40754d4277ee1fb462ffe2f8549adfb58bb8ee4`
+and the P7.6 fixture and runtime baseline `e3514c79cfa668af520a775876745d43460fc594`.
+The PR commit history and checks identify the delivery SHA and hosted evidence.
+
+Local Windows `python -m pytest -q` passed 504 tests. The final focused benchmark
+suite passed seven tests and the added corruption and provenance assertions passed
+in a targeted checkpoint rerun. Ruff lint and format, mypy on `src scripts`, and
+`git diff --check` passed. The pause/failure/resume test exercises the real
+runner and filesystem with a simulated worker. Non-isolated real-worker smoke
+testing used the pinned P7.6 source for two WAL/FULL bursts (two regular
+commits, 16 protective commits and 16 reconciliations) and the P7.7 integration
+fixture for one burst. These runs establish functional behavior. Hosted
+Windows/Linux acceptance is tracked by PR #18.
+
+The next gate is review and owner confirmation of an isolated Stage A window.
+Controlled latency, eligibility, recovery and starvation evidence remain open.
+The paced D workload measures achieved overlap. How much sustained load and how
+many independent runs are needed for a wall-clock bound remain open questions.
+The full matrix, storage decision and Phase 8 gates remain open.
+
+### 2026-12-15 P7.7 controlled benchmark interim checkpoint
+
+The owner requested an interim stop after the controlled evening run on clean
+P7.7 `6581aa83aa3e36f9b396f3eecbf216e427fff76c` and P7.6
+`e3514c79cfa668af520a775876745d43460fc594`. A–D completed all 32 phase cells.
+Stage E paused before cell 825 at 23:30 IST with 824/1,516 verified phase cells
+and 692 pending. The original output directory, pause marker and all raw
+attempts remain available for resume. The evidence commit in draft PR #18
+contains this entry, the [interim report](research/phase-07-7-interim-6581aa8/REPORT.md),
+the [raw evidence archive](research/phase-07-7-interim-6581aa8/raw-evidence.tar.gz)
+and its [integrity manifest](research/phase-07-7-interim-6581aa8/evidence-manifest.json).
+The benchmark sources, risk controls and lockfile are unchanged.
+
+Across 426 matched admission workload pairs, P7.7 committed 31,926/40,092
+prospectively eligible offers versus 23,908/40,092 on P7.6. P7.7 median paired
+all-terminal p95 was 2.73× the baseline and 4.26× in shared bursts. No P7.7
+cell reached 99% eligible admissions, the single-account observed p95 missed
+20 ms, and there was no complete 100-account P7.7 signal for evaluating the
+500 ms target. The exact avoidability of busy refusals remains to be reviewed.
+Profiles point to repeated evidence and SQLite work, separate durable
+authorization, writer waits and maintenance feedback.
+
+Verification reran the stage summary and hash checks on all 856 completed
+phase cells, inspected the three protective unknowns in the raw evidence,
+audited recorded claim/effect ordering and checked all archive members
+against the source bytes. The benchmark's per-repetition liability and
+reopen assertions passed. Stage D reconciled 714/960 claimed reductions per
+revision and refused the rest at or after the common fixture lease expiry. Three
+Stage E P7.6 original claims had no observed fake effect or receipt and
+remain recovery evidence gaps. Physical durability and sustained starvation
+bounds remain open. This evidence-only publication ran no new application
+regression suite.
+
+The interim checkpoint made the bottlenecks clear enough to defer additional
+two-hour sampling until review. Remaining matrix and targeted recovery cases
+are recorded in the evidence. Await owner review before resumption,
+optimization or phase promotion. Production storage selection and Phase 8
+remain gated.
+
+### Phase 7.7 focused diagnostics after the interim checkpoint
+
+The [root-cause report](research/phase-07-7-diagnostics/REPORT.md),
+its offline driver and the two raw JSON runs are the changes in this
+evidence-only commit on draft PR #18, following interim commit `3732f2b`.
+Both runs checked the original archive SHA-256, candidate `6581aa8` and
+fixture `e3514c7`. All 576 eligible one-account refusals are accounted for.
+A fresh offer on a copy of the same maintained store committed. An original
+offer with old evidence failed closed. The auxiliary receipt clock also
+desynchronized the primary exposure and checkpoint, reproducing the later hold.
+
+The synchronous successful offer used 68 SELECTs and 19 row-mutation statements.
+In two five-account diagnostics with fixed offered maintenance, individual
+writes committed 11/15 and 10/15, and groups of five committed 3/15 and 1/15.
+Both modes committed all five accounts in each quiet control. Protection and
+exact liability checks passed in these probes. At lease expiry the original
+effect remained applied and unresolved on disk. Missing receipts and
+cross-fence recovery still require an approved resolution design.
+
+Windows installed-wheel regression suite on pinned candidate tests: 504 passed.
+The focused driver passed Ruff and completed twice on temporary synthetic
+stores. Only the diagnostic publication and this status entry changed.
+Stage E remains paused at 824/1,516. Review the proposed fixture, projection,
+transaction and recovery changes before implementation. Performance acceptance,
+production backend choice and Phase 8 remain open.
+
+### 2026-12-17 P7.7 offline execution-safety correction
+
+On a separate checkout of reviewed PR #18 head `3c016c3`, the previously
+reviewed offline F1/F2 design from safety branch `4d71841` was reconciled with
+the current P7.7 implementation. Late conflicting reports are retained and
+original exposure is restored conservatively. Reviewed resolution binds the
+full conflict set and assertion to scoped proposer/reviewer authorization;
+account-scoped broker ticket ownership and ambiguous legacy bindings fail
+closed. Pre-existing experimental terminal-review rows are preserved and keep
+their portfolio blocked pending separately reviewed migration with authoritative
+evidence. The replaced experimental review payload is not wire-compatible with
+the corrected reviewed-evidence contract; mixed-version writers are prohibited.
+
+Transaction fallback now re-evaluates on the active database transaction,
+Guardian prepared state requires an exact current lineage digest, and unsafe
+debug prints were removed. The synthetic protective test uses a committed
+post-receipt equity event before publishing fresh exposure. Changed files:
+execution contracts, ledger, policy ledger, continuous state, the integrated
+Guardian test harness, execution-safety and storage-race tests, `HANDOFF.md`,
+and this status. No broker connection or controlled benchmark was run.
+
+Local source-based full regression passed 527 tests before the last legacy
+review guard and its additional test; the final focused execution-safety and
+storage selection passed 36 tests. Ruff, strict mypy and import boundaries
+passed. The PR records the commit and hosted Windows/Linux results. Evidence
+digests are references to independently reviewed evidence, not authenticated
+broker origin. The pre-P8 performance gate remains open: the earlier 6581aa8
+interim report recorded no 99% eligible-admission cells, missed the 20 ms
+single-account p95 target and had no complete 100-account P7.7 signal for the
+500 ms target. This correction makes no new performance claim. Next gate:
+independent review of safety, migration and hosted acceptance; no merge,
+production promotion or Phase 8.
+
+## 2026-12-17 — Phase 8 SHIVA offline foundation
+
+The owner authorized simulated SHIVA development in a separate worktree from
+P7.7 offline safety baseline `d0e09a9`; PR #18 remains unchanged. The A24
+direction is copied verbatim from frozen V11 research commit `16150c3`, without
+merging the research branch or changing the master blueprint. Dashboard PR #20
+and research PR #19 remain frozen. P7.7 performance, legacy review migration,
+broker authentication and recovery remain mandatory production acceptance gates.
+
+The offline-only `src/trishul/shiva` fixture implements durable claim and
+uncertainty hold, multi-account independent outcomes, a bounded simulated order
+lifecycle, report reconciliation, replay prevention and monotonic latency
+instrumentation using existing Guardian and Risk Authority records. An effect
+is attempted only after a committed claim and current Guardian checks. Missing
+fixture evidence after restart leaves the original claim and shared portfolio
+hold unresolved; it is never resubmitted automatically. No external adapter,
+broker connection or real order was introduced. The fixture's second Guardian
+check and subsequent effect are not atomic with a real venue; authentication,
+fencing, exactly-once behavior and physical durability remain unproven.
+
+Changed files: `src/trishul/shiva`, its focused tests, import-boundary checker
+and tests, A24, `tasks/CURRENT_TASK.md`, this status and the Phase 8 offline
+specification. The expanded focused SHIVA, execution safety, Guardian, policy,
+multi-account, risk and import-boundary regression passed 216 tests; Ruff,
+strict mypy and import boundaries passed. The draft PR records
+the commit and subsequent checks. The next gate is independent offline review;
+there is no merge, production backend choice, live connectivity or phase
+promotion.
+
+The existing foundation workflow's pull-request branch filter also includes
+the frozen P7.7 branch so the stacked Phase 8 draft receives the same offline
+Windows/Linux checks. The acceptance commands and isolation controls are
+unchanged.

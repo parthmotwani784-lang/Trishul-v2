@@ -7,6 +7,23 @@ from graphlib import CycleError, TopologicalSorter
 from importlib.util import resolve_name
 from pathlib import Path
 
+ADAPTER_IMPORTS = {
+    "trishul.dashboard.models": {"pydantic"},
+    "trishul.dashboard.web": {"http"},
+    "trishul.dashboard.__main__": {"os"},
+    "trishul.offline.__main__": {"asyncio", "os", "pydantic"},
+    "trishul.offline.observer": {"asyncio", "sqlite3"},
+    "trishul.offline.research": {"asyncio", "os"},
+    "trishul.offline.settings": {"pydantic"},
+    "trishul.notification_system.providers.local_durable": {"aiofiles", "asyncio"},
+    "trishul.notification_system.providers.control_plane": {"asyncio"},
+    "trishul.notification_system.providers.in_memory": {"asyncio"},
+    "trishul.notification_system.providers.failure_injection": {"asyncio"},
+    "trishul.notification_system.services.sqlite_persistence": {"aiosqlite", "asyncio"},
+    "trishul.notification_system.services.dispatch": {"asyncio"},
+    "trishul.notification_system.services.persistence": {"asyncio"},
+    "trishul.notification_system.services.monitoring": {"asyncio"},
+}
 UNAVAILABLE = {
     "_socket",
     "asyncio",
@@ -34,6 +51,20 @@ LAYERS = {
     "account_management": {"contracts", "risk_authority", "account_management"},
     "rule_evidence": {"contracts", "ports", "rule_evidence"},
     "ruleswatcher": {"contracts", "ports", "rule_evidence", "ruleswatcher"},
+    "shiva": {"contracts", "risk_authority", "shiva"},
+    "dashboard": {"contracts", "dashboard"},
+    "notification_system": {"contracts", "ports", "notification_system"},
+    "offline": {
+        "contracts",
+        "ports",
+        "a24",
+        "risk_authority",
+        "shiva",
+        "dashboard",
+        "notification_system",
+        "offline",
+    },
+    "a24": {"contracts", "a24", "risk_authority", "shiva", "account_management"},
 }
 
 
@@ -116,7 +147,19 @@ def validate(root: Path) -> list[str]:
                         and target not in sources
                     ):
                         issues.append(f"{path.name}:{node.lineno}: unknown local module {target}")
-                elif top == "pydantic" and layer(module) == "contracts":
+                elif top in {
+                    "research_factory",
+                    "shared_features",
+                    "strategy_v5",
+                    "strategy_v6",
+                } and layer(module) in {"a24", "offline"}:
+                    continue
+                elif top in ADAPTER_IMPORTS.get(module, set()):
+                    continue
+                elif top == "pydantic" and (
+                    layer(module) == "contracts"
+                    or module.startswith("trishul.notification_system.contracts.")
+                ):
                     continue
                 elif top == "sqlite3" and module in {
                     "trishul.risk_authority.ledger",
@@ -129,6 +172,14 @@ def validate(root: Path) -> list[str]:
                     "trishul.rule_evidence.store",
                     "trishul.rule_evidence.policies",
                     "trishul.ruleswatcher.store",
+                    "trishul.shiva.execution",
+                    "trishul.shiva.protected_fixture",
+                    "trishul.a24.features",
+                    "trishul.a24.registry",
+                    "trishul.a24.protected_reservation",
+                    "trishul.a24.feedback_journal",
+                    "trishul.a24.lifecycle",
+                    "trishul.a24.protective_exit",
                 }:
                     continue
                 elif top in {"duckdb", "pyarrow"} and module == "trishul.data_factory.store":

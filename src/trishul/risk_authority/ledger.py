@@ -14,11 +14,22 @@ from pathlib import Path
 from typing import Literal
 
 from ..contracts.accounts import AccountProfile, LeaseClaim, SessionLease
-from ..contracts.execution import ExecutionReport, OrderIntent, RiskReservation
+from ..contracts.execution import (
+    BrokerOrderReplacement,
+    ExecutionReport,
+    OrderIntent,
+    RiskReservation,
+)
+from ..contracts.guardian import GuardianState
 from ..contracts.identity import AccountIdentity, SessionIdentity
 from ..contracts.policy_integration import AdmissionProof, PolicyAdmission
 from ..contracts.risk import BudgetConfig, RiskRequest
-from ..contracts.types import canonical_bytes, decode_contract, exact_decimal, utc_datetime
+from ..contracts.types import (
+    canonical_bytes,
+    decode_contract,
+    exact_decimal,
+    utc_datetime,
+)
 from ..ports.clock import Clock
 from .authorization import Authorization, PreparedAdmission, authorize
 from .eligibility import allocation_intent_id
@@ -74,12 +85,29 @@ def _account_key(account: AccountIdentity) -> str:
     return sha256(canonical_bytes(account)).hexdigest()
 
 
+def _guardian_state(db: sqlite3.Connection, key: str) -> GuardianState | None:
+    row = db.execute("SELECT digest FROM guardian_state WHERE account=?", (key,)).fetchone()
+    if row is None:
+        return None
+    return decode_contract(GuardianState, row[0])
+
+
 def _wire(value: Decimal) -> str:
     return format(exact_decimal(value), "f")
 
 
 def _exposure(row: sqlite3.Row) -> Exposure:
     return Exposure(exact_decimal(row["reserved"]), exact_decimal(row["committed"]))
+
+
+def _filled_liability(state: sqlite3.Row, filled: Decimal, quantity: Decimal) -> Decimal:
+    if filled == 0:
+        return Decimal(0)
+    original = decode_contract(RiskReservation, state["reservation"]).reserved_amount
+    request = decode_contract(RiskRequest, state["request"])
+    fixed = Fraction(request.sizing.fixed_fee)
+    filled_share = fixed + (Fraction(original) - fixed) * Fraction(filled) / Fraction(quantity)
+    return money_from_units(ceil(filled_share * MONEY_SCALE))
 
 
 def _commit(db: sqlite3.Connection) -> None:
@@ -191,6 +219,69 @@ class CandidateLedger:
             return LedgerResult("unknown", "reconcile_storage")
         except ValueError, OverflowError:
             return LedgerResult("unknown", "invalid_storage_or_clock")
+
+    def _write_batch(
+        self, operation: Callable[[sqlite3.Connection], list[LedgerResult]]
+    ) -> list[LedgerResult]:
+        committing = False
+        results: list[LedgerResult] = []
+        try:
+            with self._connect() as db, localcontext(Context(prec=512)):
+                db.execute("BEGIN IMMEDIATE")
+                self._check(db)
+                results = operation(db)
+                committing = True
+                _commit(db)
+                return results
+        except GuardianCommitExpired:
+            return (
+                [LedgerResult("denied", "guardian_expired_at_commit")] * len(results)
+                if results
+                else [LedgerResult("denied", "guardian_expired_at_commit")]
+            )
+        except RuntimeError as error:
+            if "guardian_expired" in str(error):
+                return (
+                    [LedgerResult("denied", "policy_batch_expired")] * len(results)
+                    if results
+                    else [LedgerResult("denied", "policy_batch_expired")]
+                )
+            if "batch_reservation_failed" in str(error):
+                return (
+                    [LedgerResult("denied", "batch_reservation_failed")] * len(results)
+                    if results
+                    else [LedgerResult("denied", "batch_reservation_failed")]
+                )
+            if "batch_validation_failed" in str(error):
+                return (
+                    [LedgerResult("denied", "batch_validation_failed")] * len(results)
+                    if results
+                    else [LedgerResult("denied", "batch_validation_failed")]
+                )
+            return (
+                [LedgerResult("unknown", "batch_runtime_error")] * len(results)
+                if results
+                else [LedgerResult("unknown", "batch_runtime_error")]
+            )
+        except sqlite3.Error as error:
+            code = getattr(error, "sqlite_errorcode", 0) & 255
+            if not committing and code in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+                return (
+                    [LedgerResult("busy", "write_contention")] * len(results)
+                    if results
+                    else [LedgerResult("busy", "write_contention")]
+                )
+            return (
+                [LedgerResult("unknown", "reconcile_storage")] * len(results)
+                if results
+                else [LedgerResult("unknown", "reconcile_storage")]
+            )
+        except ValueError, OverflowError:
+            return (
+                [LedgerResult("unknown", "invalid_storage_or_clock")] * len(results)
+                if results
+                else [LedgerResult("unknown", "invalid_storage_or_clock")]
+            )
 
     def enable_account_management(self) -> LedgerResult:
         """Upgrade a stopped candidate ledger in one additive transaction."""
@@ -417,6 +508,45 @@ class CandidateLedger:
             return None, "unresolved_portfolio_exposure"
         if (
             db.execute(
+                """SELECT 1 FROM accounts a JOIN reservations r ON r.account=a.id
+                   WHERE a.portfolio_id=? AND r.broker_order IS NOT NULL
+                   GROUP BY r.account,r.broker_order HAVING count(*)>1 LIMIT 1""",
+                (profile.portfolio_id,),
+            ).fetchone()
+            is not None
+        ):
+            return None, "ambiguous_legacy_broker_ownership"
+        if (
+            db.execute(
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='broker_ownership'"
+            ).fetchone()
+            is not None
+            and db.execute(
+                """SELECT 1 FROM accounts a
+                   JOIN broker_ownership b ON b.account=a.id
+                   JOIN reservations r ON r.account=b.account
+                     AND r.broker_order=b.broker_order_id AND r.intent<>b.intent
+                   WHERE a.portfolio_id=? LIMIT 1""",
+                (profile.portfolio_id,),
+            ).fetchone()
+            is not None
+        ):
+            return None, "ambiguous_legacy_broker_ownership"
+        if (
+            db.execute(
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='terminal_exposure_reviews'"
+            ).fetchone()
+            is not None
+            and db.execute(
+                """SELECT 1 FROM terminal_exposure_reviews t JOIN accounts a ON a.id=t.account
+                   WHERE a.portfolio_id=? LIMIT 1""",
+                (profile.portfolio_id,),
+            ).fetchone()
+            is not None
+        ):
+            return None, "legacy_terminal_review_requires_reconciliation"
+        if (
+            db.execute(
                 "SELECT 1 FROM legacy_signals WHERE account = ? AND signal = ?",
                 (key, request.signal.signal_id),
             ).fetchone()
@@ -528,6 +658,162 @@ class CandidateLedger:
             return LedgerResult("denied", "invalid_policy_admission")
         return self._reserve(admission.request, require_managed=True, admission=admission)
 
+    def _reserve_write(
+        self,
+        db: sqlite3.Connection,
+        request: RiskRequest,
+        *,
+        require_managed: bool,
+        admission: PolicyAdmission | None = None,
+        prepared: PreparedAdmission | None = None,
+        admission_deadline: datetime | None = None,
+        require_preflight: bool = False,
+        diagnose_missing: bool = False,
+    ) -> LedgerResult:
+        # Copy of _reserve logic but using provided db connection
+        managed = self._managed(db)
+        version = self._version(db)[1]
+        if self._guardian_required and version != GUARDIAN_VERSION:
+            return LedgerResult("denied", "guardian_schema_required")
+        integrated = version in {
+            LEGACY_INTEGRATED_VERSION,
+            EXPOSURE_INTEGRATED_VERSION,
+            INTEGRATED_VERSION,
+            GUARDIAN_VERSION,
+        }
+        if admission is not None and not integrated:
+            return LedgerResult("denied", "integrated_schema_required")
+        if require_managed and not managed:
+            return LedgerResult("denied", "managed_schema_required")
+        try:
+            request = RiskRequest.model_validate(request)
+        except ValueError:
+            return LedgerResult("denied", "invalid_request")
+        payload = canonical_bytes(request)
+        digest = sha256(payload).hexdigest()
+        key = _account_key(request.session.account)
+        intent_id = request.intent_id
+        previous = self._stored_digest(db, key, intent_id)
+        if previous is not None:
+            if previous == digest:
+                if admission is not None:
+                    saved = db.execute(
+                        "SELECT admission_digest FROM policy_admission_proofs WHERE account=? AND intent=?",
+                        (key, intent_id),
+                    ).fetchone()
+                    if saved is None or saved[0] != sha256(canonical_bytes(admission)).hexdigest():
+                        return LedgerResult("conflict", "policy_admission_payload_changed")
+                return LedgerResult(
+                    "replayed",
+                    "same_request",
+                    None if managed else self._related_intent(db, key, intent_id),
+                )
+            db.execute(
+                "INSERT OR IGNORE INTO conflicts VALUES (?, 'intent', ?, ?)",
+                (key, intent_id, digest),
+            )
+            return LedgerResult("conflict", "intent_payload_changed")
+        rows = self._budget_rows(db, key)
+        if rows is None:
+            return LedgerResult("denied", "unregistered_account")
+        account, portfolio = rows
+        if (
+            db.execute(
+                "SELECT 1 FROM reservations WHERE account = ? AND status = 'unknown' LIMIT 1",
+                (key,),
+            ).fetchone()
+            is not None
+        ):
+            return LedgerResult("denied", "unresolved_ack")
+        budget = decode_contract(BudgetConfig, account["config"])
+        at = utc_datetime(self._clock.now_utc())
+        lease = None
+        if managed:
+            if request.intent_id != allocation_intent_id(request.signal, request.session.account):
+                return LedgerResult("denied", "allocation_id_required")
+            lease, reason = self._managed_eligibility(db, key, request, at)
+            if lease is None:
+                return LedgerResult("denied", reason)
+            budget = budget.model_copy(update={"session": lease.session})
+        proof = None
+        guard = None
+        if integrated:
+            if admission is None or lease is None:
+                return LedgerResult("denied", "policy_admission_required")
+            if version == GUARDIAN_VERSION:
+                guard, reason = admission_guard(
+                    db, key, budget.portfolio_id, request, admission, at
+                )
+                if guard is None:
+                    return LedgerResult("denied", reason)
+            checked_preflight = prepared
+            if require_preflight and checked_preflight is None and not diagnose_missing:
+                return self._preflight_refusal(db, key, "prepared_state_unavailable")
+            if (
+                checked_preflight is not None
+                and guard is not None
+                and (checked_preflight.guardian_state != guard.state)
+            ):
+                return self._preflight_refusal(db, key, "preflight_invalidated")
+            result, proof, reason = self._integrated_authorization(
+                db,
+                key,
+                admission,
+                budget,
+                _exposure(account).total,
+                _exposure(portfolio).total,
+                at,
+                lease,
+                prepared,
+            )
+            if result is None or proof is None:
+                return LedgerResult("denied", reason)
+            assert result.commit is not None, "integrated authorization must produce a commit"
+        else:
+            # Non-integrated (legacy) path not supported
+            return LedgerResult("denied", "legacy_schema_unsupported")
+        # Insert reservation FIRST (proof tables have FK to reservations)
+        amount = result.commit.reservation.reserved_amount
+        db.execute(
+            """INSERT INTO reservations VALUES (?, ?, ?, ?, ?, ?, ?, '0', '0', 'reserved', NULL, NULL)""",
+            (
+                key,
+                intent_id,
+                digest,
+                payload,
+                canonical_bytes(result.commit.decision),
+                canonical_bytes(result.commit.reservation),
+                _wire(amount),
+            ),
+        )
+        db.execute(
+            "INSERT INTO intents VALUES (?, ?, ?)",
+            (
+                key,
+                intent_id,
+                canonical_bytes(result.commit.intent),
+            ),
+        )
+        if proof is not None and admission is not None:
+            db.execute(
+                "INSERT INTO policy_admission_proofs VALUES(?,?,?,?)",
+                (
+                    key,
+                    intent_id,
+                    proof.request_digest,
+                    canonical_bytes(proof),
+                ),
+            )
+            self._record_internal_exposure(
+                db, key, result.commit.intent, result.commit.reservation.reserved_amount, proof
+            )
+        if guard is not None:
+            db.execute(
+                "INSERT INTO guardian_admission_proofs VALUES(?,?,?,?)",
+                (key, intent_id, guard.state, stamp(guard.expires)),
+            )
+        return LedgerResult("committed", "reserved", result.commit.intent, lease)
+
     def _integrated_authorization(
         self,
         db: sqlite3.Connection,
@@ -542,6 +828,9 @@ class CandidateLedger:
     ) -> tuple[Authorization | None, AdmissionProof | None, str]:
         return None, None, "integrated_authority_unavailable"
 
+    def _preflight_refusal(self, db: sqlite3.Connection, key: str, reason: str) -> LedgerResult:
+        return LedgerResult("busy", reason)
+
     def _reserve(
         self,
         request: RiskRequest,
@@ -552,6 +841,7 @@ class CandidateLedger:
         admission_deadline: datetime | None = None,
         transaction: sqlite3.Connection | None = None,
         require_preflight: bool = False,
+        diagnose_missing: bool = False,
     ) -> LedgerResult:
         records = prepared.records if require_preflight and prepared is not None else None
         if (
@@ -645,14 +935,14 @@ class CandidateLedger:
                     if guard is None:
                         return LedgerResult("denied", reason)
                 checked_preflight = prepared
-                if require_preflight and checked_preflight is None:
-                    return LedgerResult("busy", "prepared_state_unavailable")
+                if require_preflight and checked_preflight is None and not diagnose_missing:
+                    return self._preflight_refusal(db, key, "prepared_state_unavailable")
                 if (
                     checked_preflight is not None
                     and guard is not None
                     and (checked_preflight.guardian_state != guard.state)
                 ):
-                    return LedgerResult("busy", "preflight_invalidated")
+                    return self._preflight_refusal(db, key, "preflight_invalidated")
                 result, proof, reason = self._integrated_authorization(
                     db,
                     key,
@@ -665,7 +955,9 @@ class CandidateLedger:
                     checked_preflight,
                 )
                 if result is None or proof is None:
-                    if reason in {"preflight_invalidated", "reconciliation_pending"}:
+                    if reason == "preflight_invalidated":
+                        return self._preflight_refusal(db, key, reason)
+                    if reason == "reconciliation_pending":
                         return LedgerResult("busy", reason)
                     return LedgerResult("denied", reason)
             else:
@@ -680,6 +972,8 @@ class CandidateLedger:
             commit = result.commit
             if commit is None:
                 return LedgerResult("denied", result.reason)
+            if require_preflight and prepared is None and diagnose_missing:
+                return LedgerResult("busy", "prepared_state_unavailable")
             intent = commit.intent
             observed = utc_datetime(self._clock.now_utc())
             if admission_deadline is not None and observed >= admission_deadline:
@@ -808,7 +1102,136 @@ class CandidateLedger:
             )
         )
 
-    def apply_report(self, report: ExecutionReport) -> LedgerResult:
+    @staticmethod
+    def _execution_evidence_schema(db: sqlite3.Connection) -> None:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS execution_conflict_evidence (
+                account TEXT NOT NULL,
+                digest TEXT NOT NULL,
+                intent TEXT NOT NULL,
+                event TEXT NOT NULL,
+                payload BLOB NOT NULL,
+                reason TEXT NOT NULL,
+                ticket TEXT,
+                resolution TEXT,
+                PRIMARY KEY (account, digest),
+                FOREIGN KEY (account, intent) REFERENCES intents(account, id)
+            ) STRICT
+        """)
+
+    def _quarantine_report(
+        self,
+        db: sqlite3.Connection,
+        state: sqlite3.Row,
+        report: ExecutionReport,
+        event_key: str,
+        digest: str,
+        reason: str,
+    ) -> LedgerResult:
+        key = state["account"]
+        inserted = db.execute(
+            """INSERT OR IGNORE INTO execution_conflict_evidence
+               VALUES (?, ?, ?, ?, ?, ?, ?, NULL)""",
+            (
+                key,
+                digest,
+                report.intent_id,
+                event_key,
+                canonical_bytes(report),
+                reason,
+                report.broker_order_id,
+            ),
+        )
+        if inserted.rowcount == 0:
+            return LedgerResult("replayed", "same_conflicting_report")
+        db.execute(
+            "INSERT INTO conflicts VALUES (?, 'exposure_conflict', ?, ?)",
+            (key, event_key, digest),
+        )
+        # Preserve at least the originally authorized liability while quantity is disputed.
+        before = _exposure(state)
+        original = decode_contract(RiskReservation, state["reservation"]).reserved_amount
+        extra = max(Decimal(0), original - before.total)
+        if extra:
+            rows = self._budget_rows(db, key)
+            if rows is None:
+                raise ValueError("Missing ledger budget")
+            db.execute(
+                "UPDATE reservations SET reserved=? WHERE account=? AND intent=?",
+                (_wire(before.reserved + extra), key, report.intent_id),
+            )
+            self._adjust_totals(db, *rows, extra, Decimal(0))
+        return LedgerResult(
+            "conflict",
+            "terminal_exposure_conflict" if reason == "terminal_order_conflict" else reason,
+        )
+
+    @staticmethod
+    def _broker_ownership_schema(db: sqlite3.Connection) -> None:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS broker_order_ownership (
+                account TEXT NOT NULL,
+                ticket TEXT NOT NULL,
+                intent TEXT NOT NULL,
+                replaces TEXT,
+                evidence BLOB,
+                PRIMARY KEY (account, ticket),
+                FOREIGN KEY (account, intent) REFERENCES intents(account, id),
+                FOREIGN KEY (account, replaces) REFERENCES broker_order_ownership(account, ticket)
+            ) STRICT
+        """)
+        db.execute(
+            """CREATE INDEX IF NOT EXISTS reservations_broker_order
+               ON reservations(account, broker_order) WHERE broker_order IS NOT NULL"""
+        )
+
+    @staticmethod
+    def _other_ticket_owner(
+        db: sqlite3.Connection,
+        key: str,
+        ticket: str,
+        intent: str,
+    ) -> bool:
+        if (
+            db.execute(
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='broker_ownership'"
+            ).fetchone()
+            is not None
+            and db.execute(
+                "SELECT 1 FROM broker_ownership WHERE account=? AND broker_order_id=? AND intent<>?",
+                (key, ticket, intent),
+            ).fetchone()
+            is not None
+        ):
+            return True
+        return (
+            db.execute(
+                """SELECT 1 FROM reservations WHERE account=? AND broker_order=? AND intent<>?
+               UNION ALL
+               SELECT 1 FROM broker_order_ownership WHERE account=? AND ticket=? AND intent<>?
+               LIMIT 1""",
+                (key, ticket, intent, key, ticket, intent),
+            ).fetchone()
+            is not None
+        )
+
+    def enable_broker_ownership(self) -> LedgerResult:
+        """Install the additive sidecar without assigning ambiguous legacy tickets."""
+
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            if not self._managed(db):
+                return LedgerResult("denied", "managed_schema_required")
+            self._broker_ownership_schema(db)
+            return LedgerResult("committed", "broker_ownership_enabled")
+
+        return self._write(write)
+
+    def apply_report(
+        self,
+        report: ExecutionReport,
+        *,
+        replacement: BrokerOrderReplacement | None = None,
+    ) -> LedgerResult:
         """Reconcile an offline execution observation without any external action."""
         try:
             report = ExecutionReport.model_validate(report)
@@ -825,6 +1248,11 @@ class CandidateLedger:
             if report.broker_event_id is not None:
                 excluded.add("report_id")
             stable = report.model_dump(mode="json", exclude=excluded)
+            replacement_of = None
+            if replacement is not None:
+                replacement = BrokerOrderReplacement.model_validate(replacement)
+                replacement_of = replacement.previous_ticket
+                stable["replacement"] = replacement.model_dump(mode="json")
             digest = sha256(
                 json.dumps(stable, sort_keys=True, separators=(",", ":")).encode("ascii")
             ).hexdigest()
@@ -843,6 +1271,32 @@ class CandidateLedger:
                 report.validate_for(intent)
             except ValueError:
                 return LedgerResult("denied", "scope_mismatch")
+            if (
+                db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='a24_signal_acceptance'"
+                ).fetchone()
+                and db.execute(
+                    "SELECT 1 FROM a24_signal_acceptance WHERE account=? AND intent=?",
+                    (key, report.intent_id),
+                ).fetchone()
+            ):
+                witnessed = (
+                    db.execute(
+                        """SELECT payload FROM shiva_bracket_events
+                       WHERE account=? AND intent=? AND event=?""",
+                        (key, report.intent_id, report.broker_event_id),
+                    ).fetchone()
+                    if db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='shiva_bracket_events'"
+                    ).fetchone()
+                    else None
+                )
+                if (
+                    witnessed is None
+                    or witnessed[0] != canonical_bytes(report)
+                    or replacement is not None
+                ):
+                    return LedgerResult("denied", "protected_fixture_witness_required")
             managed = self._managed(db)
             terminal = state["status"] in {"filled", "canceled", "rejected"}
 
@@ -860,12 +1314,53 @@ class CandidateLedger:
                 )
                 return LedgerResult("conflict", reason)
 
+            if managed:
+                self._execution_evidence_schema(db)
+                if (
+                    db.execute(
+                        "SELECT 1 FROM execution_conflict_evidence WHERE account=? AND digest=?",
+                        (key, digest),
+                    ).fetchone()
+                    is not None
+                ):
+                    return LedgerResult("replayed", "same_conflicting_report")
             previous = db.execute(
-                "SELECT digest FROM broker_events WHERE account = ? AND event = ?", (key, event_key)
+                "SELECT digest,intent,payload FROM broker_events WHERE account = ? AND event = ?",
+                (key, event_key),
             ).fetchone()
             if previous is not None:
                 if previous["digest"] == digest:
                     return LedgerResult("replayed", "same_report", intent)
+                if (
+                    managed
+                    and previous["intent"] != report.intent_id
+                    and report.broker_order_id is not None
+                    and intent.created_at
+                    <= report.received_at
+                    <= utc_datetime(self._clock.now_utc())
+                    and report.broker_order_id
+                    == decode_contract(ExecutionReport, previous["payload"]).broker_order_id
+                ):
+                    return self._quarantine_report(
+                        db, state, report, event_key, digest, "broker_order_ownership_conflict"
+                    )
+                if (
+                    managed
+                    and terminal
+                    and intent.created_at
+                    <= report.received_at
+                    <= utc_datetime(self._clock.now_utc())
+                    and (
+                        report.broker_order_id not in {None, state["broker_order"]}
+                        or (
+                            report.cumulative_quantity is not None
+                            and report.cumulative_quantity > exact_decimal(state["filled"])
+                        )
+                    )
+                ):
+                    return self._quarantine_report(
+                        db, state, report, event_key, digest, "terminal_event_identity_conflict"
+                    )
                 return contradict("broker_event_payload_changed", duplicate=True)
             if not intent.created_at <= report.received_at <= utc_datetime(self._clock.now_utc()):
                 return LedgerResult("denied", "report_time")
@@ -873,21 +1368,102 @@ class CandidateLedger:
             broker_order = state["broker_order"]
             last_event = state["last_event"]
             filled = exact_decimal(state["filled"])
-            if terminal:
+            ticket = report.broker_order_id
+            confirmed_order = (
+                managed
+                and report.status != "unknown"
+                and ticket is not None
+                and event_at is not None
+                and intent.created_at <= event_at
+                and report.cumulative_quantity is not None
+            )
+            if replacement_of is not None and (
+                not confirmed_order
+                or terminal
+                or state["status"] != "accepted"
+                or report.status != "accepted"
+                or report.cumulative_quantity != 0
+                or filled != 0
+                or replacement_of != broker_order
+                or replacement_of == ticket
+                or last_event is None
+                or event_at is None
+                or event_at < utc_datetime(last_event)
+            ):
+                return LedgerResult("denied", "unverified_broker_replacement")
+            if confirmed_order:
+                self._broker_ownership_schema(db)
+                assert ticket is not None
+                seen_ticket = (
+                    db.execute(
+                        "SELECT 1 FROM broker_order_ownership WHERE account=? AND ticket=?",
+                        (key, ticket),
+                    ).fetchone()
+                    is not None
+                )
                 if (
-                    managed
-                    and report.status != "unknown"
-                    and event_at is not None
-                    and last_event is not None
-                    and event_at >= utc_datetime(last_event)
-                    and report.cumulative_quantity is not None
-                    and report.broker_order_id is not None
-                    and (
-                        report.cumulative_quantity != filled
-                        or report.broker_order_id != broker_order
+                    self._other_ticket_owner(db, key, ticket, report.intent_id)
+                    or (seen_ticket and (replacement_of is not None or broker_order != ticket))
+                    or (
+                        replacement_of is not None
+                        and self._other_ticket_owner(db, key, replacement_of, report.intent_id)
                     )
                 ):
-                    return contradict("terminal_exposure_conflict")
+                    return self._quarantine_report(
+                        db, state, report, event_key, digest, "broker_order_ownership_conflict"
+                    )
+                if (
+                    db.execute(
+                        """SELECT 1 FROM execution_conflict_evidence
+                       WHERE account=? AND reason='broker_order_ownership_conflict'
+                       AND resolution IS NULL AND (ticket IN (?, ?) OR intent=?) LIMIT 1""",
+                        (key, ticket, replacement_of, report.intent_id),
+                    ).fetchone()
+                    is not None
+                ):
+                    # An ambiguous ownership claim cannot fund risk by a subsequent release.
+                    return LedgerResult("denied", "broker_ownership_review_required")
+            if terminal:
+                cumulative = report.cumulative_quantity
+                if (
+                    managed
+                    and event_at is not None
+                    and intent.created_at <= event_at
+                    and last_event is not None
+                    and cumulative is not None
+                    and report.broker_order_id is not None
+                ):
+                    historical = event_at <= utc_datetime(last_event)
+                    same_order = report.broker_order_id == broker_order
+                    if (
+                        historical
+                        and same_order
+                        and report.status == "partial_fill"
+                        and cumulative <= filled
+                        and report.fill_price is not None
+                        and report.fill_price > 0
+                    ):
+                        db.execute(
+                            "INSERT INTO broker_events VALUES (?, ?, ?, ?, ?)",
+                            (key, event_key, report.intent_id, digest, canonical_bytes(report)),
+                        )
+                        return LedgerResult("committed", "historical_partial_recorded")
+                    if (
+                        not same_order
+                        or cumulative > filled
+                        or (not historical and cumulative != filled)
+                        or (event_at == utc_datetime(last_event) and cumulative != filled)
+                    ):
+                        return self._quarantine_report(
+                            db,
+                            state,
+                            report,
+                            event_key,
+                            digest,
+                            "terminal_exposure_conflict"
+                            if same_order
+                            else "terminal_order_conflict",
+                        )
                 return LedgerResult("denied", "terminal_intent")
             if managed and state["status"] == "unknown" and report.status != "unknown":
                 receipts = self._reports(db, key, report.intent_id)
@@ -908,7 +1484,11 @@ class CandidateLedger:
                     or report.cumulative_quantity is None
                 ):
                     return LedgerResult("denied", "unconfirmed_event")
-                if broker_order is not None and report.broker_order_id != broker_order:
+                if (
+                    broker_order is not None
+                    and report.broker_order_id != broker_order
+                    and replacement_of is None
+                ):
                     return contradict("unconfirmed_event")
                 last_event = event_at.isoformat()
                 broker_order = report.broker_order_id
@@ -924,11 +1504,7 @@ class CandidateLedger:
                     original = decode_contract(
                         RiskReservation, state["reservation"]
                     ).reserved_amount
-                    request = decode_contract(RiskRequest, state["request"])
-                    fixed = Fraction(request.sizing.fixed_fee)
-                    ratio = Fraction(filled) / Fraction(intent.quantity)
-                    filled_share = fixed + (Fraction(original) - fixed) * ratio
-                    committed = money_from_units(ceil(filled_share * MONEY_SCALE))
+                    committed = _filled_liability(state, filled, intent.quantity)
                     reserved = original - committed
                 elif report.cumulative_quantity != filled or (
                     report.status == "rejected" and filled != 0
@@ -942,6 +1518,22 @@ class CandidateLedger:
             }:
                 return LedgerResult("denied", "unconfirmed_event")
 
+            if confirmed_order:
+                if replacement_of is not None:
+                    db.execute(
+                        "INSERT OR IGNORE INTO broker_order_ownership VALUES (?, ?, ?, NULL, NULL)",
+                        (key, replacement_of, report.intent_id),
+                    )
+                db.execute(
+                    "INSERT OR IGNORE INTO broker_order_ownership VALUES (?, ?, ?, ?, ?)",
+                    (
+                        key,
+                        ticket,
+                        report.intent_id,
+                        replacement_of,
+                        canonical_bytes(replacement) if replacement is not None else None,
+                    ),
+                )
             rows = self._budget_rows(db, key)
             if rows is None:
                 raise ValueError("Missing ledger budget")

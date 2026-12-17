@@ -1,0 +1,489 @@
+"""Execute one matched P7.6/P7.7 synthetic benchmark cell in a fresh process."""
+
+import argparse
+import ctypes
+import hashlib
+import importlib.metadata
+import json
+import os
+import platform
+import runpy
+import shutil
+import sqlite3
+import subprocess
+import sys
+import sysconfig
+import tempfile
+import threading
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from copy import copy
+from pathlib import Path
+from time import perf_counter_ns, process_time_ns
+from typing import Any
+
+
+def process_io() -> dict[str, int]:
+    if sys.platform == "win32":
+
+        class Counters(ctypes.Structure):
+            _fields_ = [
+                ("read_ops", ctypes.c_ulonglong),
+                ("write_ops", ctypes.c_ulonglong),
+                ("other_ops", ctypes.c_ulonglong),
+                ("read_bytes", ctypes.c_ulonglong),
+                ("write_bytes", ctypes.c_ulonglong),
+                ("other_bytes", ctypes.c_ulonglong),
+            ]
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.GetProcessIoCounters.argtypes = [ctypes.c_void_p, ctypes.POINTER(Counters)]
+        counters = Counters()
+        if not kernel.GetProcessIoCounters(kernel.GetCurrentProcess(), ctypes.byref(counters)):
+            raise OSError(ctypes.get_last_error(), "Process I/O query failed")
+        return {
+            name: int(getattr(counters, name))
+            for name in (
+                "read_ops",
+                "write_ops",
+                "other_ops",
+                "read_bytes",
+                "write_bytes",
+                "other_bytes",
+            )
+        }
+    data = Path("/proc/self/io").read_text(encoding="ascii")
+    return {line.split(":")[0]: int(line.split(":")[1]) for line in data.splitlines()}
+
+
+def process_memory() -> tuple[int, int, int]:
+    """Return current RSS, paging faults and process pagefile/swap bytes."""
+    if sys.platform == "win32":
+
+        class Counters(ctypes.Structure):
+            _fields_ = [
+                ("size", ctypes.c_ulong),
+                ("faults", ctypes.c_ulong),
+                ("peak_rss", ctypes.c_size_t),
+                ("rss", ctypes.c_size_t),
+                ("peak_paged", ctypes.c_size_t),
+                ("paged", ctypes.c_size_t),
+                ("peak_nonpaged", ctypes.c_size_t),
+                ("nonpaged", ctypes.c_size_t),
+                ("pagefile", ctypes.c_size_t),
+                ("peak_pagefile", ctypes.c_size_t),
+            ]
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        measure = ctypes.WinDLL("psapi", use_last_error=True).GetProcessMemoryInfo
+        measure.argtypes = [ctypes.c_void_p, ctypes.POINTER(Counters), ctypes.c_ulong]
+        counters = Counters()
+        counters.size = ctypes.sizeof(Counters)
+        if not measure(kernel.GetCurrentProcess(), ctypes.byref(counters), counters.size):
+            raise OSError(ctypes.get_last_error(), "Process memory query failed")
+        return int(counters.rss), int(counters.faults), int(counters.pagefile)
+    import resource
+
+    values = {}
+    for line in Path("/proc/self/status").read_text(encoding="ascii").splitlines():
+        name, _, value = line.partition(":")
+        if name in {"VmRSS", "VmSwap"}:
+            values[name] = int(value.split()[0]) * 1024
+    usage = resource.getrusage(resource.RUSAGE_SELF)
+    return values.get("VmRSS", 0), usage.ru_minflt + usage.ru_majflt, values.get("VmSwap", 0)
+
+
+def available_memory() -> tuple[int, int] | None:
+    if sys.platform != "win32":
+        values = {}
+        for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+            name, _, value = line.partition(":")
+            if name in {"MemAvailable", "SwapFree"}:
+                values[name] = int(value.split()[0]) * 1024
+        if len(values) == 2:
+            return values["MemAvailable"], values["SwapFree"]
+        return None
+
+    class Memory(ctypes.Structure):
+        _fields_ = [
+            ("length", ctypes.c_ulong),
+            ("load", ctypes.c_ulong),
+            ("total_phys", ctypes.c_ulonglong),
+            ("avail_phys", ctypes.c_ulonglong),
+            ("total_page", ctypes.c_ulonglong),
+            ("avail_page", ctypes.c_ulonglong),
+            ("total_virtual", ctypes.c_ulonglong),
+            ("avail_virtual", ctypes.c_ulonglong),
+            ("avail_extended", ctypes.c_ulonglong),
+        ]
+
+    memory = Memory()
+    memory.length = ctypes.sizeof(Memory)
+    if not ctypes.WinDLL("kernel32", use_last_error=True).GlobalMemoryStatusEx(
+        ctypes.byref(memory)
+    ):
+        return None
+    return memory.avail_phys, memory.avail_page
+
+
+def empty_peaks() -> dict[str, Any]:
+    return {
+        "rss": 0,
+        "process_pagefile": 0,
+        "db": 0,
+        "journal": 0,
+        "wal": 0,
+        "min_available_physical": None,
+        "min_available_pagefile": None,
+    }
+
+
+def sample_resources(stop: threading.Event, peaks: dict[str, Any], path: Path) -> None:
+    while not stop.wait(0.01):
+        resident, _, process_pagefile = process_memory()
+        peaks["rss"] = max(peaks["rss"], resident)
+        peaks["process_pagefile"] = max(peaks["process_pagefile"], process_pagefile)
+        for label, item in (
+            ("db", path),
+            ("journal", path.with_name(path.name + "-journal")),
+            ("wal", path.with_name(path.name + "-wal")),
+        ):
+            try:
+                peaks[label] = max(peaks[label], item.stat().st_size)
+            except FileNotFoundError:
+                pass
+        available = available_memory()
+        if available:
+            for label, value in zip(
+                ("min_available_physical", "min_available_pagefile"), available, strict=True
+            ):
+                peaks[label] = value if peaks[label] is None else min(peaks[label], value)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-root", type=Path, required=True)
+    parser.add_argument("--fixture-root", type=Path, required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--fixture-revision", default="e3514c79cfa668af520a775876745d43460fc594")
+    parser.add_argument("--phase", choices=("p76", "p77"), required=True)
+    parser.add_argument(
+        "--accounts", type=int, choices=(1, 5, 8, 10, 25, 32, 50, 100), required=True
+    )
+    parser.add_argument("--positions", type=int, choices=(0, 1, 20, 100), required=True)
+    parser.add_argument("--sustained", action="store_true")
+    parser.add_argument("--portfolio", choices=("shared", "independent"), required=True)
+    parser.add_argument("--traffic", choices=("normal", "burst"), required=True)
+    parser.add_argument(
+        "--policy", choices=("manual", "automatic", "hybrid", "news"), default="manual"
+    )
+    parser.add_argument("--journal", choices=("delete", "wal"), required=True)
+    parser.add_argument("--waves", type=int, choices=range(1, 21), default=4)
+    parser.add_argument("--repetitions", type=int, choices=range(1, 11), default=3)
+    parser.add_argument("--label", choices=("non-isolated", "controlled"), default="non-isolated")
+    args = parser.parse_args()
+    if args.sustained and (
+        args.accounts,
+        args.positions,
+        args.portfolio,
+        args.traffic,
+        args.policy,
+    ) != (1, 1, "independent", "burst", "manual"):
+        parser.error("Invalid sustained protection fixture")
+    if not args.sustained and args.positions == 1:
+        parser.error("One-position fixtures are reserved for sustained protection")
+    source = args.source_root.resolve(strict=True)
+    fixture = args.fixture_root.resolve(strict=True)
+    actual = subprocess.check_output(
+        ["git", "-C", str(source), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if actual != args.revision:
+        raise ValueError("Source revision does not match the supplied immutable revision")
+    fixture_revision = subprocess.check_output(
+        ["git", "-C", str(fixture), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if fixture_revision != args.fixture_revision:
+        raise ValueError("Fixture revision does not match the supplied immutable revision")
+    source_status = subprocess.check_output(
+        ["git", "-C", str(source), "status", "--porcelain"], text=True
+    ).strip()
+    fixture_status = subprocess.check_output(
+        ["git", "-C", str(fixture), "status", "--porcelain"], text=True
+    ).strip()
+    harness_root = Path(__file__).resolve().parents[1]
+    harness_status = subprocess.check_output(
+        ["git", "-C", str(harness_root), "status", "--porcelain"], text=True
+    ).strip()
+    harness_revision = subprocess.check_output(
+        ["git", "-C", str(harness_root), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if args.label == "controlled" and (source_status or fixture_status or harness_status):
+        raise ValueError("Controlled cells require clean source, fixture and harness worktrees")
+    installed = {
+        name: importlib.metadata.version(name)
+        for name in ("pydantic", "duckdb", "pyarrow", "tzdata")
+    }
+    expected = {
+        "pydantic": "2.14.4",
+        "duckdb": "2.0.1",
+        "pyarrow": "26.0.1",
+        "tzdata": "2026.6",
+    }
+    if installed != expected or sys.version_info[:3] != (3, 14, 11):
+        raise ValueError("Expected the approved Python and locked dependency versions")
+    power_plan = None
+    if sys.platform == "win32":
+        try:
+            power_plan = subprocess.check_output(
+                ["powercfg", "/GETACTIVESCHEME"], text=True, timeout=10
+            ).strip()
+        except OSError, subprocess.SubprocessError:
+            pass
+    sys.path.insert(0, str(source / "src"))
+    from trishul.risk_authority.guardian import GuardianLedger
+    from trishul.risk_authority.ledger import UnsupportedLedger
+
+    class WalLedger(GuardianLedger):
+        @contextmanager
+        def _connect(self, *, create: bool = False) -> Iterator[sqlite3.Connection]:
+            mode = "rwc" if create else "rw"
+            with closing(
+                sqlite3.connect(
+                    f"{self._uri}?mode={mode}",
+                    uri=True,
+                    autocommit=True,
+                    timeout=self._busy_ms / 1000,
+                )
+            ) as db:
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA foreign_keys=ON")
+                db.execute("PRAGMA trusted_schema=OFF")
+                db.execute("PRAGMA synchronous=FULL")
+                if (
+                    db.execute("PRAGMA journal_mode").fetchone()[0] != "wal"
+                    or db.execute("PRAGMA synchronous").fetchone()[0] != 2
+                    or db.execute("PRAGMA foreign_keys").fetchone()[0] != 1
+                ):
+                    raise UnsupportedLedger("Expected WAL/FULL fixture")
+                yield db
+
+    driver = Path(__file__).resolve().with_name("benchmark_integrated_guardian.py")
+    bench = runpy.run_path(str(driver))
+    bench["seed"].__globals__["ROOT"] = fixture
+    trace = runpy.run_path(str(driver.with_name("benchmark_risk_storage.py")))
+    protection = (
+        runpy.run_path(str(driver.with_name("benchmark_p77_protection.py")))
+        if args.sustained
+        else None
+    )
+    sqlite3.connect = trace["connector"]
+    print(
+        json.dumps(
+            {
+                "isolation": args.label,
+                "phase": args.phase,
+                "revision": actual,
+                "python": platform.python_version(),
+                "system": platform.platform(),
+                "sqlite": sqlite3.sqlite_version,
+                "accounts": args.accounts,
+                "positions": args.positions,
+                "portfolio": args.portfolio,
+                "traffic": args.traffic,
+                "policy": args.policy,
+                "journal": args.journal,
+                "waves": args.waves,
+                "repetitions": args.repetitions,
+                "source_dirty": bool(source_status),
+                "fixture_dirty": bool(fixture_status),
+                "harness_dirty": bool(harness_status),
+                "harness_revision": harness_revision,
+                "driver_sha256": hashlib.sha256(driver.read_bytes()).hexdigest(),
+                "cell_runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                "processor": platform.processor(),
+                "logical_cpus": os.cpu_count(),
+                "power_plan": power_plan,
+                "temporary_volume": dict(
+                    zip(
+                        ("total_bytes", "used_bytes", "free_bytes"),
+                        shutil.disk_usage(tempfile.gettempdir()),
+                        strict=True,
+                    )
+                ),
+                "dependencies": installed,
+                "lockfile_sha256": hashlib.sha256((source / "uv.lock").read_bytes()).hexdigest(),
+                "gil_enabled": sys._is_gil_enabled(),
+                "free_thread_build": bool(sysconfig.get_config_var("Py_GIL_DISABLED")),
+                "auxiliary_protection_accounts": args.waves * protection["PROTECTIONS"]
+                if protection
+                else 2,
+                "workload": "sustained" if protection else "matrix",
+                "fixture_revision": fixture_revision,
+            }
+        ),
+        flush=True,
+    )
+    with tempfile.TemporaryDirectory(prefix="trishul-p77-cell-") as temporary:
+        root = Path(temporary)
+        original = root / "seed.sqlite"
+        seed_stop = threading.Event()
+        seed_peaks = empty_peaks()
+        seed_io_start = process_io()
+        seed_cpu_start = process_time_ns()
+        seed_faults_start = process_memory()[1]
+        begin_seed = perf_counter_ns()
+        seed_sampler = threading.Thread(
+            target=sample_resources, args=(seed_stop, seed_peaks, original)
+        )
+        seed_sampler.start()
+        try:
+            parent, items, books, initial, env = bench["seed"](
+                original,
+                args.waves * (1 + protection["PROTECTIONS"]) if protection else args.accounts,
+                args.positions,
+                args.portfolio == "shared",
+                "manual" if args.policy == "news" else args.policy,
+                args.policy == "news",
+                auxiliary=protection is None,
+            )
+        finally:
+            seed_stop.set()
+            seed_sampler.join()
+        seed_ns = perf_counter_ns() - begin_seed
+        seed_cpu_ns = process_time_ns() - seed_cpu_start
+        seed_faults = process_memory()[1] - seed_faults_start
+        seed_io_end = process_io()
+        seed_io = {key: seed_io_end[key] - seed_io_start[key] for key in seed_io_start}
+        fixture_at = parent._clock.now_utc()
+        for repetition in range(1, args.repetitions + 1):
+            parent._clock.at = fixture_at
+            path = root / f"rep-{repetition}.sqlite"
+            shutil.copyfile(original, path)
+            if args.journal == "wal":
+                with closing(sqlite3.connect(path, autocommit=True)) as setup:
+                    if setup.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
+                        raise RuntimeError("WAL mode was unavailable")
+            ledger = (
+                WalLedger(path, parent._clock, parent.trust)
+                if args.journal == "wal"
+                else GuardianLedger(path, parent._clock, parent.trust)
+            )
+            writer = (
+                "coordinated"
+                if args.phase == "p77"
+                else "prepared-priority"
+                if args.traffic == "burst"
+                else "prepared"
+            )
+            stop = threading.Event()
+            peaks = empty_peaks()
+
+            repetition_env = dict(env)
+            if not protection:
+                repetition_env["benchmark_auxiliary"] = tuple(
+                    (copy(item), book, state) for item, book, state in env["benchmark_auxiliary"]
+                )
+            faults_start = process_memory()[1]
+            io_start, cpu_start, elapsed = process_io(), process_time_ns(), perf_counter_ns()
+            sampler = threading.Thread(target=sample_resources, args=(stop, peaks, path))
+            sampler.start()
+            try:
+                sustained = (
+                    protection["exercise"](
+                        ledger,
+                        [copy(item) for item in items],
+                        books,
+                        initial,
+                        repetition_env,
+                        bench,
+                        phase=args.phase,
+                        rounds=args.waves,
+                    )
+                    if protection
+                    else None
+                )
+                waves = (
+                    []
+                    if protection
+                    else bench["exercise"](
+                        ledger,
+                        [copy(item) for item in items],
+                        books,
+                        list(initial),
+                        repetition_env,
+                        trace,
+                        waves=args.waves,
+                        path=path,
+                        writer=writer,
+                        traffic=args.traffic,
+                        maintenance=True,
+                        profile=False,
+                    )
+                )
+            finally:
+                stop.set()
+                sampler.join()
+            elapsed_ns, cpu_ns, io_end = (
+                perf_counter_ns() - elapsed,
+                process_time_ns() - cpu_start,
+                process_io(),
+            )
+            trace["check_liabilities"](ledger)
+            begin_reopen = perf_counter_ns()
+            reopened = (
+                WalLedger(path, parent._clock, parent.trust)
+                if args.journal == "wal"
+                else GuardianLedger(path, parent._clock, parent.trust)
+            )
+            assert all(
+                reopened.guardian_state(item.request.session)
+                == ledger.guardian_state(item.request.session)
+                for item in items
+            )
+            reopen_ns = perf_counter_ns() - begin_reopen
+            with ledger._connect() as connection:
+                pragmas = {
+                    "journal_mode": connection.execute("PRAGMA journal_mode").fetchone()[0],
+                    "synchronous": connection.execute("PRAGMA synchronous").fetchone()[0],
+                    "foreign_keys": connection.execute("PRAGMA foreign_keys").fetchone()[0],
+                    "wal_autocheckpoint": connection.execute(
+                        "PRAGMA wal_autocheckpoint"
+                    ).fetchone()[0],
+                }
+                checkpoint_start = perf_counter_ns()
+                checkpoint = (
+                    tuple(connection.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone())
+                    if args.journal == "wal"
+                    else None
+                )
+                checkpoint_ns = perf_counter_ns() - checkpoint_start
+            print(
+                json.dumps(
+                    {
+                        "repetition": repetition,
+                        "seed_ns": seed_ns,
+                        "seed_cpu_ns": seed_cpu_ns,
+                        "seed_page_faults": seed_faults,
+                        "seed_process_io": seed_io,
+                        "seed_peaks": seed_peaks,
+                        "elapsed_ns": elapsed_ns,
+                        "process_cpu_ns": cpu_ns,
+                        "process_page_faults": process_memory()[1] - faults_start,
+                        "process_io": {k: io_end[k] - io_start[k] for k in io_start},
+                        "sampled_peaks": peaks,
+                        "reopen_ns": reopen_ns,
+                        "pragmas": pragmas,
+                        "checkpoint": checkpoint,
+                        "checkpoint_ns": checkpoint_ns,
+                        "waves": waves,
+                        "sustained": sustained,
+                    }
+                ),
+                flush=True,
+            )
+
+
+if __name__ == "__main__":
+    main()

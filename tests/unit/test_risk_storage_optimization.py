@@ -110,7 +110,14 @@ def test_compiled_admission_is_revalidated_after_checkpoint_cas(tmp_path, monkey
     db, clock, (ready,) = use(tmp_path / "cas.sqlite", kit)
     candidate = incoming(db, ready)
     saved = db._prepare_admission
+    saved_internal = db._prepare_admission_internal
     calls = []
+    locked_rechecks = []
+
+    def inspect_internal(connection, *args, **kwargs):
+        if kwargs.get("full_evaluation"):
+            locked_rechecks.append(connection.in_transaction)
+        return saved_internal(connection, *args, **kwargs)
 
     def swap(admission):
         result = saved(admission)
@@ -128,8 +135,9 @@ def test_compiled_admission_is_revalidated_after_checkpoint_cas(tmp_path, monkey
         return result
 
     monkeypatch.setattr(db, "_prepare_admission", swap)
+    monkeypatch.setattr(db, "_prepare_admission_internal", inspect_internal)
     assert db.reserve_policy(candidate).reason == "admission_predecessor_changed"
-    assert len(calls) == 2
+    assert len(calls) == 1 and locked_rechecks == [True]
     assert db.proof(kit.scope, candidate.request.intent_id) is None
     assert db.hold(kit.scope) is None
 

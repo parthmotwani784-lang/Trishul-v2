@@ -118,3 +118,60 @@ MANAGED_SCHEMA = (
     """,
     "CREATE INDEX broker_events_by_intent ON broker_events(account, intent)",
 )
+
+# F1/F2 Safety Remediation tables (added at INTEGRATED_VERSION = 5)
+F1_F2_SCHEMA = (
+    """
+    CREATE TABLE IF NOT EXISTS terminal_exposure_reviews (
+        review_id TEXT PRIMARY KEY,
+        account TEXT NOT NULL REFERENCES accounts(id),
+        portfolio_id TEXT NOT NULL,
+        portfolio_revision TEXT NOT NULL,
+        account_revision TEXT NOT NULL,
+        session BLOB NOT NULL,
+        strategy BLOB NOT NULL,
+        signal_id TEXT NOT NULL,
+        original_intent_id TEXT NOT NULL,
+        original_broker_order_id TEXT,
+        terminal_broker_order_id TEXT,
+        terminal_broker_event_id TEXT,
+        terminal_cumulative_quantity TEXT NOT NULL,
+        terminal_fill_price TEXT,
+        terminal_event_at TEXT NOT NULL,
+        reviewed_at TEXT NOT NULL,
+        reviewed_by TEXT NOT NULL,
+        liability_delta TEXT NOT NULL,
+        exposure_before TEXT NOT NULL,
+        exposure_after TEXT NOT NULL
+    ) STRICT
+    """,
+    "CREATE INDEX IF NOT EXISTS terminal_reviews_by_intent ON terminal_exposure_reviews(account, original_intent_id)",
+    """
+    CREATE TABLE IF NOT EXISTS broker_order_replacements (
+        replacement_id TEXT PRIMARY KEY,
+        account TEXT NOT NULL REFERENCES accounts(id),
+        original_broker_order_id TEXT NOT NULL,
+        replacement_broker_order_id TEXT NOT NULL,
+        original_broker_event_id TEXT,
+        replacement_reason TEXT NOT NULL CHECK (
+            replacement_reason IN ('retry', 'modify', 'cancel_replace', 'unknown')
+        ),
+        session BLOB NOT NULL,
+        strategy BLOB NOT NULL,
+        signal_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        approved_at TEXT,
+        approved_by TEXT
+    ) STRICT
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS broker_ownership (
+        account TEXT NOT NULL REFERENCES accounts(id),
+        intent TEXT NOT NULL,
+        broker_order_id TEXT NOT NULL,
+        registered_at TEXT NOT NULL,
+        PRIMARY KEY (account, broker_order_id),
+        FOREIGN KEY (account, intent) REFERENCES intents(account, id)
+    ) STRICT
+    """,
+)

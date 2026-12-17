@@ -152,3 +152,23 @@ class ExecutionReport(Contract):
         )
         if actual != expected:
             raise ValueError("Execution report does not match the intent and fenced account")
+
+
+class TerminalExposureReview(Contract):
+    """Reviewed assertion of the final quantity and no live remainder."""
+
+    session: SessionIdentity
+    intent_id: Identifier
+    conflict_digests: tuple[Digest, ...]
+    evidence_digest: Digest
+    confirmed_at: UtcTime
+    final_quantity: NonnegativeDecimal
+    no_live_remainder: Literal[True]
+
+
+class BrokerOrderReplacement(Contract):
+    """Adapter evidence that an unfilled order was superseded without a live remainder."""
+
+    previous_ticket: Identifier
+    evidence_digest: Digest
+    predecessor_closed_unfilled: Literal[True]

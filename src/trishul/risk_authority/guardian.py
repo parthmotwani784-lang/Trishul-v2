@@ -19,7 +19,7 @@ from ..contracts.guardian import (
 from ..contracts.identity import SessionIdentity
 from ..contracts.policy_integration import Enrollment, ExposureMember
 from ..contracts.rule_evidence import ReviewApproval, record_digest
-from ..contracts.types import exact_decimal, utc_datetime
+from ..contracts.types import decode_contract, exact_decimal, utc_datetime
 from .exposure_index import account_exposure
 from .guardian_adapter import FakeProtectiveAdapter
 from .guardian_store import SCHEMA, record, stamp, unresolved_portfolio
@@ -70,14 +70,14 @@ class GuardianLedger(PolicyLedger):
         return record(db, row[0], GuardianPolicy) if row else None
 
     @staticmethod
-    def _guardian_state(db: sqlite3.Connection, key: str) -> GuardianState | None:
+    def _get_guardian_state(db: sqlite3.Connection, key: str) -> GuardianState | None:
         row = db.execute("SELECT digest FROM guardian_state WHERE account=?", (key,)).fetchone()
         return record(db, row[0], GuardianState) if row else None
 
     def guardian_state(self, session: SessionIdentity) -> GuardianState | None:
         with self._connect() as db:
             self._guardian_schema(db)
-            current = self._guardian_state(db, _account_key(session.account))
+            current = self._get_guardian_state(db, _account_key(session.account))
             return current if current is not None and current.session == session else None
 
     @staticmethod
@@ -236,7 +236,7 @@ class GuardianLedger(PolicyLedger):
             if scope is None or item.feed != self.trust.checkpoint_actor or item.received_at > at:
                 return LedgerResult("denied", "guardian_unverified_feed_or_fence")
             key, policy, _, _ = scope
-            previous = self._guardian_state(db, key)
+            previous = self._get_guardian_state(db, key)
             digest = record_digest(item)
             session_key = record_digest(item.session)
             stored = db.execute(
@@ -343,7 +343,7 @@ class GuardianLedger(PolicyLedger):
             item = GuardianControl.model_validate(control)
             at = utc_datetime(self._clock.now_utc())
             key = _account_key(item.session.account)
-            previous = self._guardian_state(db, key)
+            previous = self._get_guardian_state(db, key)
             policy = self._guardian_policy(db, key)
             lease = self._lease(db, key)
             if (
@@ -430,7 +430,7 @@ class GuardianLedger(PolicyLedger):
         def write(db: sqlite3.Connection) -> LedgerResult:
             self._guardian_schema(db)
             key = _account_key(session.account)
-            previous = self._guardian_state(db, key)
+            previous = self._get_guardian_state(db, key)
             at = utc_datetime(self._clock.now_utc())
             if previous is None or previous.session != session:
                 return LedgerResult("denied", "guardian_unavailable")
@@ -512,7 +512,12 @@ class GuardianLedger(PolicyLedger):
         )
 
     def queue_protection(
-        self, request: GuardianProtection, approval: ReviewApproval, proposer: str
+        self,
+        request: GuardianProtection,
+        approval: ReviewApproval,
+        proposer: str,
+        *,
+        transaction: sqlite3.Connection | None = None,
     ) -> LedgerResult:
         def write(db: sqlite3.Connection) -> LedgerResult:
             self._guardian_schema(db)
@@ -567,7 +572,7 @@ class GuardianLedger(PolicyLedger):
             )
             return LedgerResult("committed", "guardian_protection_queued")
 
-        return self._write(write)
+        return self._write(write) if transaction is None else write(transaction)
 
     def protective_intent(
         self, session: SessionIdentity, request_id: str
@@ -621,7 +626,7 @@ class GuardianLedger(PolicyLedger):
                 return LedgerResult("denied", "guardian_protection_evidence_changed")
             if expected == "queued":
                 self._protective_status(db, digest, "claimed", digest, at)
-                previous = self._guardian_state(db, key)
+                previous = self._get_guardian_state(db, key)
                 if previous is not None and previous.session == session:
                     pending = Assessment("hold", "protective_effect_unresolved", at, at, digest)
                     self._transition(
@@ -653,7 +658,12 @@ class GuardianLedger(PolicyLedger):
         return finished
 
     def reconcile_protection(
-        self, resolution: GuardianResolution, approval: ReviewApproval, proposer: str
+        self,
+        resolution: GuardianResolution,
+        approval: ReviewApproval,
+        proposer: str,
+        *,
+        transaction: sqlite3.Connection | None = None,
     ) -> LedgerResult:
         def write(db: sqlite3.Connection) -> LedgerResult:
             self._guardian_schema(db)
@@ -670,20 +680,81 @@ class GuardianLedger(PolicyLedger):
             ).fetchone()
             if state is not None and state[0] == "reconciled":
                 return LedgerResult("replayed", "guardian_protection_reconciled")
+
+            # Verify the protective action was authorized during a valid lease period.
+            # Get the lease that was active at intent.authorized_at (original fence).
+            authorized_at = utc_datetime(intent.authorized_at)
+            original_lease = self._lease_at(db, key, authorized_at)
+            if original_lease is None or original_lease[1]:
+                return LedgerResult("denied", "guardian_resolution_no_original_lease")
+
+            # Check if current lease fence differs from original fence.
+            # If so, require explicit reviewed lineage via the reconciliation approval.
+            fence_changed = (
+                current is not None
+                and current[0].session.fencing_token != original_lease[0].session.fencing_token
+            )
+
+            # The current lease may have expired, but reconciliation is allowed if:
+            # 1. The original action was during a valid lease (checked above)
+            # 2. The receipt matches and is verified (authenticated original-effect evidence)
+            # 3. Current authoritative exposure evidence is available
+            # 4. If fence changed, the approval provides explicit reviewed lineage for cross-fence reconciliation
+            lease_valid_now = (
+                current is not None
+                and not current[1]
+                and current[0].issued_at <= at < current[0].claim.expires_at
+            )
+            # Allow reconciliation after lease expiry for same-fence case.
+            # The protective action was historically authorized; we only need current
+            # authoritative exposure evidence and reviewed approval for the reconciliation itself.
+            same_fence_after_expiry = not lease_valid_now and not fence_changed
+            if same_fence_after_expiry:
+                # Same-fence reconciliation after expiry is permitted with:
+                # - Valid original lease at authorization time (already verified)
+                # - Authenticated original-effect receipt (verified below)
+                # - Current authoritative exposure pair (verified below)
+                # - Reviewed approval for this reconciliation (verified below)
+                pass
+
             if (
                 state is None
                 or state[0] not in {"applied", "partial", "unknown", "claimed"}
                 or not receipt_matches(intent, receipt)
                 or receipt.outcome == "unknown"
                 or at < receipt.at
-                or current is None
-                or current[1]
+                or (current is None and not same_fence_after_expiry)
+                or (current is not None and current[1])
                 or enrollment is None
-                or not current[0].issued_at <= at < current[0].claim.expires_at
                 or (state[0] in {"applied", "partial"} and record_digest(receipt) != state[1])
             ):
                 return LedgerResult("denied", "guardian_resolution_unverified")
-            verified = account_exposure(db, key, enrollment, current[0].session, at)
+
+            # If fence changed, verify the approval explicitly authorizes reconciliation
+            # under the new fence (reviewed lineage).
+            if fence_changed:
+                # The approval must be for this specific GuardianResolution record,
+                # which binds the original protective intent, receipt, original fence,
+                # and current fence. The scope is the enrollment scope (policy scope).
+                # Use consume=False here; final verification at line 780 consumes the approval.
+                if not self._review(
+                    db,
+                    audited,
+                    record_digest(enrollment.scope),
+                    approval,
+                    proposer,
+                    at,
+                    consume=False,
+                ):
+                    return LedgerResult("denied", "guardian_resolution_unreviewed")
+
+            verified = account_exposure(
+                db,
+                key,
+                enrollment,
+                current[0].session if current else original_lease[0].session,
+                at,
+            )
             if (
                 verified is None
                 or verified.refs != (audited.registry, audited.reconciliation)
@@ -725,7 +796,22 @@ class GuardianLedger(PolicyLedger):
             self._protective_status(db, audited.intent, "reconciled", put(db, audited), at)
             return LedgerResult("committed", "guardian_protection_reconciled")
 
-        return self._write(write)
+        return self._write(write) if transaction is None else write(transaction)
+
+    def _lease_at(
+        self, db: sqlite3.Connection, account: str, at: datetime
+    ) -> tuple[SessionLease, bool] | None:
+        """Get the lease that was active at a specific time."""
+        rows = db.execute(
+            "SELECT payload, revoked_at FROM session_leases WHERE account = ? ORDER BY fence DESC",
+            (account,),
+        ).fetchall()
+        for row in rows:
+            lease = decode_contract(SessionLease, row["payload"])
+            revoked = row["revoked_at"] is not None
+            if lease.issued_at <= at < lease.claim.expires_at:
+                return lease, revoked
+        return None
 
 
 def receipt_matches(intent: GuardianProtectiveIntent, receipt: GuardianReceipt) -> bool:

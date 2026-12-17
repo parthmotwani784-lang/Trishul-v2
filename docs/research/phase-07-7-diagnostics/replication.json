@@ -1,0 +1,1095 @@
+{
+  "python": "3.14.11",
+  "sqlite": "3.55.0",
+  "census": {
+    "cells": 96,
+    "offers": {
+      "wave1 eligible=True denied guardian_evidence_changed": 137,
+      "wave2 eligible=True denied guardian_hold": 111,
+      "wave3 eligible=False denied guardian_hold": 288,
+      "wave4 eligible=False denied guardian_hold": 288,
+      "wave1 eligible=True denied guardian_exposure_unavailable": 38,
+      "wave2 eligible=True busy preflight_invalidated": 20,
+      "wave2 eligible=True denied guardian_exposure_unavailable": 54,
+      "wave2 eligible=True denied checkpoint_not_current": 103,
+      "wave1 eligible=True denied admission_predecessor_changed": 98,
+      "wave1 eligible=True busy preflight_invalidated": 14,
+      "wave1 eligible=True busy write_contention": 1
+    },
+    "maintenance": {
+      "checkpoint committed checkpoint_updated": 1868,
+      "exposure committed exposure_evidence_recorded": 3736,
+      "guardian committed verified_observation": 474,
+      "guardian committed checkpoint_or_policy_unverified": 1394
+    }
+  },
+  "lifecycle": {
+    "events": [
+      {
+        "stage": "offered",
+        "cached_current": true,
+        "compatibility": "accept",
+        "guard": "clear"
+      },
+      {
+        "stage": "append_equity checkpoint_updated",
+        "cached_current": false,
+        "compatibility": "unknown",
+        "guard": "clear"
+      },
+      {
+        "stage": "observe_exposure exposure_evidence_recorded",
+        "cached_current": false,
+        "compatibility": "unknown",
+        "guard": "guardian_exposure_unavailable"
+      },
+      {
+        "stage": "observe_exposure exposure_evidence_recorded",
+        "cached_current": false,
+        "compatibility": "unknown",
+        "guard": "clear"
+      },
+      {
+        "stage": "observe_guardian verified_observation",
+        "cached_current": false,
+        "compatibility": "unknown",
+        "guard": "guardian_evidence_changed"
+      },
+      {
+        "stage": "append_equity checkpoint_updated",
+        "cached_current": false,
+        "compatibility": "unknown",
+        "guard": "guardian_evidence_changed"
+      },
+      {
+        "stage": "observe_exposure exposure_evidence_recorded",
+        "cached_current": false,
+        "compatibility": "unknown",
+        "guard": "guardian_evidence_changed"
+      },
+      {
+        "stage": "observe_exposure exposure_evidence_recorded",
+        "cached_current": false,
+        "compatibility": "unknown",
+        "guard": "guardian_evidence_changed"
+      },
+      {
+        "stage": "observe_guardian checkpoint_or_policy_unverified",
+        "cached_current": false,
+        "compatibility": "unknown",
+        "guard": "guardian_hold"
+      }
+    ],
+    "maintenance": [
+      {
+        "stage": "checkpoint",
+        "status": "committed",
+        "reason": "checkpoint_updated",
+        "elapsed_ns": 40377600
+      },
+      {
+        "stage": "exposure",
+        "status": "committed",
+        "reason": "exposure_evidence_recorded",
+        "elapsed_ns": 31602700
+      },
+      {
+        "stage": "exposure",
+        "status": "committed",
+        "reason": "exposure_evidence_recorded",
+        "elapsed_ns": 31049900
+      },
+      {
+        "stage": "guardian",
+        "status": "committed",
+        "reason": "verified_observation",
+        "elapsed_ns": 37236100
+      }
+    ],
+    "changed_fields": [
+      "checkpoint",
+      "registry",
+      "reconciliation"
+    ],
+    "outcomes": {
+      "original": [
+        "denied",
+        "guardian_evidence_changed"
+      ],
+      "fresh": [
+        "committed",
+        "reserved"
+      ]
+    },
+    "after_clock_advance": [
+      {
+        "stage": "checkpoint",
+        "status": "committed",
+        "reason": "checkpoint_updated",
+        "elapsed_ns": 41505300
+      },
+      {
+        "stage": "exposure",
+        "status": "committed",
+        "reason": "exposure_evidence_recorded",
+        "elapsed_ns": 38983700
+      },
+      {
+        "stage": "exposure",
+        "status": "committed",
+        "reason": "exposure_evidence_recorded",
+        "elapsed_ns": 44885500
+      },
+      {
+        "stage": "guardian",
+        "status": "committed",
+        "reason": "checkpoint_or_policy_unverified",
+        "elapsed_ns": 44644300
+      }
+    ],
+    "checkpoint_time": "2026-01-05T12:00:02+00:00",
+    "exposure_time": "2026-01-05T12:00:00+00:00",
+    "snapshot_time": "2026-01-05T12:00:00+00:00"
+  },
+  "costs": {
+    "register": {
+      "sql": {
+        "PRAGMA": 16,
+        "BEGIN": 2,
+        "SELECT": 31
+      },
+      "profile": {
+        "__init__.py:dumps": {
+          "calls": 20,
+          "self_ms": 0.221,
+          "inclusive_ms": 1.81
+        },
+        "policy_ledger.py:_ready_current": {
+          "calls": 1,
+          "self_ms": 0.064,
+          "inclusive_ms": 4.854
+        },
+        "continuous_state.py:_refresh": {
+          "calls": 1,
+          "self_ms": 0.021,
+          "inclusive_ms": 27.259
+        },
+        "main.py:model_dump": {
+          "calls": 20,
+          "self_ms": 0.055,
+          "inclusive_ms": 1.409
+        },
+        "main.py:model_validate": {
+          "calls": 21,
+          "self_ms": 0.076,
+          "inclusive_ms": 4.864
+        },
+        "main.py:model_validate_json": {
+          "calls": 4,
+          "self_ms": 0.019,
+          "inclusive_ms": 1.023
+        },
+        "types.py:decode_contract": {
+          "calls": 4,
+          "self_ms": 0.079,
+          "inclusive_ms": 1.566
+        },
+        "policy_ledger.py:_prepare_account": {
+          "calls": 1,
+          "self_ms": 0.27,
+          "inclusive_ms": 21.962
+        },
+        "policy_ledger.py:_enrollment": {
+          "calls": 1,
+          "self_ms": 0.036,
+          "inclusive_ms": 1.262
+        },
+        "policy_ledger.py:_projection": {
+          "calls": 1,
+          "self_ms": 0.126,
+          "inclusive_ms": 5.751
+        },
+        "rule_evidence.py:record_digest": {
+          "calls": 12,
+          "self_ms": 0.133,
+          "inclusive_ms": 7.041
+        },
+        "integration_store.py:get": {
+          "calls": 5,
+          "self_ms": 0.054,
+          "inclusive_ms": 0.908
+        },
+        "ledger.py:_budget_rows": {
+          "calls": 1,
+          "self_ms": 0.011,
+          "inclusive_ms": 0.248
+        }
+      },
+      "reason": "registered"
+    },
+    "reserve": {
+      "sql": {
+        "PRAGMA": 52,
+        "BEGIN": 6,
+        "SELECT": 68,
+        "INSERT": 8,
+        "UPDATE": 11,
+        "COMMIT": 1
+      },
+      "profile": {
+        "__init__.py:dumps": {
+          "calls": 46,
+          "self_ms": 0.384,
+          "inclusive_ms": 2.88
+        },
+        "policy_ledger.py:_ready_current": {
+          "calls": 2,
+          "self_ms": 0.225,
+          "inclusive_ms": 12.547
+        },
+        "continuous_state.py:_refresh": {
+          "calls": 1,
+          "self_ms": 0.01,
+          "inclusive_ms": 25.53
+        },
+        "main.py:model_dump": {
+          "calls": 46,
+          "self_ms": 0.091,
+          "inclusive_ms": 2.212
+        },
+        "main.py:model_validate": {
+          "calls": 50,
+          "self_ms": 0.125,
+          "inclusive_ms": 9.409
+        },
+        "main.py:model_validate_json": {
+          "calls": 10,
+          "self_ms": 0.033,
+          "inclusive_ms": 1.849
+        },
+        "types.py:decode_contract": {
+          "calls": 10,
+          "self_ms": 0.148,
+          "inclusive_ms": 2.827
+        },
+        "policy_ledger.py:_account_portfolios": {
+          "calls": 1,
+          "self_ms": 0.042,
+          "inclusive_ms": 3.455
+        },
+        "policy_ledger.py:_prepare_account": {
+          "calls": 1,
+          "self_ms": 0.159,
+          "inclusive_ms": 17.796
+        },
+        "policy_ledger.py:_prepare_from_account": {
+          "calls": 1,
+          "self_ms": 0.204,
+          "inclusive_ms": 17.096
+        },
+        "policy_ledger.py:_enrollment": {
+          "calls": 1,
+          "self_ms": 0.022,
+          "inclusive_ms": 0.873
+        },
+        "policy_ledger.py:_projection": {
+          "calls": 1,
+          "self_ms": 0.072,
+          "inclusive_ms": 4.132
+        },
+        "rule_evidence.py:record_digest": {
+          "calls": 20,
+          "self_ms": 0.144,
+          "inclusive_ms": 7.973
+        },
+        "integration_store.py:get": {
+          "calls": 10,
+          "self_ms": 0.105,
+          "inclusive_ms": 1.842
+        },
+        "ledger.py:_budget_rows": {
+          "calls": 2,
+          "self_ms": 0.016,
+          "inclusive_ms": 0.362
+        },
+        "guardian_store.py:record": {
+          "calls": 4,
+          "self_ms": 0.033,
+          "inclusive_ms": 0.334
+        }
+      },
+      "reason": "reserved"
+    },
+    "stale": {
+      "sql": {
+        "PRAGMA": 66,
+        "BEGIN": 8,
+        "SELECT": 88,
+        "COMMIT": 1
+      },
+      "profile": {
+        "__init__.py:dumps": {
+          "calls": 49,
+          "self_ms": 0.567,
+          "inclusive_ms": 5.127
+        },
+        "policy_ledger.py:_ready_current": {
+          "calls": 3,
+          "self_ms": 0.221,
+          "inclusive_ms": 17.421
+        },
+        "continuous_state.py:_refresh": {
+          "calls": 2,
+          "self_ms": 0.023,
+          "inclusive_ms": 54.69
+        },
+        "main.py:model_dump": {
+          "calls": 49,
+          "self_ms": 0.245,
+          "inclusive_ms": 3.908
+        },
+        "main.py:model_validate": {
+          "calls": 52,
+          "self_ms": 0.181,
+          "inclusive_ms": 16.164
+        },
+        "main.py:model_validate_json": {
+          "calls": 15,
+          "self_ms": 0.059,
+          "inclusive_ms": 3.268
+        },
+        "types.py:decode_contract": {
+          "calls": 15,
+          "self_ms": 0.253,
+          "inclusive_ms": 5.175
+        },
+        "policy_ledger.py:_account_portfolios": {
+          "calls": 1,
+          "self_ms": 0.068,
+          "inclusive_ms": 6.497
+        },
+        "policy_ledger.py:_prepare_account": {
+          "calls": 2,
+          "self_ms": 0.395,
+          "inclusive_ms": 42.27
+        },
+        "policy_ledger.py:_prepare_from_account": {
+          "calls": 1,
+          "self_ms": 0.082,
+          "inclusive_ms": 6.069
+        },
+        "policy_ledger.py:_enrollment": {
+          "calls": 2,
+          "self_ms": 0.057,
+          "inclusive_ms": 2.132
+        },
+        "policy_ledger.py:_projection": {
+          "calls": 2,
+          "self_ms": 0.243,
+          "inclusive_ms": 13.654
+        },
+        "rule_evidence.py:record_digest": {
+          "calls": 25,
+          "self_ms": 0.319,
+          "inclusive_ms": 16.499
+        },
+        "integration_store.py:get": {
+          "calls": 12,
+          "self_ms": 0.123,
+          "inclusive_ms": 2.218
+        },
+        "ledger.py:_budget_rows": {
+          "calls": 3,
+          "self_ms": 0.028,
+          "inclusive_ms": 0.601
+        },
+        "guardian_store.py:record": {
+          "calls": 3,
+          "self_ms": 0.018,
+          "inclusive_ms": 0.192
+        }
+      },
+      "reason": "guardian_evidence_changed"
+    }
+  },
+  "groups": [
+    {
+      "rep": 1,
+      "mode": "individual",
+      "wall_ms": 642.1127000357956,
+      "outcomes": [
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "denied",
+          "guardian_evidence_changed"
+        ]
+      ],
+      "maintenance": [
+        {
+          "target_ms": 0,
+          "offered_ms": 0.9222000371664762,
+          "started_ms": 3.851999994367361,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 53413000
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 9049300
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 19768800
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 18224300
+            }
+          ]
+        },
+        {
+          "target_ms": 100.0,
+          "offered_ms": 100.68100003991276,
+          "started_ms": 113.00910002319142,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 24822800
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 64171800
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 29607100
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 20267400
+            }
+          ]
+        }
+      ],
+      "protection_queue_ms": 158.6547,
+      "protection": "guardian_protection_applied",
+      "reconciliation": {
+        "status": "committed",
+        "reason": "guardian_protection_reconciled",
+        "elapsed_ns": 52686500
+      }
+    },
+    {
+      "rep": 1,
+      "mode": "group5",
+      "wall_ms": 247.3549999995157,
+      "outcomes": [
+        [
+          "busy",
+          "prepared_state_unavailable"
+        ],
+        [
+          "busy",
+          "prepared_state_unavailable"
+        ],
+        [
+          "busy",
+          "prepared_state_unavailable"
+        ],
+        [
+          "busy",
+          "prepared_state_unavailable"
+        ],
+        [
+          "denied",
+          "guardian_evidence_changed"
+        ]
+      ],
+      "maintenance": [
+        {
+          "target_ms": 0,
+          "offered_ms": 0.8229999803006649,
+          "started_ms": 5.607999977655709,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 66793200
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 51488500
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 24242600
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 23924200
+            }
+          ]
+        },
+        {
+          "target_ms": 100.0,
+          "offered_ms": 101.6733999713324,
+          "started_ms": 186.94559996947646,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 29071700
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 49031000
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 14593100
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 29583600
+            }
+          ]
+        }
+      ],
+      "protection_queue_ms": 74.5672,
+      "protection": "guardian_protection_applied",
+      "reconciliation": {
+        "status": "committed",
+        "reason": "guardian_protection_reconciled",
+        "elapsed_ns": 53519500
+      }
+    },
+    {
+      "rep": 2,
+      "mode": "group5",
+      "wall_ms": 175.51339999772608,
+      "outcomes": [
+        [
+          "busy",
+          "prepared_state_unavailable"
+        ],
+        [
+          "busy",
+          "prepared_state_unavailable"
+        ],
+        [
+          "busy",
+          "prepared_state_unavailable"
+        ],
+        [
+          "busy",
+          "prepared_state_unavailable"
+        ],
+        [
+          "denied",
+          "admission_predecessor_changed"
+        ]
+      ],
+      "maintenance": [
+        {
+          "target_ms": 0,
+          "offered_ms": 0.5028999876230955,
+          "started_ms": 5.491000018082559,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 56602400
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 29385800
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 19236700
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 112830500
+            }
+          ]
+        },
+        {
+          "target_ms": 100.0,
+          "offered_ms": 101.40789998695254,
+          "started_ms": 246.8840000219643,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 35575200
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 20259700
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 29488400
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 30839000
+            }
+          ]
+        }
+      ],
+      "protection_queue_ms": 67.4439,
+      "protection": "guardian_protection_applied",
+      "reconciliation": {
+        "status": "committed",
+        "reason": "guardian_protection_reconciled",
+        "elapsed_ns": 79298900
+      }
+    },
+    {
+      "rep": 2,
+      "mode": "individual",
+      "wall_ms": 758.9224000112154,
+      "outcomes": [
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "busy",
+          "preflight_invalidated"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "denied",
+          "guardian_evidence_changed"
+        ]
+      ],
+      "maintenance": [
+        {
+          "target_ms": 0,
+          "offered_ms": 0.59120001969859,
+          "started_ms": 5.682300019543618,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 48616000
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 39328800
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 43021800
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 35374800
+            }
+          ]
+        },
+        {
+          "target_ms": 100.0,
+          "offered_ms": 100.43010005028918,
+          "started_ms": 185.46480004442856,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 52855800
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 39178900
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 32874200
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 48676300
+            }
+          ]
+        }
+      ],
+      "protection_queue_ms": 37.1189,
+      "protection": "guardian_protection_applied",
+      "reconciliation": {
+        "status": "committed",
+        "reason": "guardian_protection_reconciled",
+        "elapsed_ns": 71095400
+      }
+    },
+    {
+      "rep": 3,
+      "mode": "individual",
+      "wall_ms": 677.0952000515535,
+      "outcomes": [
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "busy",
+          "preflight_invalidated"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "denied",
+          "guardian_evidence_changed"
+        ]
+      ],
+      "maintenance": [
+        {
+          "target_ms": 0,
+          "offered_ms": 0.6407000473700464,
+          "started_ms": 4.985500010661781,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 33627500
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 33069900
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 18380500
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 24486600
+            }
+          ]
+        },
+        {
+          "target_ms": 100.0,
+          "offered_ms": 100.49470001831651,
+          "started_ms": 128.99210001341999,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 52445400
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 29710500
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 37158900
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 37070700
+            }
+          ]
+        }
+      ],
+      "protection_queue_ms": 94.3882,
+      "protection": "guardian_protection_applied",
+      "reconciliation": {
+        "status": "committed",
+        "reason": "guardian_protection_reconciled",
+        "elapsed_ns": 61796200
+      }
+    },
+    {
+      "rep": 3,
+      "mode": "group5",
+      "wall_ms": 276.57129999715835,
+      "outcomes": [
+        [
+          "busy",
+          "prepared_state_unavailable"
+        ],
+        [
+          "busy",
+          "prepared_state_unavailable"
+        ],
+        [
+          "busy",
+          "prepared_state_unavailable"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "denied",
+          "guardian_evidence_changed"
+        ]
+      ],
+      "maintenance": [
+        {
+          "target_ms": 0,
+          "offered_ms": 11.643200006801635,
+          "started_ms": 29.845800017938018,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 62966300
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 53047600
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 24840500
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 45989300
+            }
+          ]
+        },
+        {
+          "target_ms": 100.0,
+          "offered_ms": 100.12970003299415,
+          "started_ms": 234.73560001002625,
+          "steps": [
+            {
+              "stage": "checkpoint",
+              "status": "committed",
+              "reason": "checkpoint_updated",
+              "elapsed_ns": 89623300
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 13484000
+            },
+            {
+              "stage": "exposure",
+              "status": "committed",
+              "reason": "exposure_evidence_recorded",
+              "elapsed_ns": 18104000
+            },
+            {
+              "stage": "guardian",
+              "status": "committed",
+              "reason": "verified_observation",
+              "elapsed_ns": 28180000
+            }
+          ]
+        }
+      ],
+      "protection_queue_ms": 59.0795,
+      "protection": "guardian_protection_applied",
+      "reconciliation": {
+        "status": "committed",
+        "reason": "guardian_protection_reconciled",
+        "elapsed_ns": 153876500
+      }
+    },
+    {
+      "rep": 4,
+      "mode": "group5",
+      "wall_ms": 108.15590003039688,
+      "outcomes": [
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ]
+      ],
+      "maintenance": [],
+      "protection_queue_ms": 28.5664,
+      "protection": "guardian_protection_applied",
+      "reconciliation": {
+        "status": "committed",
+        "reason": "guardian_protection_reconciled",
+        "elapsed_ns": 67912500
+      }
+    },
+    {
+      "rep": 4,
+      "mode": "individual",
+      "wall_ms": 458.700500021223,
+      "outcomes": [
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ]
+      ],
+      "maintenance": [],
+      "protection_queue_ms": 43.4192,
+      "protection": "guardian_protection_applied",
+      "reconciliation": {
+        "status": "committed",
+        "reason": "guardian_protection_reconciled",
+        "elapsed_ns": 64439700
+      }
+    }
+  ],
+  "recovery": {
+    "119": {
+      "status": "committed",
+      "reason": "guardian_protection_reconciled",
+      "elapsed_ns": 64917400,
+      "durable_status": "reconciled"
+    },
+    "120": {
+      "status": "denied",
+      "reason": "guardian_resolution_unverified",
+      "elapsed_ns": 48350200,
+      "durable_status": "applied"
+    },
+    "121": {
+      "status": "denied",
+      "reason": "guardian_resolution_unverified",
+      "elapsed_ns": 55677500,
+      "durable_status": "applied"
+    }
+  }
+}

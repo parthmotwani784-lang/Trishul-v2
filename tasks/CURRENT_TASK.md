@@ -1,3 +1,31 @@
+# A24 offline lifecycle integration � owner review pending
+
+The owner approved the offline contracts on 2026-12-17 and authorized the
+remaining integration in PR #24 at `2bfc2bf` on 2026-12-18. The synthetic path
+now uses V11 signal evidence, managed Guardian authorization, SHIVA's durable
+fixture bracket and exact reconciled receipts. Recovery replays ordered feature,
+authorization, execution, and reviewed reduction evidence before new entries.
+The original strategy version retains exit ownership. Review the evidence in
+`docs/PROJECT_STATUS.md` and the checks for the milestone commit on PR #24.
+
+Keep this experimental offline branch isolated. Preserve the frozen V11,
+SHIVA and P7.7 baselines and their production gates. Mixed-version store
+migration, real venue authentication, production resource and performance
+acceptance, live connectivity, promotion and merge remain separate gates.
+
+# Phase 8 — SHIVA simulated execution foundation
+
+Owner authorized an isolated offline simulated SHIVA foundation based on the
+frozen P7.7 safety baseline `d0e09a95466cca389297d829a3ae05bd07c672e1`.
+Use existing Risk Authority, Guardian and execution contracts; preserve A24 and
+the frozen V11 and dashboard branches. Simulated multi-account lifecycle,
+idempotency, reconciliation, failure recovery and latency instrumentation are
+in scope. No broker connection, real trade, production promotion or merge.
+P7.7 performance, legacy migration and authenticated broker evidence remain
+mandatory production gates. See `docs/specifications/PHASE_08_SHIVA_OFFLINE.md`.
+
+## Historical P7.7 task (retained for evidence)
+
 # P7.7 — Continuous Risk State and Durable Authorization Redesign
 Status: AUTHORIZED — one focused offline phase, milestones A–E; stop for review.
 Owner accepted P7.6 experimental only (PR17 merge 428520c612e3a73bede49d528fcfdc05b27ba525, CI 49157911506, 456 tests each OS). A11 proposed; A12–A23 approved directions in docs/adr/A12-A23-risk-state-redesign.md. Read AGENTS.md and governance, P7.6 spec/results/raw traces and docs/SYSTEM_REQUIREMENTS.md. Branch phase-077-risk-state-redesign from latest main. Verify 456-test baseline. No production promotion, broker access, actual orders, live firm fetch, paid services, historical data changes or P8. Preserve P3-D, 11 firms/43 seed sources, 35 inactive sources, 146 unapproved observations, deferred Scrapling and all prior gates.

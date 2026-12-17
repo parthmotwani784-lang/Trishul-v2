@@ -41,6 +41,8 @@ def locked_wheels() -> list[Wheel]:
     for entry in tomllib.loads(LOCK.read_text(encoding="utf-8"))["package"]:
         if entry["source"] == {"editable": "."}:
             if entry.get("dependencies") != [
+                {"name": "aiofiles"},
+                {"name": "aiosqlite"},
                 {"name": "duckdb"},
                 {"name": "pyarrow"},
                 {"name": "pydantic"},
