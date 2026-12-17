@@ -1,6 +1,8 @@
 name: Night Backtester
 
 on:
+  push:
+    branches: [night-backtester]
   pull_request:
     branches: [main]
   workflow_dispatch:
