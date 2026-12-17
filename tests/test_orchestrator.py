@@ -519,9 +519,8 @@ class TestComputeProviders:
         assert handle.provider_id == "local"
         assert handle.status in {"running", "queued"}
 
-        results = provider.wait(handle)
-        assert results.job_id == job_id
-        assert results.status == "completed"
+        with pytest.raises(RuntimeError, match="no V11 executor"):
+            provider.wait(handle)
 
         provider.cancel(handle)  # Should no-op after completion
 
@@ -605,6 +604,7 @@ class TestOrchestrator:
             dataset=dataset,
             target_candidates=20,
             use_mock_engines=True,
+            use_v11_engine=False,
             use_mock_kaggle=False,
             rng_seed=42,
             work_dir=tmp_path,
@@ -686,6 +686,62 @@ class TestV11Integration:
         )
 
     @pytest.mark.integration
+    def test_v11_interrupted_job_recovers_and_report_roundtrips(self, tmp_path: Path):
+        dataset = self._make_v11_dataset(80)
+        work_dir = tmp_path / "recovery"
+        first = create_orchestrator(dataset=dataset, target_candidates=1, work_dir=work_dir)
+        assert first.compute.provider_id == "local"
+
+        def interrupted(*args):
+            raise RuntimeError("simulated interruption")
+
+        first.compute._executor = interrupted
+        with pytest.raises(RuntimeError, match="simulated interruption"):
+            first.run_cycle()
+        assert first.job_queue.size() == 1
+        first.memory.close()
+        first.job_queue.close()
+
+        resumed = create_orchestrator(dataset=dataset, target_candidates=1, work_dir=work_dir)
+        report = resumed.run_cycle()
+        assert report.candidates_generated == 1
+        assert report.candidates_tested == 1
+        assert report.duplicates_avoided == 0
+        assert report.total_compute_seconds > 0
+        outcome = report.all_outcomes[0]
+        assert outcome.strategy is not None
+        assert outcome.strategy_fingerprint == outcome.strategy.fingerprint
+        assert outcome.dataset_hash == dataset.manifest_hash
+        assert outcome.screening_result is not None
+        assert outcome.screening_result["engine"] == "arrow_decimal_exact"
+        assert outcome.status != Eligibility.SCREENED
+
+        from night_backtester.ports.persistence_impl import DuckDBResearchMemory
+        memory = DuckDBResearchMemory(work_dir / "memory.duckdb")
+        stored = memory.get_outcome(outcome.job_id)
+        assert stored == outcome
+        assert memory.get_outcomes_by_fingerprint(outcome.strategy_fingerprint) == [outcome]
+        memory.close()
+        report_data = json.loads((work_dir / "reports" / f"{report.report_id}.json").read_text())
+        assert report_data["all_outcomes"][0]["strategy_fingerprint"] == outcome.strategy_fingerprint
+        html = (work_dir / "reports" / f"{report.report_id}.html").read_text()
+        assert outcome.strategy_fingerprint[:12] in html
+
+        duplicate = create_orchestrator(dataset=dataset, target_candidates=1, work_dir=work_dir)
+        duplicate_report = duplicate.run_cycle()
+        assert duplicate_report.candidates_tested == 0
+        assert duplicate_report.duplicates_avoided == 1
+
+        changed = self._make_v11_dataset(80, manifest_hash="d" * 64)
+        different = create_orchestrator(dataset=changed, target_candidates=1, work_dir=work_dir)
+        different_report = different.run_cycle()
+        assert different_report.candidates_tested == 1
+        memory = DuckDBResearchMemory(work_dir / "memory.duckdb")
+        histories = memory.get_outcomes_by_fingerprint(outcome.strategy_fingerprint)
+        assert {item.dataset_hash for item in histories} == {dataset.manifest_hash, changed.manifest_hash}
+        memory.close()
+
+    @pytest.mark.integration
     def test_v11_deduplication_changed_dataset(self, tmp_path: Path):
         """Test deduplication works correctly when dataset changes.
 
@@ -758,53 +814,20 @@ class TestV11Integration:
 
     @pytest.mark.integration
     def test_v11_restart_recovery(self, tmp_path: Path):
-        """Test checkpoint/resume works across process restarts.
-
-        Simulates process restart by creating new orchestrator with same work_dir.
-        """
+        """A completed V11 job stays completed after reopening the queue."""
         dataset = self._make_v11_dataset(80)
         work_dir = tmp_path / "restart_test"
-
-        # First run - complete screening phase
-        orchestrator1 = create_orchestrator(
-            dataset=dataset,
-            target_candidates=2,
-            use_mock_engines=False,
-            use_v11_engine=True,
-            use_mock_kaggle=False,
-            rng_seed=42,
-            work_dir=work_dir,
-        )
-
-        # Manually run up to screening to create checkpoints
-        orchestrator1._load_checkpoint()
-        orchestrator1._stage_generation()
-        orchestrator1._stage_deduplication()
-        orchestrator1._stage_feature_computation()
-        orchestrator1._stage_screening()
-
-        # Save checkpoint
-        from night_backtester.contracts.checkpoint import PipelinePhase
-        orchestrator1._save_checkpoint(PipelinePhase.SCREENING)
-        orchestrator1.memory.close()
-
-        # Simulate restart - new orchestrator with same work_dir
-        orchestrator2 = create_orchestrator(
-            dataset=dataset,
-            target_candidates=2,
-            use_mock_engines=False,
-            use_v11_engine=True,
-            use_mock_kaggle=False,
-            rng_seed=42,
-            work_dir=work_dir,
-        )
-
-        # Should load checkpoint and resume
-        orchestrator2._load_checkpoint()
-
-        # Verify checkpoint was loaded
-        assert orchestrator2._current_checkpoint is not None
-        assert orchestrator2._current_checkpoint.phase == PipelinePhase.SCREENING
+        first = create_orchestrator(dataset=dataset, target_candidates=1, work_dir=work_dir)
+        first_report = first.run_cycle()
+        assert first_report.candidates_tested == 1
+        completed = first.job_queue.get_completed()
+        assert len(completed) == 1
+        first.job_queue.close()
+        second = create_orchestrator(dataset=dataset, target_candidates=1, work_dir=work_dir)
+        second_report = second.run_cycle()
+        assert second_report.candidates_tested == 0
+        assert second_report.duplicates_avoided == 1
+        assert second.job_queue.get_completed() == completed
 
     @pytest.mark.integration
     def test_v11_provider_execution_local(self, tmp_path: Path):
@@ -834,14 +857,14 @@ class TestV11Integration:
 
     @pytest.mark.integration
     def test_v11_provider_execution_mock_kaggle(self, tmp_path: Path):
-        """Test V11 execution routes through MockKaggleProvider when enabled."""
+        """The mock provider is confined to the test engine path."""
         dataset = self._make_v11_dataset(50)
 
         orchestrator = create_orchestrator(
             dataset=dataset,
             target_candidates=2,
-            use_mock_engines=False,
-            use_v11_engine=True,
+            use_mock_engines=True,
+            use_v11_engine=False,
             use_mock_kaggle=True,  # Enable mock Kaggle
             rng_seed=42,
             work_dir=tmp_path / "kaggle_test",
@@ -872,16 +895,9 @@ class TestV11Integration:
             work_dir=tmp_path / "identity_test",
         )
 
-        # Run up to screening to get V11 outcomes
-        orchestrator._load_checkpoint()
-        orchestrator._stage_generation()
-        orchestrator._stage_deduplication()
-        orchestrator._stage_feature_computation()
-        orchestrator._stage_screening()
-
-        # Verify outcomes have V11 strategy identity preserved
-        assert len(orchestrator._outcomes) == 1
-        outcome = orchestrator._outcomes[0]
+        report = orchestrator.run_cycle()
+        assert len(report.all_outcomes) == 1
+        outcome = report.all_outcomes[0]
 
         # Strategy should be attached
         assert outcome.strategy is not None
@@ -889,7 +905,7 @@ class TestV11Integration:
 
         # Screening result should have V11 engine marker
         if outcome.screening_result:
-            assert outcome.screening_result.get("engine") == "v11_vector"
+            assert outcome.screening_result.get("engine") == "arrow_decimal_exact"
 
         # Economic replay should be present from V11 execution
         assert outcome.economic_replay is not None or outcome.status == Eligibility.DEFERRED

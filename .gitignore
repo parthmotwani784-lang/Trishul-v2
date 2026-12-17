@@ -68,6 +68,12 @@ logs/
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
+*.duckdb
+*.duckdb.wal
+*.wal
+.night_backtester*/
+.test_v11*/
+.test_run/
 data/
 datasets/
 history/

@@ -26,8 +26,6 @@ def run(
     target: int = typer.Option(1000, "--target", "-n", help="Target candidates per cycle"),
     seed: int = typer.Option(42, "--seed", "-s", help="RNG seed for determinism"),
     work_dir: Path = typer.Option(Path.cwd() / ".night_backtester", "--work-dir", "-w", help="Working directory"),
-    use_mock_kaggle: bool = typer.Option(False, "--mock-kaggle", help="Use mock Kaggle provider"),
-    use_v11_engine: bool = typer.Option(False, "--v11-engine", help="Use V11 frozen research engine"),
     cycle_id: str | None = typer.Option(None, "--cycle-id", help="Custom cycle ID"),
 ):
     """Run a full autonomous research cycle."""
@@ -53,15 +51,15 @@ def run(
     typer.echo(f"Dataset: {dataset.version} ({len(bars)} bars)")
     typer.echo(f"Target candidates: {target}")
     typer.echo(f"Work directory: {work_dir}")
-    typer.echo(f"Engine: {'V11 frozen' if use_v11_engine else 'mock'}")
+    typer.echo("Engine: V11 frozen (local)")
 
     orchestrator = create_orchestrator(
         dataset=dataset,
         cycle_id=cycle_id,
         target_candidates=target,
-        use_mock_engines=not use_v11_engine,
-        use_v11_engine=use_v11_engine,
-        use_mock_kaggle=use_mock_kaggle,
+        use_mock_engines=False,
+        use_v11_engine=True,
+        use_mock_kaggle=False,
         rng_seed=seed,
         work_dir=work_dir,
     )

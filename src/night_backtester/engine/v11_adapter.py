@@ -139,6 +139,19 @@ def _decode_v11_result(result: dict) -> dict:
     return _unwire(result)
 
 
+def _json_safe(value: Any) -> Any:
+    """Keep exact V11 scalars and nested evidence stable in JSON reports and memory."""
+    if isinstance(value, Fraction):
+        return {"fraction": [value.numerator, value.denominator]}
+    if isinstance(value, Decimal):
+        return {"decimal": str(value)}
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Translation: Night Backtester → V11
 # ──────────────────────────────────────────────────────────────────────
@@ -537,9 +550,10 @@ class V11ResearchEngine:
     Night Backtester contracts and V11 types.
     """
 
-    def __init__(self):
+    def __init__(self, checkpoint_dir: Path | None = None):
         self._modules = _load_v11_modules()
         self._research_job = self._modules["research_job"]
+        self._checkpoint_dir = checkpoint_dir or Path(".night_backtester/checkpoints")
 
     def create_research_job(
         self,
@@ -563,7 +577,7 @@ class V11ResearchEngine:
         instrument = _create_v11_instrument(dataset)
         account = _create_v11_account()
         candidate_factory = _create_v11_candidate_factory(v11_strategies=v11_strategies, nb_strategies=strategies)
-        checkpoint_path = Path(".night_backtester/checkpoints") / f"{nb_job.job_id}.sqlite"
+        checkpoint_path = self._checkpoint_dir / f"{nb_job.job_id}.sqlite"
         checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
         available = len(window.bars) - window.decision_start
@@ -593,7 +607,8 @@ class V11ResearchEngine:
             candidate_source_id="night_backtester_v11",
         )
 
-    def execute_job(self, v11_job: Any) -> V11ExecutionResult:
+    def execute_job(self, v11_job: Any, original_strategies: list[ResearchStrategy] | None = None,
+                    dataset_hash: str | None = None) -> V11ExecutionResult:
         """Execute V11 research job and translate results.
 
         Propagates V11 errors directly; does not silently catch.
@@ -627,7 +642,9 @@ class V11ResearchEngine:
             )
             nb_strategies[v11_cand.identity] = nb_strat
 
-        dataset_hash = hashlib.sha256(v11_job.window.id.encode()).hexdigest()
+        if original_strategies is not None:
+            nb_strategies = dict(zip((c.identity for c in candidate_list), original_strategies))
+        dataset_hash = dataset_hash or hashlib.sha256(v11_job.window.id.encode()).hexdigest()
 
         # Run V11 job - errors propagate to caller for proper handling
         for result in self._research_job.run_research_job(v11_job):
@@ -651,18 +668,22 @@ class V11ResearchEngine:
             economic_replay = None
 
             if result.get("screen"):
-                screening_result = dataclasses.asdict(_v11_screen_to_nb_screening_result(result["screen"], nb_strategy))
+                screening_result = _json_safe(dataclasses.asdict(
+                    _v11_screen_to_nb_screening_result(result["screen"], nb_strategy)))
 
             if result.get("economic"):
-                economic_replay = result["economic"]
+                economic_replay = _json_safe(result["economic"])
                 bt_result = _v11_economic_to_nb_backtest_result(result["economic"], nb_strategy)
+                def as_decimal(value):
+                    return (Decimal(value.numerator) / Decimal(value.denominator)
+                            if isinstance(value, Fraction) else Decimal(value))
                 backtest_metrics = BacktestMetrics(
-                    net_profit=bt_result.net_profit,
-                    max_equity_drawdown=bt_result.max_drawdown,
+                    net_profit=as_decimal(bt_result.net_profit),
+                    max_equity_drawdown=as_decimal(bt_result.max_drawdown),
                     profit_factor=bt_result.profit_factor,
                     win_rate=None,
                     expectancy=None,
-                    sharpe=bt_result.sharpe,
+                    sharpe=as_decimal(bt_result.sharpe) if bt_result.sharpe is not None else None,
                     sortino=None,
                     total_trades=bt_result.total_trades,
                     max_consecutive_wins=0,
@@ -675,9 +696,14 @@ class V11ResearchEngine:
                 validation_evidence = _v11_validation_to_nb_validation_evidence(
                     result["validation"], nb_strategy, dataset_hash
                 )
+                validation_evidence = dataclasses.replace(
+                    validation_evidence,
+                    stages=tuple(dataclasses.replace(stage, details=_json_safe(stage.details))
+                                 for stage in validation_evidence.stages),
+                )
 
             outcome = ResearchOutcome(
-                job_id=result["job_id"],
+                job_id=f"{result['job_id']}:{nb_strategy.fingerprint[:16]}",
                 strategy_fingerprint=nb_strategy.fingerprint,
                 dataset_hash=dataset_hash,
                 status=eligibility,
@@ -879,6 +905,7 @@ class V11ResearchEngine:
         checkpoint_record: dict,
         dataset: ResearchDataset,
         strategies: list[ResearchStrategy],
+        v11_strategies: list[Any] | None = None,
     ) -> Any:
         """Resume a V11 job from checkpoint record with manifest validation.
 
@@ -892,11 +919,12 @@ class V11ResearchEngine:
         window = _nb_dataset_to_v11_window(dataset)
         instrument = _create_v11_instrument(dataset)
         account = _create_v11_account()
-        checkpoint_path = Path(".night_backtester/checkpoints") / f"{checkpoint_record['id']}.sqlite"
+        checkpoint_path = self._checkpoint_dir / f"{checkpoint_record['id']}.sqlite"
         checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Create candidate factory from strategies
-        candidate_factory = _create_v11_candidate_factory(strategies)
+        candidate_factory = _create_v11_candidate_factory(v11_strategies=v11_strategies,
+                                                         nb_strategies=strategies)
 
         # from_record validates manifest and source consistency
         return self._research_job.ResearchJob.from_record(
@@ -940,9 +968,9 @@ class V11JobExecutor:
     in the job's checkpoint record for durable resume.
     """
 
-    def __init__(self, compute_provider):
+    def __init__(self, compute_provider, checkpoint_dir: Path | None = None):
         self.compute = compute_provider
-        self._engine = V11ResearchEngine()
+        self._engine = V11ResearchEngine(checkpoint_dir)
 
     def prepare_job(
         self,
@@ -969,6 +997,7 @@ class V11JobExecutor:
             "v11_checkpoint": checkpoint_record,
             "dataset": dataset.model_dump(mode="json"),
             "strategies": [s.model_dump(mode="json") for s in strategies],
+            "v11_strategies": v11_strategies,
         }
 
         return PreparedJob(
@@ -997,21 +1026,21 @@ class V11JobExecutor:
             checkpoint_record=checkpoint_record,
             dataset=dataset,
             strategies=strategies,
+            v11_strategies=prepared.payload.get("v11_strategies"),
         )
 
         # Execute V11 pipeline once
-        result = self._engine.execute_job(v11_job)
+        result = self._engine.execute_job(v11_job, strategies, dataset.manifest_hash)
 
         # Convert outcomes to job results
-        from .ports.compute import JobResults, ExecutionStatus
+        from ..ports.compute import JobResults, ExecutionStatus
         return JobResults(
-            job_id=result.job_id,
+            job_id=prepared.job_id,
             status=ExecutionStatus.COMPLETED if result.status == "completed" else ExecutionStatus.FAILED,
-            outcomes=[o.model_dump(mode="json") for o in result.outcomes],
-            checkpoint_hash=hashlib.sha256(json.dumps(result.checkpoint_record, sort_keys=True).encode()).hexdigest() if result.checkpoint_record else None,
+            outcomes=tuple(result.outcomes),
+            checkpoint=None,
             compute_seconds=result.compute_seconds,
             provider_metadata={"provider": self.compute.provider_id},
-            error=result.status if result.status != "completed" else None,
         )
 
     def get_checkpoint_record(self, nb_job: ResearchJob, strategies: list[ResearchStrategy], dataset: ResearchDataset, v11_strategies: list[Any] | None = None) -> dict:

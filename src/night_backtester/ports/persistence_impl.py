@@ -81,6 +81,12 @@ class DuckDBResearchMemory(ResearchMemory):
         self._conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_outcomes_fingerprint ON outcomes(fingerprint_hash)
         """)
+        columns = {row[1] for row in self._conn.execute("PRAGMA table_info('outcomes')").fetchall()}
+        if "semantic_fingerprint" not in columns:
+            self._conn.execute("ALTER TABLE outcomes ADD COLUMN semantic_fingerprint VARCHAR(64)")
+        if "outcome_json" not in columns:
+            self._conn.execute("ALTER TABLE outcomes ADD COLUMN outcome_json TEXT")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS idx_outcomes_semantic ON outcomes(semantic_fingerprint)")
         self._conn.execute("CREATE SEQUENCE IF NOT EXISTS rejections_seq")
         self._conn.execute("""
             CREATE TABLE IF NOT EXISTS rejections (
@@ -139,21 +145,10 @@ class DuckDBResearchMemory(ResearchMemory):
         )
 
     def _row_to_outcome(self, row: tuple) -> ResearchOutcome:
-        # Reconstruct ResearchOutcome from stored JSON
-        # This is a simplified reconstruction for the interface
-        from ..contracts.research import ScreeningResult, BacktestResult, OptimizationResult
-        return ResearchOutcome(
-            job_id=row[0],
-            strategy=json.loads(row[2]) if row[2] else None,
-            eligibility=Eligibility(row[3]),
-            screening=json.loads(row[4]) if row[4] else None,
-            backtest=json.loads(row[5]) if row[5] else None,
-            validation=json.loads(row[6]) if row[6] else None,
-            optimization=json.loads(row[7]) if row[7] else None,
-            rank=row[8],
-            compute_seconds=row[9],
-            completed_at=datetime.fromisoformat(row[10]) if isinstance(row[10], str) else row[10],
-        )
+        from pydantic import TypeAdapter
+        if row[-1] is None:
+            raise ValueError("Legacy outcome lacks complete evidence")
+        return TypeAdapter(ResearchOutcome).validate_json(row[-1])
 
     def _row_to_rejection(self, row: tuple) -> RejectionLogEntry:
         return RejectionLogEntry(
@@ -184,7 +179,7 @@ class DuckDBResearchMemory(ResearchMemory):
     def add_fingerprint(self, record: FingerprintRecord) -> None:
         self._conn.execute(
             """
-            INSERT OR REPLACE INTO fingerprints
+            INSERT OR IGNORE INTO fingerprints
             (fingerprint_hash, semantic_fingerprint, strategy_json, first_seen, times_tested, best_result_hash, status)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
@@ -230,56 +225,49 @@ class DuckDBResearchMemory(ResearchMemory):
         dataset/config-aware deduplication.
         """
         result = self._conn.execute(
-            "SELECT 1 FROM fingerprints WHERE semantic_fingerprint = ?", (semantic_fingerprint,)
+            "SELECT 1 FROM outcomes WHERE semantic_fingerprint = ? AND outcome_json IS NOT NULL",
+            (semantic_fingerprint,),
         ).fetchone()
         return result is not None
 
     # Outcome operations
-    def add_outcome(self, outcome: ResearchOutcome) -> None:
+    def add_outcome(self, outcome: ResearchOutcome, semantic_fingerprint: str | None = None) -> None:
         fp_hash = outcome.strategy_fingerprint
-        import json
+        from pydantic import TypeAdapter
         self._conn.execute(
             """
             INSERT OR REPLACE INTO outcomes
             (job_id, fingerprint_hash, strategy_json, eligibility, screening_json, backtest_json,
-             validation_json, optimization_json, rank, compute_seconds, completed_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             validation_json, optimization_json, rank, compute_seconds, completed_at,
+             semantic_fingerprint, outcome_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 outcome.job_id,
                 fp_hash,
-                json.dumps({"fingerprint": fp_hash}),  # strategy reference
+                outcome.strategy.model_dump_json() if outcome.strategy else "{}",
                 outcome.status.value,
-                json.dumps(outcome.screening_result) if outcome.screening_result else None,
-                json.dumps({
-                    "net_profit": str(outcome.backtest_metrics.net_profit) if outcome.backtest_metrics else None,
-                    "max_equity_drawdown": str(outcome.backtest_metrics.max_equity_drawdown) if outcome.backtest_metrics else None,
-                    "profit_factor": str(outcome.backtest_metrics.profit_factor) if outcome.backtest_metrics and outcome.backtest_metrics.profit_factor else None,
-                    "sharpe": str(outcome.backtest_metrics.sharpe) if outcome.backtest_metrics and outcome.backtest_metrics.sharpe else None,
-                    "total_trades": outcome.backtest_metrics.total_trades if outcome.backtest_metrics else None,
-                }) if outcome.backtest_metrics else None,
-                json.dumps({
-                    "passed": outcome.validation.passed,
-                    "rejection_reason": outcome.validation.rejection_reason,
-                }) if outcome.validation else None,
+                None, None, None,
                 None,  # optimization_json
                 0,  # rank
                 outcome.compute_seconds,
                 outcome.completed_at.isoformat(),
+                semantic_fingerprint,
+                TypeAdapter(ResearchOutcome).dump_json(outcome).decode(),
             ),
         )
         self._conn.commit()
 
     def get_outcome(self, job_id: str) -> ResearchOutcome | None:
         row = self._conn.execute(
-            "SELECT job_id, fingerprint_hash, strategy_json, eligibility, screening_json, backtest_json, validation_json, optimization_json, rank, compute_seconds, completed_at FROM outcomes WHERE job_id = ?",
+            "SELECT job_id, fingerprint_hash, strategy_json, eligibility, screening_json, backtest_json, validation_json, optimization_json, rank, compute_seconds, completed_at, outcome_json FROM outcomes WHERE job_id = ?",
             (job_id,),
         ).fetchone()
         return self._row_to_outcome(row) if row else None
 
     def get_outcomes_by_fingerprint(self, fingerprint_hash: str) -> list[ResearchOutcome]:
         rows = self._conn.execute(
-            "SELECT job_id, fingerprint_hash, strategy_json, eligibility, screening_json, backtest_json, validation_json, optimization_json, rank, compute_seconds, completed_at FROM outcomes WHERE fingerprint_hash = ? ORDER BY completed_at DESC",
+            "SELECT job_id, fingerprint_hash, strategy_json, eligibility, screening_json, backtest_json, validation_json, optimization_json, rank, compute_seconds, completed_at, outcome_json FROM outcomes WHERE fingerprint_hash = ? ORDER BY completed_at DESC",
             (fingerprint_hash,),
         ).fetchall()
         return [self._row_to_outcome(r) for r in rows]
@@ -600,12 +588,27 @@ class SQLiteJobQueue(JobQueue):
     def enqueue(self, job: ResearchJob) -> None:
         self._conn.execute(
             """
-            INSERT OR REPLACE INTO job_queue (job_id, job_json, priority, status, created_at, updated_at)
+            INSERT OR IGNORE INTO job_queue (job_id, job_json, priority, status, created_at, updated_at)
             VALUES (?, ?, ?, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
             """,
             (job.job_id, job.model_dump_json(), job.priority),
         )
         self._conn.commit()
+
+    def recover_running(self) -> int:
+        cursor = self._conn.execute(
+            "UPDATE job_queue SET status = 'pending', updated_at = CURRENT_TIMESTAMP WHERE status = 'running'"
+        )
+        self._conn.commit()
+        return cursor.rowcount
+
+    def claim(self, job_id: str) -> bool:
+        cursor = self._conn.execute(
+            "UPDATE job_queue SET status = 'running', updated_at = CURRENT_TIMESTAMP "
+            "WHERE job_id = ? AND status = 'pending'", (job_id,)
+        )
+        self._conn.commit()
+        return cursor.rowcount == 1
 
     def dequeue(self, count: int) -> list[ResearchJob]:
         rows = self._conn.execute(

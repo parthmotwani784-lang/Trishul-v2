@@ -54,6 +54,15 @@ Delivered the owner-authorized offline contracts, clock and persistence ports, v
 
 No runtime storage, risk rules, broker integrations or Phase 3 work were implemented. Phase 2 exit approval and Phase 3 authorization remain pending.
 
+## 2026-12-18 — Night Backtester PR #22 correction
+
+- **Authorization and phase:** Owner requested finalization of the existing Night Backtester draft PR #22 at `cb21e40`, with no merge or next-phase promotion. PR #24 is independent.
+- **Source and contracts:** Frozen V11 research engine and Shared Feature Factory at `16150c3154144ebf5f742bc2393002f19b0be392` were read and reused without edits. The affected contracts are local compute results, durable SQLite jobs, complete DuckDB outcomes, semantic deduplication and morning reports. Synthetic data only.
+- **Changed files:** `src/night_backtester/ports/compute.py`, `engine/v11_adapter.py`, `orchestrator.py`, `ports/persistence_impl.py`, `cli.py`, `tests/test_orchestrator.py`, `.gitignore`, `.github/workflows/night-backtester.yml`, `HANDOFF.md` and this status entry. Generated DuckDB databases and WAL files were removed from Git tracking while local copies were retained.
+- **Local evidence:** The 21 Night Backtester tests passed on Windows with `.venv/Scripts/python.exe -m pytest tests/test_orchestrator.py -q --basetemp .test_run`. The new integration test executes frozen V11 locally, recovers a claimed job after simulated interruption, round trips its complete outcome through DuckDB, verifies the report and tests completed-only deduplication across two dataset manifests. The full repository run passed 117 tests and failed two legacy installed-wheel tests because they seek distribution `trishul-v2` while this branch's pre-existing `pyproject.toml` names `night-backtester`. This is synthetic runtime proof, not historical or production validation.
+- **Limits and open risks:** One synchronous local worker is exercised. Concurrent workers, physical power loss, historical scale and production data are unproven. The branch's Ruff check reports 229 findings across touched files; no lint gate was claimed. The frozen V11 checkout remains a runtime prerequisite. No broker connection, cloud execution, strategy approval or trading was run.
+- **Commit and next gate:** Delivery commit and hosted Windows/Linux CI results are to be recorded after push. PR #22 remains draft for independent review; no merge or phase promotion.
+
 ## Task log template
 - Phase/task ID and authorization:
 - Date / owner / agent:

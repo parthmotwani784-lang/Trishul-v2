@@ -1,0 +1,47 @@
+name: Night Backtester
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  v11-integration:
+    name: V11 local / ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 16150c3154144ebf5f742bc2393002f19b0be392
+          path: trishul_v2_v11
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.14"
+          checksum: ${{ runner.os == 'Windows' && '6590eab7ee7abf178b34ac8213e3b9ecff61c79c04a4f84cc381481cd0269113' || '7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595' }}
+          require-checksums: true
+          enable-cache: false
+      - name: Install pinned test runtime
+        shell: pwsh
+        run: |
+          uv python install 3.14.11
+          uv venv --python 3.14.11 .venv
+          uv pip install --python .venv pydantic==2.14.4 pyarrow==26.0.1 duckdb==2.0.1 tzdata==2026.6 pytest==9.2.0
+      - name: Run V11 integration and regressions
+        shell: pwsh
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          $python = if ($IsWindows) { '.venv/Scripts/python.exe' } else { '.venv/bin/python' }
+          & $python -m pytest tests/test_orchestrator.py -q --basetemp .test_run

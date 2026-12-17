@@ -146,13 +146,15 @@ class BaseComputeProvider(ABC):
 class LocalProvider(BaseComputeProvider):
     """In-process local execution provider (default for VISHNU standalone)."""
 
-    def __init__(self, *, max_concurrent: int = 1, work_dir: Path | None = None):
+    def __init__(self, *, max_concurrent: int = 1, work_dir: Path | None = None, executor=None):
         self._max_concurrent = max_concurrent
         self._work_dir = work_dir or Path.cwd() / ".night_backtester" / "local_jobs"
         self._work_dir.mkdir(parents=True, exist_ok=True)
         self._handles: dict[str, ExecutionHandle] = {}
         self._results: dict[str, JobResults] = {}
         self._running = 0
+        self._executor = executor
+        self._prepared: dict[str, PreparedJob] = {}
 
     @property
     def provider_id(self) -> str:
@@ -190,64 +192,33 @@ class LocalProvider(BaseComputeProvider):
             completed_at=None,
         )
         self._handles[prepared.job_id] = handle
+        self._prepared[prepared.job_id] = prepared
         return handle
 
     def wait(self, handle: ExecutionHandle, *, timeout: float | None = None) -> JobResults:
         if handle.job_id in self._results:
             return self._results[handle.job_id]
 
-        # In a real implementation, this would execute the job
-        # For LocalProvider, we expect the orchestrator to execute stages
-        # and call complete() with results. This is a synchronous stub.
-        from ..contracts.research import ResearchOutcome, Eligibility, BacktestMetrics
-        from decimal import Decimal
-        outcomes = (
-            ResearchOutcome(
-                job_id=handle.job_id,
-                strategy_fingerprint="test_fingerprint",
-                dataset_hash="test_dataset_hash",
-                status=Eligibility.SCREENED,
-                backtest_metrics=BacktestMetrics(
-                    net_profit=Decimal("0"),
-                    max_equity_drawdown=Decimal("0"),
-                    profit_factor=None,
-                    win_rate=None,
-                    expectancy=None,
-                    sharpe=None,
-                    sortino=None,
-                    total_trades=0,
-                    max_consecutive_wins=0,
-                    max_consecutive_losses=0,
-                    recovery_factor=None,
-                    market_exposure=None,
-                ),
-                validation=None,
-                screening_result={},
-                economic_replay=None,
-                compute_seconds=0.0,
-                provider=ComputeProvider.LOCAL,
-                checkpoint_hash=None,
-                completed_at=datetime.now(timezone.utc),
-                reasons=(),
-                resumed=False,
-            ),
-        )
-
-        results = JobResults(
-            job_id=handle.job_id,
-            outcomes=outcomes,
-            checkpoint=None,
-            compute_seconds=0.0,
-            provider_metadata={"provider": "local"},
-            status=ExecutionStatus.COMPLETED,
-        )
+        if self._executor is None:
+            raise RuntimeError("LocalProvider has no V11 executor")
+        try:
+            results = self._executor(self._prepared[handle.job_id], handle)
+        except Exception as exc:
+            self._handles[handle.job_id] = ExecutionHandle(
+                job_id=handle.job_id, provider_id=self.provider_id,
+                external_id=handle.external_id, status=ExecutionStatus.FAILED,
+                started_at=handle.started_at, completed_at=datetime.now(timezone.utc),
+                error=str(exc),
+            )
+            self._running = max(0, self._running - 1)
+            raise
 
         self._results[handle.job_id] = results
         self._handles[handle.job_id] = ExecutionHandle(
             job_id=handle.job_id,
             provider_id=self.provider_id,
             external_id=handle.external_id,
-            status=ExecutionStatus.COMPLETED,
+            status=results.status,
             started_at=handle.started_at,
             completed_at=datetime.now(timezone.utc),
         )

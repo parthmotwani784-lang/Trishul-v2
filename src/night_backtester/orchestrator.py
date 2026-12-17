@@ -99,8 +99,8 @@ class OrchestratorConfig:
     memory_path: Path = Path(".night_backtester/memory.duckdb")
     job_queue_path: Path = Path(".night_backtester/jobs.sqlite")
     report_dir: Path = Path(".night_backtester/reports")
-    use_mock_engines: bool = True
-    use_v11_engine: bool = False  # Use V11 frozen engine instead of mocks
+    use_mock_engines: bool = False
+    use_v11_engine: bool = True  # Use V11 frozen engine instead of mocks
     use_mock_kaggle: bool = False
     rng_seed: int = 42
 
@@ -128,6 +128,10 @@ class NightOrchestrator:
         self.config.report_dir.mkdir(parents=True, exist_ok=True)
 
         # Initialize compute provider FIRST (needed by V11JobExecutor)
+        if config.use_mock_engines and config.use_v11_engine:
+            raise ValueError("Choose V11 or test mock engines")
+        if config.use_mock_kaggle and not config.use_mock_engines:
+            raise ValueError("Mock Kaggle is test-only")
         if config.use_mock_kaggle:
             self.compute: ComputeProviderProtocol = MockKaggleProvider(seed=config.rng_seed)
         else:
@@ -143,9 +147,11 @@ class NightOrchestrator:
                 seed=config.rng_seed,
             )
             self.generator = V11StrategyGenerator(v11_gen_config)
-            self.feature_factory = MockSharedFeatureFactory(seed=config.rng_seed)
-            self.v11_engine = V11ResearchEngine()
-            self.v11_executor = V11JobExecutor(self.compute)
+            self.feature_factory = None  # V11 uses its own Shared Feature Factory
+            self.v11_engine = V11ResearchEngine(config.checkpoint_dir)
+            self.v11_executor = V11JobExecutor(self.compute, config.checkpoint_dir)
+            if isinstance(self.compute, LocalProvider):
+                self.compute._executor = self.v11_executor.execute_job
             # V11 covers screening, backtesting, validation - use mocks only for optimization/ranking
             self.optimization = MockOptimizationEngine(seed=config.rng_seed)
             self.ranking = MockRankingEngine()
@@ -176,8 +182,105 @@ class NightOrchestrator:
         self._outcomes: list[ResearchOutcome] = []
         self._strategy_by_fingerprint: dict[str, ResearchStrategy] = {}
 
+    def _run_v11_cycle(self) -> MorningReport:
+        """Run each generated candidate once through frozen V11 with a durable queue."""
+        from dataclasses import replace
+        from .ports.persistence import FingerprintRecord
+        from .ports.compute import ExecutionStatus
+
+        started = datetime.now(timezone.utc)
+        self.job_queue.recover_running()
+        self._stage_generation()
+        generated = len(self._candidates)
+        outcomes: list[ResearchOutcome] = []
+        duplicates = 0
+        compute_seconds = 0.0
+        for candidate in self._candidates:
+            v11_strategy = self.generator.v11_strategies_by_fingerprint[candidate.fingerprint]
+            semantic = _compute_v11_semantic_fingerprint(
+                v11_strategy, self.config.dataset, engine_version="v11"
+            )
+            config_hash = hashlib.sha256(self.config.dataset.version.encode()).hexdigest()
+            payload = {
+                "strategy": candidate.model_dump(mode="json"),
+                "dataset": self.config.dataset.model_dump(mode="json"),
+                "config": config_hash,
+            }
+            job_id = hashlib.sha256(
+                json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            job = ResearchJob(
+                job_id=job_id, strategy=candidate, dataset=self.config.dataset,
+                config_hash=config_hash,
+            )
+            if self.memory.semantic_fingerprint_exists(semantic):
+                self.job_queue.mark_completed(job_id)
+                duplicates += 1
+                continue
+            self.job_queue.enqueue(job)
+            if not self.job_queue.claim(job_id):
+                raise RuntimeError(f"Unclaimable unfinished V11 job: {job_id}")
+            try:
+                prepared = self.v11_executor.prepare_job(
+                    job, [candidate], self.config.dataset, [v11_strategy]
+                )
+                handle = self.compute.submit(prepared)
+                result = self.compute.wait(handle)
+                if result.status != ExecutionStatus.COMPLETED or len(result.outcomes) != 1:
+                    raise RuntimeError(f"V11 job did not produce one completed outcome: {job_id}")
+                outcome = replace(
+                    result.outcomes[0], compute_seconds=result.compute_seconds,
+                    provider=ComputeProvider.LOCAL,
+                )
+                if outcome.strategy != candidate or outcome.strategy_fingerprint != candidate.fingerprint:
+                    raise RuntimeError("V11 outcome strategy identity mismatch")
+                self.memory.add_fingerprint(FingerprintRecord(
+                    fingerprint_hash=candidate.fingerprint,
+                    semantic_fingerprint=semantic,
+                    strategy_json=candidate.model_dump_json(),
+                    first_seen=datetime.now(timezone.utc),
+                    times_tested=1, best_result_hash=None,
+                    status=outcome.status.value,
+                ))
+                self.memory.add_outcome(outcome, semantic)
+                self.job_queue.mark_completed(job_id)
+                outcomes.append(outcome)
+                compute_seconds += result.compute_seconds
+            except Exception:
+                # A running row is recoverable on the next process start.
+                raise
+
+        best = sorted(
+            (o for o in outcomes if o.status == Eligibility.VALIDATED),
+            key=lambda o: float(o.backtest_metrics.sharpe)
+            if o.backtest_metrics and o.backtest_metrics.sharpe is not None else float("-inf"),
+            reverse=True,
+        )
+        rejections: dict[str, int] = {}
+        for outcome in outcomes:
+            if outcome.status != Eligibility.VALIDATED:
+                for reason in outcome.reasons or (outcome.status.value,):
+                    rejections[reason] = rejections.get(reason, 0) + 1
+        report = MorningReport(
+            report_id=f"report_{self.config.cycle_id}_{uuid.uuid4().hex[:12]}",
+            period_start=started, period_end=datetime.now(timezone.utc),
+            candidates_generated=generated, candidates_tested=len(outcomes),
+            duplicates_avoided=duplicates, best_candidates=tuple(best[:10]),
+            all_outcomes=tuple(outcomes), total_compute_seconds=compute_seconds,
+            stage_durations={"v11_execution": compute_seconds},
+            rejection_summary=rejections, compute_provider=self.compute.provider_id,
+            kaggle_quota_remaining=None, next_cycle_suggested=True,
+        )
+        self.memory.add_morning_report(report)
+        from .reporter import render_morning_report
+        render_morning_report(report, self.config.report_dir)
+        self.memory.close()
+        return report
+
     def run_cycle(self) -> MorningReport:
         """Execute the full 10-stage research cycle."""
+        if self.config.use_v11_engine:
+            return self._run_v11_cycle()
         cycle_start = datetime.now(timezone.utc)
 
         try:
@@ -898,8 +1001,8 @@ def create_orchestrator(
     *,
     cycle_id: str | None = None,
     target_candidates: int = 1000,
-    use_mock_engines: bool = True,
-    use_v11_engine: bool = False,
+    use_mock_engines: bool = False,
+    use_v11_engine: bool = True,
     use_mock_kaggle: bool = False,
     rng_seed: int = 42,
     work_dir: Path | None = None,
