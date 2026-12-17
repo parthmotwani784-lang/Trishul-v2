@@ -1,5 +1,24 @@
 # Project status
 
+## 2026-12-18 — A24 verified feedback reading (incomplete)
+
+Added bounded recovery reading of the existing synthetic feedback journal.
+Each decoded record is rechecked against its account, strategy, sequence,
+protection binding, intent, reconciled receipt and digest; over-limit histories
+and inconsistent records fail closed. An empty journal does not establish a
+flat position. Focused Windows A24, SHIVA, Guardian and import-boundary
+regressions passed 141 tests; Ruff, strict mypy and import boundaries passed.
+
+Runtime recovery is not enabled: V11 requires ordered signal acceptance,
+authorization and submission transitions before fills, but the current
+feedback journal contains only reconciled execution receipts. Safe recovery
+requires durable lifecycle evidence and ordering, not inferred events. SL/TP
+simulation, version-fenced exit ownership, end-to-end coverage and research
+resource isolation also remain unfinished. Preserve the existing dispatch and
+restart holds and all Phase 7.7 production gates. PR #22 is deferred until A24
+is complete as ordered by the owner. Roll back by reverting this task commit;
+hosted CI status is recorded on PR #24.
+
 ## 2026-12-18 — A24 atomic protection and synthetic feedback, in progress
 
 The offline Guardian ledger now supports an atomic protection binding together

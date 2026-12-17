@@ -5,7 +5,9 @@ from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 
-from trishul.a24.feedback_journal import record_feedback
+import pytest
+
+from trishul.a24.feedback_journal import load_feedback, record_feedback
 from trishul.a24.protected_reservation import reserve_protected
 from trishul.contracts.execution import ExecutionReport
 from trishul.contracts.strategy_feedback import StrategyFeedback
@@ -160,3 +162,11 @@ def test_feedback_requires_reconciled_evidence_and_recovers_sequence(tmp_path):
         ).fetchall()
     assert [row[0] for row in rows] == [1, 2]
     assert rows[1][1] == canonical_bytes(update)
+    strategy = protection.signal.strategy.strategy_id
+    assert load_feedback(reopened, protection.account, strategy) == (feedback, update)
+    with pytest.raises(ValueError, match="recovery bound"):
+        load_feedback(reopened, protection.account, strategy, limit=1)
+    with reopened._connect() as connection:
+        connection.execute("UPDATE a24_strategy_feedback SET event='changed' WHERE sequence=2")
+    with pytest.raises(ValueError, match="integrity failure"):
+        load_feedback(reopened, protection.account, strategy)

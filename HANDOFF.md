@@ -1,5 +1,16 @@
 # Phase 7.7 safety remediation handoff
 
+## 2026-12-18 A24 recovery reader
+
+PR #24 `phase-a24-runtime-offline`: added bounded, integrity-checked reading of
+existing fixture feedback. Local focused regressions passed 141 tests; hosted
+CI belongs to the PR head. V11 needs signal acceptance, authorization and
+submission before a fill; the journal records only reconciled receipts, so do
+not infer those transitions or permit restart yet. Finish durable lifecycle
+ordering, SHIVA protective coverage, strategy recovery and original-version
+exit ownership, full end-to-end and research isolation. Entry and restart hold
+remain active. Owner ordered PR #22 after A24 completion; it remains untouched.
+
 ## 2026-12-18 A24 continuation
 
 `phase-a24-runtime-offline` / PR #24: atomic Guardian-ledger protection binding
