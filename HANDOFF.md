@@ -25,3 +25,18 @@
   storage qualification, and the separately gated performance acceptance.
   Controlled capacity and latency targets have not been waived. No merge,
   production promotion or Phase 8 is authorized.
+
+## Phase 8 offline authorization — 2026-12-17
+
+The owner subsequently authorized isolated simulated SHIVA development from
+P7.7 baseline `d0e09a9`. The P7.7 performance, legacy migration and broker
+authentication requirements remain mandatory production acceptance gates.
+The current branch adds a fixture-only execution coordinator, durable claims,
+unknown-acknowledgement holds, account-scoped lifecycle and monotonic timing.
+Focused Guardian, execution safety, SHIVA, policy, multi-account, risk and
+import-boundary regression passed 216 tests.
+See `docs/specifications/PHASE_08_SHIVA_OFFLINE.md` for limitations, source
+provenance and recovery. The fixture does not prove venue authentication,
+physical durability, exactly-once delivery or an atomic Guardian/venue veto.
+PR #18 remains the frozen baseline; PRs #19 and #20 stay frozen. Draft review
+only; no merge, real connection or automatic phase promotion.

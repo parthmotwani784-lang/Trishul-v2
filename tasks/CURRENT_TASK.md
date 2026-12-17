@@ -1,3 +1,16 @@
+# Phase 8 — SHIVA simulated execution foundation
+
+Owner authorized an isolated offline simulated SHIVA foundation based on the
+frozen P7.7 safety baseline `d0e09a95466cca389297d829a3ae05bd07c672e1`.
+Use existing Risk Authority, Guardian and execution contracts; preserve A24 and
+the frozen V11 and dashboard branches. Simulated multi-account lifecycle,
+idempotency, reconciliation, failure recovery and latency instrumentation are
+in scope. No broker connection, real trade, production promotion or merge.
+P7.7 performance, legacy migration and authenticated broker evidence remain
+mandatory production gates. See `docs/specifications/PHASE_08_SHIVA_OFFLINE.md`.
+
+## Historical P7.7 task (retained for evidence)
+
 # P7.7 — Continuous Risk State and Durable Authorization Redesign
 Status: AUTHORIZED — one focused offline phase, milestones A–E; stop for review.
 Owner accepted P7.6 experimental only (PR17 merge 428520c612e3a73bede49d528fcfdc05b27ba525, CI 49157911506, 456 tests each OS). A11 proposed; A12–A23 approved directions in docs/adr/A12-A23-risk-state-redesign.md. Read AGENTS.md and governance, P7.6 spec/results/raw traces and docs/SYSTEM_REQUIREMENTS.md. Branch phase-077-risk-state-redesign from latest main. Verify 456-test baseline. No production promotion, broker access, actual orders, live firm fetch, paid services, historical data changes or P8. Preserve P3-D, 11 firms/43 seed sources, 35 inactive sources, 146 unapproved observations, deferred Scrapling and all prior gates.
