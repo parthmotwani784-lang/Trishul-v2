@@ -68,6 +68,12 @@ def test_binding_is_atomic_replay_checked_and_dispatch_remains_held(tmp_path):
             "SELECT payload FROM a24_protection_bindings WHERE account=? AND intent=?",
             (key, result.intent.intent_id),
         ).fetchone()[0] == canonical_bytes(protection)
+        evidence = connection.execute(
+            "SELECT intent_payload,protection_payload FROM a24_authorization_evidence "
+            "WHERE account=? AND intent=?",
+            (key, result.intent.intent_id),
+        ).fetchone()
+        assert tuple(evidence) == (canonical_bytes(result.intent), canonical_bytes(protection))
     assert reserve_protected(db, admission, protection).status == "replayed"
     changed = protection.model_copy(update={"take": Decimal("103")})
     assert reserve_protected(db, admission, changed).status == "conflict"
@@ -89,6 +95,28 @@ def test_binding_failure_rolls_back_reservation_intent_and_outbox(tmp_path):
     with db._connect() as connection:
         for table in ("reservations", "intents", "outbox", "a24_protection_bindings"):
             assert connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+
+
+def test_authorization_evidence_failure_rolls_back_and_missing_evidence_fails_closed(tmp_path):
+    db, _, admission, protection = setup(tmp_path)
+    with db._connect() as connection:
+        connection.execute("""CREATE TABLE a24_authorization_evidence (
+            account TEXT NOT NULL, intent TEXT NOT NULL, authorized_at TEXT NOT NULL,
+            intent_payload BLOB NOT NULL, protection_payload BLOB NOT NULL,
+            PRIMARY KEY(account,intent)) STRICT""")
+        connection.execute("""CREATE TRIGGER fail_authorization BEFORE INSERT
+            ON a24_authorization_evidence BEGIN SELECT RAISE(ABORT,'fixture'); END""")
+    assert reserve_protected(db, admission, protection).status == "unknown"
+    with db._connect() as connection:
+        for table in ("reservations", "intents", "outbox"):
+            assert connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+        connection.execute("DROP TRIGGER fail_authorization")
+    assert reserve_protected(db, admission, protection).status == "committed"
+    with db._connect() as connection:
+        connection.execute("DELETE FROM a24_authorization_evidence")
+    assert reserve_protected(db, admission, protection).reason == (
+        "existing_intent_has_no_authorization_evidence"
+    )
 
 
 def test_feedback_requires_reconciled_evidence_and_recovers_sequence(tmp_path):

@@ -47,6 +47,12 @@ def reserve_protected(
             payload BLOB NOT NULL, PRIMARY KEY(account,intent),
             FOREIGN KEY(account,intent) REFERENCES intents(account,id)
         ) STRICT""")
+        db.execute("""CREATE TABLE IF NOT EXISTS a24_authorization_evidence (
+            account TEXT NOT NULL, intent TEXT NOT NULL, authorized_at TEXT NOT NULL,
+            intent_payload BLOB NOT NULL, protection_payload BLOB NOT NULL,
+            PRIMARY KEY(account,intent),
+            FOREIGN KEY(account,intent) REFERENCES intents(account,id)
+        ) STRICT""")
         prior = db.execute(
             "SELECT digest,payload FROM a24_protection_bindings WHERE account=? AND intent=?",
             (key, intent_id),
@@ -57,10 +63,22 @@ def reserve_protected(
             request, require_managed=True, admission=admission, prepared=prepared, transaction=db
         )
         if result.status == "replayed":
+            evidence = db.execute(
+                "SELECT intent_payload,protection_payload FROM a24_authorization_evidence "
+                "WHERE account=? AND intent=?",
+                (key, intent_id),
+            ).fetchone()
+            intent = db.execute(
+                "SELECT payload FROM intents WHERE account=? AND id=?", (key, intent_id)
+            ).fetchone()
             return (
                 result
                 if prior is not None
-                else LedgerResult("denied", "existing_intent_has_no_protection")
+                and evidence is not None
+                and intent is not None
+                and evidence[0] == intent[0]
+                and evidence[1] == payload
+                else LedgerResult("denied", "existing_intent_has_no_authorization_evidence")
             )
         if result.status != "committed":
             return result
@@ -83,6 +101,10 @@ def reserve_protected(
             result.intent.expires_at, utc_datetime(guard[0])
         ):
             raise GuardianCommitExpired
+        db.execute(
+            "INSERT INTO a24_authorization_evidence VALUES (?,?,?,?,?)",
+            (key, intent_id, now.isoformat(), canonical_bytes(result.intent), payload),
+        )
         return result
 
     return ledger._write(write)

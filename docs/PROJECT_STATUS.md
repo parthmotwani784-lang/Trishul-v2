@@ -1,5 +1,26 @@
 # Project status
 
+## 2026-12-18 — A24 lifecycle evidence (partial)
+
+On PR #24 at `0182e7a`, protected reservations now atomically persist the
+exact intent, protection and Guardian-clock authorization time in
+`a24_authorization_evidence`. Replay refuses missing or changed evidence.
+Changed files: `src/trishul/a24/protected_reservation.py`,
+`tests/unit/test_a24_protected_reservation.py`, and this status. The commit is
+the commit containing this entry. On Windows with locally available Python
+3.15, `PYTHONPATH=src;research/backtesting python -m pytest -q
+tests/unit/test_a24_protected_reservation.py` passed 4 tests; Ruff check on the
+two Python files passed. The first test attempt exposed two fixture/replay
+issues which were corrected before the passing run. The project-pinned Python
+3.14 and hosted CI were not tested in this task.
+
+This is only ledger evidence, not the requested lifecycle integration: signal
+acceptance, proven submission, V11 feedback application, ordered replay and
+restart validation remain unimplemented. Existing reservations without this
+new evidence fail closed on protected reservation replay. Protected dispatch
+and runtime restart remain disabled. The next gate is completing and testing
+the lifecycle integration, followed by independent review; no phase promotion.
+
 ## 2026-12-18 — A24 verified feedback reading (incomplete)
 
 Added bounded recovery reading of the existing synthetic feedback journal.
