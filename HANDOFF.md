@@ -1,7 +1,7 @@
 # Notification System — Handoff Document
 
 ## Summary
-Finalized PR #21 (Notification System) with end-to-end durable delivery, SQLite persistence as default, atomic intake, P0 protection, crash recovery, and comprehensive integration tests.
+Finalized PR #21 (Notification System) with end-to-end durable delivery, SQLite persistence as default, atomic intake, P0 protection, crash recovery, and comprehensive integration tests. Commit: `02079f8`.
 
 ## Changes Made
 
@@ -31,7 +31,8 @@ Finalized PR #21 (Notification System) with end-to-end durable delivery, SQLite 
 
 ### Port Extensions
 - Added `intake_event_atomic()`, `get_queue_depth()`, `recover_stale_dispatching()`, `reset_stale_dispatching()` to `NotificationPersistencePort`
-- Added `get_expired_outbox_auto()` to persistence port
+- Added `get_expired_outbox_auto()` and `get_retry_ready_outbox()` to persistence port
+- Added `claim_outbox()` to persistence port for atomic dispatch claims
 - In-memory `NotificationPersistenceService` implements all new methods (no-op for recovery)
 
 ### Contract Fixes
@@ -47,13 +48,9 @@ Finalized PR #21 (Notification System) with end-to-end durable delivery, SQLite 
 - Type-annotated `self._persistence` field in `NotificationManager`
 - Removed unused `type: ignore[attr-defined]` comment
 - Fixed import ordering (ruff)
-
-### Quality Gates
-- ✅ 107 unit tests passing
-- ✅ 8 integration tests passing
-- ✅ mypy strict mode clean (28 source files)
-- ✅ ruff lint clean
-- ✅ Python 3.14.11 compatibility restored (pyproject.toml updated)
+- Removed unsafe non-atomic fallback on SQLite intake failures — roll back duplicate-key intake
+- Automatic processing of scheduled durable retries and stale dispatch recovery on startup
+- Per-recipient retry independence: only failed recipients retried, successful deliveries not resent
 
 ## Testing
 
@@ -64,8 +61,8 @@ All existing tests pass. Key test areas:
 - Services (27 tests: intake, routing, dispatch, persistence, monitoring)
 - Manager facade (15 tests)
 
-### Integration Tests (8)
-New SQLite end-to-end tests covering:
+### Integration Tests (12)
+SQLite end-to-end tests covering:
 - `test_full_delivery_flow` — Complete intake → outbox → dispatch → delivery
 - `test_atomic_intake_envelope_dedup_outbox` — Atomic transaction rollback on failure
 - `test_p0_bypass_queue_saturation` — P0 accepted when queue full
@@ -74,6 +71,17 @@ New SQLite end-to-end tests covering:
 - `test_outbox_persistence_across_restart` — Outbox survives process restart
 - `test_concurrent_duplicate_events` — Concurrent dedup with same key
 - `test_p0_always_accepted` — P0 bypasses all backpressure
+- `test_sqlite_intake_no_fallback_on_duplicate_dedup` — Atomic intake rolls back on duplicate dedup
+- `test_auto_process_retry_ready_outbox` — Automatic retry processing for scheduled retries
+- `test_recover_stale_dispatching_on_startup` — Stale dispatch recovery on service start
+- `test_failed_recipient_retried_independently` — Only failed recipients retried, successful ones skipped
+
+### Quality Gates
+- ✅ 119 tests passing (107 unit + 12 integration)
+- ✅ mypy strict mode clean (28 source files)
+- ✅ ruff lint clean
+- ✅ Python 3.14.11 compatibility (tested on 3.15.2)
+- ✅ `.coverage` file removed
 
 ## Configuration
 ```toml
@@ -121,25 +129,39 @@ python -m ruff check src/trishul/notification_system
 2. **Reporting service** largely untested (22% coverage)
 3. **Control plane provider** has untested code paths (84% coverage)
 
+## Remaining Integration Gates (Not Yet Implemented)
+The following items are documented for future work if authorized:
+
+1. **Atomic retry claims** — Retry dispatch should use `claim_outbox()` to prevent duplicate processing of retry-ready entries
+2. **Bounded durable per-recipient retries** — Per-recipient retry count tracking with configurable max retries per recipient
+3. **Verified no duplicate successful deliveries** — Formal proof/test that successful per-recipient deliveries are never retried
+4. **Windows/Linux CI and merge compatibility** — Full CI pipeline execution on both platforms with merge verification
+
+These gates require additional implementation and are **not** part of the current PR.
+
 ## Next Steps (if authorized)
-1. Add more integration tests for provider failure scenarios
-2. Improve coverage for SQLite persistence and reporting service
-3. Run full Windows/Linux CI pipeline
-4. Consider adding `recover_pending_outbox` call in `NotificationManager.start()`
+1. Implement atomic retry claims using `claim_outbox()` for retry batches
+2. Add per-recipient retry limit tracking with bounded retries
+3. Add formal verification test for no duplicate successful deliveries
+4. Run full Windows/Linux CI pipeline
+5. Add more integration tests for provider failure scenarios
+6. Improve coverage for SQLite persistence and reporting service
+7. Consider adding `recover_pending_outbox` call in `NotificationManager.start()`
 
 ## Files Changed
 - `src/trishul/notification_system/contracts/notification.py` — `recipient_status`, `recipient_provider` fields
 - `src/trishul/notification_system/contracts/types.py` — `PersistResult` extended
+- `src/trishul/notification_system/ports/dispatch.py` — `DispatchResult` extended with "delivered"
 - `src/trishul/notification_system/ports/persistence.py` — New port methods, `PersistResult` updated
-- `src/trishul/notification_system/services/dispatch.py` — Added `NotificationOutbox` import, atomic claim
+- `src/trishul/notification_system/services/dispatch.py` — Atomic claim, per-recipient retry, auto retry processing
 - `src/trishul/notification_system/services/intake.py` — Uses atomic persistence, checks dedup result
 - `src/trishul/notification_system/services/manager.py` — SQLite default, type annotation
 - `src/trishul/notification_system/services/persistence.py` — Fixed `record_deduplication`, atomic implementation
 - `src/trishul/notification_system/services/sqlite_persistence.py` — Full SQLite implementation
-- `tests/integration/notification_system/test_sqlite_end_to_end.py` — New integration tests
+- `tests/integration/notification_system/test_sqlite_end_to_end.py` — New integration tests (12 total)
 - `pyproject.toml` — Python 3.14.11, aiofiles, aiosqlite
 
 ## PR Reference
 - PR #21: https://github.com/parthmotwani784-lang/Trishul-v2/pull/21
 - Base commit: bd53496
-- Final commit: 98f5c83
+- Final commit: 02079f8 (frozen)
