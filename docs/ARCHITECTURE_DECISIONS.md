@@ -14,6 +14,7 @@ Confirmed by prior owner direction: separate new V2 repository; preserve Trishul
 | A08 | Immutable approved rules/artifacts and revocation | Signing/activation/rollback and retention approval |
 | A09 | Bounded hot path, isolated cold path, measured SLOs | Reproducible baseline and owner-approved budgets |
 | A10 | Brahma disabled for execution until calibrated | Labels, quality, freshness, retraining and decision policy |
+| A24 | Brahma coordinates market data and rules; a dedicated runtime evaluates approved strategies using shared causal features | Supersedes A10's Brahma predictor allocation; authenticated feeds, reviewed contract migration, production isolation and existing safety gates remain open |
 
 Source: docs/migration/10_open_architecture_decisions.md. Additional proposed decisions: Python/Pydantic/FastAPI, Parquet/DuckDB, initial package layout, exact ten-gate taxonomy, roadmap phase ordering. Ratify or revise before dependent work. No unapproved ADR may silently become production policy.
 

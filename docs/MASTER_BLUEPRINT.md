@@ -11,7 +11,9 @@ Build a modular autonomous quantitative research and controlled multi-account tr
 | Control Plane | Configuration, approvals, dashboard, orchestration, emergency controls; never bypass risk |
 | Data Factory | Versioned ticks/bars, instrument metadata, sessions, calendars, costs, quality and provenance |
 | Vishnu / Research Factory | Typed hypotheses, strategy generation, screening and candidate signals |
-| Brahma | Independent prediction/regime evidence, calibration, freshness; no unvalidated execution influence |
+| Brahma | Market-data coordination, sequencing, normalization, freshness and account-rule information; no independent prediction or execution authority (A24) |
+| Live Strategy Runtime | Evaluate independently approved immutable strategies against causal shared features; emit typed signals, with positions updated only from reconciled execution evidence (A24) |
+| Shared Feature Factory | Shared causal features for offline historical research and the Live Strategy Runtime, with bounded state and explicit warm-up |
 | Validation Factory | Chronological validation, engine parity, realistic costs, rule simulation and forward evidence |
 | Strategy Registry | Immutable strategy revisions, artifacts, evidence, approvals, revocation |
 | Decision Engine | Approved strategy-specific signal/prediction policy; reject stale or unsupported inputs |
@@ -51,6 +53,10 @@ docs/{migration,adr,specifications,runbooks}/
 scripts/
 ```
 Create only directories needed by the authorized phase. Dependencies point toward contracts/domain; adapters implement ports, research cannot invoke broker execution directly. No circular imports or shared mutable global account state.
+
+The owner-approved A24 direction adds a shared feature factory and dedicated
+live strategy runtime. This working-branch amendment is pending review and does
+not grant broker connectivity, production deployment or relief from P7.7 gates.
 
 ## Evidence baseline
 Codex static audit: 677 Trishul and 693 ROLEX tracked files; 14 verified and two partially verified findings reported, not independently reproduced. Source: docs/migration/00_audit_summary.md, 10_open_architecture_decisions.md, 11_phase_zero_recommendations.md. No runtime latency or broker safety proof yet. Audit reports remain intact.

@@ -1,3 +1,12 @@
+# A24 offline integration — incomplete, awaiting contract decision
+
+Owner authorized an isolated synthetic A24 integration, reusing frozen V11 and
+SHIVA and preserving all Phase 7.7 gates. Protective proposals cannot be mapped
+losslessly to the existing execution contracts; strategy feedback and exit
+ownership cannot yet be recovered durably. Entries and recovered runtime fail
+closed. See `docs/adr/A24-protective-feedback-contract-proposal.md`. Do not
+promote, connect a broker, merge, or advance phases. The historical task follows.
+
 # Phase 8 — SHIVA simulated execution foundation
 
 Owner authorized an isolated offline simulated SHIVA foundation based on the

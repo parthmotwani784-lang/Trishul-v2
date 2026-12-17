@@ -1,0 +1,67 @@
+from datetime import datetime
+from decimal import Decimal
+from fractions import Fraction
+from typing import Any, Literal
+
+from research_factory import Bar
+from shared_features import SharedFeatureFactory
+from strategy_v5 import Approval
+
+class ComposedStrategy:
+    name: str
+    version: int
+    instrument: str
+    timeframe: str
+    identity: str
+    configuration_digest: str
+    components: tuple[Any, ...]
+
+class BarEvent:
+    def __init__(
+        self, sequence: int, instrument: str, timeframe: str, bar: Bar, complete: bool = ...
+    ) -> None: ...
+
+class AccountSignal:
+    id: str
+    strategy_id: str
+    version: int
+    account: str
+    instrument: str
+    action: Literal["buy", "sell", "close"]
+    source_sequence: int
+    available_at: datetime
+    expires_at: datetime
+    quantity_proposal: Fraction
+    reference_price: Decimal
+    stop: Decimal | None
+    take: Decimal | None
+    feature_digest: str
+
+class ExecutionFeedback:
+    def __init__(
+        self,
+        event_id: str,
+        sequence: int,
+        kind: str,
+        account: str,
+        strategy_id: str,
+        signal_id: str | None,
+        intent_id: str | None = ...,
+        cumulative_fill: Fraction = ...,
+        position_after: Fraction | None = ...,
+        authorized_quantity: Fraction | None = ...,
+        order_expires_at: datetime | None = ...,
+    ) -> None: ...
+
+class Runtime:
+    feature_factory: SharedFeatureFactory
+    states: dict[tuple[str, str], Any]
+    def __init__(
+        self,
+        strategies: tuple[ComposedStrategy, ...],
+        approvals: tuple[Approval, ...],
+        accounts: tuple[str, ...],
+        **kwargs: Any,
+    ) -> None: ...
+    def on_market(self, event: BarEvent, *, now: datetime) -> tuple[AccountSignal, ...]: ...
+    def on_feedback(self, feedback: ExecutionFeedback, *, at: datetime | None = ...) -> None: ...

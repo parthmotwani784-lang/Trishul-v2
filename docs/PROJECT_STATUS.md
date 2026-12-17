@@ -1,5 +1,28 @@
 # Project status
 
+## 2026-12-17 — A24 offline integration (draft, not accepted)
+
+The owner authorized synthetic A24 integration in an isolated worktree based on
+SHIVA PR #23 at `9cef4ff`; V11 PR #19 and Dashboard PR #20 remain frozen. The
+working branch incorporates exact V11 feature and strategy sources and adds
+bounded market coordination, a feature journal/cache, a synthetic strategy
+registry, runtime and decision adapter. Feature history is replayed; runtime
+restart is deliberately refused until durable strategy feedback is available.
+Entries containing V11 protective proposals are refused before risk or broker
+effects because current execution contracts cannot carry them. Exit ownership,
+reconciled strategy feedback and end-to-end execution are not demonstrated.
+See `adr/A24-protective-feedback-contract-proposal.md` for the proposed decision.
+
+Nonblocking cached reads do not prove operating-system resource isolation;
+SQLite and CPU contention, authenticated approvals, real feed sequencing,
+durable protective coverage, all P7.7 safety/performance gates, and hosted CI
+remain open. No production deployment, broker connection, real order, merge or
+phase promotion is authorized. Local Windows checks: 556 tests passed, followed
+by 39 import-boundary tests after adding six boundary cases; Ruff lint and
+formatting, strict mypy and import boundaries passed; a wheel build succeeded.
+Hosted results are recorded in the draft PR when available.
+Rollback is to the unchanged SHIVA base; do not remove its risk or Guardian gates.
+
 Updated 2026-12-12. Phases 0–5 accepted (Phase 5 offline prototype); Phase 6 authorized. Historical data acquisition remains separately gated.
 
 | Item | Status |
