@@ -59,10 +59,13 @@ class Shiva:
             table = db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='a24_protection_bindings'"
             ).fetchone()
-            if table and db.execute(
-                "SELECT 1 FROM a24_protection_bindings WHERE account=? AND intent=?",
-                (key, intent_id),
-            ).fetchone():
+            if (
+                table
+                and db.execute(
+                    "SELECT 1 FROM a24_protection_bindings WHERE account=? AND intent=?",
+                    (key, intent_id),
+                ).fetchone()
+            ):
                 return LedgerResult("denied", "protected_simulation_not_ready")
             existing = db.execute(
                 "SELECT state FROM shiva_simulated_claims WHERE account=? AND intent=?",
