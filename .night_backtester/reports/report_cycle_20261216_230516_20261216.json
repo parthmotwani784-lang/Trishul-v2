@@ -1,0 +1,1151 @@
+{
+  "report_id": "report_cycle_20261216_230516_20261216",
+  "generated_at": "2026-12-16T23:05:16.757425Z",
+  "period_start": "2026-12-16T23:05:16.306754Z",
+  "period_end": "2026-12-16T23:05:16.757427Z",
+  "candidates_generated": 10,
+  "candidates_tested": 10,
+  "duplicates_avoided": 0,
+  "best_candidates": [
+    {
+      "job_id": "cycle_20261216_230516:989791af720eddfb",
+      "strategy_fingerprint": "989791af720eddfb1b5dae1d22cd8beb57872e3a40f136d3c907e12cd6539181",
+      "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+      "status": "validated",
+      "strategy": {
+        "name": "mock_strat_42_7",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "rsi",
+            "period=14"
+          ],
+          [
+            "sma",
+            "period=14,fast=12,slow=26"
+          ]
+        ],
+        "indicators": [
+          "rsi",
+          "sma"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=36.4,take=61.3,qty=0.16",
+        "lineage": "mock:EURUSD",
+        "generator": "rule",
+        "required_features": [
+          "rsi:14",
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": {
+        "net_profit": "1254.48",
+        "max_equity_drawdown": "197.79",
+        "profit_factor": "2.42",
+        "win_rate": null,
+        "expectancy": null,
+        "sharpe": null,
+        "sortino": null,
+        "total_trades": 10,
+        "max_consecutive_wins": 0,
+        "max_consecutive_losses": 0,
+        "recovery_factor": null,
+        "market_exposure": null
+      },
+      "validation": {
+        "strategy_fingerprint": "989791af720eddfb1b5dae1d22cd8beb57872e3a40f136d3c907e12cd6539181",
+        "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+        "stages": [
+          {
+            "stage": 1,
+            "name": "walk_forward",
+            "passed": true,
+            "details": {
+              "folds": [
+                {
+                  "fold": 0,
+                  "train_net": "291.25",
+                  "test_net": "261.5",
+                  "max_drawdown": "13.39",
+                  "trades": 15
+                },
+                {
+                  "fold": 1,
+                  "train_net": "197.14",
+                  "test_net": "-129.54",
+                  "max_drawdown": "129.19",
+                  "trades": 17
+                },
+                {
+                  "fold": 2,
+                  "train_net": "114.09",
+                  "test_net": "-153.5",
+                  "max_drawdown": "35.66",
+                  "trades": 4
+                },
+                {
+                  "fold": 3,
+                  "train_net": "81.46",
+                  "test_net": "-180.92",
+                  "max_drawdown": "3.25",
+                  "trades": 18
+                },
+                {
+                  "fold": 4,
+                  "train_net": "-162.37",
+                  "test_net": "-188.58",
+                  "max_drawdown": "8.35",
+                  "trades": 11
+                },
+                {
+                  "fold": 5,
+                  "train_net": "-163.15",
+                  "test_net": "248.57",
+                  "max_drawdown": "77.2",
+                  "trades": 14
+                },
+                {
+                  "fold": 6,
+                  "train_net": "-48.34",
+                  "test_net": "-174.35",
+                  "max_drawdown": "52.85",
+                  "trades": 14
+                },
+                {
+                  "fold": 7,
+                  "train_net": "126.37",
+                  "test_net": "-72.57",
+                  "max_drawdown": "56.48",
+                  "trades": 13
+                }
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571377Z"
+          },
+          {
+            "stage": 2,
+            "name": "monte_carlo",
+            "passed": true,
+            "details": {
+              "samples": [
+                "115.65",
+                "46.02",
+                "-409.27",
+                "-909.96",
+                "794.67",
+                "549.71",
+                "107.95",
+                "-636.09",
+                "-793.69",
+                "96.31",
+                "-496.58",
+                "-966.52",
+                "-341.16",
+                "436.13",
+                "-993.85",
+                "267.65"
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571377Z"
+          },
+          {
+            "stage": 3,
+            "name": "sensitivity",
+            "passed": true,
+            "details": {
+              "variants": [
+                {
+                  "param": "stop",
+                  "value": "12",
+                  "net": "101.65"
+                },
+                {
+                  "param": "stop",
+                  "value": "41",
+                  "net": "-187.55"
+                },
+                {
+                  "param": "stop",
+                  "value": "49",
+                  "net": "334.5"
+                },
+                {
+                  "param": "stop",
+                  "value": "27",
+                  "net": "164.56"
+                }
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571377Z"
+          },
+          {
+            "stage": 4,
+            "name": "execution_stress",
+            "passed": true,
+            "details": {
+              "stresses": [
+                {
+                  "spread_mult": 1.0,
+                  "net": "1254.48"
+                },
+                {
+                  "spread_mult": 2.0,
+                  "net": "992.18"
+                },
+                {
+                  "spread_mult": 3.0,
+                  "net": "-81.28"
+                }
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571377Z"
+          }
+        ],
+        "started_at": "2026-12-16T23:05:16.571377Z",
+        "completed_at": "2026-12-16T23:05:16.571377Z",
+        "rejected_at_stage": null,
+        "rejection_reason": null
+      },
+      "screening_result": {
+        "candidate_id": "989791af720eddfb1b5dae1d22cd8beb57872e3a40f136d3c907e12cd6539181",
+        "fingerprint": "989791af720eddfb1b5dae1d22cd8beb57872e3a40f136d3c907e12cd6539181",
+        "status": "screened",
+        "matched_bars": 89,
+        "reasons": [],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 1.5706686568780963,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-16T23:05:16.571496Z",
+      "reasons": [],
+      "resumed": false
+    }
+  ],
+  "all_outcomes": [
+    {
+      "job_id": "cycle_20261216_230516:989791af720eddfb",
+      "strategy_fingerprint": "989791af720eddfb1b5dae1d22cd8beb57872e3a40f136d3c907e12cd6539181",
+      "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+      "status": "validated",
+      "strategy": {
+        "name": "mock_strat_42_7",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "rsi",
+            "period=14"
+          ],
+          [
+            "sma",
+            "period=14,fast=12,slow=26"
+          ]
+        ],
+        "indicators": [
+          "rsi",
+          "sma"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=36.4,take=61.3,qty=0.16",
+        "lineage": "mock:EURUSD",
+        "generator": "rule",
+        "required_features": [
+          "rsi:14",
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": {
+        "net_profit": "1254.48",
+        "max_equity_drawdown": "197.79",
+        "profit_factor": "2.42",
+        "win_rate": null,
+        "expectancy": null,
+        "sharpe": null,
+        "sortino": null,
+        "total_trades": 10,
+        "max_consecutive_wins": 0,
+        "max_consecutive_losses": 0,
+        "recovery_factor": null,
+        "market_exposure": null
+      },
+      "validation": {
+        "strategy_fingerprint": "989791af720eddfb1b5dae1d22cd8beb57872e3a40f136d3c907e12cd6539181",
+        "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+        "stages": [
+          {
+            "stage": 1,
+            "name": "walk_forward",
+            "passed": true,
+            "details": {
+              "folds": [
+                {
+                  "fold": 0,
+                  "train_net": "291.25",
+                  "test_net": "261.5",
+                  "max_drawdown": "13.39",
+                  "trades": 15
+                },
+                {
+                  "fold": 1,
+                  "train_net": "197.14",
+                  "test_net": "-129.54",
+                  "max_drawdown": "129.19",
+                  "trades": 17
+                },
+                {
+                  "fold": 2,
+                  "train_net": "114.09",
+                  "test_net": "-153.5",
+                  "max_drawdown": "35.66",
+                  "trades": 4
+                },
+                {
+                  "fold": 3,
+                  "train_net": "81.46",
+                  "test_net": "-180.92",
+                  "max_drawdown": "3.25",
+                  "trades": 18
+                },
+                {
+                  "fold": 4,
+                  "train_net": "-162.37",
+                  "test_net": "-188.58",
+                  "max_drawdown": "8.35",
+                  "trades": 11
+                },
+                {
+                  "fold": 5,
+                  "train_net": "-163.15",
+                  "test_net": "248.57",
+                  "max_drawdown": "77.2",
+                  "trades": 14
+                },
+                {
+                  "fold": 6,
+                  "train_net": "-48.34",
+                  "test_net": "-174.35",
+                  "max_drawdown": "52.85",
+                  "trades": 14
+                },
+                {
+                  "fold": 7,
+                  "train_net": "126.37",
+                  "test_net": "-72.57",
+                  "max_drawdown": "56.48",
+                  "trades": 13
+                }
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571377Z"
+          },
+          {
+            "stage": 2,
+            "name": "monte_carlo",
+            "passed": true,
+            "details": {
+              "samples": [
+                "115.65",
+                "46.02",
+                "-409.27",
+                "-909.96",
+                "794.67",
+                "549.71",
+                "107.95",
+                "-636.09",
+                "-793.69",
+                "96.31",
+                "-496.58",
+                "-966.52",
+                "-341.16",
+                "436.13",
+                "-993.85",
+                "267.65"
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571377Z"
+          },
+          {
+            "stage": 3,
+            "name": "sensitivity",
+            "passed": true,
+            "details": {
+              "variants": [
+                {
+                  "param": "stop",
+                  "value": "12",
+                  "net": "101.65"
+                },
+                {
+                  "param": "stop",
+                  "value": "41",
+                  "net": "-187.55"
+                },
+                {
+                  "param": "stop",
+                  "value": "49",
+                  "net": "334.5"
+                },
+                {
+                  "param": "stop",
+                  "value": "27",
+                  "net": "164.56"
+                }
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571377Z"
+          },
+          {
+            "stage": 4,
+            "name": "execution_stress",
+            "passed": true,
+            "details": {
+              "stresses": [
+                {
+                  "spread_mult": 1.0,
+                  "net": "1254.48"
+                },
+                {
+                  "spread_mult": 2.0,
+                  "net": "992.18"
+                },
+                {
+                  "spread_mult": 3.0,
+                  "net": "-81.28"
+                }
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571377Z"
+          }
+        ],
+        "started_at": "2026-12-16T23:05:16.571377Z",
+        "completed_at": "2026-12-16T23:05:16.571377Z",
+        "rejected_at_stage": null,
+        "rejection_reason": null
+      },
+      "screening_result": {
+        "candidate_id": "989791af720eddfb1b5dae1d22cd8beb57872e3a40f136d3c907e12cd6539181",
+        "fingerprint": "989791af720eddfb1b5dae1d22cd8beb57872e3a40f136d3c907e12cd6539181",
+        "status": "screened",
+        "matched_bars": 89,
+        "reasons": [],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 1.5706686568780963,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-16T23:05:16.571496Z",
+      "reasons": [],
+      "resumed": false
+    },
+    {
+      "job_id": "cycle_20261216_230516:447e46f6614ac52d",
+      "strategy_fingerprint": "447e46f6614ac52dc193cba1335698f1cb6efffc88731d35ceb719c9bb89aa87",
+      "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+      "status": "rejected",
+      "strategy": {
+        "name": "mock_strat_42_0",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "rsi",
+            "period=14"
+          ],
+          [
+            "sma",
+            "period=14,fast=12,slow=26"
+          ]
+        ],
+        "indicators": [
+          "rsi",
+          "sma"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=33.8,take=40.3,qty=0.28",
+        "lineage": "mock:EURUSD",
+        "generator": "rule",
+        "required_features": [
+          "rsi:14",
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": null,
+      "validation": null,
+      "screening_result": {
+        "candidate_id": "447e46f6614ac52dc193cba1335698f1cb6efffc88731d35ceb719c9bb89aa87",
+        "fingerprint": "447e46f6614ac52dc193cba1335698f1cb6efffc88731d35ceb719c9bb89aa87",
+        "status": "rejected",
+        "matched_bars": null,
+        "reasons": [
+          "no_entry_predicate"
+        ],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 0.0,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-16T23:05:16.446365Z",
+      "reasons": [
+        "no_entry_predicate"
+      ],
+      "resumed": false
+    },
+    {
+      "job_id": "cycle_20261216_230516:df0d8bca77345e18",
+      "strategy_fingerprint": "df0d8bca77345e18b01e0065f8aea5da15038db01d32997e6f97790ac1c2e39b",
+      "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+      "status": "rejected",
+      "strategy": {
+        "name": "mock_strat_42_1",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "rsi",
+            "period=14"
+          ],
+          [
+            "sma",
+            "period=14,fast=12,slow=26"
+          ]
+        ],
+        "indicators": [
+          "rsi",
+          "sma"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=15.0,take=78.9,qty=0.68",
+        "lineage": "mock:EURUSD",
+        "generator": "rule",
+        "required_features": [
+          "rsi:14",
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": null,
+      "validation": null,
+      "screening_result": {
+        "candidate_id": "df0d8bca77345e18b01e0065f8aea5da15038db01d32997e6f97790ac1c2e39b",
+        "fingerprint": "df0d8bca77345e18b01e0065f8aea5da15038db01d32997e6f97790ac1c2e39b",
+        "status": "rejected",
+        "matched_bars": null,
+        "reasons": [
+          "no_entry_predicate"
+        ],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 0.0,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-16T23:05:16.463507Z",
+      "reasons": [
+        "no_entry_predicate"
+      ],
+      "resumed": false
+    },
+    {
+      "job_id": "cycle_20261216_230516:d62ddc3d513ee76b",
+      "strategy_fingerprint": "d62ddc3d513ee76b406fc1360fcbe69e07d50d3a94fa7234fdf493072ef86c6c",
+      "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+      "status": "rejected",
+      "strategy": {
+        "name": "mock_strat_42_2",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "rsi",
+            "period=14"
+          ],
+          [
+            "sma",
+            "period=14,fast=12,slow=26"
+          ]
+        ],
+        "indicators": [
+          "rsi",
+          "sma"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=45.1,take=54.4,qty=0.43",
+        "lineage": "mock:EURUSD",
+        "generator": "rule",
+        "required_features": [
+          "rsi:14",
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": null,
+      "validation": null,
+      "screening_result": {
+        "candidate_id": "d62ddc3d513ee76b406fc1360fcbe69e07d50d3a94fa7234fdf493072ef86c6c",
+        "fingerprint": "d62ddc3d513ee76b406fc1360fcbe69e07d50d3a94fa7234fdf493072ef86c6c",
+        "status": "rejected",
+        "matched_bars": null,
+        "reasons": [
+          "no_entry_predicate"
+        ],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 0.0,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-16T23:05:16.478596Z",
+      "reasons": [
+        "no_entry_predicate"
+      ],
+      "resumed": false
+    },
+    {
+      "job_id": "cycle_20261216_230516:32b70a54edcbf3e2",
+      "strategy_fingerprint": "32b70a54edcbf3e21900715e4e58a79e722ab6f1da97a7c5ebc0b7b4100b9a34",
+      "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+      "status": "rejected",
+      "strategy": {
+        "name": "mock_strat_42_3",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "rsi",
+            "period=14"
+          ],
+          [
+            "sma",
+            "period=14,fast=12,slow=26"
+          ]
+        ],
+        "indicators": [
+          "rsi",
+          "sma"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=6.3,take=30.7,qty=0.51",
+        "lineage": "mock:EURUSD",
+        "generator": "rule",
+        "required_features": [
+          "rsi:14",
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": {
+        "net_profit": "1726.69",
+        "max_equity_drawdown": "282.23",
+        "profit_factor": "1.8",
+        "win_rate": null,
+        "expectancy": null,
+        "sharpe": null,
+        "sortino": null,
+        "total_trades": 8,
+        "max_consecutive_wins": 0,
+        "max_consecutive_losses": 0,
+        "recovery_factor": null,
+        "market_exposure": null
+      },
+      "validation": null,
+      "screening_result": {
+        "candidate_id": "32b70a54edcbf3e21900715e4e58a79e722ab6f1da97a7c5ebc0b7b4100b9a34",
+        "fingerprint": "32b70a54edcbf3e21900715e4e58a79e722ab6f1da97a7c5ebc0b7b4100b9a34",
+        "status": "screened",
+        "matched_bars": 13,
+        "reasons": [],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 1.0801196903743147,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-16T23:05:16.566142Z",
+      "reasons": [],
+      "resumed": false
+    },
+    {
+      "job_id": "cycle_20261216_230516:b6ec5534ebf7eb3f",
+      "strategy_fingerprint": "b6ec5534ebf7eb3fd551825ab8c932347db02c382351b7bbe7530312acdda00f",
+      "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+      "status": "rejected",
+      "strategy": {
+        "name": "mock_strat_42_4",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "rsi",
+            "period=14"
+          ],
+          [
+            "sma",
+            "period=14,fast=12,slow=26"
+          ]
+        ],
+        "indicators": [
+          "rsi",
+          "sma"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=6.2,take=28.9,qty=0.65",
+        "lineage": "mock:EURUSD",
+        "generator": "rule",
+        "required_features": [
+          "rsi:14",
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": null,
+      "validation": null,
+      "screening_result": {
+        "candidate_id": "b6ec5534ebf7eb3fd551825ab8c932347db02c382351b7bbe7530312acdda00f",
+        "fingerprint": "b6ec5534ebf7eb3fd551825ab8c932347db02c382351b7bbe7530312acdda00f",
+        "status": "rejected",
+        "matched_bars": null,
+        "reasons": [
+          "no_entry_predicate"
+        ],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 0.0,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-16T23:05:16.505964Z",
+      "reasons": [
+        "no_entry_predicate"
+      ],
+      "resumed": false
+    },
+    {
+      "job_id": "cycle_20261216_230516:de564f87060be64b",
+      "strategy_fingerprint": "de564f87060be64b53840242fa3d42cdb323451ca5c1a3d528d67b512c6b5998",
+      "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+      "status": "rejected",
+      "strategy": {
+        "name": "mock_strat_42_5",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "rsi",
+            "period=14"
+          ],
+          [
+            "sma",
+            "period=14,fast=12,slow=26"
+          ]
+        ],
+        "indicators": [
+          "rsi",
+          "sma"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=29.5,take=48.9,qty=0.59",
+        "lineage": "mock:EURUSD",
+        "generator": "rule",
+        "required_features": [
+          "rsi:14",
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": null,
+      "validation": null,
+      "screening_result": {
+        "candidate_id": "de564f87060be64b53840242fa3d42cdb323451ca5c1a3d528d67b512c6b5998",
+        "fingerprint": "de564f87060be64b53840242fa3d42cdb323451ca5c1a3d528d67b512c6b5998",
+        "status": "rejected",
+        "matched_bars": null,
+        "reasons": [
+          "no_entry_predicate"
+        ],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 0.0,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-16T23:05:16.519714Z",
+      "reasons": [
+        "no_entry_predicate"
+      ],
+      "resumed": false
+    },
+    {
+      "job_id": "cycle_20261216_230516:899a87bc44de2b9c",
+      "strategy_fingerprint": "899a87bc44de2b9ca07d0697433914b133749d0543b1f840a79902036ebe35bf",
+      "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+      "status": "rejected",
+      "strategy": {
+        "name": "mock_strat_42_6",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "rsi",
+            "period=14"
+          ],
+          [
+            "sma",
+            "period=14,fast=12,slow=26"
+          ]
+        ],
+        "indicators": [
+          "rsi",
+          "sma"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=41.4,take=46.7,qty=0.81",
+        "lineage": "mock:EURUSD",
+        "generator": "rule",
+        "required_features": [
+          "rsi:14",
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": null,
+      "validation": null,
+      "screening_result": {
+        "candidate_id": "899a87bc44de2b9ca07d0697433914b133749d0543b1f840a79902036ebe35bf",
+        "fingerprint": "899a87bc44de2b9ca07d0697433914b133749d0543b1f840a79902036ebe35bf",
+        "status": "rejected",
+        "matched_bars": null,
+        "reasons": [
+          "no_entry_predicate"
+        ],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 0.0,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-16T23:05:16.534162Z",
+      "reasons": [
+        "no_entry_predicate"
+      ],
+      "resumed": false
+    },
+    {
+      "job_id": "cycle_20261216_230516:b9ae70533dac7b5e",
+      "strategy_fingerprint": "b9ae70533dac7b5ec99061ebc20d4e7f8f0fb1de805bea1e4d1db00c86a94a23",
+      "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+      "status": "rejected",
+      "strategy": {
+        "name": "mock_strat_42_8",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "rsi",
+            "period=14"
+          ],
+          [
+            "sma",
+            "period=14,fast=12,slow=26"
+          ]
+        ],
+        "indicators": [
+          "rsi",
+          "sma"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=48.1,take=68.9,qty=0.1",
+        "lineage": "mock:EURUSD",
+        "generator": "rule",
+        "required_features": [
+          "rsi:14",
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": {
+        "net_profit": "-42.11",
+        "max_equity_drawdown": "297.31",
+        "profit_factor": "1.21",
+        "win_rate": null,
+        "expectancy": null,
+        "sharpe": null,
+        "sortino": null,
+        "total_trades": 10,
+        "max_consecutive_wins": 0,
+        "max_consecutive_losses": 0,
+        "recovery_factor": null,
+        "market_exposure": null
+      },
+      "validation": null,
+      "screening_result": {
+        "candidate_id": "b9ae70533dac7b5ec99061ebc20d4e7f8f0fb1de805bea1e4d1db00c86a94a23",
+        "fingerprint": "b9ae70533dac7b5ec99061ebc20d4e7f8f0fb1de805bea1e4d1db00c86a94a23",
+        "status": "screened",
+        "matched_bars": 23,
+        "reasons": [],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 0.48353040263179137,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-16T23:05:16.566800Z",
+      "reasons": [],
+      "resumed": false
+    },
+    {
+      "job_id": "cycle_20261216_230516:516381767670db7e",
+      "strategy_fingerprint": "516381767670db7e57d0daf83054b54783528eef6e4ae02baebb26f9e7791a30",
+      "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+      "status": "rejected",
+      "strategy": {
+        "name": "mock_strat_42_9",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "rsi",
+            "period=14"
+          ],
+          [
+            "sma",
+            "period=14,fast=12,slow=26"
+          ]
+        ],
+        "indicators": [
+          "rsi",
+          "sma"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=9.4,take=86.9,qty=0.61",
+        "lineage": "mock:EURUSD",
+        "generator": "rule",
+        "required_features": [
+          "rsi:14",
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": {
+        "net_profit": "656.83",
+        "max_equity_drawdown": "138.87",
+        "profit_factor": "1.85",
+        "win_rate": null,
+        "expectancy": null,
+        "sharpe": "-0.55",
+        "sortino": null,
+        "total_trades": 39,
+        "max_consecutive_wins": 0,
+        "max_consecutive_losses": 0,
+        "recovery_factor": null,
+        "market_exposure": null
+      },
+      "validation": {
+        "strategy_fingerprint": "516381767670db7e57d0daf83054b54783528eef6e4ae02baebb26f9e7791a30",
+        "dataset_hash": "c46ba6c2f54e1f6b469845efcd5a16359a7985117ee78e42b24a488187a8b8f4",
+        "stages": [
+          {
+            "stage": 1,
+            "name": "walk_forward",
+            "passed": false,
+            "details": {
+              "folds": [
+                {
+                  "fold": 0,
+                  "train_net": "123.91",
+                  "test_net": "124.02",
+                  "max_drawdown": "79.97",
+                  "trades": 5
+                },
+                {
+                  "fold": 1,
+                  "train_net": "454.92",
+                  "test_net": "-139.51",
+                  "max_drawdown": "28.55",
+                  "trades": 10
+                },
+                {
+                  "fold": 2,
+                  "train_net": "-51.57",
+                  "test_net": "-77.29",
+                  "max_drawdown": "77.34",
+                  "trades": 11
+                },
+                {
+                  "fold": 3,
+                  "train_net": "68.39",
+                  "test_net": "-98.06",
+                  "max_drawdown": "132.17",
+                  "trades": 13
+                },
+                {
+                  "fold": 4,
+                  "train_net": "430.61",
+                  "test_net": "22.49",
+                  "max_drawdown": "52.98",
+                  "trades": 8
+                },
+                {
+                  "fold": 5,
+                  "train_net": "317.3",
+                  "test_net": "-16.11",
+                  "max_drawdown": "97.96",
+                  "trades": 13
+                },
+                {
+                  "fold": 6,
+                  "train_net": "333.65",
+                  "test_net": "391.91",
+                  "max_drawdown": "37.99",
+                  "trades": 19
+                },
+                {
+                  "fold": 7,
+                  "train_net": "252.01",
+                  "test_net": "143.75",
+                  "max_drawdown": "14.1",
+                  "trades": 2
+                }
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571855Z"
+          },
+          {
+            "stage": 2,
+            "name": "monte_carlo",
+            "passed": false,
+            "details": {
+              "samples": [
+                "805.37",
+                "-664.13",
+                "-428.19",
+                "692.0",
+                "-534.13",
+                "-104.35",
+                "-767.44",
+                "449.82",
+                "-957.54",
+                "904.53",
+                "-260.77",
+                "-634.48",
+                "-515.21",
+                "-580.85",
+                "334.38",
+                "-637.31"
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571855Z"
+          },
+          {
+            "stage": 3,
+            "name": "sensitivity",
+            "passed": false,
+            "details": {
+              "variants": [
+                {
+                  "param": "stop",
+                  "value": "22",
+                  "net": "-63.86"
+                },
+                {
+                  "param": "stop",
+                  "value": "50",
+                  "net": "448.73"
+                },
+                {
+                  "param": "stop",
+                  "value": "14",
+                  "net": "190.15"
+                },
+                {
+                  "param": "stop",
+                  "value": "12",
+                  "net": "208.66"
+                }
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571855Z"
+          },
+          {
+            "stage": 4,
+            "name": "execution_stress",
+            "passed": false,
+            "details": {
+              "stresses": [
+                {
+                  "spread_mult": 1.0,
+                  "net": "656.83"
+                },
+                {
+                  "spread_mult": 2.0,
+                  "net": "-430.76"
+                },
+                {
+                  "spread_mult": 3.0,
+                  "net": "-117.95"
+                }
+              ]
+            },
+            "timestamp": "2026-12-16T23:05:16.571855Z"
+          }
+        ],
+        "started_at": "2026-12-16T23:05:16.571855Z",
+        "completed_at": null,
+        "rejected_at_stage": 1,
+        "rejection_reason": "walk_forward_degraded; monte_carlo_negative"
+      },
+      "screening_result": {
+        "candidate_id": "516381767670db7e57d0daf83054b54783528eef6e4ae02baebb26f9e7791a30",
+        "fingerprint": "516381767670db7e57d0daf83054b54783528eef6e4ae02baebb26f9e7791a30",
+        "status": "screened",
+        "matched_bars": 59,
+        "reasons": [],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 0.6190792468501732,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-16T23:05:16.571958Z",
+      "reasons": [],
+      "resumed": false
+    }
+  ],
+  "total_compute_seconds": 0.44091400000000003,
+  "stage_durations": {
+    "generation": 0.012728,
+    "deduplication": 0.013865,
+    "shared_features": 0.007749,
+    "screening": 0.220526,
+    "backtest": 0.00137,
+    "optimization": 0.00181,
+    "validation": 0.006553,
+    "ranking": 0.000045,
+    "memory_update": 0.176268
+  },
+  "rejection_summary": {
+    "walk_forward_degraded; monte_carlo_negative": 1
+  },
+  "compute_provider": "local",
+  "kaggle_quota_remaining": null,
+  "next_cycle_suggested": true
+}

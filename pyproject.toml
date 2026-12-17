@@ -1,50 +1,82 @@
-[build-system]
-requires = ["setuptools==84.2.1"]
-build-backend = "setuptools.build_meta"
-
 [project]
-name = "trishul-v2"
+name = "night-backtester"
 version = "0.1.0"
-description = "Offline foundation for TRISHUL V2"
+description = "TRISHUL V2 Night Backtester — Autonomous Research Orchestration"
+readme = "README.md"
 requires-python = ">=3.14,<3.15"
-dependencies = ["pydantic==2.14.4"]
-classifiers = ["Private :: Do Not Upload"]
+license = {text = "Proprietary — TRISHUL V2 Internal"}
+authors = [{name = "TRISHUL V2 Team"}]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Office/Business :: Financial :: Investment",
+]
+dependencies = [
+    "pydantic==2.14.4",
+    "pyarrow==26.0.1",
+    "duckdb==2.0.1",
+    "tzdata==2026.6",
+]
 
-[dependency-groups]
-build = ["setuptools==84.2.1"]
-dev = ["pytest==9.2.0", "ruff==0.17.7", "mypy==2.4.1"]
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+    "mypy==2.4.1",
+]
+test = [
+    "pytest==9.2.0",
+    "hypothesis==6.100.0",
+]
+
+[build-system]
+requires = ["setuptools>=84.2.1", "wheel"]
+build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.uv]
-required-version = "==0.13.14"
-environments = [
-  "sys_platform == 'win32' and platform_machine == 'AMD64'",
-  "sys_platform == 'linux' and platform_machine == 'x86_64'",
-]
-system-certs = true
-
-[[tool.uv.index]]
-name = "pypi"
-url = "https://pypi.org/simple"
-default = true
+include = ["night_backtester*"]
 
 [tool.ruff]
-target-version = "py314"
 line-length = 100
+target-version = "py314"
+select = ["E", "F", "I", "UP", "B", "C4", "PTH", "SIM", "T20"]
+ignore = ["S101", "PTH118", "PTH123"]
+src = ["src"]
 
-[tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+[tool.ruff.format]
+quote-style = "single"
+indent-style = "space"
 
 [tool.mypy]
 python_version = "3.14"
 strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_any_generics = true
+disallow_subclassing_any = true
+no_implicit_optional = true
+check_untyped_defs = true
+files = ["src/night_backtester"]
 
 [tool.pytest.ini_options]
+pythonpath = ["src"]
 testpaths = ["tests"]
-addopts = "--strict-config --strict-markers --import-mode=importlib"
+filterwarnings = [
+    "ignore::pytest.PytestUnknownMarkWarning",
+]
+addopts = "-ra -q --strict-config --strict-markers"
 markers = [
-    "integration: checks using the installed wheel in a separate interpreter",
-    "security: offline isolation and log redaction checks",
+    "integration: integration tests",
+    "security: security-related tests",
+    "slow: slow tests",
+]
+
+[tool.uv]
+dev-dependencies = [
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+    "mypy==2.4.1",
+    "hypothesis==6.100.0",
 ]

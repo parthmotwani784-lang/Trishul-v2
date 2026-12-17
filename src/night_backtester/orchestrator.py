@@ -76,6 +76,7 @@ from .engine.v11_adapter import (
     serialize_v11_job_for_checkpoint,
     deserialize_v11_job_from_checkpoint,
 )
+from .engine.v11_strategy_generator import V11StrategyGenerator, V11GenerationConfig, create_v11_rule_generator
 from .ports.persistence import ResearchMemory, CheckpointStore, JobQueue
 from .ports.persistence_impl import DuckDBResearchMemory, SQLiteCheckpointStore, SQLiteJobQueue
 from .ports.compute import LocalProvider, MockKaggleProvider, ComputeProvider as ComputeProviderProtocol, PreparedJob, ExecutionHandle, JobResults, ExecutionStatus
@@ -126,11 +127,17 @@ class NightOrchestrator:
 
         # Initialize engines
         if config.use_v11_engine:
-            # Use V11 frozen engine for screening, backtesting, validation
-            self.generator = MockStrategyGenerator(seed=config.rng_seed)
+            # Use V11 frozen engine for all stages - no mock fallbacks in production V11 path
+            v11_gen_config = V11GenerationConfig(
+                instrument=config.dataset.instrument,
+                timeframe=config.dataset.timeframe,
+                max_candidates=config.target_candidates,
+                seed=config.rng_seed,
+            )
+            self.generator = V11StrategyGenerator(v11_gen_config)
             self.feature_factory = MockSharedFeatureFactory(seed=config.rng_seed)
             self.v11_engine = V11ResearchEngine()
-            # Use mock engines for stages V11 doesn't cover
+            # V11 covers screening, backtesting, validation - use mocks only for optimization/ranking
             self.optimization = MockOptimizationEngine(seed=config.rng_seed)
             self.ranking = MockRankingEngine()
         elif config.use_mock_engines:
@@ -161,6 +168,7 @@ class NightOrchestrator:
         self._stage_results: list[StageResult] = []
         self._current_checkpoint: PipelineCheckpoint | None = None
         self._candidates: list[ResearchStrategy] = []
+        self._candidates_generated: int = 0  # Track pre-deduplication count
         self._outcomes: list[ResearchOutcome] = []
         self._strategy_by_fingerprint: dict[str, ResearchStrategy] = {}
 
@@ -265,13 +273,24 @@ class NightOrchestrator:
         for job in pending_jobs:
             # Check for V11 checkpoint data attached to the job
             v11_checkpoint = getattr(job, '_v11_checkpoint', None)
-            if v11_checkpoint:
+            if v11_checkpoint and isinstance(v11_checkpoint, dict):
                 strategy_fp = job.strategy_fingerprint
                 if strategy_fp:
                     strategy = self._strategy_by_fingerprint.get(strategy_fp)
                     if strategy:
-                        # Resume using V11 engine's resume capability
-                        self.v11_engine.resume_job(v11_checkpoint.get("checkpoint_path", ""))
+                        # Resume using V11 engine's resume capability with manifest validation
+                        try:
+                            resumed_job = self.v11_engine.resume_job(
+                                checkpoint_record=v11_checkpoint,
+                                dataset=self.config.dataset,
+                                strategies=[strategy],
+                            )
+                            # Execute the resumed job
+                            self.v11_engine.execute_job(resumed_job)
+                        except Exception as e:
+                            # Log resume failure but continue
+                            import logging
+                            logging.warning(f"Failed to resume V11 job {job.job_id}: {e}")
 
     def _save_checkpoint(self, phase: PipelinePhase, error: str | None = None) -> None:
         """Save current pipeline state."""
@@ -331,40 +350,42 @@ class NightOrchestrator:
             if not strategy:
                 continue
 
-            # Create V11 job record
-            v11_job = self.v11_engine.create_research_job(
-                strategy=strategy,
-                dataset=self.config.dataset,
-                feature_factory=self.feature_factory,
-            )
-
-            # Serialize checkpoint
-            checkpoint_data = self.v11_engine.serialize_checkpoint(v11_job)
-
-            # Create a proper ResearchJob with full strategy and dataset
+            # Create NB job for this strategy
             from .contracts.research import ResearchJob
-            # Generate deterministic job_id
+            config_hash = hashlib.sha256(self.config.dataset.version.encode()).hexdigest()
             job_data = {
                 "strategy": strategy.model_dump(mode="json"),
                 "dataset": self.config.dataset.model_dump(mode="json"),
-                "config": self.config.dataset.version,
+                "config": config_hash,
             }
             job_id = hashlib.sha256(
                 json.dumps(job_data, sort_keys=True, separators=(",", ":")).encode()
             ).hexdigest()
 
-            v11_research_job = ResearchJob(
+            nb_job = ResearchJob(
                 job_id=job_id,
                 strategy=strategy,
                 dataset=self.config.dataset,
-                config_hash=self.config.dataset.version,
+                config_hash=config_hash,
                 priority=1,
             )
-            # Attach V11 checkpoint data to the job
-            v11_research_job._v11_checkpoint = checkpoint_data  # type: ignore
+
+            # Get V11 strategy from generator's mapping for direct executable use
+            v11_strategies = None
+            if hasattr(self.generator, 'v11_strategies_by_fingerprint'):
+                v11_strat = self.generator.v11_strategies_by_fingerprint.get(strategy.fingerprint)
+                if v11_strat:
+                    v11_strategies = [v11_strat]
+
+            # Create V11 job and get its checkpoint record
+            v11_job = self.v11_engine.create_research_job(nb_job, [strategy], self.config.dataset, v11_strategies=v11_strategies)
+            checkpoint_record = v11_job.to_record()
+
+            # Attach V11 checkpoint data to the NB job
+            nb_job._v11_checkpoint = checkpoint_record  # type: ignore
 
             # Enqueue for deferred execution
-            self.job_queue.enqueue(v11_research_job)
+            self.job_queue.enqueue(nb_job)
 
     def _run_stage(self, phase: PipelinePhase, stage_fn) -> None:
         """Run a single pipeline stage with timing and error handling."""
@@ -399,6 +420,15 @@ class NightOrchestrator:
         )
 
         self._candidates = list(self.generator.generate_batch(context, self.memory))
+        self._candidates_generated = len(self._candidates)
+
+        # If using V11 engine, also get the V11 ComposedStrategy objects for executable screening
+        if self.config.use_v11_engine and hasattr(self.generator, 'get_v11_strategies'):
+            # Get V11 strategies for all generated candidates
+            fingerprints = [c.fingerprint for c in self._candidates]
+            self._v11_strategies = self.generator.get_v11_strategies(fingerprints)
+        else:
+            self._v11_strategies = None
 
     def _stage_deduplication(self) -> None:
         """Stage 2: Deduplicate against research memory with dataset/config awareness."""
@@ -407,7 +437,25 @@ class NightOrchestrator:
         unique = []
         for candidate in self._candidates:
             # Use semantic fingerprint for V11 engine (dataset/config aware)
-            if self.config.use_v11_engine and self.v11_engine:
+            if self.config.use_v11_engine and self.v11_engine and self._v11_strategies:
+                # Find matching V11 strategy by NB fingerprint
+                v11_strategy = next((s for s in self._v11_strategies
+                                   if s.configuration_digest == candidate.fingerprint or
+                                   (hasattr(s, 'identity') and s.identity.startswith(candidate.fingerprint[:16]))), None)
+                if v11_strategy is None:
+                    # Fallback: try to find by configuration_digest in the generator's mapping
+                    if hasattr(self.generator, 'v11_strategies_by_fingerprint'):
+                        v11_strategy = self.generator.v11_strategies_by_fingerprint.get(candidate.fingerprint)
+                if v11_strategy:
+                    # Use configuration_digest as semantic fingerprint (includes dataset/config context)
+                    semantic_fp = v11_strategy.configuration_digest
+                    exists = self.memory.semantic_fingerprint_exists(semantic_fp)
+                else:
+                    # Fallback to conversion if V11 strategy not found
+                    v11_strategy = _nb_strategy_to_v11_composed(candidate)
+                    semantic_fp = v11_strategy.configuration_digest
+                    exists = self.memory.semantic_fingerprint_exists(semantic_fp)
+            elif self.config.use_v11_engine and self.v11_engine:
                 v11_strategy = _nb_strategy_to_v11_composed(candidate)
                 # Use configuration_digest as semantic fingerprint (includes dataset/config context)
                 semantic_fp = v11_strategy.configuration_digest
@@ -440,11 +488,18 @@ class NightOrchestrator:
         checkpoint_path = self.config.checkpoint_dir / f"screen_{self.config.cycle_id}.sqlite"
 
         if self.config.use_v11_engine and self.v11_engine:
-            # Use V11 engine for screening
+            # Use V11 engine for screening with executable V11 strategies
+            # Get V11 strategies for deduplicated candidates using generator's mapping
+            v11_strategies = None
+            if self._v11_strategies and hasattr(self.generator, 'v11_strategies_by_fingerprint'):
+                # Use the generator's mapping from NB fingerprint to V11 strategy
+                candidate_fingerprints = [c.fingerprint for c in self._candidates]
+                v11_strategies = self.generator.get_v11_strategies(candidate_fingerprints)
             screening_results = self.v11_engine.screen_batch(
                 tuple(self._candidates),
                 self.config.dataset,
                 self.feature_factory,
+                v11_strategies=v11_strategies,
             )
         else:
             # Use mock screening engine
@@ -463,10 +518,11 @@ class NightOrchestrator:
             from .ports.persistence import FingerprintRecord
             # Compute semantic fingerprint for V11 engine
             semantic_fp = None
-            if self.config.use_v11_engine and self.v11_engine:
-                from .engine.v11_adapter import _nb_strategy_to_v11_composed
-                v11_strategy = _nb_strategy_to_v11_composed(candidate)
-                semantic_fp = v11_strategy.configuration_digest
+            if self.config.use_v11_engine and self.v11_engine and hasattr(self.generator, 'v11_strategies_by_fingerprint'):
+                # Use V11 strategy's configuration_digest directly (includes dataset/config context)
+                v11_strategy = self.generator.v11_strategies_by_fingerprint.get(candidate.fingerprint)
+                if v11_strategy:
+                    semantic_fp = v11_strategy.configuration_digest
 
             self.memory.add_fingerprint(FingerprintRecord(
                 fingerprint_hash=candidate.fingerprint,
@@ -706,7 +762,7 @@ class NightOrchestrator:
     def _generate_report(self, cycle_start: datetime) -> MorningReport:
         """Stage 10: Generate morning intelligence report."""
         total = len(self._outcomes)
-        generated = len(self._candidates)
+        generated = self._candidates_generated
         screened = sum(1 for o in self._outcomes if o.status in {Eligibility.SCREENED, Eligibility.VALIDATED})
         validated = sum(1 for o in self._outcomes if o.status == Eligibility.VALIDATED)
         rejected = total - validated

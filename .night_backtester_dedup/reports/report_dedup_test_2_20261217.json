@@ -1,0 +1,29 @@
+{
+  "report_id": "report_dedup_test_2_20261217",
+  "generated_at": "2026-12-17T06:34:57.301340Z",
+  "period_start": "2026-12-17T06:34:57.281679Z",
+  "period_end": "2026-12-17T06:34:57.301341Z",
+  "candidates_generated": 2,
+  "candidates_tested": 0,
+  "duplicates_avoided": 2,
+  "best_candidates": [],
+  "all_outcomes": [],
+  "total_compute_seconds": 0.011770000000000001,
+  "stage_durations": {
+    "generation": 0.00049,
+    "deduplication": 0.011199,
+    "shared_features": 0.000014,
+    "screening": 0.000034,
+    "backtest": 6e-6,
+    "optimization": 5e-6,
+    "validation": 4e-6,
+    "ranking": 0.000014,
+    "memory_update": 4e-6
+  },
+  "rejection_summary": {
+    "duplicate_fingerprint": 2
+  },
+  "compute_provider": "local",
+  "kaggle_quota_remaining": null,
+  "next_cycle_suggested": true
+}

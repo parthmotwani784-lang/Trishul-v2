@@ -1,0 +1,178 @@
+{
+  "report_id": "report_test_cycle5_20261217",
+  "generated_at": "2026-12-17T05:41:53.043474Z",
+  "period_start": "2026-12-17T05:41:47.211869Z",
+  "period_end": "2026-12-17T05:41:53.043475Z",
+  "candidates_generated": 3,
+  "candidates_tested": 3,
+  "duplicates_avoided": 0,
+  "best_candidates": [],
+  "all_outcomes": [
+    {
+      "job_id": "test_cycle5:1eb4f81ec70e2a40",
+      "strategy_fingerprint": "1eb4f81ec70e2a403afbad0d182811232d3c75613ebadb2d17fb0500f4711c1c",
+      "dataset_hash": "0bf7405537227ebf12c3f355869e2919c7cab871c4fe5fa5e87b887e26463708",
+      "status": "deferred",
+      "strategy": {
+        "name": "v11_EURUSD_M15",
+        "version": 1,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "buy_1",
+            "period=2,operation=feature_above,threshold=0"
+          ],
+          [
+            "sell_1",
+            "period=2,operation=feature_below,threshold=0"
+          ]
+        ],
+        "indicators": [
+          "indicator"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=0.0010,take=0.0020,qty=0.1",
+        "lineage": "synthetic_v9_parameter_search",
+        "generator": "rule",
+        "required_features": [
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": null,
+      "validation": null,
+      "screening_result": {
+        "candidate_id": "149d5040571446544d272a61403620ba5580de8f41a25c92e722c0b4a945fb33",
+        "fingerprint": "4bef683aeda850ccc540b8ed4ee06cb202f6c6d190810baca3581dbf3f482d95",
+        "status": "deferred",
+        "matched_bars": 80,
+        "reasons": [],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 0.0,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-17T05:41:52.999485Z",
+      "reasons": [],
+      "resumed": false
+    },
+    {
+      "job_id": "test_cycle5:6a0dc31180e36d43",
+      "strategy_fingerprint": "6a0dc31180e36d43b650001a313925edc743dda899e010f89ec178204502f461",
+      "dataset_hash": "0bf7405537227ebf12c3f355869e2919c7cab871c4fe5fa5e87b887e26463708",
+      "status": "deferred",
+      "strategy": {
+        "name": "v11_EURUSD_M15",
+        "version": 2,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "buy_2",
+            "period=2,operation=feature_above,threshold=0"
+          ],
+          [
+            "sell_2",
+            "period=2,operation=feature_below,threshold=0"
+          ]
+        ],
+        "indicators": [
+          "indicator"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=0.0010,take=0.0030,qty=0.1",
+        "lineage": "synthetic_v9_parameter_search",
+        "generator": "rule",
+        "required_features": [
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": null,
+      "validation": null,
+      "screening_result": {
+        "candidate_id": "3c3b2c9beeb6dc3ac977b2b25708d47f7b1d9e249fc49550444504b6fc730da5",
+        "fingerprint": "5aa6a6e71e5eb30c2cd3cc1c5beb95c71bc5558f3f66b0b1eb438ca356918c0e",
+        "status": "deferred",
+        "matched_bars": 80,
+        "reasons": [],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 0.0,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-17T05:41:53.006253Z",
+      "reasons": [],
+      "resumed": false
+    },
+    {
+      "job_id": "test_cycle5:5a5b0f998f9b3fe8",
+      "strategy_fingerprint": "5a5b0f998f9b3fe85a44cc9d98e9c952eb257608f161079e6fa9870cff8c6c61",
+      "dataset_hash": "0bf7405537227ebf12c3f355869e2919c7cab871c4fe5fa5e87b887e26463708",
+      "status": "deferred",
+      "strategy": {
+        "name": "v11_EURUSD_M15",
+        "version": 3,
+        "instrument": "EURUSD",
+        "timeframe": "M15",
+        "components": [
+          [
+            "buy_3",
+            "period=2,operation=feature_above,threshold=0"
+          ],
+          [
+            "sell_3",
+            "period=2,operation=feature_below,threshold=0"
+          ]
+        ],
+        "indicators": [
+          "indicator"
+        ],
+        "regime_filters": [],
+        "risk_configuration": "stop=0.0010,take=0.0040,qty=0.1",
+        "lineage": "synthetic_v9_parameter_search",
+        "generator": "rule",
+        "required_features": [
+          "sma:14"
+        ],
+        "resolution": "bar"
+      },
+      "backtest_metrics": null,
+      "validation": null,
+      "screening_result": {
+        "candidate_id": "84ee0aab6126605084d4cbb9f3c675e892204ddd0845cd5fed2ba7743a053f24",
+        "fingerprint": "9c8875be946e96fddb1f38c2c7c9d67352b3de70897970611fb79e34ad3a5e5f",
+        "status": "deferred",
+        "matched_bars": 80,
+        "reasons": [],
+        "engine": "arrow_decimal_exact"
+      },
+      "economic_replay": null,
+      "compute_seconds": 0.0,
+      "provider": "local",
+      "checkpoint_hash": null,
+      "completed_at": "2026-12-17T05:41:53.014276Z",
+      "reasons": [],
+      "resumed": false
+    }
+  ],
+  "total_compute_seconds": 5.83092,
+  "stage_durations": {
+    "generation": 0.004921,
+    "deduplication": 0.00691,
+    "shared_features": 0.000421,
+    "screening": 5.789861,
+    "backtest": 0.000011,
+    "optimization": 8e-6,
+    "validation": 6e-6,
+    "ranking": 0.000015,
+    "memory_update": 0.028767
+  },
+  "rejection_summary": {},
+  "compute_provider": "local",
+  "kaggle_quota_remaining": null,
+  "next_cycle_suggested": true
+}

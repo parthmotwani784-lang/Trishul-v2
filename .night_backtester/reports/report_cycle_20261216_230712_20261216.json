@@ -1,0 +1,30 @@
+{
+  "report_id": "report_cycle_20261216_230712_20261216",
+  "generated_at": "2026-12-16T23:07:12.947421Z",
+  "period_start": "2026-12-16T23:07:12.839831Z",
+  "period_end": "2026-12-16T23:07:12.947422Z",
+  "candidates_generated": 0,
+  "candidates_tested": 0,
+  "duplicates_avoided": 0,
+  "best_candidates": [],
+  "all_outcomes": [],
+  "total_compute_seconds": 0.095719,
+  "stage_durations": {
+    "generation": 0.019703,
+    "deduplication": 0.075759,
+    "shared_features": 0.000016,
+    "screening": 0.000187,
+    "backtest": 0.00001,
+    "optimization": 9e-6,
+    "validation": 9e-6,
+    "ranking": 0.000018,
+    "memory_update": 8e-6
+  },
+  "rejection_summary": {
+    "duplicate_fingerprint": 10,
+    "walk_forward_degraded; monte_carlo_negative": 1
+  },
+  "compute_provider": "local",
+  "kaggle_quota_remaining": null,
+  "next_cycle_suggested": true
+}

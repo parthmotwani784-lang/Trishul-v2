@@ -11,6 +11,7 @@ Interface: trishul_v2_v11/docs/research/backtesting/V11_FROZEN_INTEGRATION_INTER
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import uuid
@@ -18,6 +19,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -112,6 +114,31 @@ def _load_v11_modules() -> dict[str, Any]:
     return modules
 
 
+def _unwire(value: Any) -> Any:
+    """Decode V11 tagged JSON values back to Python types.
+
+    V11 encodes exact financial scalars as:
+    - {"decimal": "value"} for Decimal
+    - {"fraction": [numerator, denominator]} for Fraction
+    - Arrays and objects are encoded recursively
+    """
+    if isinstance(value, dict):
+        if set(value.keys()) == {"decimal"}:
+            return Decimal(value["decimal"])
+        if set(value.keys()) == {"fraction"} and isinstance(value["fraction"], list) and len(value["fraction"]) == 2:
+            return Fraction(value["fraction"][0], value["fraction"][1])
+        # Recursive decode for nested objects
+        return {k: _unwire(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_unwire(item) for item in value]
+    return value
+
+
+def _decode_v11_result(result: dict) -> dict:
+    """Decode a V11 result dict with tagged financial values."""
+    return _unwire(result)
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Translation: Night Backtester → V11
 # ──────────────────────────────────────────────────────────────────────
@@ -203,16 +230,13 @@ def _nb_strategy_to_v11_composed(strategy: ResearchStrategy) -> Any:
     """Translate Night Backtester ResearchStrategy to V11 ComposedStrategy."""
     v11_strat_v6 = _load_v11_modules()["strategy_v6"]
     v11_shared = _load_v11_modules()["shared_features"]
-    v11_strat_v5 = _load_v11_modules()["strategy_v5"]
 
     components = []
     for c in strategy.components:
         # c is a tuple of (indicator_name, param_set) in NB, but V11 needs Component
-        # We need to reconstruct from the stored component data
         if isinstance(c, tuple) and len(c) == 2:
             # Legacy format: (name, params_string)
             name, params = c
-            # Parse params string like "period=14,fast=12,slow=26"
             param_dict = {}
             for part in params.split(","):
                 if "=" in part:
@@ -224,16 +248,24 @@ def _nb_strategy_to_v11_composed(strategy: ResearchStrategy) -> Any:
                 period = int(param_dict.get("period", 14))
                 feature = v11_shared.FeatureSpec(name=name, period=period)
 
+            # Determine operation based on indicator type and params
+            operation = "feature_above" if "above" in params else "feature_below"
+            # Default to feature_above for common indicators
+            if name in {"sma", "ema"}:
+                operation = "feature_above"
+            elif name == "rsi":
+                # RSI could be above/below threshold
+                operation = "feature_above"
+
             components.append(v11_strat_v6.Component(
                 key=f"{name}_{param_dict.get('period', '14')}",
                 category="indicator",
-                operation="feature_above" if "above" in params else "feature_below",
+                operation=operation,
                 period=int(param_dict.get("period", 14)),
                 threshold=Decimal(param_dict.get("threshold", "0")),
                 feature=feature,
             ))
         elif isinstance(c, dict):
-            # New format with full component data
             feature = None
             if c.get("feature"):
                 f = c["feature"]
@@ -266,21 +298,21 @@ def _nb_strategy_to_v11_composed(strategy: ResearchStrategy) -> Any:
                 sequence_length=c.get("sequence_length", 1),
             ))
 
-    # Reconstruct expressions based on component operations
-    # buy_when: components with feature_above operation (price/indicator above threshold)
-    # sell_when: components with feature_below operation (price/indicator below threshold)
+    # Reconstruct expressions using V11 Expr constructor directly
+    # buy_when: components with feature_above operation
+    # sell_when: components with feature_below operation
     buy_components = [c for c in components if c.operation == "feature_above"]
     sell_components = [c for c in components if c.operation == "feature_below"]
 
     def make_expr(component_list):
         if not component_list:
-            return v11_strat_v6.leaf("dummy")
+            return v11_strat_v6.Expr("leaf", key="dummy")
         if len(component_list) == 1:
-            return v11_strat_v6.leaf(component_list[0].key)
+            return v11_strat_v6.Expr("leaf", key=component_list[0].key)
         # Combine multiple with AND
-        expr = v11_strat_v6.leaf(component_list[0].key)
+        expr = v11_strat_v6.Expr("leaf", key=component_list[0].key)
         for comp in component_list[1:]:
-            expr = v11_strat_v6.and_(expr, v11_strat_v6.leaf(comp.key))
+            expr = v11_strat_v6.Expr("and", children=(expr, v11_strat_v6.Expr("leaf", key=comp.key)))
         return expr
 
     buy_when = make_expr(buy_components)
@@ -320,12 +352,21 @@ def _nb_strategy_to_v11_composed(strategy: ResearchStrategy) -> Any:
     )
 
 
-def _create_v11_candidate_factory(strategies: list[ResearchStrategy]):
-    """Create a lazy candidate factory for V11 ResearchJob."""
-    v11_strategies = [_nb_strategy_to_v11_composed(s) for s in strategies]
+def _create_v11_candidate_factory(v11_strategies: list[Any] | None = None, nb_strategies: list[ResearchStrategy] | None = None):
+    """Create a lazy candidate factory for V11 ResearchJob.
+
+    Prefers V11 ComposedStrategy objects directly (executable), falls back to
+    converting NB ResearchStrategy (not executable, for testing only).
+    """
+    if v11_strategies is not None:
+        strategies = v11_strategies
+    elif nb_strategies is not None:
+        strategies = [_nb_strategy_to_v11_composed(s) for s in nb_strategies]
+    else:
+        strategies = []
 
     def factory() -> Iterator:
-        for s in v11_strategies:
+        for s in strategies:
             yield s
 
     return factory
@@ -337,6 +378,8 @@ def _create_v11_candidate_factory(strategies: list[ResearchStrategy]):
 
 def _v11_screen_to_nb_screening_result(v11_screen: dict, candidate: ResearchStrategy) -> ScreeningResult:
     """Translate V11 screen result to Night Backtester ScreeningResult."""
+    # Decode any tagged values
+    screen = _decode_v11_result(v11_screen)
     status_map = {
         "rejected": Eligibility.REJECTED,
         "event_replay_required": Eligibility.DEFERRED,
@@ -344,26 +387,28 @@ def _v11_screen_to_nb_screening_result(v11_screen: dict, candidate: ResearchStra
         "screened": Eligibility.SCREENED,
     }
     return ScreeningResult(
-        candidate_id=v11_screen.get("candidate", candidate.fingerprint),
-        fingerprint=v11_screen.get("fingerprint", candidate.fingerprint),
-        status=status_map.get(v11_screen.get("status", "deferred"), Eligibility.DEFERRED),
-        matched_bars=v11_screen.get("matched_bars"),
-        reasons=tuple(v11_screen.get("reasons", ())),
-        engine=v11_screen.get("engine", "v11_vector"),
-        resumed=v11_screen.get("resumed", False),
+        candidate_id=screen.get("candidate", candidate.fingerprint),
+        fingerprint=screen.get("fingerprint", candidate.fingerprint),
+        status=status_map.get(screen.get("status", "deferred"), Eligibility.DEFERRED),
+        matched_bars=screen.get("matched_bars"),
+        reasons=tuple(screen.get("reasons", ())),
+        engine=screen.get("engine", "v11_vector"),
+        resumed=screen.get("resumed", False),
     )
 
 
 def _v11_economic_to_nb_backtest_result(v11_economic: dict, candidate: ResearchStrategy) -> BacktestResult:
     """Translate V11 economic result to Night Backtester BacktestResult."""
+    # Decode tagged values
+    economic = _decode_v11_result(v11_economic)
     return BacktestResult(
-        candidate_id=v11_economic.get("candidate", candidate.fingerprint),
-        status=Eligibility.REJECTED if v11_economic.get("status") == "rejected" else Eligibility.VALIDATED,
-        net_profit=Decimal(str(v11_economic.get("marked_net", "0"))),
-        max_drawdown=Decimal(str(v11_economic.get("max_equity_drawdown", "0"))),
+        candidate_id=economic.get("candidate", candidate.fingerprint),
+        status=Eligibility.REJECTED if economic.get("status") == "rejected" else Eligibility.VALIDATED,
+        net_profit=economic.get("marked_net", Decimal("0")),
+        max_drawdown=economic.get("max_equity_drawdown", Decimal("0")),
         profit_factor=None,  # V11 doesn't expose directly
         sharpe=None,  # V11 doesn't expose directly
-        total_trades=v11_economic.get("complete_trades", 0),
+        total_trades=economic.get("complete_trades", 0),
         equity_curve_hash=None,
         trades_hash=None,
         compute_seconds=0.0,
@@ -372,11 +417,13 @@ def _v11_economic_to_nb_backtest_result(v11_economic: dict, candidate: ResearchS
 
 def _v11_validation_to_nb_validation_evidence(v11_validation: dict, candidate: ResearchStrategy, dataset_hash: str) -> ValidationEvidence:
     """Translate V11 validation result to Night Backtester ValidationEvidence."""
+    # Decode tagged values
+    validation = _decode_v11_result(v11_validation)
     stages = []
     now = datetime.now(timezone.utc)
 
     # Walk-forward folds
-    folds = v11_validation.get("folds", [])
+    folds = validation.get("folds", [])
     stages.append(ValidationStageResult(
         stage=1,
         name="walk_forward",
@@ -386,7 +433,7 @@ def _v11_validation_to_nb_validation_evidence(v11_validation: dict, candidate: R
     ))
 
     # Monte Carlo
-    mc = v11_validation.get("monte_carlo_net", [])
+    mc = validation.get("monte_carlo_net", [])
     stages.append(ValidationStageResult(
         stage=2,
         name="monte_carlo",
@@ -396,7 +443,7 @@ def _v11_validation_to_nb_validation_evidence(v11_validation: dict, candidate: R
     ))
 
     # Sensitivity
-    sens = v11_validation.get("sensitivity", [])
+    sens = validation.get("sensitivity", [])
     stages.append(ValidationStageResult(
         stage=3,
         name="sensitivity",
@@ -406,7 +453,7 @@ def _v11_validation_to_nb_validation_evidence(v11_validation: dict, candidate: R
     ))
 
     # Execution stress
-    stress = v11_validation.get("execution_stress", [])
+    stress = validation.get("execution_stress", [])
     stages.append(ValidationStageResult(
         stage=4,
         name="execution_stress",
@@ -415,7 +462,7 @@ def _v11_validation_to_nb_validation_evidence(v11_validation: dict, candidate: R
         timestamp=now,
     ))
 
-    passed = v11_validation.get("eligible_for_review", False)
+    passed = validation.get("eligible_for_review", False)
     rejection_reasons = [] if passed else ["validation_failed"]
 
     return ValidationEvidence(
@@ -469,14 +516,33 @@ class V11ResearchEngine:
         nb_job: ResearchJob,
         strategies: list[ResearchStrategy],
         dataset: ResearchDataset,
+        v11_strategies: list[Any] | None = None,
     ) -> Any:
-        """Create V11 ResearchJob from Night Backtester job and strategies."""
+        """Create V11 ResearchJob from Night Backtester job and strategies.
+
+        Computes train/test/step to satisfy V11 validation constraints:
+        - train < available_bars (where available_bars = len(bars) - decision_start)
+        - test <= available_bars - train
+        - 1 <= step <= 32
+
+        Args:
+            v11_strategies: Optional pre-built V11 ComposedStrategy objects (executable).
+                           If not provided, converts from NB ResearchStrategy.
+        """
         window = _nb_dataset_to_v11_window(dataset)
         instrument = _create_v11_instrument(dataset)
         account = _create_v11_account()
-        candidate_factory = _create_v11_candidate_factory(strategies)
+        candidate_factory = _create_v11_candidate_factory(v11_strategies=v11_strategies, nb_strategies=strategies)
         checkpoint_path = Path(".night_backtester/checkpoints") / f"{nb_job.job_id}.sqlite"
         checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+
+        available = len(window.bars) - window.decision_start
+        # Ensure valid ranges: train < available, test <= available - train, test >= 3
+        max_train = max(1, available - 3)
+        train = min(50, max_train)
+        remaining = available - train
+        test = min(20, max(3, remaining))
+        step = min(10, max(1, test // 2))
 
         return self._research_job.ResearchJob(
             id=nb_job.job_id,
@@ -489,16 +555,19 @@ class V11ResearchEngine:
             max_fill=Decimal("0.01"),
             portfolio_limit=Decimal("1"),
             checkpoint_path=checkpoint_path,
-            train=50,
-            test=20,
-            step=10,
+            train=train,
+            test=test,
+            step=step,
             higher_bars=None,
             max_replays=8,
             candidate_source_id="night_backtester_v11",
         )
 
     def execute_job(self, v11_job: Any) -> V11ExecutionResult:
-        """Execute V11 research job and translate results."""
+        """Execute V11 research job and translate results.
+
+        Propagates V11 errors directly; does not silently catch.
+        """
         start_time = datetime.now(timezone.utc)
         outcomes = []
 
@@ -506,11 +575,9 @@ class V11ResearchEngine:
         candidate_list = list(v11_job.candidate_factory())
         candidates_by_id = {c.identity: c for c in candidate_list}
 
-        # We need NB strategies to map back - reconstruct from candidate factory output
-        # For now, create placeholder NB strategies from V11 ones
+        # Build NB strategies from V11 candidates for result mapping
         nb_strategies = {}
         for v11_cand in candidate_list:
-            # Create minimal NB strategy for result mapping
             from ..contracts.research import ResearchStrategy
             nb_strat = ResearchStrategy(
                 name=v11_cand.name,
@@ -532,87 +599,83 @@ class V11ResearchEngine:
 
         dataset_hash = hashlib.sha256(v11_job.window.id.encode()).hexdigest()
 
-        try:
-            for result in self._research_job.run_research_job(v11_job):
-                v11_candidate = candidates_by_id.get(result["candidate"])
-                if v11_candidate is None:
-                    continue
+        # Run V11 job - errors propagate to caller for proper handling
+        for result in self._research_job.run_research_job(v11_job):
+            # Decode tagged values in the result
+            result = _decode_v11_result(result)
 
-                nb_strategy = nb_strategies.get(v11_candidate.identity)
-                if nb_strategy is None:
-                    continue
+            v11_candidate = candidates_by_id.get(result["candidate"])
+            if v11_candidate is None:
+                continue
 
-                eligibility = _v11_eligibility_to_nb_status(result["eligibility"])
+            nb_strategy = nb_strategies.get(v11_candidate.identity)
+            if nb_strategy is None:
+                continue
 
-                # Build outcome incrementally as stages complete
-                screening_result = None
-                backtest_metrics = None
-                validation_evidence = None
-                economic_replay = None
+            eligibility = _v11_eligibility_to_nb_status(result["eligibility"])
 
-                if result.get("screen"):
-                    screening_result = _v11_screen_to_nb_screening_result(result["screen"], nb_strategy).__dict__
+            # Build outcome incrementally as stages complete
+            screening_result = None
+            backtest_metrics = None
+            validation_evidence = None
+            economic_replay = None
 
-                if result.get("economic"):
-                    economic_replay = result["economic"]
-                    bt_result = _v11_economic_to_nb_backtest_result(result["economic"], nb_strategy)
-                    backtest_metrics = BacktestMetrics(
-                        net_profit=bt_result.net_profit,
-                        max_equity_drawdown=bt_result.max_drawdown,
-                        profit_factor=bt_result.profit_factor,
-                        win_rate=None,
-                        expectancy=None,
-                        sharpe=bt_result.sharpe,
-                        sortino=None,
-                        total_trades=bt_result.total_trades,
-                        max_consecutive_wins=0,
-                        max_consecutive_losses=0,
-                        recovery_factor=None,
-                        market_exposure=None,
-                    )
+            if result.get("screen"):
+                screening_result = dataclasses.asdict(_v11_screen_to_nb_screening_result(result["screen"], nb_strategy))
 
-                if result.get("validation"):
-                    validation_evidence = _v11_validation_to_nb_validation_evidence(
-                        result["validation"], nb_strategy, dataset_hash
-                    )
-
-                outcome = ResearchOutcome(
-                    job_id=result["job_id"],
-                    strategy_fingerprint=nb_strategy.fingerprint,
-                    dataset_hash=dataset_hash,
-                    status=eligibility,
-                    screening_result=screening_result,
-                    backtest_metrics=backtest_metrics,
-                    validation=validation_evidence,
-                    economic_replay=economic_replay,
-                    compute_seconds=0.0,  # V11 doesn't expose per-candidate timing
-                    provider=ComputeProvider.LOCAL,
-                    checkpoint_hash=None,
-                    completed_at=datetime.now(timezone.utc),
-                    reasons=tuple(result.get("deferred_reason", [])) if result.get("deferred_reason") else (),
-                    resumed=False,
+            if result.get("economic"):
+                economic_replay = result["economic"]
+                bt_result = _v11_economic_to_nb_backtest_result(result["economic"], nb_strategy)
+                backtest_metrics = BacktestMetrics(
+                    net_profit=bt_result.net_profit,
+                    max_equity_drawdown=bt_result.max_drawdown,
+                    profit_factor=bt_result.profit_factor,
+                    win_rate=None,
+                    expectancy=None,
+                    sharpe=bt_result.sharpe,
+                    sortino=None,
+                    total_trades=bt_result.total_trades,
+                    max_consecutive_wins=0,
+                    max_consecutive_losses=0,
+                    recovery_factor=None,
+                    market_exposure=None,
                 )
-                outcomes.append(outcome)
 
-        except Exception as e:
-            # Return partial results on failure
-            pass
+            if result.get("validation"):
+                validation_evidence = _v11_validation_to_nb_validation_evidence(
+                    result["validation"], nb_strategy, dataset_hash
+                )
+
+            outcome = ResearchOutcome(
+                job_id=result["job_id"],
+                strategy_fingerprint=nb_strategy.fingerprint,
+                dataset_hash=dataset_hash,
+                status=eligibility,
+                strategy=nb_strategy,  # Include strategy for reporting
+                screening_result=screening_result,
+                backtest_metrics=backtest_metrics,
+                validation=validation_evidence,
+                economic_replay=economic_replay,
+                compute_seconds=0.0,  # V11 doesn't expose per-candidate timing
+                provider=ComputeProvider.LOCAL,
+                checkpoint_hash=None,
+                completed_at=datetime.now(timezone.utc),
+                reasons=tuple(result.get("deferred_reason", [])) if result.get("deferred_reason") else (),
+                resumed=False,
+            )
+            outcomes.append(outcome)
 
         compute_seconds = (datetime.now(timezone.utc) - start_time).total_seconds()
 
         # Get checkpoint record for resume capability
-        checkpoint_record = None
-        try:
-            checkpoint_record = v11_job.to_record()
-        except Exception:
-            pass
+        checkpoint_record = v11_job.to_record()
 
         return V11ExecutionResult(
             job_id=v11_job.id,
             outcomes=outcomes,
             checkpoint_record=checkpoint_record,
             compute_seconds=compute_seconds,
-            status="completed" if outcomes else "failed",
+            status="completed" if outcomes else "no_candidates",
         )
 
     def screen_batch(
@@ -620,8 +683,14 @@ class V11ResearchEngine:
         strategies: list[ResearchStrategy],
         dataset: ResearchDataset,
         feature_factory: Any,
+        v11_strategies: list[Any] | None = None,
     ) -> list[ScreeningResult]:
-        """Screen a batch of strategies using V11 vectorized screening."""
+        """Screen a batch of strategies using V11 vectorized screening.
+
+        Args:
+            v11_strategies: Optional pre-built V11 ComposedStrategy objects (executable).
+                           If not provided, converts from NB ResearchStrategy.
+        """
         from ..contracts.research import ResearchJob
         import hashlib
         import json
@@ -649,7 +718,7 @@ class V11ResearchEngine:
             priority=0,
         )
 
-        v11_job = self.create_research_job(nb_job, strategies, dataset)
+        v11_job = self.create_research_job(nb_job, strategies, dataset, v11_strategies=v11_strategies)
         result = self.execute_job(v11_job)
 
         # Extract screening results from outcomes
@@ -775,12 +844,31 @@ class V11ResearchEngine:
             rejection_reason="validation_not_available",
         )
 
-    def resume_job(self, checkpoint_record: dict, window: Any, candidate_factory: Any) -> Any:
-        """Resume a V11 job from checkpoint record."""
-        instrument = _create_v11_instrument_from_window(window)
+    def resume_job(
+        self,
+        checkpoint_record: dict,
+        dataset: ResearchDataset,
+        strategies: list[ResearchStrategy],
+    ) -> Any:
+        """Resume a V11 job from checkpoint record with manifest validation.
+
+        Uses ResearchJob.from_record() which validates:
+        - Schema version (trishul.research.job.v1)
+        - Candidate source ID matches
+        - Economics configuration matches
+        - Validation configuration matches
+        - Full manifest round-trip equality (to_record() == record)
+        """
+        window = _nb_dataset_to_v11_window(dataset)
+        instrument = _create_v11_instrument(dataset)
         account = _create_v11_account()
         checkpoint_path = Path(".night_backtester/checkpoints") / f"{checkpoint_record['id']}.sqlite"
+        checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
+        # Create candidate factory from strategies
+        candidate_factory = _create_v11_candidate_factory(strategies)
+
+        # from_record validates manifest and source consistency
         return self._research_job.ResearchJob.from_record(
             record=checkpoint_record,
             window=window,
@@ -824,11 +912,9 @@ def serialize_v11_job_for_checkpoint(v11_job: Any) -> dict:
 
 
 def deserialize_v11_job_from_checkpoint(record: dict, dataset: ResearchDataset, strategies: list[ResearchStrategy]) -> Any:
-    """Deserialize V11 job from checkpoint record."""
+    """Deserialize V11 job from checkpoint record with manifest validation."""
     engine = V11ResearchEngine()
-    window = _nb_dataset_to_v11_window(dataset)
-    candidate_factory = _create_v11_candidate_factory(strategies)
-    return engine.resume_job(record, window, candidate_factory)
+    return engine.resume_job(record, dataset, strategies)
 
 
 __all__ = [
