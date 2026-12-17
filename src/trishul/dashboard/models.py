@@ -84,6 +84,7 @@ class ResearchJobView(ReadModel):
     completed: int = Field(ge=0)
     total: int | None = Field(default=None, ge=0)
     morning_report_digest: str | None = None
+    diagnostic: str | None = Field(default=None, max_length=160)
     as_of: UtcTime | None = None
     provenance: Provenance
 

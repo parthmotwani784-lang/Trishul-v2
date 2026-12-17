@@ -127,8 +127,14 @@ class NotificationManager:
         if hasattr(self._persistence, "close"):
             await self._persistence.close()
 
+    @property
+    def delivery_failed(self) -> bool:
+        return self._dispatch.delivery_failed
+
     async def drain_once(self) -> int:
-        return await self._dispatch.drain_once()
+        result = await self._dispatch.drain_once()
+        self._dispatch.delivery_failed = False
+        return result
 
     # Intake interface (producer-facing)
     async def notify(

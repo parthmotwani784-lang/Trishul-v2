@@ -4,7 +4,7 @@ import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 import aiosqlite
@@ -695,21 +695,16 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
         conn = await self._ensure_initialized()
 
         async with self._lock:
-            # Verify exists
             async with conn.execute(
-                "SELECT outbox_id FROM outbox WHERE outbox_id = ? AND NOT EXISTS (SELECT 1 FROM dispatch_leases d WHERE d.outbox_id=outbox.outbox_id AND d.expires_at>?)",
-                (outbox.outbox_id, self._now_iso()),
-            ) as cursor:
-                if not await cursor.fetchone():
-                    return "not_found"
-
-            await conn.execute(
                 """
                 UPDATE outbox
                 SET envelope_json = ?, status = ?, attempts_json = ?, next_retry_at = ?,
                     expires_at = ?, dead_letter_reason = ?, updated_at = ?,
                     recipient_status_json = ?, recipient_provider_json = ?
-                WHERE outbox_id = ?
+                WHERE outbox_id = ? AND NOT EXISTS (
+                    SELECT 1 FROM dispatch_leases d WHERE d.outbox_id=outbox.outbox_id
+                    AND d.expires_at>?
+                )
                 """,
                 (
                     outbox.envelope.model_dump_json(),
@@ -722,10 +717,10 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
                     json.dumps(outbox.recipient_status),
                     json.dumps(outbox.recipient_provider),
                     outbox.outbox_id,
+                    self._now_iso(),
                 ),
-            )
-            await conn.commit()
-            return "updated"
+            ) as cursor:
+                return "updated" if cursor.rowcount == 1 else "not_found"
 
     async def get_pending_outbox(
         self,
@@ -782,6 +777,23 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
         now = self._now()
         return (now - created).total_seconds()
 
+    async def expire_unclaimed(self, outbox_id: Identifier, *, reason: str, due_only: bool) -> bool:
+        """Expire or cancel without rewriting recipient receipts or racing a live claim."""
+        conn = await self._ensure_initialized()
+        async with self._lock:
+            now = self._now_iso()
+            async with conn.execute(
+                """UPDATE outbox SET status='expired',dead_letter_reason=?,updated_at=?
+                   WHERE outbox_id=? AND status IN ('pending','queued','failed')
+                   AND (?=0 OR expires_at<=?)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM dispatch_leases d WHERE d.outbox_id=outbox.outbox_id
+                       AND d.expires_at>?
+                   )""",
+                (reason, now, outbox_id, due_only, now, now),
+            ) as cursor:
+                return cursor.rowcount == 1
+
     async def get_expired_outbox(
         self,
         *,
@@ -795,7 +807,7 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
             """
             SELECT outbox_id, notification_id, envelope_json, status, attempts_json, next_retry_at, expires_at, dead_letter_reason, created_at, updated_at
             FROM outbox
-            WHERE expires_at IS NOT NULL AND expires_at < ? AND status IN ('pending', 'queued', 'dispatching')
+            WHERE expires_at IS NOT NULL AND expires_at <= ? AND status IN ('pending', 'queued', 'failed')
             ORDER BY expires_at ASC
             LIMIT ?
             """,
@@ -970,6 +982,24 @@ class SQLiteNotificationPersistence(NotificationPersistencePort):
             )
 
     # Queries
+    async def delivery_health(self, producer: str) -> Literal["healthy", "pending", "failed"]:
+        """Report durable outcomes separately from intake success."""
+        conn = await self._ensure_initialized()
+        async with (
+            self._lock,
+            conn.execute(
+                """SELECT
+                 COALESCE(MAX(status IN ('dead_letter','expired','suppressed')),0),
+                 COALESCE(MAX(status IN ('pending','failed','dispatching')),0)
+               FROM outbox WHERE json_extract(envelope_json,'$.producer_id')=?""",
+                (producer,),
+            ) as cursor,
+        ):
+            row = await cursor.fetchone()
+        if row and row[0]:
+            return "failed"
+        return "pending" if row and row[1] else "healthy"
+
     async def count_by_status(
         self,
         status: NotificationStatus,

@@ -89,6 +89,9 @@ class DashboardService:
                         if "guardian" in principal.scopes
                         else None,
                         "risk_state": account.risk_state if "risk" in principal.scopes else None,
+                        "exposure_risk": account.exposure_risk
+                        if "risk" in principal.scopes
+                        else None,
                     }
                 )
                 for account in accounts
@@ -100,9 +103,39 @@ class DashboardService:
             for event in snapshot.audit
             if event.account_key is None or visible(event.account_key)
         )
+        execution = snapshot.execution
+        if execution.status == "offline_fixture" and "*" not in principal.account_keys:
+            latest = next(
+                (
+                    event
+                    for event in reversed(audit)
+                    if event.account_key is not None and event.category == "execution"
+                ),
+                None,
+            )
+            execution = execution.model_copy(
+                update={
+                    "acknowledgement_state": latest.outcome if latest else None,
+                    "submission_latency_ms": None,
+                    "first_last_skew_ms": None,
+                }
+            )
+        freshness = snapshot.read_freshness
+        if at - snapshot.generated_at >= self.max_age:
+            freshness = "stale"
+        if freshness == "stale":
+            accounts = tuple(
+                item.model_copy(
+                    update={
+                        "freshness": "stale",
+                        "exposure_risk": None,
+                    }
+                )
+                for item in accounts
+            )
         return snapshot.model_copy(
             update={
-                "read_freshness": "fresh" if at - snapshot.generated_at < self.max_age else "stale",
+                "read_freshness": freshness,
                 "modules": snapshot.modules if "overview" in principal.scopes else (),
                 "accounts": accounts,
                 "portfolio_exposure_risk": (
@@ -113,7 +146,7 @@ class DashboardService:
                 "rules": snapshot.rules if "rules" in principal.scopes else (),
                 "strategies": snapshot.strategies if "research" in principal.scopes else (),
                 "research_jobs": snapshot.research_jobs if "jobs" in principal.scopes else (),
-                "execution": snapshot.execution
+                "execution": execution
                 if "execution" in principal.scopes
                 else snapshot.execution.model_copy(
                     update={

@@ -2,10 +2,11 @@
 
 import argparse
 import asyncio
+import sys
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from os import getenv
 from pathlib import Path
 from threading import Thread
@@ -26,6 +27,30 @@ from .observer import FixtureObserver
 from .research import ResearchWorker
 from .runtime import OfflineRuntime
 from .settings import OfflineSettings
+
+
+class OperationalClock:
+    def now_utc(self) -> datetime:
+        return datetime.now(UTC)
+
+    def monotonic_ns(self) -> int:
+        return perf_counter_ns()
+
+
+def _report(code: str) -> None:
+    print(f"Offline status: {code}", file=sys.stderr, flush=True)
+
+
+async def _stop_monitor(task: asyncio.Task[None], *, watch: bool = False) -> bool:
+    if not watch:
+        task.cancel()
+    (result,) = await asyncio.gather(task, return_exceptions=True)
+    if isinstance(result, asyncio.CancelledError) and not watch:
+        return False
+    _report(
+        "monitor_failed" if isinstance(result, BaseException) else "monitor_stopped_unexpectedly"
+    )
+    return True
 
 
 @dataclass
@@ -78,6 +103,7 @@ async def _run(
     root: Path, settings: OfflineSettings, market: tuple[MarketStep | FillStep, ...], *, watch: bool
 ) -> int:
     clock = FixtureClock(settings.at)
+    operational = OperationalClock()
     configured = tuple((item, *item.build()) for item in settings.bindings)
     subscriptions = tuple(
         dict.fromkeys(
@@ -101,22 +127,28 @@ async def _run(
         runtime.accounts,
         clock,
         notifications=root / "notifications.sqlite" if settings.notifications else None,
+        operational_clock=operational,
     )
     research = (
-        ResearchWorker(root / "research", clock, target=settings.research_target)
+        ResearchWorker(root / "research", operational, target=settings.research_target)
         if settings.research_target is not None
         else None
     )
     server, thread = None, None
-    if settings.dashboard_port is not None:
-        token = getenv("TRISHUL_DASHBOARD_TOKEN", "")
-        principal = Principal("local-reviewer", ALL_SCOPES, frozenset(settings.accounts))
-        server = make_server(
-            DashboardService(observer),
-            CredentialStore({principal.name: (token, principal)}),
-            port=settings.dashboard_port,
-            clock=clock.now_utc,
-        )
+    result_code = 0
+    try:
+        if settings.dashboard_port is not None:
+            token = getenv("TRISHUL_DASHBOARD_TOKEN", "")
+            principal = Principal("local-reviewer", ALL_SCOPES, frozenset(settings.accounts))
+            server = make_server(
+                DashboardService(observer),
+                CredentialStore({principal.name: (token, principal)}),
+                port=settings.dashboard_port,
+                clock=operational.now_utc,
+            )
+    except OSError, ValueError:
+        _report("dashboard_start_failed")
+        result_code |= 2
     monitor: asyncio.Task[None] | None = None
 
     async def monitor_fixture() -> None:
@@ -125,14 +157,18 @@ async def _run(
             await asyncio.sleep(0.25)
 
     try:
-        await observer.start()
+        try:
+            await observer.start()
+        except Exception:
+            _report("notification_start_failed")
+            result_code |= 2
         if research is not None:
             await research.start()
         if server is not None:
             thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1})
             thread.start()
             print(f"Read-only Dashboard on 127.0.0.1:{server.server_port}", flush=True)
-        monitor = asyncio.create_task(monitor_fixture())
+        monitor = asyncio.create_task(monitor_fixture(), name="offline-monitor")
         outcomes: Counter[str] = Counter()
         for step in market:
             if step.at < clock.at:
@@ -164,29 +200,56 @@ async def _run(
                     outcomes["unmatched_admission"] += abs(len(decisions) - len(offers))
             await asyncio.sleep(0)
         while research is not None and (await research.view()).status in {"queued", "running"}:
+            if watch and monitor.done():
+                break
             await asyncio.sleep(0.25)
-        if watch:
-            await monitor
-        monitor.cancel()
-        await asyncio.gather(monitor, return_exceptions=True)
+        if await _stop_monitor(monitor, watch=watch):
+            result_code |= 4
         monitor = None
-        await observer.refresh(await research.view() if research is not None else None)
-        await observer.drain_notifications()
-        print(observer.read_snapshot(clock.at).model_dump_json())
-        return int(bool(set(outcomes) - {"committed"}))
+        job = await research.view() if research is not None else None
+        if job is not None and job.status == "failed":
+            _report("research_failed")
+            result_code |= 2
+        try:
+            await observer.refresh(job)
+        except Exception:
+            _report("monitor_final_snapshot_failed")
+            result_code |= 4
+        try:
+            await observer.finish_notifications()
+            delivery = await observer.notification_health()
+            if delivery in {"failed", "pending"}:
+                _report("notification_" + delivery)
+                result_code |= 2
+        except Exception:
+            _report("notification_drain_failed")
+            result_code |= 2
+        snapshot = observer.read_snapshot(operational.now_utc())
+        print(snapshot.model_dump_json())
+        if set(outcomes) - {"committed"} or snapshot.execution.status == "unavailable":
+            _report("execution_unresolved_or_denied")
+            result_code |= 1
     finally:
         runtime.stop_intake()
-        if monitor is not None:
-            monitor.cancel()
-            await asyncio.gather(monitor, return_exceptions=True)
+        if monitor is not None and await _stop_monitor(monitor):
+            result_code |= 4
         if research is not None:
-            await research.stop()
-        await observer.stop()
+            try:
+                await research.stop()
+            except Exception:
+                _report("research_shutdown_failed")
+                result_code |= 2
+        try:
+            await observer.stop()
+        except Exception:
+            _report("notification_shutdown_failed")
+            result_code |= 2
         if server is not None:
-            if thread is not None:
+            if thread is not None and thread.is_alive():
                 server.shutdown()
                 thread.join(timeout=5)
             server.server_close()
+    return result_code
 
 
 def main() -> None:
@@ -217,7 +280,10 @@ def main() -> None:
             )
         )
     except KeyboardInterrupt:
-        pass
+        raise SystemExit(130) from None
+    except OSError, ValueError:
+        _report("configuration_or_execution_failed")
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

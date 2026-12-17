@@ -23,13 +23,15 @@ class ResearchWorker:
         self._process: asyncio.subprocess.Process | None = None
         self._started = 0.0
         self._unavailable = False
+        self._diagnostic_tasks: tuple[asyncio.Task[tuple[int, bool]], ...] = ()
+        self._timed_out = False
 
     async def start(self) -> None:
         if self._process is not None:
             raise RuntimeError("local research worker already started")
-        self._path.mkdir(parents=True, exist_ok=True)
         self._started = asyncio.get_running_loop().time()
         try:
+            self._path.mkdir(parents=True, exist_ok=True)
             self._process = await asyncio.create_subprocess_exec(
                 sys.executable,
                 "-I",
@@ -49,11 +51,45 @@ class ResearchWorker:
                     if key in environ
                 },
                 stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            self._diagnostic_tasks = tuple(
+                asyncio.create_task(self._capture(stream))
+                for stream in (self._process.stdout, self._process.stderr)
+                if stream is not None
             )
         except OSError:
             self._unavailable = True
+
+    @staticmethod
+    async def _capture(stream: asyncio.StreamReader) -> tuple[int, bool]:
+        marker = b"Research cycle failed"
+        tail = b""
+        total = 0
+        failure_summary = False
+        while chunk := await stream.read(4096):
+            total = min(65537, total + len(chunk))
+            combined = tail + chunk
+            failure_summary |= marker in combined
+            tail = combined[-len(marker) :]
+        return total, failure_summary
+
+    async def _diagnostics(self) -> str | None:
+        if self._unavailable:
+            return "Research process could not start"
+        if self._timed_out:
+            return "Research process exceeded its deadline"
+        process = self._process
+        if process is None or process.returncode is None:
+            return None
+        counts = await asyncio.gather(*self._diagnostic_tasks)
+        label = f"Research exit {process.returncode}"
+        if counts:
+            label += f" with output bytes (capped) {counts[0][0]}/{counts[-1][0]}"
+        if any(marker for _, marker in counts):
+            label += ", failure summary detected"
+        return label
 
     async def stop(self) -> None:
         process = self._process
@@ -76,6 +112,7 @@ class ResearchWorker:
         elif self._process.returncode == 0:
             status = "completed"
         else:
+            self._timed_out |= self._process.returncode is None
             await self.stop()
             status = "failed"
         completed = 0
@@ -100,6 +137,9 @@ class ResearchWorker:
                     completed, digest = count, sha256(payload).hexdigest()
             if digest is None:
                 status = "failed"
+        detail = await self._diagnostics()
+        if status == "failed" and detail and self._process and self._process.returncode == 0:
+            detail += ", valid report missing"
         return ResearchJobView.model_validate(
             {
                 "key": self._cycle,
@@ -108,6 +148,7 @@ class ResearchWorker:
                 "total": self._target,
                 "as_of": self._clock.now_utc(),
                 "morning_report_digest": digest,
+                "diagnostic": detail,
                 "provenance": "synthetic_fixture",
             }
         )

@@ -135,3 +135,56 @@ async def test_expired_claim_fences_original_and_unknown_effect_is_not_resent(tm
     finally:
         await one.stop()
         await two.stop()
+
+
+async def test_failed_retry_expires_without_resubmitting_or_erasing_recipient_history(
+    tmp_path, mock_clock
+):
+    from datetime import timedelta
+
+    store = SQLiteNotificationPersistence(tmp_path / "expiry.sqlite", clock=mock_clock)
+    provider = MixedProvider()
+    manager = await config(store, mock_clock, provider)
+    try:
+        assert await manager.notify(event("expiry")) == "accepted"
+        original = await store.read_outbox_by_notification_id("expiry")
+        assert (
+            await store.update_outbox(
+                original.model_copy(
+                    update={
+                        "expires_at": mock_clock.now_utc() + timedelta(seconds=1),
+                    }
+                )
+            )
+            == "updated"
+        )
+        assert await manager.drain_once() == 1
+        retry = await store.read_outbox_by_notification_id("expiry")
+        assert retry.status == "failed"
+        mock_clock.advance(1)
+        assert await manager.drain_once() == 0
+        expired = await store.read_outbox_by_notification_id("expiry")
+        assert expired.status == "expired"
+        assert expired.recipient_status == retry.recipient_status
+        assert expired.attempts == retry.attempts
+        assert len(provider.calls) == 2
+    finally:
+        await manager.stop()
+
+
+async def test_active_worker_cannot_be_cancelled_by_another_manager(tmp_path, mock_clock):
+    path = tmp_path / "claimed.sqlite"
+    first = SQLiteNotificationPersistence(path, clock=mock_clock)
+    second = SQLiteNotificationPersistence(path, clock=mock_clock)
+    manager = await config(first, mock_clock, MixedProvider())
+    competitor = await config(second, mock_clock, MixedProvider())
+    try:
+        assert await manager.notify(event("cancel")) == "accepted"
+        row = await first.read_outbox_by_notification_id("cancel")
+        claim = await first.claim_outbox(row.outbox_id)
+        assert claim is not None
+        assert not await competitor._dispatch.cancel_dispatch("cancel", reason="synthetic")
+        assert (await first.read_outbox_by_notification_id("cancel")).status == "dispatching"
+    finally:
+        await manager.stop()
+        await competitor.stop()

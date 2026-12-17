@@ -1,6 +1,22 @@
 # TRISHUL V2 offline integration handoff
 
-## Reviewed A24 milestone
+## Current status
+
+Draft PR #25 is the consolidated offline review candidate. This review starts
+from `9514636`. Independent offline review is the current gate. The prior
+branch-specific entries below are historical evidence, and no production or
+phase gate has advanced.
+
+The launcher reports a bitmask on normal completion. Bit 1 marks denied or
+unresolved execution, bit 2 marks failed or pending auxiliary services, and
+bit 4 marks monitor failure. Zero means the enabled checks completed. An
+interrupt exits with 130 after cleanup. The flags are evidence for review,
+and confer no execution or protective authority. Operational freshness and
+notification lease time run independently of simulated trading time. See the
+[PR #25 independent review](docs/PR25_INDEPENDENT_REVIEW.md) for findings,
+evidence and the offline acceptance recommendation.
+
+## Reviewed A24 milestone (historical)
 
 [PR #24](https://github.com/parthmotwani784-lang/Trishul-v2/pull/24) is frozen at
 `eabd61f7bcbd2d60b984b27ba1f9f8d462df913a` on

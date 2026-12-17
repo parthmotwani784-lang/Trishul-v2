@@ -1,5 +1,37 @@
 # Project status
 
+## Current status - PR #25 independent review
+
+The consolidated offline candidate is the active review scope. The review
+started at `9514636`. Required gates are the installed-wheel and frozen V11
+suites on pinned Python 3.14.11, scope and recovery evidence, and independent
+offline review. Production, migration, authentication, deployment, physical
+durability and P7.7 performance approvals remain open.
+
+Changes are in the commit containing this entry. Updated the offline
+launcher, observer and research supervisor, Dashboard models/scope,
+notification dispatch, manager and SQLite store, and the corresponding
+failure-injection tests. The six R25 findings and review extensions for
+notification expiry/cancellation and Dashboard scope are recorded with
+source references in [the independent review](PR25_INDEPENDENT_REVIEW.md).
+The Guardian, risk ledger, SHIVA, A24 and frozen V11 sources are unchanged
+by this review. Current PR ancestry and source pins were checked against GitHub.
+
+The focused Windows CPython 3.14.11 selection passed 51 tests. Full local
+acceptance passed 739 installed-wheel tests and 187 frozen V11 tests. Ruff,
+strict mypy, import boundaries, installed schemas and two identical wheel
+builds passed. This local run used the standalone acceptance script. The initial
+hypothesis tests reproduced the reviewed behavior before the fixes. The
+decision gate remains owner acceptance of the remediated synthetic candidate.
+The draft PR tracks exact-head hosted acceptance. Rollback requires the
+reviewed wheel and a compatible copied fixture store plus reconciliation of
+outstanding effects. The Prop Firm Simulator worktree remains independent.
+
+## Historical record
+
+Dates and next-gate statements below describe the delivery at that point.
+The current status above governs the consolidated candidate.
+
 ## 2026-12-18 - Consolidated offline integration candidate
 
 Owner authorized the integration of PRs #18-#24 from `94d4f8c`. This delivery

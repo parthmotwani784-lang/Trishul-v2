@@ -2,10 +2,12 @@
 
 import asyncio
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
+from sqlite3 import Connection, connect
 from sqlite3 import Error as SQLiteError
+from threading import Lock
 
 from ..a24.lifecycle import Authorization, Receipt, history
 from ..contracts.identity import AccountIdentity, SessionIdentity
@@ -49,19 +51,31 @@ class FixtureObserver:
         clock: Clock,
         *,
         notifications: Path | None,
+        operational_clock: Clock | None = None,
     ) -> None:
         self._ledger = ledger
         self._accounts = dict(accounts)
         self._clock = clock
         self._snapshot: DashboardSnapshot | None = None
-        self._seen: set[str] = set()
+        self._operational = operational_clock or clock
+        self._last_fixture_at = clock.now_utc()
+        self._last_activity = self._operational.monotonic_ns()
+        self._last_operational_refresh = self._operational.now_utc()
+        self._connection: Connection | None = None
+        self._gate = Lock()
+        self._cached: tuple[int, Evidence] | None = None
+        self._projection: Evidence | None = None
+        self._offset = 0
+        self._intake_failed = False
         self._store = (
-            SQLiteNotificationPersistence(notifications, clock=clock)
+            SQLiteNotificationPersistence(notifications, clock=self._operational)
             if notifications is not None
             else None
         )
         self._manager = (
-            NotificationManager(clock, persistence=self._store) if self._store is not None else None
+            NotificationManager(self._operational, persistence=self._store)
+            if self._store is not None
+            else None
         )
 
     async def start(self) -> None:
@@ -82,8 +96,99 @@ class FixtureObserver:
         return await self._manager.drain_once()
 
     async def stop(self) -> None:
-        if self._manager is not None:
-            await self._manager.stop()
+        try:
+            if self._manager is not None:
+                await self._manager.stop()
+        finally:
+            await asyncio.to_thread(self._close_reader)
+
+    def _close_reader(self) -> None:
+        with self._gate:
+            if self._connection is not None:
+                self._connection.close()
+                self._connection = None
+            self._cached = None
+
+    def _read_if_changed(self) -> Evidence:
+        with self._gate:
+            if self._connection is None:
+                self._connection = connect(
+                    f"{self._ledger._uri}?mode=ro", uri=True, timeout=0.2, check_same_thread=False
+                )
+            db = self._connection
+            generation = int(db.execute("PRAGMA data_version").fetchone()[0])
+            if self._cached is not None and generation == self._cached[0]:
+                return self._cached[1]
+            self._cached = None
+            evidence = self._read()
+            if generation == db.execute("PRAGMA data_version").fetchone()[0]:
+                self._cached = generation, evidence
+            return evidence
+
+    async def notification_health(self) -> str:
+        if self._store is None:
+            return "disabled"
+        if self._intake_failed or (self._manager is not None and self._manager.delivery_failed):
+            return "failed"
+        try:
+            result = await self._store.delivery_health("fixture-observer")
+            if (
+                result == "healthy"
+                and self._projection
+                and self._offset < len(self._projection.audit)
+            ):
+                return "pending"
+            return result
+        except OSError, ValueError, SQLiteError:
+            return "failed"
+
+    async def _publish_page(self, evidence: Evidence) -> None:
+        if self._manager is None or self._store is None:
+            return
+        if self._projection is not evidence:
+            if self._projection is None or self._projection.audit != evidence.audit:
+                self._offset = 0
+            self._projection = evidence
+        self._intake_failed = False
+        try:
+            for audit in evidence.audit[self._offset : self._offset + 100]:
+                key = "execution-" + audit.event_key
+                saved = await self._store.read_outbox_by_notification_id(key)
+                if saved is None:
+                    result = await self._manager.notify(
+                        NotificationEvent(
+                            schema_version=1,
+                            kind="notification_event",
+                            source_module="a24",
+                            source_event_id=key,
+                            event_category=NotificationCategory.EXECUTION_RECONCILED,
+                            priority=NotificationPriority.P2,
+                            account_id=audit.account_key,
+                            title="Reconciled synthetic execution",
+                            message=audit.outcome,
+                            deduplication_key=key,
+                        ),
+                        producer_id="fixture-observer",
+                    )
+                    if result not in {"accepted", "duplicate"}:
+                        self._intake_failed = True
+                        break
+                self._offset += 1
+        except OSError, ValueError, SQLiteError:
+            self._intake_failed = True
+
+    async def finish_notifications(self) -> None:
+        """Flush the bounded verified backlog, leaving uncertain or due-later work durable."""
+        for _ in range(165):
+            if self._projection is None or self._intake_failed:
+                break
+            if self._offset == len(self._projection.audit):
+                break
+            await self.drain_notifications()
+            await self._publish_page(self._projection)
+        for _ in range(330):
+            if not await self.drain_notifications():
+                break
 
     def read_snapshot(self, at: datetime) -> DashboardSnapshot:
         current = self._snapshot
@@ -144,54 +249,35 @@ class FixtureObserver:
         return Evidence(at, tuple(audits), tuple(accounts))
 
     async def refresh(self, research: ResearchJobView | None = None) -> DashboardSnapshot:
-        at = self._clock.now_utc()
+        at = self._operational.now_utc()
+        tick = self._operational.monotonic_ns()
+        fixture_at = self._clock.now_utc()
+        if fixture_at != self._last_fixture_at:
+            self._last_fixture_at = fixture_at
+            self._last_activity = tick
+            self._last_operational_refresh = at
         try:
-            evidence = await asyncio.to_thread(self._read)
+            evidence = await asyncio.to_thread(self._read_if_changed)
         except OSError, ValueError, SQLiteError:
-            evidence = Evidence(at, (), ())
+            evidence = Evidence(fixture_at, (), ())
             healthy = False
         else:
             healthy = True
-        notices = 0
-        notification_error = False
-        if self._manager is not None and self._store is not None:
-            try:
-                for audit in evidence.audit:
-                    key = "execution-" + audit.event_key
-                    if key not in self._seen:
-                        saved = await self._store.read_outbox_by_notification_id(key)
-                        if saved is None:
-                            result = await self._manager.notify(
-                                NotificationEvent(
-                                    schema_version=1,
-                                    kind="notification_event",
-                                    source_module="a24",
-                                    source_event_id=key,
-                                    event_category=NotificationCategory.EXECUTION_RECONCILED,
-                                    priority=NotificationPriority.P2,
-                                    account_id=audit.account_key,
-                                    title="Reconciled synthetic execution",
-                                    message=audit.outcome,
-                                    deduplication_key=key,
-                                ),
-                                producer_id="fixture-observer",
-                            )
-                            if result not in {"accepted", "duplicate"}:
-                                notification_error = True
-                                break
-                        self._seen.add(key)
-                    notices += 1
-            except OSError, ValueError, SQLiteError:
-                notification_error = True
+            await self._publish_page(evidence)
+        state = await self.notification_health()
+        idle = (
+            tick - self._last_activity >= 30_000_000_000
+            or at - self._last_operational_refresh >= timedelta(seconds=30)
+        )
         latest = evidence.audit[-1] if evidence.audit else None
         self._snapshot = DashboardSnapshot(
             generated_at=at,
-            read_freshness="fresh" if healthy else "unknown",
+            read_freshness=("unknown" if not healthy else "stale" if idle else "fresh"),
             modules=(
                 ModuleView(
                     name="A24 reconciliation",
                     provenance="synthetic_fixture",
-                    health="healthy" if healthy else "blocked",
+                    health=("blocked" if not healthy else "stale" if idle else "healthy"),
                     as_of=at,
                     detail="Verified fixture history"
                     if healthy
@@ -201,15 +287,27 @@ class FixtureObserver:
                     name="Notifications",
                     provenance="synthetic_fixture",
                     as_of=at,
-                    health="unavailable"
-                    if self._manager is None
-                    else "degraded"
-                    if notification_error
-                    else "healthy",
-                    detail=f"{notices} execution events admitted to the durable outbox",
+                    health=(
+                        "unavailable"
+                        if state == "disabled"
+                        else "healthy"
+                        if state == "healthy"
+                        else "degraded"
+                    ),
+                    detail={
+                        "disabled": "Delivery disabled",
+                        "healthy": "Delivery reconciled",
+                        "pending": "Delivery work pending",
+                        "failed": "Delivery needs review",
+                    }[state],
                 ),
             ),
-            accounts=evidence.accounts,
+            accounts=tuple(
+                account.model_copy(update={"freshness": "stale", "exposure_risk": None})
+                if idle
+                else account
+                for account in evidence.accounts
+            ),
             audit=evidence.audit[-100:],
             execution=ExecutionView(
                 status="offline_fixture" if healthy else "unavailable",

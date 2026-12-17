@@ -78,6 +78,8 @@ class NotificationDispatchService(NotificationDispatchPort):
         self._dispatch_task: asyncio.Task[None] | None = None
         self._running = False
         self._shutdown_event = asyncio.Event()
+        self._drain_lock = asyncio.Lock()
+        self.delivery_failed = False
 
     async def start(self) -> None:
         """Start the dispatch background task and recover stale entries."""
@@ -139,15 +141,21 @@ class NotificationDispatchService(NotificationDispatchPort):
                     pass  # Normal poll cycle
 
                 await self.drain_once()
+                self.delivery_failed = False
 
             except asyncio.CancelledError:
                 break
-            except Exception as e:
-                logger.exception("Error in dispatch loop: %s", e)
+            except Exception:
+                self.delivery_failed = True
+                logger.error("Notification dispatch iteration failed")
                 await asyncio.sleep(self._poll_interval * 2)
 
     async def drain_once(self) -> int:
         """Deliver one bounded batch, with durable claim fencing for SQLite."""
+        async with self._drain_lock:
+            return await self._drain_batch()
+
+    async def _drain_batch(self) -> int:
         store = self._persistence
         if not isinstance(store, SQLiteNotificationPersistence):
             return await self._process_pending_batch()
@@ -242,6 +250,20 @@ class NotificationDispatchService(NotificationDispatchPort):
                 status[key] = "dead_letter"
                 continue
             now = self._clock.now_utc()
+            if claim.expires_at is not None and now >= claim.expires_at:
+                await store.save_claimed(
+                    claim.model_copy(
+                        update={
+                            "status": "expired",
+                            "recipient_status": status,
+                            "recipient_provider": providers,
+                            "attempts": attempts,
+                            "next_retry_at": None,
+                            "dead_letter_reason": "TTL expired",
+                        }
+                    )
+                )
+                return
             if previous and previous[-1].completed_at is not None:
                 scheduled = self._due(previous[-1], policy, number - 1)
                 if scheduled > now:
@@ -768,7 +790,7 @@ class NotificationDispatchService(NotificationDispatchPort):
         """Dispatch a batch of notifications of the same priority."""
         results = []
         for envelope, resolution in zip(envelopes, resolutions, strict=False):
-            result = await self._dispatch_single(envelope, resolution, None)
+            result = await self.dispatch(envelope, resolution)
             results.append(result)
         return results
 
@@ -814,6 +836,11 @@ class NotificationDispatchService(NotificationDispatchPort):
         if not outbox or outbox.status in ("delivered", "dead_letter", "expired", "suppressed"):
             return False
 
+        if isinstance(self._persistence, SQLiteNotificationPersistence):
+            return await self._persistence.expire_unclaimed(
+                outbox.outbox_id, reason="Cancelled", due_only=False
+            )
+
         outbox = outbox.model_copy(
             update={
                 "status": "expired",
@@ -843,6 +870,11 @@ class NotificationDispatchService(NotificationDispatchPort):
         processed = 0
 
         for outbox in expired:
+            if isinstance(self._persistence, SQLiteNotificationPersistence):
+                processed += await self._persistence.expire_unclaimed(
+                    outbox.outbox_id, reason="TTL expired", due_only=True
+                )
+                continue
             outbox = outbox.model_copy(
                 update={
                     "status": "expired",
