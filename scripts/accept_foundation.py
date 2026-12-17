@@ -107,6 +107,12 @@ def main() -> None:
                     "__pycache__",
                 ),
             )
+            if (ROOT / "research").is_dir():
+                shutil.copytree(
+                    ROOT / "research",
+                    source / "research",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info"),
+                )
             shutil.copy2(ROOT / "pyproject.toml", source)
             run(
                 f"wheel build {index}",

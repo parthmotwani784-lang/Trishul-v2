@@ -1,3 +1,18 @@
+# A24 offline lifecycle integration — owner review pending
+
+The owner approved the offline contracts on 2026-12-17 and authorized the
+remaining integration in PR #24 at `2bfc2bf` on 2026-12-18. The synthetic path
+now uses V11 signal evidence, managed Guardian authorization, SHIVA's durable
+fixture bracket and exact reconciled receipts. Recovery replays ordered feature,
+authorization, execution, and reviewed reduction evidence before new entries.
+The original strategy version retains exit ownership. Review the evidence in
+`docs/PROJECT_STATUS.md` and the checks for the milestone commit on PR #24.
+
+Keep this experimental offline branch isolated. Preserve the frozen V11,
+SHIVA and P7.7 baselines and their production gates. Mixed-version store
+migration, real venue authentication, production resource and performance
+acceptance, live connectivity, promotion and merge remain separate gates.
+
 # Phase 8 â€” SHIVA simulated execution foundation
 
 Owner authorized an isolated offline simulated SHIVA foundation based on the

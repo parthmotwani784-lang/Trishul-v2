@@ -35,6 +35,7 @@ LAYERS = {
     "rule_evidence": {"contracts", "ports", "rule_evidence"},
     "ruleswatcher": {"contracts", "ports", "rule_evidence", "ruleswatcher"},
     "shiva": {"contracts", "risk_authority", "shiva"},
+    "a24": {"contracts", "a24", "risk_authority", "shiva", "account_management"},
 }
 
 
@@ -117,6 +118,11 @@ def validate(root: Path) -> list[str]:
                         and target not in sources
                     ):
                         issues.append(f"{path.name}:{node.lineno}: unknown local module {target}")
+                elif (
+                    top in {"research_factory", "shared_features", "strategy_v5", "strategy_v6"}
+                    and layer(module) == "a24"
+                ):
+                    continue
                 elif top == "pydantic" and layer(module) == "contracts":
                     continue
                 elif top == "sqlite3" and module in {
@@ -131,6 +137,13 @@ def validate(root: Path) -> list[str]:
                     "trishul.rule_evidence.policies",
                     "trishul.ruleswatcher.store",
                     "trishul.shiva.execution",
+                    "trishul.shiva.protected_fixture",
+                    "trishul.a24.features",
+                    "trishul.a24.registry",
+                    "trishul.a24.protected_reservation",
+                    "trishul.a24.feedback_journal",
+                    "trishul.a24.lifecycle",
+                    "trishul.a24.protective_exit",
                 }:
                     continue
                 elif top in {"duckdb", "pyarrow"} and module == "trishul.data_factory.store":

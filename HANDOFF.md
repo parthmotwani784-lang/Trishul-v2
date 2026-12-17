@@ -1,5 +1,41 @@
 # Phase 7.7 safety remediation handoff
 
+## 2026-12-18 A24 recovery reader
+
+PR #24 `phase-a24-runtime-offline`: added bounded, integrity-checked reading of
+existing fixture feedback. Local focused regressions passed 141 tests; hosted
+CI belongs to the PR head. V11 needs signal acceptance, authorization and
+submission before a fill; the journal records only reconciled receipts, so do
+not infer those transitions or permit restart yet. Finish durable lifecycle
+ordering, SHIVA protective coverage, strategy recovery and original-version
+exit ownership, full end-to-end and research isolation. Entry and restart hold
+remain active. Owner ordered PR #22 after A24 completion; it remains untouched.
+
+## 2026-12-18 A24 continuation
+
+`phase-a24-runtime-offline` / PR #24: atomic Guardian-ledger protection binding
+and a durable fixture feedback journal are implemented; SHIVA deliberately
+refuses protected dispatch and runtime recovery remains disabled. The journal
+checks exact ledger evidence, sequence, replay and partial-fill fixtures; it is
+not yet a recovered strategy position or broker-authentication mechanism.
+Finish protective simulation, runtime feedback/restart, version-fenced exits,
+end-to-end and resource-isolation tests. Preserve all P7.7 gates. Per owner
+sequence, PR #22 is not touched until A24 is complete. See project status for
+the tests actually performed and PR #24 for hosted CI. No merge or live trades.
+
+## A24 continuation — 2026-12-17
+
+Worktree `TRISHUL-a24-integration`, branch `phase-a24-runtime-offline`, draft
+PR #24, baseline `4b7081b`. Owner approved the additive A24 protection and
+feedback contract direction. The branch adds offline evidence contracts and a
+runtime evidence adapter; neither grants execution authority. Entry and restart
+holds remain active. Atomic risk binding, protective coverage, durable feedback,
+partial-fill recovery, original-version exit ownership, end-to-end operation and
+research isolation remain to be implemented and reviewed. See PROJECT_STATUS
+and the approved-direction ADR. Preserve all frozen branches and PRs #21/#22.
+The PR records this delivery's actual test and hosted CI results. No merge,
+broker connection, live trade or phase promotion.
+
 - Worktree: `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-p77-codex-remediation`
 - Starting PR #18 commit: `3c016c3ec6d1df9a901dd91f2b49d9493073b41d`.
 - Dashboard PR #20 is frozen for owner review; its final code commit is

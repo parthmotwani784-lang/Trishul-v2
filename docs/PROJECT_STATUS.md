@@ -1,5 +1,161 @@
 # Project status
 
+## 2026-12-18 � A24 synthetic lifecycle milestone
+
+PR #24 resumed at `2bfc2bf`. The commit containing this entry integrates
+the frozen V11 evaluator and fixture feature journal with Decision Engine,
+Guardian's protected reservation transaction and SHIVA's synthetic venue.
+The reservation binds exact signal acceptance and authorization. SHIVA records
+the stop and take with its durable acknowledgement before accepting fills.
+The managed ledger requires the exact fixture witness for integrated A24
+reports. The runtime applies fills and closes from verified receipts in order
+and recovers them with the corresponding feature events after restart.
+Lost acknowledgements resolve by lookup of the original effect.
+
+The bracket and original strategy version own the synthetic position across
+revocation and upgrade. Stop, take and strategy close use Guardian's existing
+reviewed reduction path with a separately verified and reviewed exposure pair.
+Recovered protective receipts require reviewed reconciliation before restoring
+strategy position state. The fixture version retains conservative ledger
+liability accounting after reduction and needs the original immutable strategy
+definition for replay.
+
+Changed `src/trishul/a24/{decision,features,lifecycle,protected_reservation,protective_exit,registry,runtime}.py`,
+`src/trishul/shiva/{execution,protected_fixture,simulator}.py`,
+`src/trishul/risk_authority/{guardian,ledger}.py`, `src/strategy_v6.pyi`,
+`scripts/check_boundaries.py`, `tests/unit/test_a24_{lifecycle,protected_reservation}.py`,
+`tasks/CURRENT_TASK.md` and this status. Source provenance is frozen V11
+`16150c3`, frozen SHIVA `9cef4ff` and the A24 contract commits on PR #24.
+
+Focused Windows Python 3.14.11 verification covered V11 signal parity,
+partial and complete fills, cancellations, lost acknowledgements, unwitnessed
+fixture report rejection, modified coverage, restart, both price triggers and
+original-version strategy exits. A blocked subprocess holding a separate
+research store did not prevent the synthetic lifecycle from completing.
+The Windows acceptance script on pinned Python 3.14.11 and uv 0.13.14
+verified 22 wheel hashes, checked Ruff format/lint, strict mypy, import
+boundaries and schema reproducibility, built identical wheels twice and
+passed all 574 installed-wheel tests. The standalone local acceptance run
+used the script without the hosted Windows firewall wrapper. PR #24 records
+the separate hosted acceptance results for this commit.
+
+The research fixture gives evidence of workflow independence. OS resource isolation and
+production performance remain unverified. Mixed-version migration and real
+venue authentication remain gated. Keep all P7.7 gates. The next gate is
+independent offline review on PR #24. Use the pre-milestone checkout and a
+separate pre-milestone fixture store for rollback.
+
+## 2026-12-18 — A24 lifecycle evidence (partial)
+
+On PR #24 at `0182e7a`, protected reservations now atomically persist the
+exact intent, protection and Guardian-clock authorization time in
+`a24_authorization_evidence`. Replay refuses missing or changed evidence.
+Changed files: `src/trishul/a24/protected_reservation.py`,
+`tests/unit/test_a24_protected_reservation.py`, and this status. The commit is
+the commit containing this entry. On Windows with locally available Python
+3.15, `PYTHONPATH=src;research/backtesting python -m pytest -q
+tests/unit/test_a24_protected_reservation.py` passed 4 tests; Ruff check on the
+two Python files passed. The first test attempt exposed two fixture/replay
+issues which were corrected before the passing run. The project-pinned Python
+3.14 and hosted CI were not tested in this task.
+
+This is only ledger evidence, not the requested lifecycle integration: signal
+acceptance, proven submission, V11 feedback application, ordered replay and
+restart validation remain unimplemented. Existing reservations without this
+new evidence fail closed on protected reservation replay. Protected dispatch
+and runtime restart remain disabled. The next gate is completing and testing
+the lifecycle integration, followed by independent review; no phase promotion.
+
+## 2026-12-18 — A24 verified feedback reading (incomplete)
+
+Added bounded recovery reading of the existing synthetic feedback journal.
+Each decoded record is rechecked against its account, strategy, sequence,
+protection binding, intent, reconciled receipt and digest; over-limit histories
+and inconsistent records fail closed. An empty journal does not establish a
+flat position. Focused Windows A24, SHIVA, Guardian and import-boundary
+regressions passed 141 tests; Ruff, strict mypy and import boundaries passed.
+
+Runtime recovery is not enabled: V11 requires ordered signal acceptance,
+authorization and submission transitions before fills, but the current
+feedback journal contains only reconciled execution receipts. Safe recovery
+requires durable lifecycle evidence and ordering, not inferred events. SL/TP
+simulation, version-fenced exit ownership, end-to-end coverage and research
+resource isolation also remain unfinished. Preserve the existing dispatch and
+restart holds and all Phase 7.7 production gates. PR #22 is deferred until A24
+is complete as ordered by the owner. Roll back by reverting this task commit;
+hosted CI status is recorded on PR #24.
+
+## 2026-12-18 — A24 atomic protection and synthetic feedback, in progress
+
+The offline Guardian ledger now supports an atomic protection binding together
+with its existing reservation, intent and outbox transaction. It validates
+account, signal, exact risk entry and stop, and proposed quantity, rejects
+divergent replay, and checks Guardian expiry after binding. SHIVA refuses
+dispatch for these bindings pending protective simulation. An additive journal
+records sequenced fixture feedback only when the exact protection, intent and
+report are already present in the ledger. It rejects gaps, event reuse and
+divergent replays; fixture restart and partial-fill evidence are tested.
+Windows local regression: 566 tests passed, including 87 focused SHIVA,
+Guardian and binding/journal tests; Ruff, strict mypy and import boundaries
+passed. Hosted results for this commit are tracked in PR #24.
+
+Changed: `a24/protected_reservation.py`, `a24/feedback_journal.py`, SHIVA's
+claim guard, import-boundary rules and tests, status and handoff. These changes
+do not complete simulated SL/TP execution, runtime recovery, original-version
+exit ownership, end-to-end signal processing or research/live isolation. Entry
+and restart remain held. Synthetic database checks do not authenticate a real
+broker. Phase 7.7 performance and all production gates remain open. Revert the
+task commit to roll back; preserve the frozen base and existing safety gates.
+
+## 2026-12-17 — A24 contract approval and partial implementation
+
+The owner approved additive versioned protection and feedback contracts and
+offline migration. `contracts/strategy_protection.py` carries the account,
+unchanged signal/strategy identity, event sequence and time, feature digest,
+exact reference/stop/take prices, and rational proposed quantity; the runtime
+can produce evidence for an outstanding exact signal. `strategy_feedback.py`
+validates a scoped intent and synthetic execution report. These records grant
+no authorization and the evidence digest does not authenticate a broker.
+Local Windows regression: 562 tests passed; the updated focused contract test
+passed separately after its final assertions. Ruff, mypy and import boundaries
+passed. Hosted Windows/Linux CI is recorded in PR #24. Contract round-trip,
+mismatch and partial-fill fixtures were exercised locally.
+
+Not complete: atomic binding with Risk Authority reservation/intent/outbox,
+SHIVA protective coverage, durable witnessed feedback and reconciliation,
+restart recovery, original-version exit ownership, full end-to-end processing,
+and measured research/live resource isolation. The fail-closed entry and
+restart holds remain active. No broker or production gate is satisfied. Prior
+P7.7 performance, migration, authenticated evidence and Guardian requirements
+remain mandatory. Roll back this incremental change by reverting its commit;
+preserve PR #24's prior fail-closed baseline and frozen upstream branches.
+
+## 2026-12-17 — A24 offline integration (draft, not accepted)
+
+The owner authorized synthetic A24 integration in an isolated worktree based on
+SHIVA PR #23 at `9cef4ff`; V11 PR #19 and Dashboard PR #20 remain frozen. The
+working branch incorporates exact V11 feature and strategy sources and adds
+bounded market coordination, a feature journal/cache, a synthetic strategy
+registry, runtime and decision adapter. Feature history is replayed; runtime
+restart is deliberately refused until durable strategy feedback is available.
+Entries containing V11 protective proposals are refused before risk or broker
+effects because current execution contracts cannot carry them. Exit ownership,
+reconciled strategy feedback and end-to-end execution are not demonstrated.
+See `adr/A24-protective-feedback-contract-proposal.md` for the proposed decision.
+
+Nonblocking cached reads do not prove operating-system resource isolation;
+SQLite and CPU contention, authenticated approvals, real feed sequencing,
+durable protective coverage, all P7.7 safety/performance gates, and hosted CI
+remain open. No production deployment, broker connection, real order, merge or
+phase promotion is authorized. Local Windows checks: 556 tests passed, followed
+by 39 import-boundary tests after adding six boundary cases; Ruff lint and
+formatting, strict mypy and import boundaries passed; a wheel build succeeded.
+Hosted results are recorded in the draft PR when available.
+Initial Linux CI ran 561 tests successfully and failed the V11 provenance hash
+check due to checkout line endings. The corrected check hashes canonical LF
+content, verified against the frozen Git blobs; its 11 local tests passed.
+Rollback is to the unchanged SHIVA base; do not remove its risk or Guardian gates.
+
 Updated 2026-12-12. Phases 0–5 accepted (Phase 5 offline prototype); Phase 6 authorized. Historical data acquisition remains separately gated.
 
 | Item | Status |

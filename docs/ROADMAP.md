@@ -17,7 +17,7 @@ Every phase requires owner authorization, reviewed diff, relevant passing tests,
 | 8 | Shiva offline execution and reconciliation | Fake broker wrong-account denial, partial fill, duplicate, ambiguous ACK, cancel, restart, authentication and load tests |
 | 9 | Validation/backtesting adapters | Common immutable fixtures, causal parity, cost/rule realism, benchmark evidence and engine ADR |
 | 10 | Vishnu | Typed hypotheses, exact strategy mapping, deterministic signal generation, no direct broker access |
-| 11 | Brahma | Offline calibration, temporal validation, freshness, rollback and approved decision policy; otherwise disabled |
+| 11 | Brahma and Live Strategy Runtime | A24 data coordination and freshness; approved immutable strategies consume shared causal features and emit signals, with reconciled execution feedback |
 | 12 | Research lifecycle and approval | Ten gates specified, locked holdout, immutable artifacts, revocation, no automatic promotion |
 | 13 | Control Plane/dashboard | Scoped authorization, audit, emergency controls, read-only monitoring cannot block hot path |
 | 14 | Integrated offline validation and release readiness | End-to-end fault injection, cold-path stress, recovery, security review, runbooks and owner signoff |
@@ -26,6 +26,12 @@ Every phase requires owner authorization, reviewed diff, relevant passing tests,
 
 ## First functional milestone: Minimal Safe Execution Prototype
 Phases 2–8 produce synthetic signal -> account allocation -> guardians -> risk reservations -> concurrent fake broker -> reconciliation -> latency report. No Vishnu/Brahma or live broker required. Data and rules can use explicitly labeled synthetic fixtures. Real demo is a later separately authorized gate.
+
+The owner has authorized isolated synthetic A24 development alongside the
+frozen offline SHIVA baseline. Production integration still requires feature
+and signal parity, authenticated data and broker evidence, recovery, resource
+isolation and the outstanding P7.7 performance and migration gates. This
+authorization does not automatically promote any phase.
 
 ## Benchmark protocol
 Freeze hardware/software versions, data, seeds, account counts and workload; measure monotonic timestamps for decision, risk, queue, submission, ACK and fill separately. Test 1/5/10/25/50/100 simulated accounts, normal/burst load, research contention, stale quotes, disconnect, wrong identity, partial fills and crash recovery. Report p50/p95/p99/max, first-last skew, slippage distribution, rejects, resource usage and failures. Do not confuse simulation with broker latency. No performance target is accepted until baseline reviewed.
