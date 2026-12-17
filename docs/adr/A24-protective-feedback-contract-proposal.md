@@ -1,6 +1,8 @@
-# Proposed A24 protective and feedback contract — owner decision required
+# A24 protective and feedback contract — approved offline direction
 
-Status: proposed, not approved. This proposal does not authorize live trading,
+Status: owner approved on 2026-12-17 for additive, versioned contracts and
+offline migration. Implementation and independent review remain pending. This
+approval does not authorize live trading,
 modify frozen engines, or waive any Phase 7.7 or SHIVA production gate.
 
 The frozen V11 account signal includes stop, take, reference price, quantity,
@@ -28,8 +30,6 @@ remain owned by their original version after revocation and upgrades. Protective
 exits retain their independently authorized path. Mixed-version migration,
 reviewer identity and evidence provenance require explicit acceptance.
 
-Owner decision: approve a reviewed additive contract and its migration plan, or
-identify an existing accepted contract that losslessly carries and enforces
-this information. Until then entry dispatch and recovered runtime remain
-disabled. This proposal does not establish resource isolation or production
-readiness.
+Entry dispatch and recovered runtime remain disabled until the approved binding
+and recovery are implemented and verified. Approval does not establish resource
+isolation or production readiness.

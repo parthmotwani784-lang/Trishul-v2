@@ -29,6 +29,7 @@ class AccountSignal:
     instrument: str
     action: Literal["buy", "sell", "close"]
     source_sequence: int
+    source_at: datetime
     available_at: datetime
     expires_at: datetime
     quantity_proposal: Fraction

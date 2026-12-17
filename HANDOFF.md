@@ -1,5 +1,18 @@
 # Phase 7.7 safety remediation handoff
 
+## A24 continuation — 2026-12-17
+
+Worktree `TRISHUL-a24-integration`, branch `phase-a24-runtime-offline`, draft
+PR #24, baseline `4b7081b`. Owner approved the additive A24 protection and
+feedback contract direction. The branch adds offline evidence contracts and a
+runtime evidence adapter; neither grants execution authority. Entry and restart
+holds remain active. Atomic risk binding, protective coverage, durable feedback,
+partial-fill recovery, original-version exit ownership, end-to-end operation and
+research isolation remain to be implemented and reviewed. See PROJECT_STATUS
+and the approved-direction ADR. Preserve all frozen branches and PRs #21/#22.
+The PR records this delivery's actual test and hosted CI results. No merge,
+broker connection, live trade or phase promotion.
+
 - Worktree: `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-p77-codex-remediation`
 - Starting PR #18 commit: `3c016c3ec6d1df9a901dd91f2b49d9493073b41d`.
 - Dashboard PR #20 is frozen for owner review; its final code commit is

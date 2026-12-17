@@ -9,7 +9,8 @@ from strategy_v6 import AccountSignal, ComposedStrategy, Runtime
 from strategy_v6 import BarEvent as V11BarEvent
 
 from ..contracts.decision import TradeSignal
-from ..contracts.identity import StrategyIdentity
+from ..contracts.identity import AccountIdentity, StrategyIdentity
+from ..contracts.strategy_protection import StrategyProtection
 from ..contracts.types import canonical_bytes, utc_datetime
 from .brahma import BarEvent
 from .features import FeatureCoordinator
@@ -150,3 +151,37 @@ class LiveRuntime:
         # The accepted OrderIntent cannot carry either protective proposal.
         # Never discard strategy protection to make an entry appear executable.
         return issued[2].stop is None and issued[2].take is None
+
+    def protection_evidence(
+        self, alias: str, account: AccountIdentity, signal: TradeSignal
+    ) -> StrategyProtection:
+        """Copy an outstanding V11 proposal without granting execution authority."""
+        issued = self._issued.get((alias, signal.signal_id))
+        if self._failed or issued is None or issued[0] != canonical_bytes(signal):
+            raise ValueError("Outstanding exact runtime signal required")
+        source = issued[2]
+        if (
+            source.account != alias
+            or source.id != signal.signal_id
+            or source.strategy_id != signal.strategy.strategy_id
+            or str(source.version) != signal.strategy.revision
+            or source.instrument != signal.instrument_id
+            or source.action != signal.side
+            or source.stop is None
+            or source.take is None
+        ):
+            raise ValueError("Complete matching protective proposal required")
+        return StrategyProtection(
+            schema_version=1,
+            kind="strategy_protection",
+            account=account,
+            signal=signal,
+            source_sequence=source.source_sequence,
+            source_at=source.source_at,
+            feature_digest=source.feature_digest,
+            reference_price=source.reference_price,
+            stop=source.stop,
+            take=source.take,
+            quantity_numerator=source.quantity_proposal.numerator,
+            quantity_denominator=source.quantity_proposal.denominator,
+        )

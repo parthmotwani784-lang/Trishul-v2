@@ -1,5 +1,28 @@
 # Project status
 
+## 2026-12-17 — A24 contract approval and partial implementation
+
+The owner approved additive versioned protection and feedback contracts and
+offline migration. `contracts/strategy_protection.py` carries the account,
+unchanged signal/strategy identity, event sequence and time, feature digest,
+exact reference/stop/take prices, and rational proposed quantity; the runtime
+can produce evidence for an outstanding exact signal. `strategy_feedback.py`
+validates a scoped intent and synthetic execution report. These records grant
+no authorization and the evidence digest does not authenticate a broker.
+Local Windows regression: 562 tests passed; the updated focused contract test
+passed separately after its final assertions. Ruff, mypy and import boundaries
+passed. Hosted Windows/Linux CI is recorded in PR #24. Contract round-trip,
+mismatch and partial-fill fixtures were exercised locally.
+
+Not complete: atomic binding with Risk Authority reservation/intent/outbox,
+SHIVA protective coverage, durable witnessed feedback and reconciliation,
+restart recovery, original-version exit ownership, full end-to-end processing,
+and measured research/live resource isolation. The fail-closed entry and
+restart holds remain active. No broker or production gate is satisfied. Prior
+P7.7 performance, migration, authenticated evidence and Guardian requirements
+remain mandatory. Roll back this incremental change by reverting its commit;
+preserve PR #24's prior fail-closed baseline and frozen upstream branches.
+
 ## 2026-12-17 — A24 offline integration (draft, not accepted)
 
 The owner authorized synthetic A24 integration in an isolated worktree based on
