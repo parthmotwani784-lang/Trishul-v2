@@ -980,3 +980,32 @@ single-account p95 target and had no complete 100-account P7.7 signal for the
 500 ms target. This correction makes no new performance claim. Next gate:
 independent review of safety, migration and hosted acceptance; no merge,
 production promotion or Phase 8.
+
+## 2026-12-17 — Phase 8 SHIVA offline foundation
+
+The owner authorized simulated SHIVA development in a separate worktree from
+P7.7 offline safety baseline `d0e09a9`; PR #18 remains unchanged. The A24
+direction is copied verbatim from frozen V11 research commit `16150c3`, without
+merging the research branch or changing the master blueprint. Dashboard PR #20
+and research PR #19 remain frozen. P7.7 performance, legacy review migration,
+broker authentication and recovery remain mandatory production acceptance gates.
+
+The offline-only `src/trishul/shiva` fixture implements durable claim and
+uncertainty hold, multi-account independent outcomes, a bounded simulated order
+lifecycle, report reconciliation, replay prevention and monotonic latency
+instrumentation using existing Guardian and Risk Authority records. An effect
+is attempted only after a committed claim and current Guardian checks. Missing
+fixture evidence after restart leaves the original claim and shared portfolio
+hold unresolved; it is never resubmitted automatically. No external adapter,
+broker connection or real order was introduced. The fixture's second Guardian
+check and subsequent effect are not atomic with a real venue; authentication,
+fencing, exactly-once behavior and physical durability remain unproven.
+
+Changed files: `src/trishul/shiva`, its focused tests, import-boundary checker
+and tests, A24, `tasks/CURRENT_TASK.md`, this status and the Phase 8 offline
+specification. The expanded focused SHIVA, execution safety, Guardian, policy,
+multi-account, risk and import-boundary regression passed 216 tests; Ruff,
+strict mypy and import boundaries passed. The draft PR records
+the commit and subsequent checks. The next gate is independent offline review;
+there is no merge, production backend choice, live connectivity or phase
+promotion.

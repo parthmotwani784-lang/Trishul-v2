@@ -34,6 +34,7 @@ LAYERS = {
     "account_management": {"contracts", "risk_authority", "account_management"},
     "rule_evidence": {"contracts", "ports", "rule_evidence"},
     "ruleswatcher": {"contracts", "ports", "rule_evidence", "ruleswatcher"},
+    "shiva": {"contracts", "risk_authority", "shiva"},
 }
 
 
@@ -129,6 +130,7 @@ def validate(root: Path) -> list[str]:
                     "trishul.rule_evidence.store",
                     "trishul.rule_evidence.policies",
                     "trishul.ruleswatcher.store",
+                    "trishul.shiva.execution",
                 }:
                     continue
                 elif top in {"duckdb", "pyarrow"} and module == "trishul.data_factory.store":

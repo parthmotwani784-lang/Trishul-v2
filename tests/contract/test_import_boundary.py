@@ -77,6 +77,10 @@ def test_import_cycle_fixture(tmp_path: Path) -> None:
         ("risk_authority/ledger.py", "import sqlite3", 0, "boundaries passed"),
         ("risk_authority/sizing.py", "import sqlite3", 1, "forbidden import sqlite3"),
         ("risk_authority/ledger.py", "import socket", 1, "forbidden import socket"),
+        ("shiva/execution.py", "import sqlite3", 0, "boundaries passed"),
+        ("shiva/execution.py", "import socket", 1, "forbidden import socket"),
+        ("shiva/simulator.py", "import sqlite3", 1, "forbidden import sqlite3"),
+        ("contracts/model.py", "from ..shiva import execution", 1, "forbidden layer import"),
         (
             "risk_authority/sizing.py",
             "from ..data_factory.store import read",
@@ -120,6 +124,9 @@ def test_phase_two_layer_fixture(
         "data_factory/calendar.py",
         "firm_intelligence.py",
         "risk_authority/__init__.py",
+        "shiva/__init__.py",
+        "shiva/execution.py",
+        "shiva/simulator.py",
     ):
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
