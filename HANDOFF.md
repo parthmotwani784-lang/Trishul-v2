@@ -37,7 +37,12 @@ full outcome after a DuckDB round trip, checks the JSON report, verifies
 completed-job deduplication, and preserves a distinct history for a changed
 dataset manifest. The full Night Backtester suite is run on Windows locally
 and by `.github/workflows/night-backtester.yml` on Windows and Linux for PR #22.
-Record final test counts and hosted run URLs in `docs/PROJECT_STATUS.md`.
+All 21 Night Backtester tests passed locally on Windows. Hosted run
+[`50146587919`](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50146587919)
+passed on Windows 2025 and Ubuntu 24.04 at implementation head `69205d8`.
+The full local repository suite had 117 passing tests and two legacy installed
+wheel checks failing because the branch distribution is named `night-backtester`
+while those checks seek `trishul-v2`.
 
 ## Limits and next gate
 
