@@ -54,9 +54,15 @@ class ExecutionFeedback:
         order_expires_at: datetime | None = ...,
     ) -> None: ...
 
+class AccountState:
+    outstanding: AccountSignal | None
+    accepted: bool
+    reconciled: Fraction
+    feedback_sequence: int
+
 class Runtime:
     feature_factory: SharedFeatureFactory
-    states: dict[tuple[str, str], Any]
+    states: dict[tuple[str, str], AccountState]
     def __init__(
         self,
         strategies: tuple[ComposedStrategy, ...],

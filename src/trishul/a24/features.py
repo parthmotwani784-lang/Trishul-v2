@@ -56,23 +56,34 @@ class FeatureCoordinator:
         ] = {}
         for instrument, timeframe, spec in subscriptions:
             self._factory.register(instrument, timeframe, spec)
+        self.boundary = 0
+        self.history: list[tuple[BarEvent, datetime | None]] = []
         with sqlite3.connect(path) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS feature_events (
                 id INTEGER PRIMARY KEY, instrument TEXT NOT NULL, timeframe TEXT NOT NULL,
                 sequence INTEGER NOT NULL, payload TEXT NOT NULL, digest TEXT NOT NULL,
                 UNIQUE(instrument,timeframe,sequence)) STRICT""")
+            db.execute("""CREATE TABLE IF NOT EXISTS a24_feature_ingest (
+                boundary INTEGER PRIMARY KEY, observed_at TEXT NOT NULL) STRICT""")
             rows = db.execute(
-                "SELECT instrument,timeframe,sequence,payload,digest FROM feature_events ORDER BY id LIMIT ?",
+                """SELECT e.id,instrument,timeframe,sequence,payload,digest,observed_at
+                   FROM feature_events e LEFT JOIN a24_feature_ingest i ON i.boundary=e.id
+                   ORDER BY e.id LIMIT ?""",
                 (max_events + 1,),
             ).fetchall()
         if len(rows) > max_events:
             raise ValueError("event journal exceeds recovery bound")
         self.recovered_events = len(rows)
-        for instrument, timeframe, sequence, payload, digest in rows:
+        for boundary, instrument, timeframe, sequence, payload, digest, observed_at in rows:
             if _event_digest(instrument, timeframe, sequence, payload) != digest:
                 raise ValueError("event journal integrity failure")
             event = BarEvent(instrument, timeframe, sequence, Bar.model_validate_json(payload))
-            self._apply(event, at=event.bar.available_at)
+            if boundary != self.boundary + 1:
+                raise ValueError("feature journal sequence gap")
+            self.boundary = boundary
+            at = utc_datetime(observed_at) if observed_at is not None else None
+            self.history.append((event, at))
+            self._apply(event, at=at or event.bar.available_at)
             self._publish(event)
 
     def _check_owner(self) -> None:
@@ -80,6 +91,13 @@ class FeatureCoordinator:
             raise RuntimeError("feature updates require the owning live worker")
         if self._failed:
             raise RuntimeError("feature recovery required")
+
+    def _rewind_for_strategy_replay(self) -> None:
+        self._check_owner()
+        self._feed = Brahma()
+        self._factory = SharedFeatureFactory(max_streams=len(self._subscriptions))
+        for instrument, timeframe, spec in self._subscriptions:
+            self._factory.register(instrument, timeframe, spec)
 
     def _apply(self, event: BarEvent, *, at: datetime) -> None:
         if self._feed.ingest(event, at=at):
@@ -138,10 +156,17 @@ class FeatureCoordinator:
                 # Feed validation happens before the durable append; any error
                 # after acceptance invalidates the worker until complete replay.
                 self._apply(event, at=at)
-                db.execute(
+                inserted = db.execute(
                     "INSERT INTO feature_events(instrument,timeframe,sequence,payload,digest) VALUES(?,?,?,?,?)",
                     (event.instrument, event.timeframe, event.sequence, payload, digest),
                 )
+                if inserted.lastrowid != self.boundary + 1:
+                    raise ValueError("feature journal changed outside its owner")
+                boundary = self.boundary + 1
+                db.execute(
+                    "INSERT INTO a24_feature_ingest VALUES (?,?)", (boundary, at.isoformat())
+                )
+            self.boundary = boundary
         except sqlite3.Error, ValueError, OverflowError:
             self._failed = True
             raise

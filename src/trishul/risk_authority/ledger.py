@@ -1271,6 +1271,32 @@ class CandidateLedger:
                 report.validate_for(intent)
             except ValueError:
                 return LedgerResult("denied", "scope_mismatch")
+            if (
+                db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='a24_signal_acceptance'"
+                ).fetchone()
+                and db.execute(
+                    "SELECT 1 FROM a24_signal_acceptance WHERE account=? AND intent=?",
+                    (key, report.intent_id),
+                ).fetchone()
+            ):
+                witnessed = (
+                    db.execute(
+                        """SELECT payload FROM shiva_bracket_events
+                       WHERE account=? AND intent=? AND event=?""",
+                        (key, report.intent_id, report.broker_event_id),
+                    ).fetchone()
+                    if db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='shiva_bracket_events'"
+                    ).fetchone()
+                    else None
+                )
+                if (
+                    witnessed is None
+                    or witnessed[0] != canonical_bytes(report)
+                    or replacement is not None
+                ):
+                    return LedgerResult("denied", "protected_fixture_witness_required")
             managed = self._managed(db)
             terminal = state["status"] in {"filled", "canceled", "rejected"}
 

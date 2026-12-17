@@ -79,7 +79,7 @@ def test_binding_is_atomic_replay_checked_and_dispatch_remains_held(tmp_path):
     assert reserve_protected(db, admission, changed).status == "conflict"
     broker = SimulatedBroker()
     outcome = Shiva(db, broker).submit(protection.account, result.intent.intent_id)
-    assert outcome.reason == "protected_simulation_not_ready" and broker.calls == 0
+    assert outcome.reason == "protected_signal_acceptance_required" and broker.calls == 0
 
 
 def test_binding_failure_rolls_back_reservation_intent_and_outbox(tmp_path):

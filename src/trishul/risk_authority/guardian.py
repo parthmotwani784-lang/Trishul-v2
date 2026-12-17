@@ -512,7 +512,12 @@ class GuardianLedger(PolicyLedger):
         )
 
     def queue_protection(
-        self, request: GuardianProtection, approval: ReviewApproval, proposer: str
+        self,
+        request: GuardianProtection,
+        approval: ReviewApproval,
+        proposer: str,
+        *,
+        transaction: sqlite3.Connection | None = None,
     ) -> LedgerResult:
         def write(db: sqlite3.Connection) -> LedgerResult:
             self._guardian_schema(db)
@@ -567,7 +572,7 @@ class GuardianLedger(PolicyLedger):
             )
             return LedgerResult("committed", "guardian_protection_queued")
 
-        return self._write(write)
+        return self._write(write) if transaction is None else write(transaction)
 
     def protective_intent(
         self, session: SessionIdentity, request_id: str
@@ -653,7 +658,12 @@ class GuardianLedger(PolicyLedger):
         return finished
 
     def reconcile_protection(
-        self, resolution: GuardianResolution, approval: ReviewApproval, proposer: str
+        self,
+        resolution: GuardianResolution,
+        approval: ReviewApproval,
+        proposer: str,
+        *,
+        transaction: sqlite3.Connection | None = None,
     ) -> LedgerResult:
         def write(db: sqlite3.Connection) -> LedgerResult:
             self._guardian_schema(db)
@@ -786,7 +796,7 @@ class GuardianLedger(PolicyLedger):
             self._protective_status(db, audited.intent, "reconciled", put(db, audited), at)
             return LedgerResult("committed", "guardian_protection_reconciled")
 
-        return self._write(write)
+        return self._write(write) if transaction is None else write(transaction)
 
     def _lease_at(
         self, db: sqlite3.Connection, account: str, at: datetime

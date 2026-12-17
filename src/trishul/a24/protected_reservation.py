@@ -1,6 +1,8 @@
 """Atomic offline protection binding using the existing Guardian risk transaction."""
 
 import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
 from fractions import Fraction
 from hashlib import sha256
 
@@ -12,8 +14,19 @@ from ..risk_authority.guardian import GuardianLedger
 from ..risk_authority.ledger import GuardianCommitExpired, LedgerResult, _account_key
 
 
+@dataclass(frozen=True, slots=True)
+class SignalAcceptance:
+    alias: str
+    boundary: int
+    at: datetime
+
+
 def reserve_protected(
-    ledger: GuardianLedger, admission: PolicyAdmission, protection: StrategyProtection
+    ledger: GuardianLedger,
+    admission: PolicyAdmission,
+    protection: StrategyProtection,
+    *,
+    acceptance: SignalAcceptance | None = None,
 ) -> LedgerResult:
     """Reserve and bind complete evidence atomically, without dispatching an order."""
     try:
@@ -105,6 +118,31 @@ def reserve_protected(
             "INSERT INTO a24_authorization_evidence VALUES (?,?,?,?,?)",
             (key, intent_id, now.isoformat(), canonical_bytes(result.intent), payload),
         )
+        if acceptance is not None:
+            if (
+                not acceptance.alias
+                or acceptance.boundary < 1
+                or protection.signal.freshness_at(acceptance.at) != "fresh"
+                or acceptance.at > now
+            ):
+                raise ValueError("invalid runtime signal acceptance")
+            db.execute("""CREATE TABLE IF NOT EXISTS a24_signal_acceptance (
+                account TEXT NOT NULL, intent TEXT NOT NULL, signal TEXT NOT NULL,
+                alias TEXT NOT NULL, boundary INTEGER NOT NULL, accepted_at TEXT NOT NULL,
+                PRIMARY KEY(account,intent),
+                FOREIGN KEY(account,intent) REFERENCES a24_authorization_evidence(account,intent)
+            ) STRICT""")
+            db.execute(
+                "INSERT INTO a24_signal_acceptance VALUES (?,?,?,?,?,?)",
+                (
+                    key,
+                    intent_id,
+                    protection.signal.signal_id,
+                    acceptance.alias,
+                    acceptance.boundary,
+                    utc_datetime(acceptance.at).isoformat(),
+                ),
+            )
         return result
 
     return ledger._write(write)

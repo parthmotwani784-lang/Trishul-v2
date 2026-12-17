@@ -3,6 +3,8 @@
 import json
 import re
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -88,6 +90,13 @@ class StrategyRegistry:
             raise PermissionError("trusted synthetic reviewer required")
         with sqlite3.connect(self._path) as db:
             db.execute("BEGIN IMMEDIATE")
+            db.execute("""CREATE TABLE IF NOT EXISTS a24_revoked_active (
+               identity TEXT PRIMARY KEY) STRICT""")
+            db.execute(
+                """INSERT INTO a24_revoked_active SELECT identity FROM a24_strategies
+                   WHERE identity=? AND configuration=? AND deployment='active'""",
+                (strategy.identity, strategy.configuration_digest),
+            )
             updated = db.execute(
                 "UPDATE a24_strategies SET deployment='revoked' WHERE identity=? AND configuration=? AND deployment IN ('active','shadow')",
                 (strategy.identity, strategy.configuration_digest),
@@ -95,19 +104,49 @@ class StrategyRegistry:
             if updated.rowcount != 1:
                 raise ValueError("active or shadow strategy required")
 
-    def approval(self, strategy: ComposedStrategy, account: str) -> Approval | None:
+    @contextmanager
+    def entry_fence(self, strategy: ComposedStrategy, account: str) -> Iterator[bool]:
+        """Serialize synthetic entry dispatch with revocation of the exact version."""
+        with sqlite3.connect(self._path, timeout=0) as db:
+            try:
+                db.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError as error:
+                if error.sqlite_errorcode & 255 not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+                    raise
+                yield False
+                return
+            approval = self.approval(strategy, account)
+            yield approval is not None and approval.deployment == "active"
+
+    def approval(
+        self, strategy: ComposedStrategy, account: str, *, historical: bool = False
+    ) -> Approval | None:
         with sqlite3.connect(self._path, timeout=0) as db:
             row = db.execute(
                 "SELECT configuration,reviewer,evidence,deployment,accounts FROM a24_strategies WHERE identity=?",
                 (strategy.identity,),
             ).fetchone()
+            archived = (
+                historical
+                and row is not None
+                and row[3] == "revoked"
+                and db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='a24_revoked_active' AND type='table'"
+                ).fetchone()
+                is not None
+                and db.execute(
+                    "SELECT 1 FROM a24_revoked_active WHERE identity=?", (strategy.identity,)
+                ).fetchone()
+                is not None
+            )
         if (
             row is None
             or row[0] != strategy.configuration_digest
-            or row[3] not in {"active", "shadow"}
+            or not archived
+            and row[3] not in {"active", "shadow"}
             or account not in json.loads(row[4])
         ):
             return None
         if row[1] not in self._reviewers:
             return None
-        return Approval(strategy.identity, row[0], row[1], row[2], row[3])
+        return Approval(strategy.identity, row[0], row[1], row[2], "active" if archived else row[3])

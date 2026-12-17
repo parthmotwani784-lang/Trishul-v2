@@ -1,5 +1,50 @@
 # Project status
 
+## 2026-12-18 — A24 synthetic lifecycle milestone
+
+PR #24 resumed at `2bfc2bf`. The commit containing this entry integrates
+the frozen V11 evaluator and fixture feature journal with Decision Engine,
+Guardian's protected reservation transaction and SHIVA's synthetic venue.
+The reservation binds exact signal acceptance and authorization. SHIVA records
+the stop and take with its durable acknowledgement before accepting fills.
+The managed ledger requires the exact fixture witness for integrated A24
+reports. The runtime applies fills and closes from verified receipts in order
+and recovers them with the corresponding feature events after restart.
+Lost acknowledgements resolve by lookup of the original effect.
+
+The bracket and original strategy version own the synthetic position across
+revocation and upgrade. Stop, take and strategy close use Guardian's existing
+reviewed reduction path with a separately verified and reviewed exposure pair.
+Recovered protective receipts require reviewed reconciliation before restoring
+strategy position state. The fixture version retains conservative ledger
+liability accounting after reduction and needs the original immutable strategy
+definition for replay.
+
+Changed `src/trishul/a24/{decision,features,lifecycle,protected_reservation,protective_exit,registry,runtime}.py`,
+`src/trishul/shiva/{execution,protected_fixture,simulator}.py`,
+`src/trishul/risk_authority/{guardian,ledger}.py`, `src/strategy_v6.pyi`,
+`scripts/check_boundaries.py`, `tests/unit/test_a24_{lifecycle,protected_reservation}.py`,
+`tasks/CURRENT_TASK.md` and this status. Source provenance is frozen V11
+`16150c3`, frozen SHIVA `9cef4ff` and the A24 contract commits on PR #24.
+
+Focused Windows Python 3.14.11 verification covered V11 signal parity,
+partial and complete fills, cancellations, lost acknowledgements, unwitnessed
+fixture report rejection, modified coverage, restart, both price triggers and
+original-version strategy exits. A blocked subprocess holding a separate
+research store did not prevent the synthetic lifecycle from completing.
+The Windows acceptance script on pinned Python 3.14.11 and uv 0.13.14
+verified 22 wheel hashes, checked Ruff format/lint, strict mypy, import
+boundaries and schema reproducibility, built identical wheels twice and
+passed all 574 installed-wheel tests. The standalone local acceptance run
+used the script without the hosted Windows firewall wrapper. PR #24 records
+the separate hosted acceptance results for this commit.
+
+The research fixture gives evidence of workflow independence. OS resource isolation and
+production performance remain unverified. Mixed-version migration and real
+venue authentication remain gated. Keep all P7.7 gates. The next gate is
+independent offline review on PR #24. Use the pre-milestone checkout and a
+separate pre-milestone fixture store for rollback.
+
 ## 2026-12-18 â€” A24 lifecycle evidence (partial)
 
 On PR #24 at `0182e7a`, protected reservations now atomically persist the

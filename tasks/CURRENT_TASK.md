@@ -1,15 +1,17 @@
-# A24 offline integration — approved contract implementation in progress
+# A24 offline lifecycle integration � owner review pending
 
-Owner approved the additive versioned protective and feedback contracts and
-offline migration on 2026-12-17. Reuse frozen V11 and SHIVA; preserve all Phase
-7.7 gates. Protection and feedback evidence contracts now exist, but the
-atomic risk binding and a synthetic ledger-evidence journal are implemented;
-simulated protective coverage, authenticated durable feedback, strategy restart
-and original-version exit ownership are unfinished.
-Entries and recovered runtime remain fail-closed. Complete synthetic end-to-end,
-parity and resource-isolation tests. See
-`docs/adr/A24-protective-feedback-contract-proposal.md`. Do not promote, connect
-a broker, merge, or advance phases. The historical task follows.
+The owner approved the offline contracts on 2026-12-17 and authorized the
+remaining integration in PR #24 at `2bfc2bf` on 2026-12-18. The synthetic path
+now uses V11 signal evidence, managed Guardian authorization, SHIVA's durable
+fixture bracket and exact reconciled receipts. Recovery replays ordered feature,
+authorization, execution, and reviewed reduction evidence before new entries.
+The original strategy version retains exit ownership. Review the evidence in
+`docs/PROJECT_STATUS.md` and the checks for the milestone commit on PR #24.
+
+Keep this experimental offline branch isolated. Preserve the frozen V11,
+SHIVA and P7.7 baselines and their production gates. Mixed-version store
+migration, real venue authentication, production resource and performance
+acceptance, live connectivity, promotion and merge remain separate gates.
 
 # Phase 8 — SHIVA simulated execution foundation
 
