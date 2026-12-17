@@ -1,36 +1,80 @@
 # Project status
 
-## Current status - PR #25 independent review
+## Current status - accepted consolidated offline baseline
 
-The consolidated offline candidate is the active review scope. The review
+The owner accepted [PR #25](https://github.com/parthmotwani784-lang/Trishul-v2/pull/25)
+strictly for synthetic offline use on 2026-12-18. Main incorporated reviewed
+head `39b5291fbb2cdb6403af311c8212004370708724` through merge commit
+`f0458848003cc5e9404f9d78e1d18bd292673038`. Its first parent is the reviewed
+base `5f1c456` and its tree matches the reviewed head. The frozen PR #18-#24
+source references, canonical V11 at `16150c3`, Python 3.14.11 and dependency
+pins were preserved. The Prop Firm Simulator remains an independent
+workstream. Its worktree was untouched.
+
+Windows 2025 and Ubuntu 24.04 each passed 739 installed-wheel tests and 187
+frozen V11 tests on the reviewed PR head and again on the merge commit.
+The matrix used pinned CPython 3.14.11 and also checked reproducible wheel
+builds, installed schemas, Ruff, strict mypy and import boundaries.
+[Reviewed head CI](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50166476154)
+and [merge commit CI](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50168372015)
+record the hosted evidence.
+
+The baseline includes the P7.7 risk ledger and Guardian controls, SHIVA
+simulated execution, the A24 signal-to-execution lifecycle and its protective
+and reconciliation paths, frozen V11 research and Night Backtester, local
+notification delivery and the scoped read-only Dashboard. A unified offline
+launcher manages fixture startup, recovery, observability and shutdown. A24
+keeps protective authority in Guardian and exit ownership with the original
+strategy version.
+
+Open acceptance gates cover P7.7 capacity and latency, historical data
+provenance and validation, legacy and mixed-version migration and rollback,
+authenticated market data, venue evidence and production Dashboard access,
+physical durability, external notification idempotency and uncertain-effect
+reconciliation, and production resource and process isolation. The fixture
+checks qualify synthetic behavior. Live trading, real broker connectivity,
+production deployment and strategy promotion remain outside the approval.
+
+The next gate is owner selection and authorization of a bounded workstream.
+The recommended order is P7.7 safety and performance evidence, then
+historical-data validation and migration rehearsals, then durability,
+external notification reconciliation and production isolation. Review
+authentication and any later rollout separately.
+
+This acceptance record changes only `HANDOFF.md` and
+`docs/PROJECT_STATUS.md`. For fixture rollback, restore a compatible wheel
+and copied store, then reconcile outstanding original effects before resuming.
+
+## Historical record
+
+Dates and next-gate statements below describe the delivery at that point.
+
+## 2026-12-18 - PR #25 independent review
+
+The consolidated offline candidate was the active review scope. The review
 started at `9514636`. Required gates are the installed-wheel and frozen V11
 suites on pinned Python 3.14.11, scope and recovery evidence, and independent
 offline review. Production, migration, authentication, deployment, physical
 durability and P7.7 performance approvals remain open.
 
-Changes are in the commit containing this entry. Updated the offline
+Remediation is recorded in commit `39b5291`. Updated the offline
 launcher, observer and research supervisor, Dashboard models/scope,
 notification dispatch, manager and SQLite store, and the corresponding
 failure-injection tests. The six R25 findings and review extensions for
 notification expiry/cancellation and Dashboard scope are recorded with
 source references in [the independent review](PR25_INDEPENDENT_REVIEW.md).
 The Guardian, risk ledger, SHIVA, A24 and frozen V11 sources are unchanged
-by this review. Current PR ancestry and source pins were checked against GitHub.
+by this review. PR ancestry and source pins were checked against GitHub.
 
 The focused Windows CPython 3.14.11 selection passed 51 tests. Full local
 acceptance passed 739 installed-wheel tests and 187 frozen V11 tests. Ruff,
 strict mypy, import boundaries, installed schemas and two identical wheel
 builds passed. This local run used the standalone acceptance script. The initial
 hypothesis tests reproduced the reviewed behavior before the fixes. The
-decision gate remains owner acceptance of the remediated synthetic candidate.
-The draft PR tracks exact-head hosted acceptance. Rollback requires the
+decision gate was owner acceptance of the remediated synthetic candidate.
+The draft PR tracked exact-head hosted acceptance. Rollback requires the
 reviewed wheel and a compatible copied fixture store plus reconciliation of
 outstanding effects. The Prop Firm Simulator worktree remains independent.
-
-## Historical record
-
-Dates and next-gate statements below describe the delivery at that point.
-The current status above governs the consolidated candidate.
 
 ## 2026-12-18 - Consolidated offline integration candidate
 

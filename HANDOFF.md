@@ -1,11 +1,45 @@
 # TRISHUL V2 offline integration handoff
 
-## Current status
+## Current status - accepted synthetic offline baseline
 
-Draft PR #25 is the consolidated offline review candidate. This review starts
-from `9514636`. Independent offline review is the current gate. The prior
-branch-specific entries below are historical evidence, and no production or
-phase gate has advanced.
+The owner accepted [PR #25](https://github.com/parthmotwani784-lang/Trishul-v2/pull/25)
+strictly for synthetic offline use on 2026-12-18. Main incorporated reviewed
+head `39b5291fbb2cdb6403af311c8212004370708724` through merge commit
+`f0458848003cc5e9404f9d78e1d18bd292673038`. Its first parent is the reviewed
+base `5f1c456` and its tree matches the reviewed head. The frozen PR #18-#24
+source references, canonical V11 at `16150c3`, Python 3.14.11 and dependency
+pins were preserved. The Prop Firm Simulator remains an independent
+workstream. Its worktree was untouched.
+
+Windows 2025 and Ubuntu 24.04 each passed 739 installed-wheel tests and 187
+frozen V11 tests on the reviewed PR head and again on the merge commit.
+The matrix used pinned CPython 3.14.11 and also checked reproducible wheel
+builds, installed schemas, Ruff, strict mypy and import boundaries.
+[Reviewed head CI](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50166476154)
+and [merge commit CI](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50168372015)
+record the hosted evidence.
+
+The baseline includes the P7.7 risk ledger and Guardian controls, SHIVA
+simulated execution, the A24 signal-to-execution lifecycle and its protective
+and reconciliation paths, frozen V11 research and Night Backtester, local
+notification delivery and the scoped read-only Dashboard. A unified offline
+launcher manages fixture startup, recovery, observability and shutdown. A24
+keeps protective authority in Guardian and exit ownership with the original
+strategy version.
+
+Open acceptance gates cover P7.7 capacity and latency, historical data
+provenance and validation, legacy and mixed-version migration and rollback,
+authenticated market data, venue evidence and production Dashboard access,
+physical durability, external notification idempotency and uncertain-effect
+reconciliation, and production resource and process isolation. The fixture
+checks qualify synthetic behavior. Live trading, real broker connectivity,
+production deployment and strategy promotion remain outside the approval.
+
+The next gate is owner selection and authorization of a bounded workstream.
+The recommended order is P7.7 safety and performance evidence, then
+historical-data validation and migration rehearsals, then durability,
+external notification reconciliation and production isolation. Review
+authentication and any later rollout separately.
 
 The launcher reports a bitmask on normal completion. Bit 1 marks denied or
 unresolved execution, bit 2 marks failed or pending auxiliary services, and
@@ -46,9 +80,9 @@ mixed-version store migration, real venue authentication, P7.7 performance,
 physical durability and production resource-isolation gates remain open.
 [Project status and prior evidence](docs/PROJECT_STATUS.md)
 
-## Consolidated offline candidate
+## Accepted consolidated offline baseline
 
-The owner authorized implementation from `94d4f8c`. The candidate branch is
+The owner authorized implementation from `94d4f8c`. The integration branch was
 `integration/consolidated-offline-18-24`. It inherits the reviewed risk,
 SHIVA and A24 stack exactly once. It adds pinned V11 source and Night Backtester
 from PRs #19/#22, durable notification corrections from #21 and the scoped
@@ -92,7 +126,7 @@ aliases. The fixture's time advances from scenario steps. Stop intake first on
 shutdown. Reconciliation and separately reviewed protection retain their
 existing paths. Unknown effects need their original evidence.
 
-### Review scope and limitations
+### Operating scope and limitations
 
 Notification retry state is fenced by an expiring SQLite claim. The worker
 records a stable recipient attempt before calling the provider, persists results
@@ -109,11 +143,8 @@ mixed-version migration, physical durability, venue/data authentication,
 external notifications and production acceptance remain out of scope. P7.7
 capacity and latency acceptance remain open.
 
-Local Windows Python 3.14.11 passed 728 installed-wheel tests and 187 frozen
-V11 tests, plus reproducible builds, Ruff, strict mypy and import checks.
-
 Use the [integration plan](docs/INTEGRATION_PLAN_PRS_18_24.md) for source pins
-and the [project status](docs/PROJECT_STATUS.md) for executed checks and the
-review gate. Roll back the candidate as a wheel plus a compatible fixture
+and the [project status](docs/PROJECT_STATUS.md) for executed checks and remaining
+gates. Roll back the baseline as a wheel plus a compatible fixture
 store copy and reconcile outstanding original effects before resuming. The
 frozen branches remain reproducible review anchors.
