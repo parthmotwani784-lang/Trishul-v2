@@ -1,5 +1,27 @@
 # Project status
 
+## 2026-12-18 — A24 atomic protection and synthetic feedback, in progress
+
+The offline Guardian ledger now supports an atomic protection binding together
+with its existing reservation, intent and outbox transaction. It validates
+account, signal, exact risk entry and stop, and proposed quantity, rejects
+divergent replay, and checks Guardian expiry after binding. SHIVA refuses
+dispatch for these bindings pending protective simulation. An additive journal
+records sequenced fixture feedback only when the exact protection, intent and
+report are already present in the ledger. It rejects gaps, event reuse and
+divergent replays; fixture restart and partial-fill evidence are tested.
+Windows local regression: 566 tests passed, including 87 focused SHIVA,
+Guardian and binding/journal tests; Ruff, strict mypy and import boundaries
+passed. Hosted results for this commit are tracked in PR #24.
+
+Changed: `a24/protected_reservation.py`, `a24/feedback_journal.py`, SHIVA's
+claim guard, import-boundary rules and tests, status and handoff. These changes
+do not complete simulated SL/TP execution, runtime recovery, original-version
+exit ownership, end-to-end signal processing or research/live isolation. Entry
+and restart remain held. Synthetic database checks do not authenticate a real
+broker. Phase 7.7 performance and all production gates remain open. Revert the
+task commit to roll back; preserve the frozen base and existing safety gates.
+
 ## 2026-12-17 — A24 contract approval and partial implementation
 
 The owner approved additive versioned protection and feedback contracts and

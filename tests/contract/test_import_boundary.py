@@ -82,6 +82,7 @@ def test_import_cycle_fixture(tmp_path: Path) -> None:
         ("shiva/simulator.py", "import sqlite3", 1, "forbidden import sqlite3"),
         ("a24/features.py", "import sqlite3", 0, "boundaries passed"),
         ("a24/registry.py", "import sqlite3", 0, "boundaries passed"),
+        ("a24/protected_reservation.py", "import sqlite3", 0, "boundaries passed"),
         ("a24/runtime.py", "import sqlite3", 1, "forbidden import sqlite3"),
         ("a24/runtime.py", "import socket", 1, "forbidden import socket"),
         ("a24/runtime.py", "import shared_features", 0, "boundaries passed"),

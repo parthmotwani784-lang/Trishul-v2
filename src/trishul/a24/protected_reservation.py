@@ -1,0 +1,88 @@
+"""Atomic offline protection binding using the existing Guardian risk transaction."""
+
+import sqlite3
+from fractions import Fraction
+from hashlib import sha256
+
+from ..contracts.policy_integration import PolicyAdmission
+from ..contracts.strategy_protection import StrategyProtection
+from ..contracts.types import canonical_bytes, utc_datetime
+from ..risk_authority.eligibility import allocation_intent_id
+from ..risk_authority.guardian import GuardianLedger
+from ..risk_authority.ledger import GuardianCommitExpired, LedgerResult, _account_key
+
+
+def reserve_protected(
+    ledger: GuardianLedger, admission: PolicyAdmission, protection: StrategyProtection
+) -> LedgerResult:
+    """Reserve and bind complete evidence atomically, without dispatching an order."""
+    try:
+        admission = PolicyAdmission.model_validate(admission)
+        protection = StrategyProtection.model_validate(protection)
+    except ValueError:
+        return LedgerResult("denied", "invalid_protection")
+    request = admission.request
+    if (
+        type(ledger) is not GuardianLedger
+        or protection.account != request.session.account
+        or canonical_bytes(protection.signal) != canonical_bytes(request.signal)
+        or protection.reference_price != request.sizing.entry
+        or protection.stop != request.sizing.stop
+        or Fraction(admission.desired_quantity)
+        > Fraction(protection.quantity_numerator, protection.quantity_denominator)
+    ):
+        return LedgerResult("denied", "protection_scope_or_sizing_mismatch")
+    intent_id = allocation_intent_id(request.signal, request.session.account)
+    request = request.model_copy(update={"intent_id": intent_id})
+    admission = admission.model_copy(update={"request": request})
+    prepared = ledger._prepare_admission(admission)
+    payload = canonical_bytes(protection)
+    digest = sha256(payload).hexdigest()
+    key = _account_key(request.session.account)
+
+    def write(db: sqlite3.Connection) -> LedgerResult:
+        ledger._guardian_schema(db)
+        db.execute("""CREATE TABLE IF NOT EXISTS a24_protection_bindings (
+            account TEXT NOT NULL, intent TEXT NOT NULL, digest TEXT NOT NULL,
+            payload BLOB NOT NULL, PRIMARY KEY(account,intent),
+            FOREIGN KEY(account,intent) REFERENCES intents(account,id)
+        ) STRICT""")
+        prior = db.execute(
+            "SELECT digest,payload FROM a24_protection_bindings WHERE account=? AND intent=?",
+            (key, intent_id),
+        ).fetchone()
+        if prior is not None and (prior[0] != digest or prior[1] != payload):
+            return LedgerResult("conflict", "protection_payload_changed")
+        result = ledger._reserve(
+            request, require_managed=True, admission=admission, prepared=prepared, transaction=db
+        )
+        if result.status == "replayed":
+            return (
+                result
+                if prior is not None
+                else LedgerResult("denied", "existing_intent_has_no_protection")
+            )
+        if result.status != "committed":
+            return result
+        if prior is not None or result.intent is None:
+            raise ValueError("inconsistent protection binding")
+        if Fraction(result.intent.quantity) > Fraction(
+            protection.quantity_numerator, protection.quantity_denominator
+        ):
+            raise ValueError("authorization exceeds protected quantity")
+        db.execute(
+            "INSERT INTO a24_protection_bindings VALUES (?,?,?,?)",
+            (key, intent_id, digest, payload),
+        )
+        guard = db.execute(
+            "SELECT expires FROM guardian_admission_proofs WHERE account=? AND intent=?",
+            (key, intent_id),
+        ).fetchone()
+        now = utc_datetime(ledger._clock.now_utc())
+        if guard is None or not result.intent.created_at <= now < min(
+            result.intent.expires_at, utc_datetime(guard[0])
+        ):
+            raise GuardianCommitExpired
+        return result
+
+    return ledger._write(write)

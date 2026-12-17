@@ -1,5 +1,17 @@
 # Phase 7.7 safety remediation handoff
 
+## 2026-12-18 A24 continuation
+
+`phase-a24-runtime-offline` / PR #24: atomic Guardian-ledger protection binding
+and a durable fixture feedback journal are implemented; SHIVA deliberately
+refuses protected dispatch and runtime recovery remains disabled. The journal
+checks exact ledger evidence, sequence, replay and partial-fill fixtures; it is
+not yet a recovered strategy position or broker-authentication mechanism.
+Finish protective simulation, runtime feedback/restart, version-fenced exits,
+end-to-end and resource-isolation tests. Preserve all P7.7 gates. Per owner
+sequence, PR #22 is not touched until A24 is complete. See project status for
+the tests actually performed and PR #24 for hosted CI. No merge or live trades.
+
 ## A24 continuation — 2026-12-17
 
 Worktree `TRISHUL-a24-integration`, branch `phase-a24-runtime-offline`, draft

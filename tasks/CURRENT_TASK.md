@@ -3,8 +3,9 @@
 Owner approved the additive versioned protective and feedback contracts and
 offline migration on 2026-12-17. Reuse frozen V11 and SHIVA; preserve all Phase
 7.7 gates. Protection and feedback evidence contracts now exist, but the
-atomic risk binding, simulated protective coverage, authenticated durable
-feedback, strategy restart and original-version exit ownership are unfinished.
+atomic risk binding and a synthetic ledger-evidence journal are implemented;
+simulated protective coverage, authenticated durable feedback, strategy restart
+and original-version exit ownership are unfinished.
 Entries and recovered runtime remain fail-closed. Complete synthetic end-to-end,
 parity and resource-isolation tests. See
 `docs/adr/A24-protective-feedback-contract-proposal.md`. Do not promote, connect

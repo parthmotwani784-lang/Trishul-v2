@@ -139,6 +139,8 @@ def validate(root: Path) -> list[str]:
                     "trishul.shiva.execution",
                     "trishul.a24.features",
                     "trishul.a24.registry",
+                    "trishul.a24.protected_reservation",
+                    "trishul.a24.feedback_journal",
                 }:
                     continue
                 elif top in {"duckdb", "pyarrow"} and module == "trishul.data_factory.store":
