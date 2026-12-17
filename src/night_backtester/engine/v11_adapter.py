@@ -372,6 +372,36 @@ def _create_v11_candidate_factory(v11_strategies: list[Any] | None = None, nb_st
     return factory
 
 
+def _compute_v11_semantic_fingerprint(
+    v11_strategy: Any,
+    dataset: ResearchDataset,
+    engine_version: str = "v11",
+) -> str:
+    """Compute semantic fingerprint including dataset manifest, config, and engine version.
+
+    This ensures deduplication is aware of:
+    - Strategy identity (V11 configuration_digest)
+    - Dataset manifest hash
+    - Research configuration (partition, decision_start, etc.)
+    - Engine version
+    """
+    import hashlib
+    from decimal import Decimal
+
+    config_data = {
+        "strategy_config_digest": v11_strategy.configuration_digest,
+        "dataset_manifest": dataset.manifest_hash,
+        "dataset_version": dataset.version,
+        "dataset_partition": str(dataset.partition),
+        "dataset_decision_start": dataset.decision_start,
+        "dataset_instrument": dataset.instrument,
+        "dataset_timeframe": dataset.timeframe,
+        "engine_version": engine_version,
+    }
+    payload = json.dumps(config_data, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Translation: V11 → Night Backtester
 # ──────────────────────────────────────────────────────────────────────
@@ -900,6 +930,94 @@ def _create_v11_instrument_from_window(window: Any) -> Any:
         session_end=datetime(2024, 1, 1, 23, 59, tzinfo=timezone.utc).time(),
         rollover=datetime(2024, 1, 1, 17, 0, tzinfo=timezone.utc).time(),
     )
+
+
+class V11JobExecutor:
+    """Execute V11 research jobs via ComputeProvider.
+
+    Ensures each V11 job is executed exactly once, preserving original
+    strategy identity, evidence, and eligibility. Results are cached
+    in the job's checkpoint record for durable resume.
+    """
+
+    def __init__(self, compute_provider):
+        self.compute = compute_provider
+        self._engine = V11ResearchEngine()
+
+    def prepare_job(
+        self,
+        nb_job: ResearchJob,
+        strategies: list[ResearchStrategy],
+        dataset: ResearchDataset,
+        v11_strategies: list[Any] | None = None,
+    ) -> PreparedJob:
+        """Prepare a V11 job for execution."""
+        v11_job = self._engine.create_research_job(nb_job, strategies, dataset, v11_strategies=v11_strategies)
+
+        # Create resource request based on V11 job characteristics
+        from night_backtester.ports.compute import ResourceRequest, PreparedJob
+        resource_request = ResourceRequest(
+            cpu_cores=1,
+            memory_gb=2,
+            max_duration_seconds=3600,
+            gpu=False,
+        )
+
+        # Serialize V11 job for transport
+        checkpoint_record = v11_job.to_record()
+        payload = {
+            "v11_checkpoint": checkpoint_record,
+            "dataset": dataset.model_dump(mode="json"),
+            "strategies": [s.model_dump(mode="json") for s in strategies],
+        }
+
+        return PreparedJob(
+            job_id=nb_job.job_id,
+            payload=payload,
+            input_paths=(),
+            expected_output_paths=(),
+            resource_request=resource_request,
+            timeout_seconds=nb_job.timeout_seconds,
+            max_retries=nb_job.max_retries,
+        )
+
+    def execute_job(self, prepared: PreparedJob, handle: ExecutionHandle) -> JobResults:
+        """Execute a V11 job and return results.
+
+        Reconstructs V11 job from checkpoint, executes via run_research_job(),
+        and preserves original strategy identity and evidence.
+        """
+        # Deserialize V11 job from checkpoint
+        checkpoint_record = prepared.payload["v11_checkpoint"]
+        dataset = ResearchDataset(**prepared.payload["dataset"])
+        strategies = [ResearchStrategy(**s) for s in prepared.payload["strategies"]]
+
+        # Resume V11 job with manifest validation
+        v11_job = self._engine.resume_job(
+            checkpoint_record=checkpoint_record,
+            dataset=dataset,
+            strategies=strategies,
+        )
+
+        # Execute V11 pipeline once
+        result = self._engine.execute_job(v11_job)
+
+        # Convert outcomes to job results
+        from .ports.compute import JobResults, ExecutionStatus
+        return JobResults(
+            job_id=result.job_id,
+            status=ExecutionStatus.COMPLETED if result.status == "completed" else ExecutionStatus.FAILED,
+            outcomes=[o.model_dump(mode="json") for o in result.outcomes],
+            checkpoint_hash=hashlib.sha256(json.dumps(result.checkpoint_record, sort_keys=True).encode()).hexdigest() if result.checkpoint_record else None,
+            compute_seconds=result.compute_seconds,
+            provider_metadata={"provider": self.compute.provider_id},
+            error=result.status if result.status != "completed" else None,
+        )
+
+    def get_checkpoint_record(self, nb_job: ResearchJob, strategies: list[ResearchStrategy], dataset: ResearchDataset, v11_strategies: list[Any] | None = None) -> dict:
+        """Get V11 checkpoint record for a job without executing."""
+        v11_job = self._engine.create_research_job(nb_job, strategies, dataset, v11_strategies=v11_strategies)
+        return v11_job.to_record()
 
 
 # ──────────────────────────────────────────────────────────────────────

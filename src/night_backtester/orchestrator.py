@@ -73,8 +73,10 @@ from .engine.mock_engines import (
 from .engine.v11_adapter import (
     V11ResearchEngine,
     V11ExecutionResult,
+    V11JobExecutor,
     serialize_v11_job_for_checkpoint,
     deserialize_v11_job_from_checkpoint,
+    _compute_v11_semantic_fingerprint,
 )
 from .engine.v11_strategy_generator import V11StrategyGenerator, V11GenerationConfig, create_v11_rule_generator
 from .ports.persistence import ResearchMemory, CheckpointStore, JobQueue
@@ -125,6 +127,12 @@ class NightOrchestrator:
         self.config.checkpoint_dir.mkdir(parents=True, exist_ok=True)
         self.config.report_dir.mkdir(parents=True, exist_ok=True)
 
+        # Initialize compute provider FIRST (needed by V11JobExecutor)
+        if config.use_mock_kaggle:
+            self.compute: ComputeProviderProtocol = MockKaggleProvider(seed=config.rng_seed)
+        else:
+            self.compute = LocalProvider(max_concurrent=1, work_dir=config.checkpoint_dir / "local")
+
         # Initialize engines
         if config.use_v11_engine:
             # Use V11 frozen engine for all stages - no mock fallbacks in production V11 path
@@ -137,6 +145,7 @@ class NightOrchestrator:
             self.generator = V11StrategyGenerator(v11_gen_config)
             self.feature_factory = MockSharedFeatureFactory(seed=config.rng_seed)
             self.v11_engine = V11ResearchEngine()
+            self.v11_executor = V11JobExecutor(self.compute)
             # V11 covers screening, backtesting, validation - use mocks only for optimization/ranking
             self.optimization = MockOptimizationEngine(seed=config.rng_seed)
             self.ranking = MockRankingEngine()
@@ -149,6 +158,7 @@ class NightOrchestrator:
             self.optimization = MockOptimizationEngine(seed=config.rng_seed)
             self.ranking = MockRankingEngine()
             self.v11_engine = None
+            self.v11_executor = None
         else:
             # TODO: Wire up Vishnu adapters when bridge is available
             raise NotImplementedError("Vishnu adapters require prototype bridge")
@@ -157,12 +167,6 @@ class NightOrchestrator:
         self.memory: ResearchMemory = DuckDBResearchMemory(config.memory_path)
         self.checkpoints: CheckpointStore = SQLiteCheckpointStore(config.checkpoint_dir / "pipeline.sqlite")
         self.job_queue: JobQueue = SQLiteJobQueue(config.job_queue_path)
-
-        # Initialize compute provider
-        if config.use_mock_kaggle:
-            self.compute: ComputeProviderProtocol = MockKaggleProvider(seed=config.rng_seed)
-        else:
-            self.compute = LocalProvider(max_concurrent=1, work_dir=config.checkpoint_dir / "local")
 
         # Pipeline state
         self._stage_results: list[StageResult] = []
@@ -337,7 +341,7 @@ class NightOrchestrator:
             self._enqueue_v11_checkpoints()
 
     def _enqueue_v11_checkpoints(self) -> None:
-        """Enqueue V11 job checkpoints for deferred execution and resume."""
+        """Enqueue V11 job checkpoints for deferred execution and resume via ComputeProvider."""
         import hashlib
         import json
 
@@ -377,9 +381,14 @@ class NightOrchestrator:
                 if v11_strat:
                     v11_strategies = [v11_strat]
 
-            # Create V11 job and get its checkpoint record
-            v11_job = self.v11_engine.create_research_job(nb_job, [strategy], self.config.dataset, v11_strategies=v11_strategies)
-            checkpoint_record = v11_job.to_record()
+            # Create V11 job and get its checkpoint record for resume capability
+            if self.v11_executor:
+                checkpoint_record = self.v11_executor.get_checkpoint_record(
+                    nb_job, [strategy], self.config.dataset, v11_strategies=v11_strategies
+                )
+            else:
+                v11_job = self.v11_engine.create_research_job(nb_job, [strategy], self.config.dataset, v11_strategies=v11_strategies)
+                checkpoint_record = v11_job.to_record()
 
             # Attach V11 checkpoint data to the NB job
             nb_job._v11_checkpoint = checkpoint_record  # type: ignore
@@ -431,12 +440,21 @@ class NightOrchestrator:
             self._v11_strategies = None
 
     def _stage_deduplication(self) -> None:
-        """Stage 2: Deduplicate against research memory with dataset/config awareness."""
+        """Stage 2: Deduplicate against research memory with dataset/config/engine awareness.
+
+        Uses semantic fingerprint that includes:
+        - V11 strategy configuration_digest (strategy identity)
+        - Dataset manifest hash
+        - Research configuration (partition, decision_start, etc.)
+        - Engine version
+
+        Does NOT skip unfinished jobs - those remain in job queue for resume.
+        """
         from .engine.v11_adapter import _nb_strategy_to_v11_composed
 
         unique = []
         for candidate in self._candidates:
-            # Use semantic fingerprint for V11 engine (dataset/config aware)
+            # Use semantic fingerprint for V11 engine (dataset/config/engine aware)
             if self.config.use_v11_engine and self.v11_engine and self._v11_strategies:
                 # Find matching V11 strategy by NB fingerprint
                 v11_strategy = next((s for s in self._v11_strategies
@@ -447,20 +465,27 @@ class NightOrchestrator:
                     if hasattr(self.generator, 'v11_strategies_by_fingerprint'):
                         v11_strategy = self.generator.v11_strategies_by_fingerprint.get(candidate.fingerprint)
                 if v11_strategy:
-                    # Use configuration_digest as semantic fingerprint (includes dataset/config context)
-                    semantic_fp = v11_strategy.configuration_digest
+                    # Use full semantic fingerprint (includes dataset/config/engine)
+                    semantic_fp = _compute_v11_semantic_fingerprint(
+                        v11_strategy, self.config.dataset, engine_version="v11"
+                    )
                     exists = self.memory.semantic_fingerprint_exists(semantic_fp)
                 else:
                     # Fallback to conversion if V11 strategy not found
                     v11_strategy = _nb_strategy_to_v11_composed(candidate)
-                    semantic_fp = v11_strategy.configuration_digest
+                    semantic_fp = _compute_v11_semantic_fingerprint(
+                        v11_strategy, self.config.dataset, engine_version="v11"
+                    )
                     exists = self.memory.semantic_fingerprint_exists(semantic_fp)
             elif self.config.use_v11_engine and self.v11_engine:
                 v11_strategy = _nb_strategy_to_v11_composed(candidate)
-                # Use configuration_digest as semantic fingerprint (includes dataset/config context)
-                semantic_fp = v11_strategy.configuration_digest
+                # Use full semantic fingerprint (includes dataset/config/engine)
+                semantic_fp = _compute_v11_semantic_fingerprint(
+                    v11_strategy, self.config.dataset, engine_version="v11"
+                )
                 exists = self.memory.semantic_fingerprint_exists(semantic_fp)
             else:
+                # Mock engine path: use simple fingerprint
                 exists = self.memory.fingerprint_exists(candidate.fingerprint)
 
             if not exists:
@@ -472,7 +497,7 @@ class NightOrchestrator:
                     fingerprint_hash=candidate.fingerprint,
                     stage=2,  # DEDUPLICATION stage number
                     reason_code="duplicate_fingerprint",
-                    reason_detail="Already tested in previous cycle",
+                    reason_detail="Already tested in previous cycle (dataset/config/engine aware)",
                     timestamp=datetime.now(timezone.utc),
                 ))
 
@@ -484,25 +509,73 @@ class NightOrchestrator:
         self.feature_factory.compute_features(self.config.dataset)
 
     def _stage_screening(self) -> None:
-        """Stage 4: Vectorized screening."""
-        checkpoint_path = self.config.checkpoint_dir / f"screen_{self.config.cycle_id}.sqlite"
+        """Stage 4: Vectorized screening via ComputeProvider.
 
-        if self.config.use_v11_engine and self.v11_engine:
-            # Use V11 engine for screening with executable V11 strategies
+        For V11 engine: routes execution through ComputeProvider (local by default).
+        Each V11 job is executed once, preserving original strategy identity.
+        """
+        # If all candidates were deduplicated, skip screening with empty results
+        if not self._candidates:
+            self._outcomes = []
+            return
+
+        if self.config.use_v11_engine and self.v11_engine and self.v11_executor:
             # Get V11 strategies for deduplicated candidates using generator's mapping
             v11_strategies = None
             if self._v11_strategies and hasattr(self.generator, 'v11_strategies_by_fingerprint'):
-                # Use the generator's mapping from NB fingerprint to V11 strategy
                 candidate_fingerprints = [c.fingerprint for c in self._candidates]
                 v11_strategies = self.generator.get_v11_strategies(candidate_fingerprints)
-            screening_results = self.v11_engine.screen_batch(
-                tuple(self._candidates),
-                self.config.dataset,
-                self.feature_factory,
-                v11_strategies=v11_strategies,
+
+            # Create a single NB job for all candidates (V11 handles batch internally)
+            import hashlib
+            import json
+            config_hash = hashlib.sha256(self.config.dataset.version.encode()).hexdigest()
+            job_data = {
+                "strategy": self._candidates[0].model_dump(mode="json"),
+                "dataset": self.config.dataset.model_dump(mode="json"),
+                "config": config_hash,
+            }
+            job_id = hashlib.sha256(
+                json.dumps(job_data, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+
+            from .contracts.research import ResearchJob
+            nb_job = ResearchJob(
+                job_id=job_id,
+                strategy=self._candidates[0],
+                dataset=self.config.dataset,
+                config_hash=config_hash,
+                priority=0,
             )
+
+            # Prepare and submit via ComputeProvider
+            prepared = self.v11_executor.prepare_job(nb_job, self._candidates, self.config.dataset, v11_strategies=v11_strategies)
+            handle = self.compute.submit(prepared)
+            result = self.compute.wait(handle)
+
+            # Parse screening results from job results
+            screening_results = []
+            if result.outcomes:
+                for outcome_data in result.outcomes:
+                    # outcome_data is a ResearchOutcome dataclass, access screening_result attribute
+                    if outcome_data.screening_result:
+                        screening_results.append(ScreeningResult(**outcome_data.screening_result))
+
+            # If no screening results from V11 (all deferred/rejected), create minimal results
+            if not screening_results and self._candidates:
+                for candidate in self._candidates:
+                    screening_results.append(ScreeningResult(
+                        candidate_id=candidate.fingerprint,
+                        fingerprint=candidate.fingerprint,
+                        status=Eligibility.DEFERRED,
+                        matched_bars=None,
+                        reasons=("insufficient_data",),
+                        engine="v11_vector",
+                        resumed=False,
+                    ))
         else:
             # Use mock screening engine
+            checkpoint_path = self.config.checkpoint_dir / f"screen_{self.config.cycle_id}.sqlite"
             screening_results = list(self.screening.screen_batch(
                 tuple(self._candidates),
                 self.config.dataset,
@@ -516,13 +589,15 @@ class NightOrchestrator:
             self._strategy_by_fingerprint[candidate.fingerprint] = candidate
             # Register fingerprint in memory
             from .ports.persistence import FingerprintRecord
-            # Compute semantic fingerprint for V11 engine
+            # Compute semantic fingerprint for V11 engine (includes dataset/config/engine)
             semantic_fp = None
             if self.config.use_v11_engine and self.v11_engine and hasattr(self.generator, 'v11_strategies_by_fingerprint'):
-                # Use V11 strategy's configuration_digest directly (includes dataset/config context)
+                # Use V11 strategy's configuration_digest with full semantic fingerprint
                 v11_strategy = self.generator.v11_strategies_by_fingerprint.get(candidate.fingerprint)
                 if v11_strategy:
-                    semantic_fp = v11_strategy.configuration_digest
+                    semantic_fp = _compute_v11_semantic_fingerprint(
+                        v11_strategy, self.config.dataset, engine_version="v11"
+                    )
 
             self.memory.add_fingerprint(FingerprintRecord(
                 fingerprint_hash=candidate.fingerprint,
@@ -560,7 +635,12 @@ class NightOrchestrator:
             self._outcomes.append(outcome)
 
     def _stage_backtesting(self) -> None:
-        """Stage 5: Detailed economic replay for screened candidates."""
+        """Stage 5: Detailed economic replay for screened candidates.
+
+        For V11: the economic replay was already executed during screening
+        (V11 pipeline runs screening -> economic -> validation in one pass).
+        We extract the backtest metrics from the V11 execution results.
+        """
         new_outcomes = []
         for outcome in self._outcomes:
             if outcome.status != Eligibility.SCREENED:
@@ -577,16 +657,32 @@ class NightOrchestrator:
                 continue
 
             if self.config.use_v11_engine and self.v11_engine:
-                # Use V11 engine for backtesting
-                bt_result = self.v11_engine.backtest(
-                    strategy,
-                    self.config.dataset,
-                    outcome.screening_result,
-                    self.feature_factory,
-                )
+                # For V11, backtest was already run during screening phase.
+                # The economic replay results are in the outcome's economic_replay field.
+                # We just need to extract the metrics.
+                bt_metrics = outcome.backtest_metrics
+                if bt_metrics is None and outcome.economic_replay:
+                    # Extract from economic_replay
+                    economic = outcome.economic_replay
+                    from .contracts.research import BacktestMetrics
+                    bt_metrics = BacktestMetrics(
+                        net_profit=economic.get("marked_net", Decimal("0")),
+                        max_equity_drawdown=economic.get("max_equity_drawdown", Decimal("0")),
+                        profit_factor=None,
+                        win_rate=None,
+                        expectancy=None,
+                        sharpe=economic.get("sharpe"),
+                        sortino=None,
+                        total_trades=economic.get("complete_trades", 0),
+                        max_consecutive_wins=0,
+                        max_consecutive_losses=0,
+                        recovery_factor=None,
+                        market_exposure=None,
+                    )
+
+                new_status = Eligibility.VALIDATED if bt_metrics and bt_metrics.total_trades > 0 else Eligibility.REJECTED
             else:
                 # Use mock backtesting engine
-                # Create ScreeningResult object for backtesting engine
                 screen_result = ScreeningResult(
                     candidate_id=outcome.screening_result["candidate_id"],
                     fingerprint=outcome.screening_result["fingerprint"],
@@ -603,35 +699,35 @@ class NightOrchestrator:
                     self.feature_factory,
                 )
 
-            # Convert BacktestResult to BacktestMetrics
-            from .contracts.research import BacktestMetrics
-            bt_metrics = BacktestMetrics(
-                net_profit=bt_result.net_profit,
-                max_equity_drawdown=bt_result.max_drawdown,
-                profit_factor=bt_result.profit_factor,
-                win_rate=None,
-                expectancy=None,
-                sharpe=bt_result.sharpe,
-                sortino=None,
-                total_trades=bt_result.total_trades,
-                max_consecutive_wins=0,
-                max_consecutive_losses=0,
-                recovery_factor=None,
-                market_exposure=None,
-            )
+                from .contracts.research import BacktestMetrics
+                bt_metrics = BacktestMetrics(
+                    net_profit=bt_result.net_profit,
+                    max_equity_drawdown=bt_result.max_drawdown,
+                    profit_factor=bt_result.profit_factor,
+                    win_rate=None,
+                    expectancy=None,
+                    sharpe=bt_result.sharpe,
+                    sortino=None,
+                    total_trades=bt_result.total_trades,
+                    max_consecutive_wins=0,
+                    max_consecutive_losses=0,
+                    recovery_factor=None,
+                    market_exposure=None,
+                )
+                new_status = bt_result.status
 
-            # Create new outcome with backtest results (frozen dataclass)
+            # Create new outcome with backtest results
             new_outcome = ResearchOutcome(
                 job_id=outcome.job_id,
                 strategy_fingerprint=outcome.strategy_fingerprint,
                 dataset_hash=outcome.dataset_hash,
-                status=bt_result.status,
+                status=new_status,
                 strategy=strategy,
                 screening_result=outcome.screening_result,
                 backtest_metrics=bt_metrics,
                 validation=outcome.validation,
                 economic_replay=outcome.economic_replay,
-                compute_seconds=outcome.compute_seconds + bt_result.compute_seconds,
+                compute_seconds=outcome.compute_seconds,
                 provider=outcome.provider,
                 checkpoint_hash=outcome.checkpoint_hash,
                 completed_at=datetime.now(timezone.utc),

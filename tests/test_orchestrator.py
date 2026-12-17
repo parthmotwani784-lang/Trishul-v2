@@ -661,5 +661,277 @@ class TestOrchestrator:
         assert "test_report_001" in html_content
 
 
+class TestV11Integration:
+    """Focused V11 integration tests."""
+
+    def _make_v11_dataset(self, bars: int = 100, version: str = None, manifest_hash: str = None) -> ResearchDataset:
+        """Create a synthetic dataset for V11 testing with optional custom version/manifest."""
+        base = _make_synthetic_dataset(bars)
+        if version is None and manifest_hash is None:
+            return base
+        # Create new dataset with modified fields
+        return ResearchDataset(
+            version=version or base.version,
+            instrument=base.instrument,
+            timeframe=base.timeframe,
+            partition=base.partition,
+            start=base.start,
+            end=base.end,
+            availability_cutoff=base.availability_cutoff,
+            lineage=base.lineage,
+            manifest_hash=manifest_hash or base.manifest_hash,
+            bars=base.bars,
+            session_gaps=base.session_gaps,
+            decision_start=base.decision_start,
+        )
+
+    @pytest.mark.integration
+    def test_v11_deduplication_changed_dataset(self, tmp_path: Path):
+        """Test deduplication works correctly when dataset changes.
+
+        Same strategy on different dataset should NOT be deduplicated.
+        """
+        # Create two datasets with different manifests
+        dataset1 = self._make_v11_dataset(80, version="test_dataset_v1", manifest_hash="a" * 64)
+        dataset2 = self._make_v11_dataset(80, version="test_dataset_v2", manifest_hash="b" * 64)
+
+        # Cycle 1 with dataset1
+        orchestrator1 = create_orchestrator(
+            dataset=dataset1,
+            target_candidates=2,
+            use_mock_engines=False,
+            use_v11_engine=True,
+            use_mock_kaggle=False,
+            rng_seed=42,
+            work_dir=tmp_path / "cycle1",
+        )
+        report1 = orchestrator1.run_cycle()
+        assert report1.candidates_tested == 2
+
+        # Cycle 2 with dataset2 (different manifest) - should NOT deduplicate
+        orchestrator2 = create_orchestrator(
+            dataset=dataset2,
+            target_candidates=2,
+            use_mock_engines=False,
+            use_v11_engine=True,
+            use_mock_kaggle=False,
+            rng_seed=42,
+            work_dir=tmp_path / "cycle2",
+        )
+        report2 = orchestrator2.run_cycle()
+        # Different dataset should NOT deduplicate - all 2 should be tested
+        assert report2.candidates_tested == 2
+        assert report2.duplicates_avoided == 0
+
+    @pytest.mark.integration
+    def test_v11_deduplication_same_dataset(self, tmp_path: Path):
+        """Test deduplication works correctly with same dataset/config/engine."""
+        dataset = self._make_v11_dataset(80)
+
+        # Cycle 1
+        orchestrator1 = create_orchestrator(
+            dataset=dataset,
+            target_candidates=2,
+            use_mock_engines=False,
+            use_v11_engine=True,
+            use_mock_kaggle=False,
+            rng_seed=42,
+            work_dir=tmp_path / "dedup_test",
+        )
+        report1 = orchestrator1.run_cycle()
+        assert report1.candidates_tested == 2
+
+        # Cycle 2 with SAME dataset - should deduplicate all
+        orchestrator2 = create_orchestrator(
+            dataset=dataset,
+            target_candidates=2,
+            use_mock_engines=False,
+            use_v11_engine=True,
+            use_mock_kaggle=False,
+            rng_seed=42,
+            work_dir=tmp_path / "dedup_test",  # Same work dir = same memory
+        )
+        report2 = orchestrator2.run_cycle()
+        # Same dataset/config/engine should deduplicate all
+        assert report2.candidates_tested == 0
+        assert report2.duplicates_avoided == 2
+
+    @pytest.mark.integration
+    def test_v11_restart_recovery(self, tmp_path: Path):
+        """Test checkpoint/resume works across process restarts.
+
+        Simulates process restart by creating new orchestrator with same work_dir.
+        """
+        dataset = self._make_v11_dataset(80)
+        work_dir = tmp_path / "restart_test"
+
+        # First run - complete screening phase
+        orchestrator1 = create_orchestrator(
+            dataset=dataset,
+            target_candidates=2,
+            use_mock_engines=False,
+            use_v11_engine=True,
+            use_mock_kaggle=False,
+            rng_seed=42,
+            work_dir=work_dir,
+        )
+
+        # Manually run up to screening to create checkpoints
+        orchestrator1._load_checkpoint()
+        orchestrator1._stage_generation()
+        orchestrator1._stage_deduplication()
+        orchestrator1._stage_feature_computation()
+        orchestrator1._stage_screening()
+
+        # Save checkpoint
+        from night_backtester.contracts.checkpoint import PipelinePhase
+        orchestrator1._save_checkpoint(PipelinePhase.SCREENING)
+        orchestrator1.memory.close()
+
+        # Simulate restart - new orchestrator with same work_dir
+        orchestrator2 = create_orchestrator(
+            dataset=dataset,
+            target_candidates=2,
+            use_mock_engines=False,
+            use_v11_engine=True,
+            use_mock_kaggle=False,
+            rng_seed=42,
+            work_dir=work_dir,
+        )
+
+        # Should load checkpoint and resume
+        orchestrator2._load_checkpoint()
+
+        # Verify checkpoint was loaded
+        assert orchestrator2._current_checkpoint is not None
+        assert orchestrator2._current_checkpoint.phase == PipelinePhase.SCREENING
+
+    @pytest.mark.integration
+    def test_v11_provider_execution_local(self, tmp_path: Path):
+        """Test V11 execution routes through LocalProvider."""
+        dataset = self._make_v11_dataset(50)
+
+        orchestrator = create_orchestrator(
+            dataset=dataset,
+            target_candidates=2,
+            use_mock_engines=False,
+            use_v11_engine=True,
+            use_mock_kaggle=False,
+            rng_seed=42,
+            work_dir=tmp_path / "provider_test",
+        )
+
+        # Verify compute provider is LocalProvider
+        assert orchestrator.compute.provider_id == "local"
+
+        # Run full cycle
+        report = orchestrator.run_cycle()
+
+        # Verify execution happened via local provider
+        assert report.compute_provider == "local"
+        assert report.candidates_generated == 2
+        assert report.total_compute_seconds > 0
+
+    @pytest.mark.integration
+    def test_v11_provider_execution_mock_kaggle(self, tmp_path: Path):
+        """Test V11 execution routes through MockKaggleProvider when enabled."""
+        dataset = self._make_v11_dataset(50)
+
+        orchestrator = create_orchestrator(
+            dataset=dataset,
+            target_candidates=2,
+            use_mock_engines=False,
+            use_v11_engine=True,
+            use_mock_kaggle=True,  # Enable mock Kaggle
+            rng_seed=42,
+            work_dir=tmp_path / "kaggle_test",
+        )
+
+        # Verify compute provider is MockKaggleProvider
+        assert orchestrator.compute.provider_id == "mock-kaggle"
+
+        # Run full cycle
+        report = orchestrator.run_cycle()
+
+        # Verify execution happened via mock kaggle provider
+        assert report.compute_provider == "mock-kaggle"
+        assert report.candidates_generated == 2
+
+    @pytest.mark.integration
+    def test_v11_preserves_strategy_identity(self, tmp_path: Path):
+        """Test V11 execution preserves original strategy identity and evidence."""
+        dataset = self._make_v11_dataset(80)
+
+        orchestrator = create_orchestrator(
+            dataset=dataset,
+            target_candidates=1,
+            use_mock_engines=False,
+            use_v11_engine=True,
+            use_mock_kaggle=False,
+            rng_seed=42,
+            work_dir=tmp_path / "identity_test",
+        )
+
+        # Run up to screening to get V11 outcomes
+        orchestrator._load_checkpoint()
+        orchestrator._stage_generation()
+        orchestrator._stage_deduplication()
+        orchestrator._stage_feature_computation()
+        orchestrator._stage_screening()
+
+        # Verify outcomes have V11 strategy identity preserved
+        assert len(orchestrator._outcomes) == 1
+        outcome = orchestrator._outcomes[0]
+
+        # Strategy should be attached
+        assert outcome.strategy is not None
+        assert outcome.strategy.fingerprint == outcome.strategy_fingerprint
+
+        # Screening result should have V11 engine marker
+        if outcome.screening_result:
+            assert outcome.screening_result.get("engine") == "v11_vector"
+
+        # Economic replay should be present from V11 execution
+        assert outcome.economic_replay is not None or outcome.status == Eligibility.DEFERRED
+
+    @pytest.mark.integration
+    def test_v11_semantic_fingerprint_includes_config(self, tmp_path: Path):
+        """Test semantic fingerprint includes dataset config, manifest, engine version."""
+        dataset = self._make_v11_dataset(80)
+
+        orchestrator = create_orchestrator(
+            dataset=dataset,
+            target_candidates=2,
+            use_mock_engines=False,
+            use_v11_engine=True,
+            use_mock_kaggle=False,
+            rng_seed=42,
+            work_dir=tmp_path / "semantic_fp_test",
+        )
+
+        orchestrator._load_checkpoint()
+        orchestrator._stage_generation()
+
+        # Get V11 strategies from generator
+        v11_strategies = orchestrator._v11_strategies
+        assert v11_strategies is not None
+        assert len(v11_strategies) == 2
+
+        # Compute semantic fingerprints
+        from night_backtester.engine.v11_adapter import _compute_v11_semantic_fingerprint
+        fps = [_compute_v11_semantic_fingerprint(s, dataset, "v11") for s in v11_strategies]
+
+        # Should be unique (different strategies) and 64-char SHA256
+        assert len(fps) == 2
+        assert fps[0] != fps[1]
+        assert all(len(fp) == 64 for fp in fps)
+
+        # Change dataset - fingerprints should change
+        dataset2 = self._make_v11_dataset(80, manifest_hash="d" * 64)
+
+        fps2 = [_compute_v11_semantic_fingerprint(s, dataset2, "v11") for s in v11_strategies]
+        assert fps != fps2  # Different dataset manifest -> different semantic fingerprint
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
