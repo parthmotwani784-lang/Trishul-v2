@@ -202,11 +202,72 @@ should not be overwritten or shared with other workstreams.
 
 ## Regression and hosted acceptance
 
-Harness Ruff format/lint and strict mypy against `src` plus the harness passed
-(142 source files). The first overall acceptance attempt built a wheel before
-the final bound changes, then reached newer bound assertions against that
-older wheel; seven assertions failed. That mixed-source attempt is not counted
-as passing. A clean exact-source acceptance rebuild is required. Installed
-wheel, frozen V11, schema, reproducibility and hosted CI results are recorded
-by the parent delivery agent after that rebuild; pending evidence must remain
-explicitly pending until its actual result is available.
+The final local installed-wheel run on pinned CPython 3.14.11 passed **758
+tests in 197.11 seconds**, followed by **187 frozen V11 tests in 5.33 seconds**.
+Ruff format/lint, strict mypy on 171 source/script files, import boundaries,
+installed dependency compatibility and all six installed schema checks
+passed. The vetted bundle verified 25 wheel hashes and rejected an empty
+wheelhouse as intended. Every acceptance subcommand recorded its expected
+exit code (including that intentional rejection's code 1).
+
+Two repeated builds had identical SHA-256:
+
+```text
+fca2d457d2c53b97246a0e7e5f52cd69f039fd055925fb1ed57915fda46da6dc
+```
+
+The fresh environment is `.foundation/d2-reviewed`. A separate isolated
+interpreter check compared every installed Dashboard/offline Python source
+against the final checkout and found exact canonical-newline equality.
+Thus the tested installed wheel contains the final `bf38958` product source,
+including the unknown-count/undefined-utilization correction. Subsequent
+commits add documentation, screenshots and optional browser-tool corrections.
+
+Acceptance invocation (the explicit final `exit` is recommended for future
+Windows PowerShell captures):
+
+```powershell
+rtk proxy .foundation/d2-reviewed/Scripts/python.exe -I -B scripts/accept_foundation.py --uv C:/Users/motwa/Downloads/TradingProjects/TRISHUL-V2/.foundation/p25-review/.foundation/uv-0.13.14/uv.exe --bundle C:/Users/motwa/Downloads/TradingProjects/TRISHUL-consolidated-offline/.foundation/consolidated-bundle *> .dashboard-v2/acceptance-reviewed.log
+exit $LASTEXITCODE
+```
+
+The recorded capture omitted that final shell line and the outer PowerShell
+process reported 1 despite the checker recording every expected subcommand
+result and no exception. A minimal stderr-only Python process independently
+reproduced this capture behavior: implicit shell status 1, explicit native
+exit propagation 0. Test counts above come from the real pytest summaries,
+not from treating the outer wrapper status as a passing result.
+
+The archived [complete acceptance output](review/dashboard-v2/acceptance-reviewed.txt)
+retains the actual commands, checks, expected rejection and test outcomes.
+Local offline flags were used; OS-level egress denial was not enabled for
+this local run. The hosted workflow applies its existing Windows executable
+egress rules and Ubuntu network namespace.
+
+The initial incremental attempt built a wheel before the response-bound
+changes landed, then reached seven newer bound assertions against that older
+wheel: 750 passed, seven failed. That mixed-source attempt is not counted as
+passing. A clean rebuild subsequently passed 757 tests plus 187 V11 tests;
+the additional unknown-display edge-case assertion then raised the final
+clean result to 758 plus 187. No test was removed, weakened or skipped to
+obtain the passing results.
+
+[Hosted source-head run 50226482908](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50226482908)
+passed Windows 2025 and Ubuntu 24.04 at `4b2f7d0` before the final
+unknown-display correction. **That earlier result is not exact-final-head
+proof.** The latest [PR #27 checks](https://github.com/parthmotwani784-lang/Trishul-v2/pull/27/checks)
+record the exact published review head; the completion report records the
+final observed hosted outcome. No pending hosted gate is declared passed
+by this document.
+
+## Recommendation and remaining gates
+
+Recommend this Dashboard-local candidate for independent **synthetic offline
+review only**, subject to the exact-head hosted checks and owner acceptance.
+The response/event bounds, account isolation, unknown-value handling and
+observed browser behavior are supported by the recorded checks. Missing
+upstream financial/research/feed/process/inventory contracts remain open as
+listed in the evidence matrix. The measured contention slowdown prevents any
+claim of qualified production resource isolation or unaffected safety
+deadlines. This delivery neither accepts P7.7 performance nor promotes a
+TRISHUL phase or production deployment.

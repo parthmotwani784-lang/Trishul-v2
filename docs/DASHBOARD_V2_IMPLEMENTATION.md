@@ -31,6 +31,15 @@ Accepted offline runtime → FixtureObserver ──┘       ↓
 
 ## Runtime integration
 
+Other snapshot ceilings are 64 module rows, 1,000 accounts, 500 rule rows,
+500 strategies, 100 research jobs, 500 coverage rows and 1,000 audit events.
+The source is rejected if it exceeds a ceiling; it is not silently truncated.
+The snapshot revalidates typed source objects so these limits also apply to
+in-memory read-model instances. Existing observer windows are narrower where
+specified (100 audit/execution/notification records). Unknown notification
+availability does not display a zero alert count, and undefined utilization
+does not display a fabricated zero percentage.
+
 The HTTP handler reads the observer's last immutable snapshot, never the risk ledger itself. Existing `FixtureObserver._read_if_changed` caches verified lifecycle history by a read-only SQLite change token; changed generations still require the accepted full-history verification. The Dashboard upgrade does not redesign that core history contract or claim to eliminate its cost.
 
 Execution rows come from existing verified A24 receipts/protective resolutions and contain safe display aliases, evidence event identities, timestamps, state, instrument, strategy revision, side, reported fill quantity/price and protective classification. Original account identifiers, arbitrary payloads and authority controls are not exposed. Protective events without corresponding fill values retain unknown quantity/price rather than inferred numbers.

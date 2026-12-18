@@ -1,5 +1,77 @@
 # Project status
 
+## 2026-12-18 — Dashboard V2 delivered for independent offline review
+
+Draft [PR #27](https://github.com/parthmotwani784-lang/Trishul-v2/pull/27)
+contains the authorized Dashboard-local terminal on
+`feature/dashboard-v2-professional-terminal`. Base and re-fetched main both
+remain `eb60f493d304a03419e8dfd3364adc8162a50f59`. Source milestones and the
+full commit inventory are recorded in the handoff and branch history; final
+review head is the PR head. No merge or phase promotion occurred.
+
+Changed files are the Dashboard read models/adapters/scoping/synthetic source,
+terminal/assets/GET refresh CSP, the existing offline observer's monitoring
+projections, two focused test files, optional review/browser harnesses,
+Dashboard-specific audit/design/implementation/evidence/test/handoff/probe
+documents, screenshots/raw measurements, `.gitignore` and this status.
+Core contracts and risk/Guardian/SHIVA/A24 authority sources, frozen V11,
+dependency pins, archive files and the independent simulator are unchanged.
+Sources remain accepted main, the A24 direction, immutable verified receipt
+evidence and recipient-safe observer-owned durable outbox state.
+
+Final local CPython 3.14.11 installed-wheel checks passed **758 tests** and
+**187 frozen V11 tests**, Ruff, strict mypy on 171 files, import boundaries,
+installed dependency compatibility, six schema checks and reproducible wheel
+builds. Repeated wheel SHA-256:
+`fca2d457d2c53b97246a0e7e5f52cd69f039fd055925fb1ed57915fda46da6dc`.
+An isolated installed-source comparison matched every Dashboard/offline Python
+file against the final checkout. The test report retains the earlier
+mixed-source failed attempt and the Windows PowerShell stderr-capture status
+quirk; results are taken from actual checker/pytest output, not inferred from
+an outer shell status. Local OS egress denial was not applied.
+
+Hosted source head `4b2f7d0` passed Windows 2025 and Ubuntu 24.04 in
+[run 50226482908](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50226482908).
+That predates the final unknown-display edge correction; exact published-head
+hosted status belongs to [PR #27 checks](https://github.com/parthmotwani784-lang/Trishul-v2/pull/27/checks)
+and the completion report. No pending hosted result is asserted passed here.
+
+Browser evidence passed **180 page/viewport checks** across standalone fixtures,
+the runtime review harness and the actual unified launcher (15 pages, four
+viewports each), with zero unexpected script errors, external requests or
+document overflow. Recorded interactions cover account narrowing, financial
+sorting, search/pagination, date bounds, chart ranges, UTC, details, navigation,
+refresh failure/recovery, authentication and read-only endpoints. The 268
+before/after screenshots and raw results are indexed in
+`docs/review/dashboard-v2/README.md`.
+
+The bounded contention probe committed 66/66 expected synthetic operations
+with 1,705 GETs and no request errors. Aggressive monitoring increased
+lifecycle wall time (idle 1.165–2.103 s; loaded 3.100–3.727 s). This is evidence
+of contention, not production isolation or P7.7 qualification. HTTP-only
+runtime p95 was 22.043 ms for HTML and 17.322 ms for JSON under the documented
+short, non-isolated workload. CPU/RSS sampling, workload definitions and
+limitations are in `DASHBOARD_V2_TEST_REPORT.md`.
+
+Services are retained on loopback 8876 (fixture), 8877 (runtime harness) and
+8878 (actual unified launcher with completed 1/1 synthetic research). The
+private local credential and task-owned shutdown markers/PIDs are documented
+in the handoff/probe; no credential is committed or printed. Actual unified
+idle evidence becomes stale without advancing fixture time.
+
+Missing upstream financial history, complete trade, feed/process telemetry,
+research report and historical inventory contracts remain explicit. Simulator
+integration remains owner-deferred. No live/broker/platform connectivity,
+production deployment, strategy promotion, external notification delivery,
+new trading authority, unauthorized dependency change, other-worktree
+interference, simulator/archive modification or merge occurred.
+
+Recommendation: independent synthetic offline review only, conditional on
+exact-head hosted checks and owner acceptance. Production resource isolation,
+P7.7, migration/durability/security and all existing production gates stay
+open. Next gate is owner review of this draft, not automatic phase advancement.
+
+
 ## 2026-12-18 — Dashboard V2 authorized workstream
 
 Owner authorized D2.1–D2.17 Dashboard-local implementation, isolated review
