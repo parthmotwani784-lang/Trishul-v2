@@ -172,3 +172,10 @@ Material updates and incomplete exposure still veto. The 1/5/10-account
 evidence did not qualify the admission gate. The next decision is how to
 publish a complete portfolio evidence cut while bounding writer hold time.
 See docs/research/phase-07-7-maintenance/REPORT.md and draft PR #28.
+
+The opt-in complete portfolio publication experiment is on draft PR #28.
+On the matched workload it traded intermediate-state refusals for more
+original-offer Guardian vetoes and lengthened protective queue times.
+The 1/5/10-account and paced results are in
+docs/research/phase-07-7-publication/REPORT.md. Keep the full matrix paused.
+The next review concerns offer timing relative to a durable complete cut.

@@ -1392,3 +1392,19 @@ and 27/60 on the candidate. Current contract rejects mixed portfolio event
 times. No capacity gate passed. See docs/research/phase-07-7-maintenance
 for raw outcomes, timings, and the decision required for coherent
 portfolio publication. Final hosted results are linked in PR #28.
+
+### P7.7 complete portfolio publication experiment
+
+Runtime and benchmark commits 0e5a5d0 and 66cde41 on draft PR #28.
+Reused equity, exposure and Guardian validation in one bounded SQLite
+write for a complete same-time portfolio. The opt-in path preserves
+immediate individual ingestion, original admission evidence and
+protection. Seven deterministic publication cases cover cohort visibility,
+material drawdown, missing/mismatched inputs, invalid feed, interruption,
+lost acknowledgement and duplicate handling. Focused comparison against
+d31626e admitted 5/5, 5/25 and 5/50 on the candidate versus 5/5, 15/25 and
+35/50 segmented. The paced ten-account writer held the lock up to 459.3 ms
+versus 42.2 ms segmented, with 144/144 protective reconciliations each.
+The larger matrix remains paused. No batching bound is qualified.
+Raw evidence, reproduction, and the next upstream ordering question:
+docs/research/phase-07-7-publication/REPORT.md. Hosted CI is linked in PR #28.

@@ -1722,7 +1722,9 @@ def test_publish_complete_portfolio_uses_existing_lineage_and_vetoes(tmp_path, m
             ready.checkpoint = reopened.checkpoint(ready.enrollment.scope)
             fresh.append(FIXTURE["admission"](ready, (registry, reconciliation)))
         assert all(reopened.reserve_policy(request).status == "committed" for request in fresh)
-        assert reopened.reserve_policy(fresh[0]).status == "replayed"
+        replay = reopened.reserve_policy(fresh[0])
+        assert replay.status == "replayed" and replay.intent is None
+        reopened = GuardianLedger(path, clock, db.trust)
         account_a, portfolio = reopened.balances(items[0].request.session.account)
         account_b, recovered = reopened.balances(items[1].request.session.account)
         assert portfolio == recovered and portfolio.total == account_a.total + account_b.total
