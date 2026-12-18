@@ -183,6 +183,7 @@ def main() -> None:
     parser.add_argument("--waves", type=int, choices=range(1, 21), default=4)
     parser.add_argument("--repetitions", type=int, choices=range(1, 11), default=3)
     parser.add_argument("--label", choices=("non-isolated", "controlled"), default="non-isolated")
+    parser.add_argument("--portfolio-publication", choices=("segmented", "atomic"))
     args = parser.parse_args()
     if args.sustained and (
         args.accounts,
@@ -194,6 +195,13 @@ def main() -> None:
         parser.error("Invalid sustained protection fixture")
     if not args.sustained and args.positions == 1:
         parser.error("One-position fixtures are reserved for sustained protection")
+    if args.portfolio_publication and (
+        args.phase != "p77"
+        or args.sustained
+        or args.accounts not in {1, 5, 10}
+        or (args.accounts > 1 and args.portfolio != "shared")
+    ):
+        parser.error("Portfolio publication requires a focused P7.7 cohort")
     source = args.source_root.resolve(strict=True)
     fixture = args.fixture_root.resolve(strict=True)
     actual = subprocess.check_output(
@@ -321,6 +329,7 @@ def main() -> None:
                 else 2,
                 "workload": "sustained" if protection else "matrix",
                 "fixture_revision": fixture_revision,
+                "portfolio_publication": args.portfolio_publication,
             }
         ),
         flush=True,
@@ -381,6 +390,7 @@ def main() -> None:
             peaks = empty_peaks()
 
             repetition_env = dict(env)
+            repetition_env["portfolio_publication"] = args.portfolio_publication
             if not protection:
                 repetition_env["benchmark_auxiliary"] = tuple(
                     (copy(item), book, state) for item, book, state in env["benchmark_auxiliary"]

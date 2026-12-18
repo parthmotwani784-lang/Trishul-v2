@@ -14,6 +14,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from threading import Barrier, Event, Lock, Thread
 from threading import local as thread_local
@@ -296,6 +297,103 @@ def maintain(
     return entries
 
 
+def complete_maintenance(
+    ledger: Any,
+    items: list[Any],
+    books: list[Any],
+    parts: list[Any],
+    env: dict[str, Any],
+    writer: Any,
+    local: Any,
+) -> list[dict[str, Any]]:
+    # Generate identical evidence before either segmented or atomic publication.
+    from trishul.risk_authority.checkpoints import advance
+
+    at = ledger._clock.now_utc()
+    evidence = []
+    with ledger._connect() as db:
+        db.execute("BEGIN")
+        for ready, book, (_, pair, previous) in zip(items, books, parts, strict=True):
+            event = env["FIXTURE"]["equity"](
+                ready.enrollment.scope,
+                ready.request.session,
+                ready.checkpoint.latest.observation.sequence + 1,
+                at,
+                prior=ready.checkpoint.latest,
+            )
+            projected = ledger._projection(db, ready.enrollment, at)
+            checkpoint = advance(projected[0], event, ready.checkpoint)
+            feeds = tuple(
+                f.model_copy(
+                    update={
+                        "sequence": f.sequence + 1,
+                        "members": book,
+                        "as_of": at,
+                        "received_at": at,
+                        "expires_at": at + timedelta(hours=1),
+                    }
+                )
+                for f in pair
+            )
+            shadow = copy(ready)
+            shadow.checkpoint = checkpoint
+            observation = env["observation"](
+                shadow,
+                feeds,
+                sequence=previous.sequence + 1,
+                predecessor=record_digest(previous),
+            ).model_copy(update={"event_at": at, "received_at": at})
+            evidence.append((event, *feeds, observation))
+
+    rows = []
+
+    def submit(label: str, action: Callable[[], LedgerResult], records: int) -> LedgerResult:
+        metrics: Counter[str] = Counter()
+
+        def measured() -> LedgerResult:
+            local.metrics, local.lock_at = metrics, None
+            try:
+                return action()
+            finally:
+                local.metrics, local.lock_at = None, None
+
+        note = writer._submit(measured, protective=False, timeout=5)
+        rows.append(
+            {
+                "stage": label,
+                "status": note.result.status,
+                "reason": note.result.reason,
+                "records": records,
+                "queue_ns": note.queue_ns,
+                "operation_ns": note.operation_ns,
+                "sqlite": dict(metrics) if note.result.status != "unknown" else None,
+            }
+        )
+        result: LedgerResult = note.result
+        return result
+
+    if env["portfolio_publication"] == "atomic":
+        submit(
+            "portfolio",
+            lambda: ledger.publish_complete_portfolio(tuple(evidence)),
+            4 * len(evidence),
+        )
+    else:
+        for event, registry, reconciliation, observation in evidence:
+            submit("checkpoint", partial(ledger.append_equity, event), 1)
+            for feed in (registry, reconciliation):
+                submit("exposure", partial(ledger.observe_exposure, feed), 1)
+            submit("guardian", partial(ledger.observe_guardian, observation), 1)
+
+    if all(row["status"] in {"committed", "replayed"} for row in rows):
+        for i, (ready, (_, registry, reconciliation, observation)) in enumerate(
+            zip(items, evidence, strict=True)
+        ):
+            ready.checkpoint = ledger.checkpoint(ready.enrollment.scope)
+            parts[i] = parts[i][0], (registry, reconciliation), observation
+    return rows
+
+
 def offered_eligible(ledger: Any, value: Any) -> bool:
     if ledger.compatibility(value).outcome not in {"accept", "resize"}:
         return False
@@ -466,6 +564,14 @@ def exercise(
                     report = []
                     updates = 0
                     while updates < 1000 and perf_counter_ns() - began < 60_000_000_000:
+                        if env.get("portfolio_publication"):
+                            report.extend(
+                                complete_maintenance(
+                                    ledger, ready, books, initial, env, writer_api, local
+                                )
+                            )
+                            updates += 1
+                            break
                         report.extend(maintain(ledger, ready, books, initial, env))
                         updates += 1
                         if completed.is_set():
@@ -484,7 +590,8 @@ def exercise(
                         "started_ns": began,
                         "ended_ns": perf_counter_ns(),
                         "updates": updates,
-                        "limit_reached": not completed.is_set(),
+                        "limit_reached": not env.get("portfolio_publication")
+                        and not completed.is_set(),
                         "stages": report,
                     }
 

@@ -17,7 +17,7 @@ from ..contracts.guardian import (
     GuardianState,
 )
 from ..contracts.identity import SessionIdentity
-from ..contracts.policy_integration import Enrollment, ExposureMember
+from ..contracts.policy_integration import Enrollment, EquityEvent, ExposureFeed, ExposureMember
 from ..contracts.rule_evidence import ReviewApproval, record_digest
 from ..contracts.types import decode_contract, exact_decimal, utc_datetime
 from .exposure_index import account_exposure
@@ -27,6 +27,10 @@ from .integration_store import put
 from .ledger import LedgerResult, _account_key, _exposure
 from .ledger_schema import GUARDIAN_VERSION, INTEGRATED_VERSION
 from .policy_ledger import PolicyLedger
+
+# An experimental ceiling, not an operational latency bound.
+MAX_PUBLICATION_ACCOUNTS = 10
+PortfolioEvidence = tuple[EquityEvent, ExposureFeed, ExposureFeed, GuardianObservation]
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,68 +231,148 @@ class GuardianLedger(PolicyLedger):
         # Portfolio uncertainties are dynamic checks, never used to latch an unaffected account.
         return Assessment("healthy", "verified_observation", deadline, shared, evidence)
 
-    def observe_guardian(self, observation: GuardianObservation) -> LedgerResult:
+    def publish_complete_portfolio(self, evidence: tuple[PortfolioEvidence, ...]) -> LedgerResult:
+        """Publish an already assembled offline cohort in one ledger write.
+
+        Use regular ingestion for separately arriving evidence. This entry point
+        has no staging area and does not authorize or replace an admission.
+        """
+        if not 1 <= len(evidence) <= MAX_PUBLICATION_ACCOUNTS:
+            return LedgerResult("denied", "portfolio_publication_size")
+        event_at = evidence[0][0].observation.event_at
+        keys = []
+        for event, registry, reconciliation, observation in evidence:
+            session = event.session
+            if (
+                registry.session != session
+                or reconciliation.session != session
+                or observation.session != session
+                or registry.feed != "registry"
+                or reconciliation.feed != "reconciliation"
+                or registry.sequence != reconciliation.sequence
+                or event.observation.event_at != event_at
+                or registry.as_of != event_at
+                or reconciliation.as_of != event_at
+                or observation.event_at != event_at
+                or not registry.complete
+                or not reconciliation.complete
+            ):
+                return LedgerResult("denied", "portfolio_publication_incomplete")
+            keys.append(_account_key(session.account))
+        if len(set(keys)) != len(keys):
+            return LedgerResult("denied", "portfolio_publication_duplicate_account")
+
         def write(db: sqlite3.Connection) -> LedgerResult:
             self._guardian_schema(db)
-            item = GuardianObservation.model_validate(observation)
-            at = utc_datetime(self._clock.now_utc())
-            scope = self._current_scope(db, item.session, at)
-            if scope is None or item.feed != self.trust.checkpoint_actor or item.received_at > at:
-                return LedgerResult("denied", "guardian_unverified_feed_or_fence")
-            key, policy, _, _ = scope
-            previous = self._get_guardian_state(db, key)
-            digest = record_digest(item)
-            session_key = record_digest(item.session)
-            stored = db.execute(
-                "SELECT digest FROM guardian_observations WHERE account=? AND session=? AND sequence=?",
-                (key, session_key, item.sequence),
-            ).fetchone()
-            if stored is not None and stored[0] == digest:
-                return LedgerResult("replayed", "same_guardian_observation")
-            prior = (
-                record(db, previous.observation, GuardianObservation)
-                if previous is not None and previous.observation is not None
-                else None
-            )
-            expected = (
-                prior.sequence + 1 if prior is not None and prior.session == item.session else 1
-            )
-            continuous = (
-                stored is None
-                and item.sequence == expected
-                and item.predecessor == (previous.observation if previous else None)
-                and (
-                    prior is None
-                    or (prior.event_at <= item.event_at and prior.received_at <= item.received_at)
-                )
-                and (previous is None or previous.at <= at)
-            )
-            if not continuous:
-                if previous is not None and previous.at <= at:
-                    bad = put(db, item)
-                    fault = Assessment("hold", "guardian_sequence_conflict_or_gap", at, at, bad)
-                    self._transition(
-                        db,
-                        key,
-                        previous.session,
-                        previous.policy,
-                        previous.observation,
-                        previous,
-                        fault,
-                        at,
+            cohort = db.execute(
+                """SELECT id FROM accounts WHERE portfolio_id=
+                   (SELECT portfolio_id FROM accounts WHERE id=?) LIMIT ?""",
+                (keys[0], MAX_PUBLICATION_ACCOUNTS + 1),
+            ).fetchall()
+            if {row[0] for row in cohort} != set(keys):
+                return LedgerResult("denied", "portfolio_publication_incomplete")
+            changed = False
+            failure: LedgerResult | None = None
+            for key, (event, registry, reconciliation, observation) in zip(
+                keys, evidence, strict=True
+            ):
+                results = [self._append_equity(db, event)]
+                if results[0].reason in {"checkpoint_updated", "same_equity_event"}:
+                    results.extend(
+                        self._observe_exposure(db, feed, refresh_replay=False)
+                        for feed in (registry, reconciliation)
                     )
-                return LedgerResult("conflict", "guardian_sequence_conflict_or_gap")
-            db.execute(
-                "INSERT INTO guardian_observations VALUES(?,?,?,?)",
-                (key, session_key, item.sequence, put(db, item)),
-            )
-            assessed = self._assess(db, scope, item, at)
-            state = self._transition(
-                db, key, item.session, record_digest(policy), digest, previous, assessed, at
-            )
-            return LedgerResult("committed", state.reason)
+                    if all(r.status in {"committed", "replayed"} for r in results):
+                        results.append(self._observe_guardian(db, observation))
+                if len(results) == 4 and all(
+                    r.status in {"committed", "replayed"} for r in results
+                ):
+                    changed |= any(r.status == "committed" for r in results)
+                    continue
+
+                # Persist original vetoes. If the checkpoint advanced without
+                # both verified feeds, retire only this account's stale index.
+                # A coherent pair remains usable by the protective path.
+                if results[0].reason == "checkpoint_updated" and len(results) < 4:
+                    db.execute(
+                        "UPDATE verified_exposure SET state='reconcile' WHERE account=? AND state='ready'",
+                        (key,),
+                    )
+                if failure is None:
+                    failure = next(
+                        (r for r in results if r.status not in {"committed", "replayed"}),
+                        LedgerResult("denied", results[0].reason),
+                    )
+            if failure is not None:
+                return failure
+            if not changed:
+                return LedgerResult("replayed", "portfolio_evidence_already_recorded")
+            return LedgerResult("committed", "portfolio_evidence_recorded")
 
         return self._write(write)
+
+    def observe_guardian(self, observation: GuardianObservation) -> LedgerResult:
+        return self._write(lambda db: self._observe_guardian(db, observation))
+
+    def _observe_guardian(
+        self, db: sqlite3.Connection, observation: GuardianObservation
+    ) -> LedgerResult:
+        self._guardian_schema(db)
+        item = GuardianObservation.model_validate(observation)
+        at = utc_datetime(self._clock.now_utc())
+        scope = self._current_scope(db, item.session, at)
+        if scope is None or item.feed != self.trust.checkpoint_actor or item.received_at > at:
+            return LedgerResult("denied", "guardian_unverified_feed_or_fence")
+        key, policy, _, _ = scope
+        previous = self._get_guardian_state(db, key)
+        digest = record_digest(item)
+        session_key = record_digest(item.session)
+        stored = db.execute(
+            "SELECT digest FROM guardian_observations WHERE account=? AND session=? AND sequence=?",
+            (key, session_key, item.sequence),
+        ).fetchone()
+        if stored is not None and stored[0] == digest:
+            return LedgerResult("replayed", "same_guardian_observation")
+        prior = (
+            record(db, previous.observation, GuardianObservation)
+            if previous is not None and previous.observation is not None
+            else None
+        )
+        expected = prior.sequence + 1 if prior is not None and prior.session == item.session else 1
+        continuous = (
+            stored is None
+            and item.sequence == expected
+            and item.predecessor == (previous.observation if previous else None)
+            and (
+                prior is None
+                or (prior.event_at <= item.event_at and prior.received_at <= item.received_at)
+            )
+            and (previous is None or previous.at <= at)
+        )
+        if not continuous:
+            if previous is not None and previous.at <= at:
+                bad = put(db, item)
+                fault = Assessment("hold", "guardian_sequence_conflict_or_gap", at, at, bad)
+                self._transition(
+                    db,
+                    key,
+                    previous.session,
+                    previous.policy,
+                    previous.observation,
+                    previous,
+                    fault,
+                    at,
+                )
+            return LedgerResult("conflict", "guardian_sequence_conflict_or_gap")
+        db.execute(
+            "INSERT INTO guardian_observations VALUES(?,?,?,?)",
+            (key, session_key, item.sequence, put(db, item)),
+        )
+        assessed = self._assess(db, scope, item, at)
+        state = self._transition(
+            db, key, item.session, record_digest(policy), digest, previous, assessed, at
+        )
+        return LedgerResult("committed", state.reason)
 
     def _transition(
         self,

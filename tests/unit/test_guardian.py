@@ -1611,3 +1611,99 @@ def test_independent_offer_refuses_incompatible_maintenance_evidence(tmp_path, m
         "complete_successor": ("denied", "guardian_evidence_changed"),
     }[phase]
     assert db.reconcile(request.request).status == "absent"
+
+
+def portfolio_publication_fixture(db, items, *, loss=False):
+    from trishul.risk_authority.checkpoints import advance
+
+    evidence = []
+    for i, (ready, pair, previous) in enumerate(items):
+        event = FIXTURE["equity"](
+            ready.enrollment.scope,
+            ready.request.session,
+            ready.checkpoint.latest.observation.sequence + 1,
+            ready.clock.at,
+            prior=ready.checkpoint.latest,
+            gross="8000" if loss and i == 0 else "10000",
+        )
+        with db._connect() as conn:
+            projected = db._projection(conn, ready.enrollment, ready.clock.at)
+        checkpoint = advance(projected[0], event, ready.checkpoint)
+        feeds = tuple(feed.model_copy(update={"sequence": feed.sequence + 1}) for feed in pair)
+        observation_record = observation(
+            ready,
+            feeds,
+            sequence=previous.sequence + 1,
+            predecessor=record_digest(previous),
+            checkpoint=record_digest(checkpoint),
+        )
+        evidence.append((event, *feeds, observation_record))
+    return tuple(evidence)
+
+
+@pytest.mark.parametrize(
+    "case", ["complete", "loss", "missing", "timestamp", "bad_feed", "interrupt"]
+)
+def test_publish_complete_portfolio_uses_existing_lineage_and_vetoes(tmp_path, monkeypatch, case):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("publish-a", "publish-b"))
+    path = tmp_path / "portfolio-publication.sqlite"
+    db, clock, items = use(path, *kits, portfolios=("publication", "publication"))
+    parts = [healthy(db, item) for item in items]
+    requests = tuple(FIXTURE["admission"](ready, parts[i][1]) for i, ready in enumerate(items))
+    evidence = portfolio_publication_fixture(
+        db,
+        [(ready, parts[i][1], parts[i][2]) for i, ready in enumerate(items)],
+        loss=case == "loss",
+    )
+    observer = GuardianLedger(path, clock, db.trust)
+    original = tuple(observer.guardian_state(item.request.session) for item in items)
+    if case == "missing":
+        evidence = evidence[:1]
+    elif case in {"timestamp", "bad_feed"}:
+        event, registry, reconciliation, obs = evidence[0]
+        changes = (
+            {"as_of": clock.at - timedelta(seconds=1)}
+            if case == "timestamp"
+            else {"authority": "untrusted-reconciliation"}
+        )
+        evidence = ((event, registry, reconciliation.model_copy(update=changes), obs), evidence[1])
+
+    observe = db._observe_guardian
+    seen = []
+
+    def inspect(conn, item):
+        seen.append(item.session.account)
+        assert tuple(observer.guardian_state(r.request.session) for r in items) == original
+        if case == "interrupt" and len(seen) == 2:
+            raise sqlite3.OperationalError("synthetic interruption before commit")
+        return observe(conn, item)
+
+    monkeypatch.setattr(db, "_observe_guardian", inspect)
+    result = db.publish_complete_portfolio(evidence)
+    reopened = GuardianLedger(path, clock, db.trust)
+    if case in {"missing", "timestamp", "interrupt"}:
+        assert result.status == ("unknown" if case == "interrupt" else "denied")
+        assert tuple(reopened.guardian_state(r.request.session) for r in items) == original
+        assert reopened.reserve_policy(requests[0]).status == "committed"
+        return
+    if case == "bad_feed":
+        assert result.reason == "unverified_exposure_source"
+        assert reopened.reserve_policy(requests[0]).status != "committed"
+        assert reopened.reserve_policy(requests[1]).status != "committed"
+        return
+    assert result.status == "committed" and len(seen) == 2
+    assert reopened.reserve_policy(requests[0]).reason == (
+        "guardian_breach" if case == "loss" else "guardian_evidence_changed"
+    )
+    assert tuple(reopened.balances(r.request.session.account)[0].total for r in items) == (0, 0)
+    assert reopened.publish_complete_portfolio(evidence).status == "replayed"
+    if case == "complete":
+        fresh = []
+        for ready, (_, registry, reconciliation, _) in zip(items, evidence, strict=True):
+            ready.checkpoint = reopened.checkpoint(ready.enrollment.scope)
+            fresh.append(FIXTURE["admission"](ready, (registry, reconciliation)))
+        assert all(reopened.reserve_policy(request).status == "committed" for request in fresh)
+        assert reopened.reserve_policy(fresh[0]).status == "replayed"
+        account_a, portfolio = reopened.balances(items[0].request.session.account)
+        account_b, recovered = reopened.balances(items[1].request.session.account)
+        assert portfolio == recovered and portfolio.total == account_a.total + account_b.total

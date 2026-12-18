@@ -2050,59 +2050,62 @@ class PolicyLedger(CandidateLedger):
             return None
 
     def observe_exposure(self, supplied: ExposureFeed) -> LedgerResult:
-        def write(db: sqlite3.Connection) -> LedgerResult:
-            self._guard(db)
-            item = ExposureFeed.model_validate(supplied)
-            key = _account_key(item.scope.binding.account)
-            at = utc_datetime(self._clock.now_utc())
-            enrollment = self._enrollment(db, key, at)
-            lease = self._lease(db, key)
-            expected = (
-                self.trust.registry_actor
-                if item.feed == "registry"
-                else self.trust.reconciliation_actor
-            )
-            if (
-                enrollment is None
-                or enrollment.scope != item.scope
-                or item.authority != expected
-                or item.venue != enrollment.venue
-                or item.units != enrollment.units
-                or lease is None
-                or lease[1]
-                or lease[0].session != item.session
-                or not item.received_at <= at < item.expires_at
-            ):
-                return LedgerResult("denied", "unverified_exposure_source")
-            prior = db.execute(
-                "SELECT sequence,digest FROM integration_feeds WHERE account=? AND feed=?",
-                (key, item.feed),
-            ).fetchone()
-            digest = record_digest(item)
-            if prior:
-                previous = get(db, prior[1], ExposureFeed)
-                if previous is None:
-                    raise ValueError("Exposure history is unavailable")
-                if prior[1] == digest:
-                    self._refresh_exposure(db, key, enrollment, item.session, lease[0], at)
-                    return LedgerResult("replayed", "same_exposure_feed")
-                if (
-                    item.sequence <= prior[0]
-                    or item.as_of < previous.as_of
-                    or item.received_at < previous.received_at
-                ):
-                    self._hold(db, key, "exposure_feed_conflict", at, digest)
-                    return LedgerResult("conflict", "exposure_feed_conflict")
-            put(db, item)
-            db.execute(
-                """INSERT INTO integration_feeds VALUES(?,?,?,?) ON CONFLICT(account,feed)
-                   DO UPDATE SET sequence=excluded.sequence,digest=excluded.digest""",
-                (key, item.feed, item.sequence, digest),
-            )
-            self._refresh_exposure(db, key, enrollment, item.session, lease[0], at)
-            return LedgerResult("committed", "exposure_evidence_recorded")
+        return self._write(lambda db: self._observe_exposure(db, supplied))
 
-        return self._write(write)
+    def _observe_exposure(
+        self, db: sqlite3.Connection, supplied: ExposureFeed, *, refresh_replay: bool = True
+    ) -> LedgerResult:
+        self._guard(db)
+        item = ExposureFeed.model_validate(supplied)
+        key = _account_key(item.scope.binding.account)
+        at = utc_datetime(self._clock.now_utc())
+        enrollment = self._enrollment(db, key, at)
+        lease = self._lease(db, key)
+        expected = (
+            self.trust.registry_actor
+            if item.feed == "registry"
+            else self.trust.reconciliation_actor
+        )
+        if (
+            enrollment is None
+            or enrollment.scope != item.scope
+            or item.authority != expected
+            or item.venue != enrollment.venue
+            or item.units != enrollment.units
+            or lease is None
+            or lease[1]
+            or lease[0].session != item.session
+            or not item.received_at <= at < item.expires_at
+        ):
+            return LedgerResult("denied", "unverified_exposure_source")
+        prior = db.execute(
+            "SELECT sequence,digest FROM integration_feeds WHERE account=? AND feed=?",
+            (key, item.feed),
+        ).fetchone()
+        digest = record_digest(item)
+        if prior:
+            previous = get(db, prior[1], ExposureFeed)
+            if previous is None:
+                raise ValueError("Exposure history is unavailable")
+            if prior[1] == digest:
+                if refresh_replay:
+                    self._refresh_exposure(db, key, enrollment, item.session, lease[0], at)
+                return LedgerResult("replayed", "same_exposure_feed")
+            if (
+                item.sequence <= prior[0]
+                or item.as_of < previous.as_of
+                or item.received_at < previous.received_at
+            ):
+                self._hold(db, key, "exposure_feed_conflict", at, digest)
+                return LedgerResult("conflict", "exposure_feed_conflict")
+        put(db, item)
+        db.execute(
+            """INSERT INTO integration_feeds VALUES(?,?,?,?) ON CONFLICT(account,feed)
+               DO UPDATE SET sequence=excluded.sequence,digest=excluded.digest""",
+            (key, item.feed, item.sequence, digest),
+        )
+        self._refresh_exposure(db, key, enrollment, item.session, lease[0], at)
+        return LedgerResult("committed", "exposure_evidence_recorded")
 
     def _refresh_exposure(
         self,
@@ -2419,69 +2422,69 @@ class PolicyLedger(CandidateLedger):
         return checkpoint
 
     def append_equity(self, record: EquityEvent) -> LedgerResult:
-        def write(db: sqlite3.Connection) -> LedgerResult:
-            self._guard(db)
-            event = EquityEvent.model_validate(record)
-            item = event.observation
-            key = _account_key(item.scope.binding.account)
-            at = utc_datetime(self._clock.now_utc())
-            enrolled = self._enrollment(db, key, at)
-            lease = self._lease(db, key)
-            digest = record_digest(event)
-            if (
-                event.feed != self.trust.checkpoint_actor
-                or enrolled is None
-                or enrolled.scope != item.scope
-                or lease is None
-                or lease[1]
-                or lease[0].session != event.session
-                or not lease[0].issued_at <= at < lease[0].claim.expires_at
-                or item.received_at > at
-            ):
-                return LedgerResult("denied", "unverified_equity_source_or_session")
-            existing = db.execute(
-                "SELECT digest FROM integration_events WHERE account=? AND (sequence=? OR event_id=?)",
-                (key, item.sequence, event.event_id),
-            ).fetchall()
-            if existing:
-                if len(existing) == 1 and existing[0][0] == digest:
-                    return LedgerResult("replayed", "same_equity_event")
-                self._hold(db, key, "conflicting_equity_event", at, digest)
-                return LedgerResult("conflict", "conflicting_equity_event")
-            prior_row = db.execute(
-                "SELECT digest FROM integration_events WHERE account=? ORDER BY sequence DESC LIMIT 1",
-                (key,),
-            ).fetchone()
-            prior = get(db, prior_row[0], EquityEvent) if prior_row else None
-            if not self._event_contiguous(event, enrolled, prior):
-                self._hold(db, key, "equity_sequence_or_boundary", at, digest)
-                return LedgerResult("denied", "equity_sequence_or_boundary")
-            projection = self._projection(db, enrolled, at)
-            saved = self._read_checkpoint(db, key)
-            if projection is None or (
-                prior is not None
-                and (
-                    saved is None
-                    or saved.event_digest != record_digest(prior)
-                    or saved.policy_digest != projection[0].policy.revision_digest
-                    or saved.enrollment_digest != record_digest(enrolled)
-                )
-            ):
-                self._append_event(db, key, event)
-                self._hold(db, key, "checkpoint_rebuild_required", at, digest)
-                return LedgerResult("committed", "checkpoint_rebuild_required")
-            try:
-                checkpoint = advance(projection[0], event, saved)
-            except ValueError, OverflowError, ZoneInfoNotFoundError:
-                self._hold(db, key, "checkpoint_input_unavailable", at, digest)
-                return LedgerResult("denied", "checkpoint_input_unavailable")
-            self._append_event(db, key, event)
-            durable = self._save_checkpoint(db, key, checkpoint)
-            if checkpoint.latched:
-                self._hold(db, key, "drawdown_latched", at, durable)
-            return LedgerResult("committed", "checkpoint_updated")
+        return self._write(lambda db: self._append_equity(db, record))
 
-        return self._write(write)
+    def _append_equity(self, db: sqlite3.Connection, record: EquityEvent) -> LedgerResult:
+        self._guard(db)
+        event = EquityEvent.model_validate(record)
+        item = event.observation
+        key = _account_key(item.scope.binding.account)
+        at = utc_datetime(self._clock.now_utc())
+        enrolled = self._enrollment(db, key, at)
+        lease = self._lease(db, key)
+        digest = record_digest(event)
+        if (
+            event.feed != self.trust.checkpoint_actor
+            or enrolled is None
+            or enrolled.scope != item.scope
+            or lease is None
+            or lease[1]
+            or lease[0].session != event.session
+            or not lease[0].issued_at <= at < lease[0].claim.expires_at
+            or item.received_at > at
+        ):
+            return LedgerResult("denied", "unverified_equity_source_or_session")
+        existing = db.execute(
+            "SELECT digest FROM integration_events WHERE account=? AND (sequence=? OR event_id=?)",
+            (key, item.sequence, event.event_id),
+        ).fetchall()
+        if existing:
+            if len(existing) == 1 and existing[0][0] == digest:
+                return LedgerResult("replayed", "same_equity_event")
+            self._hold(db, key, "conflicting_equity_event", at, digest)
+            return LedgerResult("conflict", "conflicting_equity_event")
+        prior_row = db.execute(
+            "SELECT digest FROM integration_events WHERE account=? ORDER BY sequence DESC LIMIT 1",
+            (key,),
+        ).fetchone()
+        prior = get(db, prior_row[0], EquityEvent) if prior_row else None
+        if not self._event_contiguous(event, enrolled, prior):
+            self._hold(db, key, "equity_sequence_or_boundary", at, digest)
+            return LedgerResult("denied", "equity_sequence_or_boundary")
+        projection = self._projection(db, enrolled, at)
+        saved = self._read_checkpoint(db, key)
+        if projection is None or (
+            prior is not None
+            and (
+                saved is None
+                or saved.event_digest != record_digest(prior)
+                or saved.policy_digest != projection[0].policy.revision_digest
+                or saved.enrollment_digest != record_digest(enrolled)
+            )
+        ):
+            self._append_event(db, key, event)
+            self._hold(db, key, "checkpoint_rebuild_required", at, digest)
+            return LedgerResult("committed", "checkpoint_rebuild_required")
+        try:
+            checkpoint = advance(projection[0], event, saved)
+        except ValueError, OverflowError, ZoneInfoNotFoundError:
+            self._hold(db, key, "checkpoint_input_unavailable", at, digest)
+            return LedgerResult("denied", "checkpoint_input_unavailable")
+        self._append_event(db, key, event)
+        durable = self._save_checkpoint(db, key, checkpoint)
+        if checkpoint.latched:
+            self._hold(db, key, "drawdown_latched", at, durable)
+        return LedgerResult("committed", "checkpoint_updated")
 
     @staticmethod
     def _append_event(db: sqlite3.Connection, key: str, event: EquityEvent) -> None:
