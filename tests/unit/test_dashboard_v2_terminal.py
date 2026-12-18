@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from trishul.dashboard.models import AccountView, ExecutionEventView, NotificationView
+from trishul.dashboard.models import AccountView, DrawdownView, ExecutionEventView, NotificationView
 from trishul.dashboard.service import ALL_SCOPES, DashboardService, Principal
 from trishul.dashboard.synthetic import SyntheticSource
 from trishul.dashboard.terminal import account_total, render_dashboard
@@ -105,3 +105,20 @@ def test_modes_and_missing_history_have_explicit_evidence_labels() -> None:
     assert "Historical series unavailable" in page
     assert "Read only · stale" in page
     assert "status planned" not in page
+
+
+def test_absent_notifications_and_undefined_utilization_are_not_zero() -> None:
+    view = snapshot()
+    account = view.accounts[0].model_copy(
+        update={
+            "drawdowns": (
+                DrawdownView(
+                    rule_key="zero-allowance", loss=Decimal(0), allowance=Decimal(0), breached=True
+                ),
+            )
+        }
+    )
+    page = render_dashboard(view.model_copy(update={"accounts": (account,), "notifications": ()}))
+    assert "Notifications Unknown" in page
+    assert "Limit used: Unknown%" in page
+    assert "class='bar breach'></div>" in page

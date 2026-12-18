@@ -304,8 +304,9 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
         for d in a.drawdowns:
             ratio = d.loss * 100 / d.allowance if d.allowance > 0 else None
             width = max(Decimal(0), min(Decimal(100), ratio)) if ratio is not None else 0
+            fill = f"<span style='width:{width}%'></span>" if ratio is not None else ""
             gauge_rows.append(
-                f"<div class='gauge' data-account-card='{value(a.key)}'><div class='label'>{value(a.key)} · {value(d.rule_key)}</div><div class='metric'>{value(financial(d.loss, a.currency))} / {value(financial(d.allowance, a.currency))}</div><div class='bar{' breach' if d.breached else ''}'><span style='width:{width}%'></span></div><div class='sub'>Limit used: {value(format(ratio, '.2f') if ratio is not None else None)}% · Breached: {value(d.breached)}<br>Remaining: {value(financial(d.allowance - d.loss, a.currency))} · {value(a.provenance)}</div></div>"
+                f"<div class='gauge' data-account-card='{value(a.key)}'><div class='label'>{value(a.key)} · {value(d.rule_key)}</div><div class='metric'>{value(financial(d.loss, a.currency))} / {value(financial(d.allowance, a.currency))}</div><div class='bar{' breach' if d.breached else ''}'>{fill}</div><div class='sub'>Limit used: {value(format(ratio, '.2f') if ratio is not None else None)}% · Breached: {value(d.breached)}<br>Remaining: {value(financial(d.allowance - d.loss, a.currency))} · {value(a.provenance)}</div></div>"
             )
     gauges = (
         "<div class='panel-body grid gauges'>" + "".join(gauge_rows) + "</div>"
@@ -833,7 +834,7 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
         + "</nav><div class='sidebar-foot'>LOCAL / SYNTHETIC<br>Read-only monitoring<br>Evidence before inference</div></aside><div class='workspace'><header class='topbar'><div class='toolbar'><button id='collapse-nav' type='button' aria-label='Toggle navigation' aria-expanded='true'>☰</button><h1 id='view-title'>Overview</h1><span class='badge'>Offline</span><span class='badge neutral'>Read only</span></div><div class='top-actions'><label for='account-select'>Account</label><select id='account-select'><option value='*'>All authorized accounts</option>"
         + options
         + "</select><a href='#notifications' class='badge' aria-label='Open notifications'>Notifications "
-        + str(len(snapshot.notifications))
+        + (str(len(snapshot.notifications)) if snapshot.notifications else "Unknown")
         + "</a></div></header><div class='subbar'><span id='connection-state' role='status'>"
         + value(source)
         + " · "
