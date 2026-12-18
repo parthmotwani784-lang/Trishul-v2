@@ -161,3 +161,7 @@ Keep qualification paused at the focused gate. Any proposal to rebind an
 in-flight offer to successor Guardian evidence requires a reviewed authority
 contract. Test scheduling alternatives against original offers and retain
 maintenance arrival, completion and protective waits in any comparison.
+
+The final runtime candidate b520d62 reduced successful focused admission to
+91 SELECTs, with unchanged writes, and committed 4/10 eligible shared offers.
+The raw cells, runnable cost probe and remaining gates are in PROJECT_STATUS.md.

@@ -24,6 +24,7 @@ from time import perf_counter, sleep
 parser = argparse.ArgumentParser()
 for option in ("candidate", "fixture", "archive", "out"):
     parser.add_argument("--" + option, type=Path, required=True)
+parser.add_argument("--cost-revision", help="Run only the cost probe on this clean commit and consolidated fixtures.")
 args = parser.parse_args()
 candidate = args.candidate.resolve()
 fixture = args.fixture.resolve()
@@ -34,8 +35,12 @@ def revision(root):
     return subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
 
 
-assert revision(candidate) == "6581aa83aa3e36f9b396f3eecbf216e427fff76c"
-assert revision(fixture) == "e3514c79cfa668af520a775876745d43460fc594"
+if args.cost_revision:
+    assert revision(candidate) == args.cost_revision
+    assert revision(fixture) == "eb60f493d304a03419e8dfd3364adc8162a50f59"
+else:
+    assert revision(candidate) == "6581aa83aa3e36f9b396f3eecbf216e427fff76c"
+    assert revision(fixture) == "e3514c79cfa668af520a775876745d43460fc594"
 assert (
     hashlib.file_digest(args.archive.open("rb"), "sha256").hexdigest()
     == "c53356314341e7507b697f13efeb56fe2bf3e8fabe35fcc1a992a101a23a2e31"
@@ -351,6 +356,9 @@ def recovery(root):
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
+    if args.cost_revision:
+        args.out.write_text(json.dumps(costs(root), indent=2) + chr(10), encoding="utf-8")
+        sys.exit(0)
     data = dict(
         python=platform.python_version(),
         sqlite=sqlite3.sqlite_version,

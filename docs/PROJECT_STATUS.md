@@ -1359,3 +1359,21 @@ and five BEGINs; writes and both terminal reasons match the baseline.
 Profile: docs/research/phase-07-7-closure/after-snapshot-reuse.json. The paired
 wave and protective JSONL files above identify the earlier candidate explicitly.
 Hosted Windows and Linux passed the first implementation commit in run 50327464223.
+
+Final focused measurements on b520d62 are in the three JSONL files bearing
+that revision. One-account maintenance admitted 0/2 eligible; shared five
+admitted 4/10 versus baseline 4/10. Two paced protective bursts reconciled
+16/16, committed 2/2 regular offers and reached 414.898 ms maximum claim.
+Reopen assertions passed. Candidate peak RSS for the one-account cell
+was 88,416,256 bytes. Refused offers retain their original predecessor.
+The 99% gate failed in the focused workload; successful single-account p95,
+100-account completion, sustained bounds and isolated capacity remain open.
+Keep SQLite for offline use. Hardware sizing is unqualified.
+
+Reproduce the SQL comparison with the pinned interpreter, using the extended
+docs/research/phase-07-7-diagnostics/diagnose.py --cost-revision <full-commit>
+--candidate <clean-source-at-commit> --fixture <clean-eb60f493-worktree>
+--archive docs/research/phase-07-7-interim-6581aa8/raw-evidence.tar.gz
+--out <external-json>. This mode uses the original costs() probe and verifies
+both source pins and the historical archive. Baseline is eb60f493, final
+runtime is b520d62. Focused timings include profiler and trace overhead.
