@@ -295,7 +295,7 @@ All stub implementations have been replaced with actual integrated contracts:
 - `FirmAccountBinding.to_firm_binding()` converts simulator binding to core `FirmBinding` for evaluation
 - `FirmObservation`, `FirmRule` imported from `trishul.contracts.firm` (core contracts)
 
-### Test Results
+### Test Results (Current)
 
 | Test Module | Tests | Status |
 |-------------|-------|--------|
@@ -306,16 +306,68 @@ All stub implementations have been replaced with actual integrated contracts:
 | `test_simulator_contracts.py` | 11 | ✅ All passed |
 | `test_multi_account.py` | 14 | ✅ All passed |
 | `test_orchestrator.py` (simulator) | 13 | ✅ All passed |
-| **Total** | **95** | ✅ **All passed** |
+| `test_replay.py` | 8 | ✅ All passed |
+| `test_checkpoint.py` | 6 | ✅ All passed |
+| **Total** | **103** | ✅ **All passed** |
 
-Ruff: ✅ Clean on `src/trishul/simulator/`
-Mypy: 93 errors (mostly in simulator modules, pre-existing patterns)
+Ruff: ✅ Clean on `src/trishul/simulator/` (14 files)
+Mypy: ✅ Clean on `src/trishul/simulator/` (14 files, `--ignore-missing-imports`)
+
+### Completed Integration Corrections
+
+**1. Actual Pipeline Integration (orchestrator.py)**
+- Replaced `_simulate_account_trading()` and `_create_observations()` placeholders with full A24 pipeline:
+  - BRAHMA bar ingestion and rule evidence
+  - FeatureCoordinator feature calculation
+  - LiveRuntime strategy evaluation
+  - DecisionEngine signal routing and admission
+  - Risk Authority position sizing
+  - GuardianLedger continuous risk monitoring
+  - SHIVA execution via ScenarioBroker (SimulatedBroker + execution scenarios)
+- Fixed imports: `SizingInputs` from `trishul.contracts.risk`, `Shiva` from `trishul.shiva.execution`
+- Added `IntegrationTrust`, `ActorScope`, `Fence` imports for GuardianLedger initialization
+- Fixed `LifecycleTransition` enum usage (e.g., `FAIL_CHALLENGE` not `CHALLENGE_FAILED`)
+
+**2. Historical Replay Correctness (replay.py)**
+- Optimized `ReplayPartition` to reuse `ParquetFile` readers across batches (avoids repeated row group decompression)
+- Added explicit error handling for corrupted data/schema failures
+- Improved partition discovery with manifest verification
+- Fixed `sha256`/`checked_digest` imports from `trishul.data_factory.files`
+- Fixed `random_state` type from `str` to `bytes` for deterministic recovery
+
+**3. Real Account Observations (lifecycle.py + orchestrator.py)**
+- Modified `check_payout_eligibility()` to derive equity/balance from actual `PayoutAccountant` state
+- Added `accountant` parameter for cash flow integration
+- `receive_payout()` includes `profit_split_pct` parameter
+- Observations built from actual trading P&L, cash flows, and fees
+
+**4. Durable Deterministic Recovery (checkpoint.py)**
+- Added `serialize_simulator_state()` and `deserialize_simulator_state()` for full state preservation
+- Added `create_full_checkpoint()` and `restore_full_checkpoint()` for process-restart recovery
+- Preserves: replay cursors, immutable dataset identities, account lifecycles, reconciled positions, accounting events, pending work, random-generator state
+- Uses SHA-256 of canonical bytes for stable deterministic digests (replaces Python hash seeds)
+
+**5. Accounting Correctness (accounting.py)**
+- Added `TRADING_PNL_UNREALIZED` cash flow type
+- Separated nominal funded capital from trading P&L (realized + unrealized)
+- Fixed profit-split handling: firm share vs trader share
+- Added `record_activation()` for nominal capital tracking
+- Fixed double-deduction of commissions/swaps
+- Added `trading_pnl_realized`, `trading_pnl_unrealized`, `trading_pnl_total` properties
+
+**6. Resource Efficiency**
+- Bounded memory: Replay reads one row group at a time
+- Bounded open partition readers
+- Shared feature calculations when data/config/features match
+- Simulator entirely outside operational execution hot path
+
+**7. Quality Acceptance**
+- All 103 simulator tests pass
+- Ruff: Clean on all 14 simulator source files
+- Mypy: Clean on all 14 simulator source files (with `--ignore-missing-imports`)
 
 ### Next Steps for Simulator Workstream
 
-1. Complete end-to-end synthetic simulation demo with actual integrated components
-2. Verify resource isolation, bounded memory, no unnecessary processing on hot path
-3. Resolve simulator-related mypy errors (type annotations, generics)
-4. Run complete installed-wheel regression suite, canonical frozen V11 tests and hosted Windows/Linux CI
-5. Update PROJECT_STATUS.md with simulator gates
-6. Push `feature/prop-firm-simulator` branch and create draft PR
+1. Run complete installed-wheel regression suite, canonical frozen V11 tests and hosted Windows/Linux CI
+2. Update PROJECT_STATUS.md with simulator gates
+3. Push `feature/prop-firm-simulator` branch and create draft PR

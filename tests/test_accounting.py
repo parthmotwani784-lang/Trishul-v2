@@ -32,7 +32,8 @@ class TestPayoutAccountant:
         assert event.amount == Decimal(500)
 
         flow = self.accountant.get_account_flow("account_001")
-        assert flow.trading_pnl == Decimal(500)
+        assert flow.trading_pnl_realized == Decimal(500)
+        assert flow.trading_pnl_total == Decimal(500)
 
     def test_record_commission(self):
         event = self.accountant.record_commission(
@@ -94,13 +95,14 @@ class TestPayoutAccountant:
             "USD",
             datetime.now(UTC),
             "payout_001",
-            profit_share_pct=Decimal(20),
+            profit_split_pct=Decimal(20),
         )
         assert payout_event.flow_type == CashFlowType.PAYOUT_RECEIVED
         assert payout_event.amount == Decimal(2000)
 
         flow = self.accountant.get_account_flow("account_001")
         assert flow.payouts_received == Decimal(2000)
+        assert flow.profit_shares_paid == Decimal(400)  # 20% of 2000
 
         perf = self.accountant.calculate_business_performance()
         assert perf.total_payouts_received == Decimal(2000)
@@ -204,8 +206,8 @@ class TestPayoutAccountant:
         flow1 = self.accountant.get_account_flow("account_001")
         flow2 = self.accountant.get_account_flow("account_002")
 
-        assert flow1.trading_pnl == Decimal(100)
-        assert flow2.trading_pnl == Decimal(200)
+        assert flow1.trading_pnl_realized == Decimal(100)
+        assert flow2.trading_pnl_realized == Decimal(200)
         assert flow1.account_alias == "account_001"
         assert flow2.account_alias == "account_002"
 

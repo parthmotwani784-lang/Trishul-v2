@@ -48,9 +48,10 @@ class FaultInjector:
         self._scheduled_faults: list[SimulatorFault] = []
         self._active_faults: dict[str, SimulatorFault] = {}
         self._injection_history: list[FaultEffect] = []
-        self._injection_points: dict[FaultInjectionPoint, list[Callable]] = {
-            point: [] for point in FaultInjectionPoint
-        }
+        self._injection_points: dict[
+            FaultInjectionPoint,
+            list[Callable[[SimulatorFault, dict[str, Any]], FaultEffect]],
+        ] = {point: [] for point in FaultInjectionPoint}
         self._fault_counter = 0
 
     def schedule_fault(self, fault: SimulatorFault) -> str:
@@ -157,7 +158,7 @@ class FaultInjector:
 
     def _expire_faults(self, current_time: datetime) -> None:
         """Expire active faults that have exceeded their duration."""
-        expired = []
+        expired: list[str] = []
         for _fault_type, fault in self._active_faults.items():
             # Faults with duration=0 are permanent until manually cleared
             if fault.duration_seconds > 0:
@@ -239,9 +240,9 @@ class FaultInjector:
 # Built-in Fault Handlers
 # =============================================================================
 
-def create_data_read_fault_handler() -> Callable[[SimulatorFault, dict], FaultEffect]:
+def create_data_read_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
     """Handler for DATA_READ injection point."""
-    def handler(fault: SimulatorFault, context: dict) -> FaultEffect:
+    def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
         params = fault.parameters
 
@@ -286,9 +287,9 @@ def create_data_read_fault_handler() -> Callable[[SimulatorFault, dict], FaultEf
     return handler
 
 
-def create_replay_merge_fault_handler() -> Callable[[SimulatorFault, dict], FaultEffect]:
+def create_replay_merge_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
     """Handler for REPLAY_MERGE injection point."""
-    def handler(fault: SimulatorFault, context: dict) -> FaultEffect:
+    def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
 
         if fault_type == SimulatorFaultType.OUT_OF_ORDER_EVENTS:
@@ -320,9 +321,9 @@ def create_replay_merge_fault_handler() -> Callable[[SimulatorFault, dict], Faul
     return handler
 
 
-def create_virtual_clock_fault_handler() -> Callable[[SimulatorFault, dict], FaultEffect]:
+def create_virtual_clock_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
     """Handler for VIRTUAL_CLOCK injection point."""
-    def handler(fault: SimulatorFault, context: dict) -> FaultEffect:
+    def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
         params = fault.parameters
 
@@ -355,9 +356,9 @@ def create_virtual_clock_fault_handler() -> Callable[[SimulatorFault, dict], Fau
     return handler
 
 
-def create_broker_process_fault_handler() -> Callable[[SimulatorFault, dict], FaultEffect]:
+def create_broker_process_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
     """Handler for BROKER_PROCESS injection point."""
-    def handler(fault: SimulatorFault, context: dict) -> FaultEffect:
+    def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
         params = fault.parameters
 
@@ -410,9 +411,9 @@ def create_broker_process_fault_handler() -> Callable[[SimulatorFault, dict], Fa
     return handler
 
 
-def create_checkpoint_fault_handler() -> Callable[[SimulatorFault, dict], FaultEffect]:
+def create_checkpoint_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
     """Handler for CHECKPOINT_WRITE/READ injection points."""
-    def handler(fault: SimulatorFault, context: dict) -> FaultEffect:
+    def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
         params = fault.parameters
 
@@ -454,9 +455,9 @@ def create_checkpoint_fault_handler() -> Callable[[SimulatorFault, dict], FaultE
     return handler
 
 
-def create_drawdown_breach_fault_handler() -> Callable[[SimulatorFault, dict], FaultEffect]:
+def create_drawdown_breach_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
     """Handler for GUARDIAN_CHECK injection point."""
-    def handler(fault: SimulatorFault, context: dict) -> FaultEffect:
+    def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
 
         if fault_type == SimulatorFaultType.DRAWDOWN_BREACH_INTRABAR:
@@ -497,9 +498,9 @@ def register_default_handlers(injector: FaultInjector) -> None:
 # Predefined Fault Scenarios
 # =============================================================================
 
-def create_stress_fault_suite(seed: int = 0) -> list[SimulatorFault]:
+def create_stress_fault_suite(seed: int = 0) -> tuple[SimulatorFault, ...]:
     """Create a standard stress testing fault suite."""
-    return [
+    return (
         SimulatorFault(
             fault_type=SimulatorFaultType.STALE_MARKET_DATA,
             parameters={"stale_seconds": 120},
@@ -536,7 +537,7 @@ def create_stress_fault_suite(seed: int = 0) -> list[SimulatorFault]:
             trigger_condition="dst_transition",
             duration_seconds=3600,
         ),
-    ]
+    )
 
 
 def create_recovery_fault_suite(seed: int = 0) -> list[SimulatorFault]:

@@ -23,22 +23,22 @@ from trishul.simulator.multi_account import (
 from trishul.simulator.orchestrator import run_simulation_from_scenario
 
 
-@click.group()
-@click.version_option(version="0.1.0")
-def cli():
+@click.group()  # type: ignore[untyped-decorator]
+@click.version_option(version="0.1.0")  # type: ignore[untyped-decorator]
+def cli() -> None:
     """TRISHUL V2 Prop Firm Simulator - Offline simulation and testing environment."""
     pass
 
 
-@cli.command()
-@click.option("--scenario", type=click.Choice(["single", "mixed_5", "mixed_10", "mixed_25", "mixed_50", "mixed_100"]), default="single")
-@click.option("--profile", type=click.Choice(list(STANDARD_PROFILES.keys())), default="one_step_10k")
-@click.option("--seed", type=int, default=0)
-@click.option("--data-root", type=click.Path(path_type=Path), default=Path("./data"))
-@click.option("--output-root", type=click.Path(path_type=Path), default=Path("./output"))
-@click.option("--start-date", type=str, default="2024-01-01")
-@click.option("--end-date", type=str, default="2024-12-31")
-@click.option("--execution-scenario", type=click.Choice([e.value for e in ExecutionScenarioType]), default="nominal")
+@cli.command()  # type: ignore[untyped-decorator]
+@click.option("--scenario", type=click.Choice(["single", "mixed_5", "mixed_10", "mixed_25", "mixed_50", "mixed_100"]), default="single")  # type: ignore[untyped-decorator]
+@click.option("--profile", type=click.Choice(list(STANDARD_PROFILES.keys())), default="one_step_10k")  # type: ignore[untyped-decorator]
+@click.option("--seed", type=int, default=0)  # type: ignore[untyped-decorator]
+@click.option("--data-root", type=click.Path(path_type=Path), default=Path("./data"))  # type: ignore[untyped-decorator]
+@click.option("--output-root", type=click.Path(path_type=Path), default=Path("./output"))  # type: ignore[untyped-decorator]
+@click.option("--start-date", type=str, default="2024-01-01")  # type: ignore[untyped-decorator]
+@click.option("--end-date", type=str, default="2024-12-31")  # type: ignore[untyped-decorator]
+@click.option("--execution-scenario", type=click.Choice([e.value for e in ExecutionScenarioType]), default="nominal")  # type: ignore[untyped-decorator]
 def run(
     scenario: str,
     profile: str,
@@ -48,7 +48,7 @@ def run(
     start_date: str,
     end_date: str,
     execution_scenario: str,
-):
+) -> None:
     """Run a simulation scenario."""
     scenarios = create_standard_scenarios()
 
@@ -103,12 +103,12 @@ def run(
         sys.exit(1)
 
 
-@cli.command()
-@click.option("--output", type=click.Path(path_type=Path), default=Path("./simulator_config.json"))
-@click.option("--scenario", type=click.Choice(["single", "mixed_5", "mixed_10", "mixed_25", "mixed_50", "mixed_100"]), default="mixed_10")
-@click.option("--profile", type=click.Choice(list(STANDARD_PROFILES.keys())), default="one_step_10k")
-@click.option("--seed", type=int, default=42)
-def generate_config(output: Path, scenario: str, profile: str, seed: int):
+@cli.command()  # type: ignore[untyped-decorator]
+@click.option("--output", type=click.Path(path_type=Path), default=Path("./simulator_config.json"))  # type: ignore[untyped-decorator]
+@click.option("--scenario", type=click.Choice(["single", "mixed_5", "mixed_10", "mixed_25", "mixed_50", "mixed_100"]), default="mixed_10")  # type: ignore[untyped-decorator]
+@click.option("--profile", type=click.Choice(list(STANDARD_PROFILES.keys())), default="one_step_10k")  # type: ignore[untyped-decorator]
+@click.option("--seed", type=int, default=42)  # type: ignore[untyped-decorator]
+def generate_config(output: Path, scenario: str, profile: str, seed: int) -> None:
     """Generate a simulator configuration file."""
     scenarios = create_standard_scenarios()
 
@@ -140,9 +140,9 @@ def generate_config(output: Path, scenario: str, profile: str, seed: int):
     click.echo(f"Configuration saved to: {output}")
 
 
-@cli.command()
-@click.argument("report_path", type=click.Path(exists=True, path_type=Path))
-def show_report(report_path: Path):
+@cli.command()  # type: ignore[untyped-decorator]
+@click.argument("report_path", type=click.Path(exists=True, path_type=Path))  # type: ignore[untyped-decorator]
+def show_report(report_path: Path) -> None:
     """Display a simulation report summary."""
     data = json.loads(report_path.read_text())
 
@@ -179,8 +179,8 @@ def show_report(report_path: Path):
     click.echo(f"  Memory: {system.get('memory_usage_mb', 'N/A')} MB")
 
 
-@cli.command()
-def list_profiles():
+@cli.command()  # type: ignore[untyped-decorator]
+def list_profiles() -> None:
     """List available account profiles."""
     click.echo("Standard Account Profiles:")
     for key, profile in STANDARD_PROFILES.items():
@@ -190,8 +190,8 @@ def list_profiles():
         click.echo(f"    Fee: {profile.fee_schedule.challenge_fee if profile.fee_schedule else 'N/A'}")
 
 
-@cli.command()
-def list_scenarios():
+@cli.command()  # type: ignore[untyped-decorator]
+def list_scenarios() -> None:
     """List available multi-account scenarios."""
     scenarios = create_standard_scenarios()
     click.echo("Standard Multi-Account Scenarios:")

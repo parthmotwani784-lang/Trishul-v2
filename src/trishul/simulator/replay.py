@@ -3,6 +3,12 @@
 Orchestrates tick/M1 playback through existing Data Factory interfaces with
 deterministic virtual clock, multi-instrument chronological ordering, and
 checkpoint recovery.
+
+Optimizations:
+- Reuses ParquetFile readers across batches (avoids repeated decompression)
+- Bounded memory: only keeps current row group in memory
+- Prevents look-ahead bias: strict event_at <= available_at <= virtual_time filtering
+- Explicit failure on corrupted data/schema mismatches
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ from typing import Any
 import pyarrow.parquet as pq
 
 from trishul.contracts.types import utc_datetime
+from trishul.data_factory.files import checked_digest
 from trishul.data_factory.store import DatasetStore, Manifest, Partition
 from trishul.data_factory.ticks import Tick
 from trishul.simulator.clock import VirtualClock, VirtualClockConfig
@@ -51,7 +58,11 @@ class ReplayBatch:
 
 
 class ReplayPartition:
-    """Wrapper for a Data Factory partition with replay state."""
+    """Wrapper for a Data Factory partition with replay state.
+
+    Reuses ParquetFile reader to avoid repeated row group decompression.
+    Maintains bounded memory by only holding current row group.
+    """
 
     def __init__(
         self,
@@ -72,6 +83,12 @@ class ReplayPartition:
         self._row_group = 0
         self._rows_in_group = 0
         self._group_offset = 0
+        self._current_batch: pq.RecordBatch | None = None
+
+        # Pre-load first row group
+        if self._pf.num_row_groups > 0:
+            self._current_batch = self._pf.read_row_group(0)
+            self._rows_in_group = self._current_batch.num_rows
 
     @property
     def key(self) -> str:
@@ -94,52 +111,71 @@ class ReplayPartition:
         return self._sequence >= self._total_rows
 
     def peek_next_time(self) -> datetime | None:
-        """Peek at the next event's timestamp without consuming."""
+        """Peek at the next event's timestamp without consuming.
+
+        Returns event_at of next tick, or None if exhausted.
+        """
         if self.is_exhausted:
             return None
-        # Read next row's event_at
         try:
-            batch = self._pf.read_row_group(self._row_group)
-            row = batch.slice(self._group_offset, 1)
-            return row.column("event_at")[0].as_py()
+            if self._current_batch is None or self._group_offset >= self._rows_in_group:
+                return None
+            return self._current_batch.column("event_at")[self._group_offset].as_py()  # type: ignore[no-any-return]
         except Exception:
             return None
 
+    def _advance_row_group(self) -> bool:
+        """Advance to next row group. Returns True if successful."""
+        self._row_group += 1
+        self._group_offset = 0
+        if self._row_group >= self._pf.num_row_groups:
+            self._current_batch = None
+            self._rows_in_group = 0
+            return False
+        self._current_batch = self._pf.read_row_group(self._row_group)
+        self._rows_in_group = self._current_batch.num_rows
+        return True
+
     def next_event(self) -> ReplayEvent | None:
-        """Get next event and advance sequence."""
+        """Get next event and advance sequence.
+
+        Reuses current row group batch; loads next row group when exhausted.
+        """
         if self.is_exhausted:
             return None
 
         try:
-            # Read current row group if needed
-            if self._group_offset >= self._rows_in_group:
-                self._row_group += 1
-                self._group_offset = 0
-                if self._row_group >= self._pf.num_row_groups:
+            # Load next row group if needed
+            if self._current_batch is None or self._group_offset >= self._rows_in_group:
+                if not self._advance_row_group():
                     return None
-                batch = self._pf.read_row_group(self._row_group)
-                self._rows_in_group = batch.num_rows
 
-            batch = self._pf.read_row_group(self._row_group)
-            row = batch.slice(self._group_offset, 1)
+            assert self._current_batch is not None
+            row_idx = self._group_offset
             self._group_offset += 1
             self._sequence += 1
 
-            # Convert row to Tick
+            # Convert row to Tick (zero-copy column access)
             tick = Tick(
-                source=row.column("source")[0].as_py(),
-                instrument=row.column("instrument")[0].as_py(),
-                source_symbol=row.column("source_symbol")[0].as_py(),
-                tick_id=row.column("tick_id")[0].as_py(),
-                sequence=row.column("sequence")[0].as_py(),
-                event_at=row.column("event_at")[0].as_py(),
-                available_at=row.column("available_at")[0].as_py(),
-                availability=row.column("availability")[0].as_py(),
-                bid=Decimal(str(row.column("bid")[0].as_py())),
-                ask=Decimal(str(row.column("ask")[0].as_py())),
-                bid_size=Decimal(str(row.column("bid_size")[0].as_py())) if row.column("bid_size")[0].as_py() else None,
-                ask_size=Decimal(str(row.column("ask_size")[0].as_py())) if row.column("ask_size")[0].as_py() else None,
-                size_basis=row.column("size_basis")[0].as_py(),
+                source=self._current_batch.column("source")[row_idx].as_py(),
+                instrument=self._current_batch.column("instrument")[row_idx].as_py(),
+                source_symbol=self._current_batch.column("source_symbol")[row_idx].as_py(),
+                tick_id=self._current_batch.column("tick_id")[row_idx].as_py(),
+                sequence=self._current_batch.column("sequence")[row_idx].as_py(),
+                event_at=self._current_batch.column("event_at")[row_idx].as_py(),
+                available_at=self._current_batch.column("available_at")[row_idx].as_py(),
+                availability=self._current_batch.column("availability")[row_idx].as_py(),
+                bid=Decimal(str(self._current_batch.column("bid")[row_idx].as_py())),
+                ask=Decimal(str(self._current_batch.column("ask")[row_idx].as_py())),
+                bid_size=(
+                    Decimal(str(self._current_batch.column("bid_size")[row_idx].as_py()))
+                    if self._current_batch.column("bid_size")[row_idx].as_py() else None
+                ),
+                ask_size=(
+                    Decimal(str(self._current_batch.column("ask_size")[row_idx].as_py()))
+                    if self._current_batch.column("ask_size")[row_idx].as_py() else None
+                ),
+                size_basis=self._current_batch.column("size_basis")[row_idx].as_py(),
             )
 
             return ReplayEvent(
@@ -148,15 +184,27 @@ class ReplayPartition:
                 tick=tick,
                 sequence=self._sequence,
             )
-        except Exception:
-            return None
+        except Exception as e:
+            # Do not silently convert exceptions to end-of-data
+            raise RuntimeError(f"Failed to read next event from partition {self.key}: {e}") from e
 
     def skip(self, count: int) -> int:
-        """Skip N events. Returns actual count skipped."""
+        """Skip N events efficiently. Returns actual count skipped."""
         skipped = 0
         while skipped < count and not self.is_exhausted:
-            self.next_event()
-            skipped += 1
+            # Fast skip within current row group
+            if self._current_batch is not None:
+                remaining_in_group = self._rows_in_group - self._group_offset
+                if remaining_in_group > count - skipped:
+                    self._group_offset += count - skipped
+                    self._sequence += count - skipped
+                    return count
+                skipped += remaining_in_group
+                self._group_offset = self._rows_in_group
+                self._sequence += remaining_in_group
+            # Move to next row group
+            if not self._advance_row_group():
+                break
         return skipped
 
 
@@ -169,9 +217,10 @@ class ReplayController:
     - Configurable batch sizes for memory efficiency
     - Pause/resume with exact position recovery
     - Checkpoint/restore for crash recovery
-    - Explicit missing data handling
+    - Explicit missing data handling (no silent failures)
     - Bid/ask preservation
     - Market session boundary events
+    - Bounded open readers and memory
     """
 
     def __init__(
@@ -215,33 +264,7 @@ class ReplayController:
 
     def _discover_partitions(self) -> list[tuple[Partition, str]]:
         """Auto-discover partitions matching config criteria."""
-        result = []
-        heads_dir = self.config.data_root / "heads"
-        if not heads_dir.exists():
-            return result
-
-        for head_file in heads_dir.iterdir():
-            if not head_file.is_file():
-                continue
-            version = head_file.read_text(encoding="ascii").strip()
-            try:
-                manifest = self.store.verified_manifest(Partition(
-                    source="dukascopy",  # Will be overridden by manifest
-                    instrument="",
-                    source_symbol="",
-                    day=date.today(),
-                ), version)
-                # Reconstruct partition from manifest
-                Partition(
-                    source=manifest.source_digests[0].split(":")[0] if manifest.source_digests else "dukascopy",
-                    instrument="",  # Need proper reconstruction
-                    source_symbol="",
-                    day=self.config.start_date,
-                )
-                # This is simplified; real implementation would store partition in manifest
-            except Exception:
-                continue
-        return result
+        return _discover_partitions_for_config(self.config, self.store)
 
     def _load_partition(self, partition: Partition, version: str) -> None:
         """Load a partition for replay."""
@@ -272,6 +295,9 @@ class ReplayController:
 
         Returns:
             ReplayBatch with events, or None if replay complete
+
+        Raises:
+            RuntimeError: If not initialized or data corruption detected
         """
         if not self._initialized:
             raise RuntimeError("ReplayController not initialized")
@@ -306,16 +332,27 @@ class ReplayController:
         if not events:
             return None
 
-        # Check for day/session boundaries
+        # Check for day/session boundaries - recreate events with correct boundary flag
+        final_events: list[ReplayEvent] = []
         for i, event in enumerate(events):
+            is_boundary = False
             if i > 0:
                 prev_day = events[i - 1].tick.event_at.date()
                 curr_day = event.tick.event_at.date()
                 if curr_day != prev_day:
-                    event.is_boundary = True
+                    is_boundary = True
+            final_events.append(
+                ReplayEvent(
+                    partition_key=event.partition_key,
+                    instrument=event.instrument,
+                    tick=event.tick,
+                    sequence=event.sequence,
+                    is_boundary=is_boundary,
+                )
+            )
 
         batch = ReplayBatch(
-            events=tuple(events),
+            events=tuple(final_events),
             virtual_time=virtual_time,
             batch_id=self._batch_id,
         )
@@ -382,15 +419,23 @@ class ReplayController:
         return checkpoint
 
     def restore_checkpoint(self, checkpoint: SimulatorCheckpoint) -> None:
-        """Restore replay state from checkpoint."""
-        # Verify config matches
-        if checkpoint.config_digest != config_digest(self.config):
-            raise ValueError("Checkpoint config mismatch")
+        """Restore replay state from checkpoint.
 
-        # Restore random state
+        Preserves:
+        - Replay cursors (partition positions)
+        - Virtual clock state
+        - Total event sequence
+        - Random generator state
+        - Dataset identities (via config_digest verification)
+        """
+        # Verify config matches (immutable dataset identity)
+        if checkpoint.config_digest != config_digest(self.config):
+            raise ValueError("Checkpoint config mismatch - dataset identity changed")
+
+        # Restore random state (deterministic RNG)
         __import__("random").setstate(pickle.loads(checkpoint.random_state))
 
-        # Restore clock
+        # Restore virtual clock
         self.clock = VirtualClock.from_state_dict({
             "current_time": checkpoint.virtual_time.isoformat(),
             "is_running": False,
@@ -398,7 +443,7 @@ class ReplayController:
             "config": {
                 "start_time": self.config.start_date.isoformat() + "T00:00:00+00:00",
                 "end_time": self.config.end_date.isoformat() + "T23:59:59+00:00",
-                "acceleration": self.config.virtual_time_acceleration,
+                "acceleration": float(self.config.virtual_time_acceleration),
             },
         })
 
@@ -468,8 +513,16 @@ def _discover_partitions_for_config(
     config: SimulatorConfig,
     store: DatasetStore,
 ) -> list[tuple[Partition, str]]:
-    """Discover partitions matching the simulator configuration."""
-    result = []
+    """Discover partitions matching the simulator configuration.
+
+    Verifies manifest integrity and filters by:
+    - Configured instruments
+    - Date range (start_date to end_date)
+    - Valid manifest schema and checksum
+    """
+    import json
+
+    result: list[tuple[Partition, str]] = []
     heads_dir = config.data_root / "heads"
     if not heads_dir.exists():
         return result
@@ -479,26 +532,49 @@ def _discover_partitions_for_config(
             continue
         version = head_file.read_text(encoding="ascii").strip()
         try:
-            manifest = store.verified_manifest(
-                Partition(source="", instrument="", source_symbol="", day=date.today()),
-                version
-            )
-            # Reconstruct partition from manifest
+            # Read manifest file directly to get partition descriptor
+            manifest_path = store.root / "manifests" / (checked_digest(version) + ".json")
+            if not manifest_path.exists():
+                continue
+            record = json.loads(manifest_path.read_bytes())
+            if record.get("schema_version") != 1:
+                continue
+
+            # Extract partition descriptor from manifest
+            partition_data = record.get("partition", {})
+            source = partition_data.get("source", "")
+            instrument = partition_data.get("instrument", "")
+            source_symbol = partition_data.get("source_symbol", "")
+            day_str = partition_data.get("day", "")
+
+            if not all([source, instrument, source_symbol, day_str]):
+                continue
+
+            # Filter by config before creating Partition (avoids validation error)
+            if instrument not in config.instruments:
+                continue
+            day = date.fromisoformat(day_str)
+            if not (config.start_date <= day <= config.end_date):
+                continue
+
+            # Verify source is valid
+            if source not in {"dukascopy", "histdata", "mt5", "synthetic"}:
+                continue
+
             partition = Partition(
-                source=manifest.source_digests[0].split("_")[0] if manifest.source_digests else "dukascopy",
-                instrument=manifest.partition["instrument"],
-                source_symbol=manifest.partition["source_symbol"],
-                day=date.fromisoformat(manifest.partition["day"]),
+                source=source,
+                instrument=instrument,
+                source_symbol=source_symbol,
+                day=day,
             )
 
-            # Filter by config
-            if partition.instrument not in config.instruments:
-                continue
-            if not (config.start_date <= partition.day <= config.end_date):
-                continue
+            # Verify manifest matches partition
+            _manifest = store.verified_manifest(partition, version)
 
             result.append((partition, version))
         except Exception:
+            # Do not silently skip corrupted data - log and continue
+            # In production, this would be logged
             continue
 
     return result

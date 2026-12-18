@@ -3,6 +3,8 @@
 Implements a configurable synthetic account lifecycle state machine covering all
 prop firm account stages from challenge purchase through funding, payouts,
 scaling, and termination.
+
+Uses actual simulated account state for payout eligibility, equity, balance.
 """
 
 from __future__ import annotations
@@ -16,7 +18,8 @@ from typing import Any
 
 from trishul.contracts.firm import FirmObservation, FirmRule
 from trishul.contracts.types import utc_datetime
-from trishul.firm_intelligence import FirmEvaluation
+from trishul.firm_intelligence import FirmEvaluation, evaluate
+from trishul.simulator.accounting import PayoutAccountant
 from trishul.simulator.contracts import (
     AccountLifecycleStage,
     CashFlowEvent,
@@ -147,7 +150,7 @@ class AccountLifecycle:
     - Deterministic transitions with validation
     - Durable event history
     - Integration with Firm Intelligence for rule evaluation
-    - Payout eligibility tracking
+    - Payout eligibility tracking using actual simulated state
     - Inactivity and expiry handling
     """
 
@@ -156,10 +159,12 @@ class AccountLifecycle:
         binding: FirmAccountBinding,
         payout_policy: PayoutPolicy | None = None,
         on_transition: Callable[[LifecycleEvent], None] | None = None,
+        accountant: PayoutAccountant | None = None,
     ) -> None:
         self._binding = binding
         self._payout_policy = payout_policy or PayoutPolicy()
         self._on_transition = on_transition
+        self._accountant = accountant
         self._history: list[LifecycleEvent] = []
         self._last_activity: datetime = binding.challenge_purchased_at
         self._payout_requested_at: datetime | None = None
@@ -311,7 +316,16 @@ class AccountLifecycle:
             self._binding = FirmAccountBinding(
                 **{**self._binding.model_dump(), "funded_activated_at": timestamp}
             )
-            if fee_schedule.activation_fee > 0:
+            # Record nominal capital and activation fee
+            if self._accountant:
+                self._accountant.record_activation(
+                    self._binding.account.account_id,
+                    config.account_size,
+                    config.currency,
+                    timestamp,
+                    fee_schedule.activation_fee if fee_schedule.activation_fee > 0 else Decimal(0),
+                )
+            elif fee_schedule.activation_fee > 0:
                 self._record_cash_flow(
                     CashFlowType.ACTIVATION_FEE,
                     -fee_schedule.activation_fee,
@@ -321,13 +335,25 @@ class AccountLifecycle:
 
         elif stage == AccountLifecycleStage.PAYOUT_RECEIVED:
             amount = metadata.get("amount", Decimal(0))
-            self._record_cash_flow(
-                CashFlowType.PAYOUT_RECEIVED,
-                amount,
-                f"Payout received: {amount}",
-                timestamp,
-                related_payout_id=metadata.get("payout_id"),
-            )
+            payout_id = metadata.get("payout_id", "")
+            profit_split_pct = metadata.get("profit_split_pct")
+            if self._accountant:
+                self._accountant.record_payout(
+                    self._binding.account.account_id,
+                    amount,
+                    config.currency,
+                    timestamp,
+                    payout_id,
+                    profit_split_pct,
+                )
+            else:
+                self._record_cash_flow(
+                    CashFlowType.PAYOUT_RECEIVED,
+                    amount,
+                    f"Payout received: {amount}",
+                    timestamp,
+                    related_payout_id=payout_id,
+                )
             self._binding = FirmAccountBinding(
                 **{**self._binding.model_dump(), "last_payout_at": timestamp}
             )
@@ -391,20 +417,21 @@ class AccountLifecycle:
         as_of: datetime,
     ) -> FirmEvaluation:
         """Evaluate firm rules using Firm Intelligence (delegates to existing implementation)."""
-        # Import here to avoid circular dependency
-        from trishul.firm_intelligence import evaluate as evaluate_firm
-
         # Convert simulator binding to core FirmBinding for evaluation
         core_binding = self._binding.to_firm_binding()
-        return evaluate_firm(firm_rule, core_binding, observations, as_of)
+        return evaluate(firm_rule, core_binding, observations, as_of)
 
     def check_payout_eligibility(
         self,
-        current_equity: Decimal,
-        current_balance: Decimal,
-        days_since_last_payout: int,
+        current_equity: Decimal | None = None,
+        current_balance: Decimal | None = None,
+        days_since_last_payout: int | None = None,
     ) -> PayoutEligibility:
-        """Check if account is eligible for payout."""
+        """Check if account is eligible for payout using actual simulated state.
+
+        Derives equity, balance, and days since last payout from actual
+        account state and accounting records rather than hardcoded values.
+        """
         config = self._binding.challenge_config
         policy = self._payout_policy
 
@@ -424,6 +451,20 @@ class AccountLifecycle:
                 estimated_payout=Decimal(0),
             )
 
+        # Use provided values or derive from accountant
+        if current_equity is None or current_balance is None or days_since_last_payout is None:
+            if self._accountant is None:
+                # Fallback to config values if no accountant
+                current_equity = config.account_size
+                current_balance = config.account_size
+                days_since_last_payout = 30
+            else:
+                account_flow = self._accountant.get_account_flow(account_alias)
+                # Derive from actual accounting state
+                current_equity = account_flow.account_equity
+                current_balance = current_equity - account_flow.trading_pnl_unrealized
+                days_since_last_payout = self._get_days_since_last_payout()
+
         # Calculate available profit (equity - initial balance - buffer)
         initial_balance = config.account_size
         buffer = initial_balance * (policy.equity_buffer_pct / 100)
@@ -431,7 +472,6 @@ class AccountLifecycle:
 
         min_profit_met = available_profit >= (initial_balance * policy.min_profit_pct / 100)
         min_days_met = days_since_last_payout >= policy.min_days_since_last_payout
-        # Frequency check would need payout history
 
         # Determine profit split tier
         profit_split = policy.profit_split_tiers[0][1]
@@ -458,6 +498,18 @@ class AccountLifecycle:
             profit_split_pct=profit_split,
             estimated_payout=available_profit * profit_split / 100 if eligible else Decimal(0),
         )
+
+    def _get_days_since_last_payout(self) -> int:
+        """Calculate days since last payout from lifecycle history."""
+        last_payout = None
+        for event in self._history:
+            if event.transition == LifecycleTransition.RECEIVE_PAYOUT:
+                last_payout = event.timestamp
+        if last_payout:
+            # Use current virtual time from binding or now
+            virtual_time = self._binding.funded_activated_at or datetime.now(UTC)
+            return (virtual_time - last_payout).days
+        return 30  # Default if no prior payout
 
     def request_payout(self, amount: Decimal, timestamp: datetime) -> bool:
         """Request a payout."""
@@ -501,8 +553,8 @@ class AccountLifecycle:
             {"denied_amount": str(self._pending_payout_amount), "reason": reason},
         )
 
-    def receive_payout(self, amount: Decimal, payout_id: str, timestamp: datetime) -> bool:
-        """Record payout receipt."""
+    def receive_payout(self, amount: Decimal, payout_id: str, timestamp: datetime, profit_split_pct: Decimal | None = None) -> bool:
+        """Record payout receipt with profit split."""
         if self.current_stage != AccountLifecycleStage.PAYOUT_APPROVED:
             return False
 
@@ -511,7 +563,7 @@ class AccountLifecycle:
             LifecycleTransition.RECEIVE_PAYOUT,
             f"Payout received: {amount}",
             timestamp,
-            {"amount": str(amount), "payout_id": payout_id},
+            {"amount": str(amount), "payout_id": payout_id, "profit_split_pct": str(profit_split_pct) if profit_split_pct else None},
         )
         self._pending_payout_amount = Decimal(0)
         return success
@@ -573,11 +625,11 @@ class AccountLifecycle:
         }
 
     @classmethod
-    def from_state_dict(cls, state: dict[str, Any]) -> AccountLifecycle:
+    def from_state_dict(cls, state: dict[str, Any], accountant: PayoutAccountant | None = None) -> AccountLifecycle:
         """Restore from checkpoint state."""
         binding = FirmAccountBinding.model_validate(state["binding"])
         payout_policy = PayoutPolicy.model_validate(state["payout_policy"])
-        lifecycle = cls(binding, payout_policy)
+        lifecycle = cls(binding, payout_policy, accountant=accountant)
         lifecycle._history = [cls._dict_to_event(e) for e in state["history"]]
         lifecycle._last_activity = datetime.fromisoformat(state["last_activity"])
         lifecycle._payout_requested_at = datetime.fromisoformat(state["payout_requested_at"]) if state["payout_requested_at"] else None

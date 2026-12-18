@@ -6,7 +6,7 @@ replay, pause/resume, and deterministic checkpoint recovery.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -85,6 +85,15 @@ class VirtualClock(Clock):
         )
         self._lock = Lock()
         self._real_clock = _RealTimeClock()  # Real-time clock for measuring acceleration
+
+    def now_utc(self) -> UtcTime:
+        """Return the current virtual time (Clock protocol)."""
+        return self.current_time
+
+    def monotonic_ns(self) -> Counter:
+        """Return monotonic ticks within the virtual clock domain (Clock protocol)."""
+        with self._lock:
+            return int(self._state.current_time.timestamp() * 1_000_000_000)
 
     @property
     def config(self) -> VirtualClockConfig:
@@ -319,7 +328,7 @@ class VirtualClock(Clock):
         return clock
 
     @contextmanager
-    def paused(self):
+    def paused(self) -> Generator[None]:
         """Context manager for temporary pause."""
         self.pause()
         try:
@@ -328,7 +337,7 @@ class VirtualClock(Clock):
             self.resume()
 
     @contextmanager
-    def accelerated(self, acceleration: float):
+    def accelerated(self, acceleration: float) -> Generator[None]:
         """Context manager for temporary acceleration change."""
         old = self._config.acceleration
         self.set_acceleration(acceleration)

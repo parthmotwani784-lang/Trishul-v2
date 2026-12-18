@@ -16,7 +16,11 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from trishul.dashboard.models import DashboardSnapshot  # Reuse existing Dashboard models
+from trishul.dashboard.models import (
+    DashboardSnapshot,  # Reuse existing Dashboard models
+    ExecutionView,
+    PerformanceView,
+)
 from trishul.simulator.contracts import (
     BusinessPerformance,
     PropFirmPerformance,
@@ -279,22 +283,22 @@ class SimulationReporter:
         winning = [t for t in trades if t["is_win"]]
         losing = [t for t in trades if not t["is_win"]]
 
-        net_pnl = sum(Decimal(str(t["pnl"])) for t in trades)
-        gross_pnl = sum(abs(Decimal(str(t["pnl"]))) for t in trades)
-        win_rate = Decimal(len(winning)) / Decimal(len(trades)) if trades else Decimal(0)
+        net_pnl: Decimal = sum((Decimal(str(t["pnl"])) for t in trades), Decimal(0))
+        gross_pnl: Decimal = sum((abs(Decimal(str(t["pnl"]))) for t in trades), Decimal(0))
+        win_rate: Decimal = Decimal(len(winning)) / Decimal(len(trades)) if trades else Decimal(0)
 
         wins = [Decimal(str(t["pnl"])) for t in winning]
         losses = [Decimal(str(t["pnl"])) for t in losing]
 
-        avg_win = sum(wins) / Decimal(len(wins)) if wins else Decimal(0)
-        avg_loss = sum(losses) / Decimal(len(losses)) if losses else Decimal(0)
-        largest_win = max(wins) if wins else Decimal(0)
-        largest_loss = min(losses) if losses else Decimal(0)
+        avg_win: Decimal = sum(wins, Decimal(0)) / Decimal(len(wins)) if wins else Decimal(0)
+        avg_loss: Decimal = sum(losses, Decimal(0)) / Decimal(len(losses)) if losses else Decimal(0)
+        largest_win: Decimal = max(wins) if wins else Decimal(0)
+        largest_loss: Decimal = min(losses) if losses else Decimal(0)
 
         # Profit factor
-        gross_profit = sum(wins) if wins else Decimal(0)
-        gross_loss = abs(sum(losses)) if losses else Decimal(1)
-        profit_factor = gross_profit / gross_loss if gross_loss > 0 else None
+        gross_profit: Decimal = sum(wins, Decimal(0)) if wins else Decimal(0)
+        gross_loss_val: Decimal = abs(sum(losses, Decimal(0))) if losses else Decimal(1)
+        profit_factor: Decimal | None = (gross_profit / gross_loss_val) if gross_loss_val > 0 else None
 
         # Expectancy
         expectancy = (avg_win * win_rate) + (avg_loss * (Decimal(1) - win_rate))
@@ -449,14 +453,17 @@ class SimulationReporter:
         """Generate DashboardSnapshot for visualization (reuses existing Dashboard models)."""
         # This would create a DashboardSnapshot from the metrics
         # Simplified for now - real implementation would populate all fields
+        now = datetime.now(UTC)
         return DashboardSnapshot(
-            timestamp=datetime.now(UTC),
+            generated_at=now,
             accounts=(),
             modules=(),
             rules=(),
             strategies=(),
             coverage=(),
             portfolio_exposure_risk=None,
+            execution=ExecutionView(status="offline_fixture", provenance="synthetic_fixture"),
+            performance=PerformanceView(provenance="synthetic_fixture"),
         )
 
     def export_json(self, path: Path, include_sections: list[ReportSection] | None = None) -> None:

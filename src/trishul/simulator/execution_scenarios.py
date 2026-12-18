@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 from threading import Lock
-from typing import Any
+from typing import Any, Literal
 
 from trishul.contracts.execution import ExecutionReport, OrderIntent
 from trishul.contracts.types import utc_datetime
@@ -19,7 +19,7 @@ from trishul.shiva.simulator import SimulatedBroker
 from trishul.simulator.contracts import ExecutionScenario, ExecutionScenarioType
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class ScenarioControls:
     """Runtime controls for execution scenario behavior."""
 
@@ -53,7 +53,7 @@ class ScenarioBroker:
             rng=random.Random(seed),
         )
         self._lock = Lock()
-        self._stats = {
+        self._stats: dict[str, int | list[int]] = {
             "submissions": 0,
             "partial_fills": 0,
             "rejections": 0,
@@ -71,7 +71,7 @@ class ScenarioBroker:
         return self._scenario
 
     @property
-    def stats(self) -> dict[str, Any]:
+    def stats(self) -> dict[str, int | list[int]]:
         with self._lock:
             return dict(self._stats)
 
@@ -80,7 +80,9 @@ class ScenarioBroker:
         at = utc_datetime(at)
 
         with self._lock:
-            self._stats["submissions"] += 1
+            submissions = self._stats["submissions"]
+            assert isinstance(submissions, int)
+            self._stats["submissions"] = submissions + 1
 
             # Check connection failure
             if self._check_connection_failure(at):
@@ -102,7 +104,9 @@ class ScenarioBroker:
             report = self._base.submit(intent, at)
 
             if lose_ack and report is not None:
-                self._stats["lost_acks"] += 1
+                lost_acks = self._stats["lost_acks"]
+                assert isinstance(lost_acks, int)
+                self._stats["lost_acks"] = lost_acks + 1
                 return None
 
             return report
@@ -110,7 +114,7 @@ class ScenarioBroker:
     def transition(
         self,
         intent: OrderIntent,
-        status: str,
+        status: Literal["partial_fill", "filled", "canceled", "rejected"],
         at: datetime,
         *,
         cumulative: Decimal,
@@ -127,7 +131,9 @@ class ScenarioBroker:
 
             # Apply partial fill logic
             if status == "partial_fill":
-                self._stats["partial_fills"] += 1
+                partial_fills = self._stats["partial_fills"]
+                assert isinstance(partial_fills, int)
+                self._stats["partial_fills"] = partial_fills + 1
                 # Adjust cumulative based on partial fill probability
                 if self._controls.rng.random() < float(self._scenario.partial_fill_probability):
                     _ = cumulative * self._scenario.min_fill_ratio
@@ -135,12 +141,14 @@ class ScenarioBroker:
 
             # Apply price gap
             if self._should_gap():
-                self._stats["gaps"] += 1
+                gaps = self._stats["gaps"]
+                assert isinstance(gaps, int)
+                self._stats["gaps"] = gaps + 1
                 # Gap is applied via adjusted_price above
 
             return self._base.transition(
                 intent,
-                status,  # type: ignore
+                status,
                 at,
                 cumulative=cumulative,
                 fill_price=adjusted_price,
@@ -186,7 +194,9 @@ class ScenarioBroker:
         jitter_us = self._scenario.latency_jitter_us
         if base_us > 0 or jitter_us > 0:
             latency_us = base_us + self._controls.rng.randint(0, jitter_us)
-            self._stats["latency_samples"].append(latency_us)
+            samples = self._stats["latency_samples"]
+            if isinstance(samples, list):
+                samples.append(latency_us)
             # In real simulation, would sleep; here we just record
             # time.sleep(latency_us / 1_000_000)
 
@@ -249,7 +259,9 @@ class ScenarioBroker:
     def get_latency_percentiles(self) -> dict[str, int]:
         """Calculate latency percentiles from samples."""
         with self._lock:
-            samples = sorted(self._stats["latency_samples"])
+            samples_val = self._stats["latency_samples"]
+            samples: list[int] = samples_val if isinstance(samples_val, list) else []
+            samples = sorted(samples)
             if not samples:
                 return {"p50": 0, "p95": 0, "p99": 0, "max": 0}
 
@@ -279,7 +291,7 @@ def scenario_from_type(scenario_type: ExecutionScenarioType) -> ExecutionScenari
     """Create scenario from type enum."""
     if scenario_type == ExecutionScenarioType.NOMINAL:
         return ExecutionScenario.nominal()
-    elif scenario_type == ExecutionScenarioType.STRESS:
+    elif scenario_type == ExecutionScenarioType.VARIABLE_SPREAD:
         return ExecutionScenario.stress()
     else:
         # Custom scenario with defaults

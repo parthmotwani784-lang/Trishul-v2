@@ -72,6 +72,7 @@ class CashFlowType(StrEnum):
     ACTIVATION_FEE = "activation_fee"
     SUBSCRIPTION_COST = "subscription_cost"
     TRADING_PNL = "trading_pnl"
+    TRADING_PNL_UNREALIZED = "trading_pnl_unrealized"
     COMMISSION = "commission"
     SWAP = "swap"
     PROFIT_SHARE = "profit_share"
@@ -402,7 +403,7 @@ class SimulatorCheckpoint(Contract):
     guardian_ledger_digest: Digest | None = None
     risk_ledger_digest: Digest | None = None
     shiva_broker_state: Digest | None = None
-    random_state: str  # Pickled random state
+    random_state: bytes  # Pickled random state
     config_digest: Digest
 
     @model_validator(mode="after")

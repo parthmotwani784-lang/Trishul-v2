@@ -11,9 +11,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+from trishul.contracts.types import canonical_bytes
 from trishul.simulator.contracts import (
     ExecutionScenario,
     ExecutionScenarioType,
@@ -24,6 +26,7 @@ from trishul.simulator.contracts import (
     SimulatorFault,
     SimulatorFaultType,
     SimulatorReport,
+    report_digest,
 )
 
 
@@ -99,8 +102,8 @@ class ScenarioRunner:
             run_config = self._create_run_config(scenario, base_config, seed, run_output)
 
             try:
-                result = self._execute_run(run_config, scenario)
-                result.duration_seconds = time.time() - run_start
+                run_duration = time.time() - run_start
+                result = self._execute_run(run_config, scenario, run_duration)
                 results.append(result)
                 self._run_history.append(result)
 
@@ -152,6 +155,7 @@ class ScenarioRunner:
         self,
         run_config: SimulatorConfig,
         scenario: ScenarioDefinition,
+        duration_seconds: float = 0.0,
     ) -> ScenarioResult:
         """Execute a single simulation run."""
         # This is a simplified execution - real implementation would
@@ -170,7 +174,7 @@ class ScenarioRunner:
             seed=run_config.seed,
             outcome=outcome,
             report=report,
-            duration_seconds=0.0,  # Will be set by caller
+            duration_seconds=duration_seconds,
         )
 
     def _generate_minimal_report(
@@ -184,16 +188,16 @@ class ScenarioRunner:
             PropFirmPerformance,
             SystemPerformance,
             TradingPerformance,
-            report_digest,
         )
 
         now = datetime.now(UTC)
+        config_digest = sha256(canonical_bytes(config)).hexdigest()
         return SimulatorReport(
             report_id=report_digest(
                 SimulatorReport(
                     report_id="",
                     simulator_id=config.simulator_id,
-                    config_digest=config.model_dump().__hash__().__str__(),
+                    config_digest=config_digest,
                     generated_at=now,
                     simulation_start=now,
                     simulation_end=now,
@@ -225,6 +229,15 @@ class ScenarioRunner:
                         total_fees_spent=Decimal(0),
                         total_payouts_received=Decimal(0),
                         net_cash_flow=Decimal(0),
+                        challenge_fees=Decimal(0),
+                        reset_fees=Decimal(0),
+                        activation_fees=Decimal(0),
+                        subscription_costs=Decimal(0),
+                        commissions_paid=Decimal(0),
+                        swaps_paid=Decimal(0),
+                        nominal_funded_capital=Decimal(0),
+                        realized_trading_profits=Decimal(0),
+                        actual_cash_received=Decimal(0),
                     ),
                     system=SystemPerformance(
                         replay_throughput_events_per_sec=Decimal(0),
@@ -239,7 +252,7 @@ class ScenarioRunner:
                 )
             ),
             simulator_id=config.simulator_id,
-            config_digest=config.model_dump().__hash__().__str__(),
+            config_digest=config_digest,
             generated_at=now,
             simulation_start=now,
             simulation_end=now,
@@ -271,6 +284,15 @@ class ScenarioRunner:
                 total_fees_spent=Decimal(0),
                 total_payouts_received=Decimal(0),
                 net_cash_flow=Decimal(0),
+                challenge_fees=Decimal(0),
+                reset_fees=Decimal(0),
+                activation_fees=Decimal(0),
+                subscription_costs=Decimal(0),
+                commissions_paid=Decimal(0),
+                swaps_paid=Decimal(0),
+                nominal_funded_capital=Decimal(0),
+                realized_trading_profits=Decimal(0),
+                actual_cash_received=Decimal(0),
             ),
             system=SystemPerformance(
                 replay_throughput_events_per_sec=Decimal(0),
@@ -397,7 +419,7 @@ def create_funded_survival_scenario(
             SimulatorFault(fault_type=SimulatorFaultType.MARKET_GAP, parameters={"gap_ticks": 50}),
         ),
         execution_scenario=ExecutionScenario(
-            scenario_type=ExecutionScenarioType.STRESS,
+            scenario_type=ExecutionScenarioType.HIGH_SLIPPAGE,
         ),
         success_criteria={
             "min_survival_rate": 0.5,

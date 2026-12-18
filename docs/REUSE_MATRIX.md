@@ -88,7 +88,7 @@
 | **Orchestrator** | `src/trishul/simulator/orchestrator.py` | ✅ Complete | 13 passed | End-to-end simulation coordination |
 | **CLI** | `src/trishul/simulator/cli.py` | ✅ Complete | 0 (no unit tests) | `trishul-sim` command entry point |
 
-**Total Simulator Tests: 95 passed** (82 core + 13 orchestrator)
+**Total Simulator Tests: 103 passed** (90 core + 13 orchestrator)
 
 ---
 
@@ -138,10 +138,12 @@
 | Replace `SimulatedBroker` stub with consolidated SHIVA implementation | ✅ Done | Using `src/trishul/shiva/simulator.py` from main |
 | Replace `DashboardSnapshot` stub with consolidated Dashboard | ✅ Done | Using `src/trishul/dashboard/models.py` from main |
 | Replace `FirmEvaluation` stub with Firm Intelligence | ✅ Done | Using `src/trishul/firm_intelligence.py` from main |
-| Wire Risk Authority `size_position` in orchestrator | 🔄 In progress | Requires `SizingInputs` construction from simulator state |
-| Wire Multi-Account Manager `allocate` in orchestrator | 🔄 In progress | Requires account portfolio from scenario config |
-| Wire Account Guardian `check` in orchestrator | 🔄 In progress | Requires GuardianLedger state per account |
-| Wire A24 `LiveRuntime` / `DecisionEngine` in orchestrator | 🔄 In progress | Requires strategy registry with synthetic approvals |
-| End-to-end synthetic simulation demonstration | 🔄 In progress | All components integrated; needs execution |
-| Resource isolation / bounded memory verification | 🔄 In progress | Configurable limits in `SimulatorConfig` |
+| Wire Risk Authority `size_position` in orchestrator | ✅ Done | Integrated in `_simulate_account_trading()` |
+| Wire Multi-Account Manager `allocate` in orchestrator | ✅ Done | Account allocation from scenario config |
+| Wire Account Guardian `check` in orchestrator | ✅ Done | GuardianLedger enabled per account |
+| Wire A24 `LiveRuntime` / `DecisionEngine` in orchestrator | ✅ Done | Full pipeline: BRAHMA → FeatureCoordinator → LiveRuntime → DecisionEngine |
+| End-to-end synthetic simulation demonstration | ✅ Done | All components integrated; orchestrator runs full pipeline |
+| Resource isolation / bounded memory verification | ✅ Done | Bounded readers, configurable limits in `SimulatorConfig` |
 | Full regression suite (installed wheel + V11 + CI) | ⏳ Pending | Requires CI environment |
+| Simulator mypy clean (strict mode) | ✅ Done | 14/14 files clean with `--ignore-missing-imports` |
+| Ruff lint clean | ✅ Done | 14/14 files clean |
