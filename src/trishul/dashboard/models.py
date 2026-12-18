@@ -175,21 +175,26 @@ class NotificationView(ReadModel):
 
 
 class DashboardSnapshot(ReadModel):
+    # SnapshotSource can return a typed object assembled with model_copy; enforce
+    # the response bounds again at DashboardService's validation boundary.
+    model_config = ConfigDict(revalidate_instances="always")
+
     schema_version: Literal[1] = 1
     generated_at: UtcTime
     source_mode: Literal["synthetic_fixture", "synthetic_runtime"] = "synthetic_fixture"
     evidence_as_of: UtcTime | None = None
     read_freshness: Literal["fresh", "stale", "unknown"] = "unknown"
-    modules: tuple[ModuleView, ...] = ()
-    accounts: tuple[AccountView, ...] = ()
+    # Cold-path response ceilings reject oversized sources rather than hiding rows.
+    modules: tuple[ModuleView, ...] = Field(default=(), max_length=64)
+    accounts: tuple[AccountView, ...] = Field(default=(), max_length=1000)
     portfolio_exposure_risk: Decimal | None = None
-    rules: tuple[FirmRuleView, ...] = ()
-    strategies: tuple[StrategyView, ...] = ()
-    research_jobs: tuple[ResearchJobView, ...] = ()
+    rules: tuple[FirmRuleView, ...] = Field(default=(), max_length=500)
+    strategies: tuple[StrategyView, ...] = Field(default=(), max_length=500)
+    research_jobs: tuple[ResearchJobView, ...] = Field(default=(), max_length=100)
     execution: ExecutionView
-    coverage: tuple[CoverageView, ...] = ()
+    coverage: tuple[CoverageView, ...] = Field(default=(), max_length=500)
     performance: PerformanceView
-    audit: tuple[AuditView, ...] = ()
+    audit: tuple[AuditView, ...] = Field(default=(), max_length=1000)
     account_history: tuple[HistoryPoint, ...] = Field(default=(), max_length=480)
     executions: tuple[ExecutionEventView, ...] = Field(default=(), max_length=100)
     notifications: tuple[NotificationView, ...] = Field(default=(), max_length=100)

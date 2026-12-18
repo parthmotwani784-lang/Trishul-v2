@@ -16,6 +16,41 @@ from trishul.offline.observer import Evidence, FixtureObserver
 NOW = datetime(2026, 1, 1, 12, tzinfo=UTC)
 
 
+@pytest.mark.parametrize(
+    "field, ceiling",
+    (
+        ("modules", 64),
+        ("accounts", 1000),
+        ("rules", 500),
+        ("strategies", 500),
+        ("research_jobs", 100),
+        ("coverage", 500),
+        ("audit", 1000),
+    ),
+)
+def test_snapshot_rejects_oversized_collections_without_truncation(field, ceiling):
+    snapshot = SyntheticSource().read_snapshot(NOW)
+    item = getattr(snapshot, field)[0]
+    # Exact-capacity valid account aliases remain distinct.
+    rows = tuple(
+        item.model_copy(update={"key": f"display-{index}"}) if field == "accounts" else item
+        for index in range(ceiling)
+    )
+    within = type(snapshot).model_validate({**snapshot.model_dump(), field: rows})
+    assert len(getattr(within, field)) == ceiling
+    with pytest.raises(ValidationError) as rejected:
+        type(snapshot).model_validate({**snapshot.model_dump(), field: (*rows, item)})
+    assert any(
+        error["type"] == "too_long" and error["loc"] == (field,)
+        for error in rejected.value.errors()
+    )
+    source = SimpleNamespace(
+        read_snapshot=lambda at: snapshot.model_copy(update={field: (*rows, item)})
+    )
+    with pytest.raises(ValidationError):
+        DashboardService(source).view(Principal("review", ALL_SCOPES, frozenset({"*"})), at=NOW)
+
+
 def test_runtime_execution_projection_uses_receipt_fields_without_native_identity(
     monkeypatch, mock_clock
 ):
