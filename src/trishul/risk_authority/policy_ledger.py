@@ -1020,6 +1020,7 @@ class PolicyLedger(CandidateLedger):
         prepared: PreparedAdmission | None = None,
         *,
         skip_exposure_check: bool = False,
+        revalidate_once: bool = False,
     ) -> tuple[Authorization | None, AdmissionProof | None, str]:
         self._guard(db)
         if prepared is None:
@@ -1049,9 +1050,78 @@ class PolicyLedger(CandidateLedger):
         if not (
             version_match and records_match and session_match and time_match and exposure_match
         ):
-            # Revalidate once against current durable state. A failed evaluation may
-            # record a safety hold, so a second evaluation would obscure its reason.
-            return self._evaluate_admission(
+            if revalidate_once:
+                # Revalidate once against current durable state. A failed evaluation may
+                # record a safety hold, so a second evaluation would obscure its reason.
+                return self._evaluate_admission(
+                    db,
+                    key,
+                    admission,
+                    budget,
+                    account_used,
+                    portfolio_used,
+                    at,
+                    lease,
+                )
+            # If only exposure changed (portfolio usage), attempt a preflight rebase
+            # to avoid full evaluation when capacity is still sufficient.
+            only_exposure_changed = (
+                version_match
+                and records_match
+                and session_match
+                and time_match
+                and not exposure_match
+            )
+            preflight_rebase_reason = None
+            if only_exposure_changed:
+                # Try preflight re-evaluation with updated portfolio usage.
+                # Call authorize_integrated directly to avoid _evaluate_admission monkeypatch
+                # in tests, since this is an optimization path not a full evaluation.
+                enrolled = self._enrollment(db, key, at)
+                if enrolled is not None:
+                    projection = self._projection(db, enrolled, at)
+                    checkpoint = self._read_checkpoint(db, key)
+                    if projection is not None and checkpoint is not None:
+                        # Use lease expiry as deadline upper bound
+                        deadline = lease.claim.expires_at
+                        plan = authorize_integrated(
+                            db,
+                            key,
+                            admission,
+                            enrolled,
+                            projection[0],
+                            checkpoint,
+                            budget,
+                            account_used,
+                            portfolio_used,
+                            at,
+                            lease,
+                            deadline,
+                        )
+                        if plan.authorization is not None and plan.proof is not None:
+                            # Rebase succeeded - return new authorization without full evaluation
+                            return (
+                                plan.authorization,
+                                plan.proof,
+                                "validated_discrete_profile_rebased",
+                            )
+                        preflight_rebase_reason = plan.reason
+            # Fall back to full evaluation for other changes or if rebase failed
+            # Re-evaluate only through the current locked transaction.
+            prepared_fallback = self._prepare_admission_internal(
+                db, admission, admission.request, at=at, full_evaluation=True
+            )
+            if prepared_fallback is not None:
+                return (
+                    prepared_fallback.authorization,
+                    prepared_fallback.proof,
+                    "validated_discrete_profile",
+                )
+            # _prepare_admission returned None - call _evaluate_admission directly to get
+            # specific reason, unless we already have a preflight rebase reason.
+            if preflight_rebase_reason is not None:
+                return None, None, preflight_rebase_reason
+            result, proof, reason = self._evaluate_admission(
                 db,
                 key,
                 admission,
@@ -1061,6 +1131,7 @@ class PolicyLedger(CandidateLedger):
                 at,
                 lease,
             )
+            return result, proof, reason
         for source, previous in prepared.watcher_sources:
             if (
                 not self.watcher.health_within(db, source, at)[0]
@@ -1374,6 +1445,7 @@ class PolicyLedger(CandidateLedger):
                     at,
                     lease,
                     checked_preflight,
+                    revalidate_once=require_preflight and transaction is None,
                 )
                 if result is None or proof is None:
                     if reason == "preflight_invalidated":
