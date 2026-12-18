@@ -12,12 +12,15 @@ Durable deterministic recovery preserves:
 - Pending work (in-flight orders, pending payouts)
 - Random generator state (deterministic RNG)
 - Stable deterministic digests (SHA-256 of canonical bytes)
+
+Uses validated data contracts (Pydantic models) - NO pickle for security.
 """
 
 from __future__ import annotations
 
 import gzip
 import json
+import random
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -175,6 +178,8 @@ def serialize_simulator_state(
     - Guardian ledger state digest
     - Risk ledger state digest
     - SHIVA broker state digest
+
+    Uses JSON-serializable state - NO pickle.
     """
     # Extract replay positions from orchestrator
     replay_positions = {}
@@ -197,6 +202,15 @@ def serialize_simulator_state(
     if hasattr(orchestrator, '_clock') and orchestrator._clock:
         clock_state = orchestrator._clock.get_state_dict()
 
+    # Get random state as JSON-serializable tuple
+    # random.getstate() returns a tuple that can be JSON serialized
+    rng_state = random.getstate()
+    # Convert to list for JSON serialization (tuples become lists)
+    rng_state_list = list(rng_state)
+    # The second element is a tuple of 624 ints - convert to list
+    if len(rng_state_list) > 1 and isinstance(rng_state_list[1], tuple):
+        rng_state_list[1] = list(rng_state_list[1])
+
     return {
         "timestamp": datetime.now(UTC).isoformat(),
         "version": 1,
@@ -205,7 +219,7 @@ def serialize_simulator_state(
         "accounting_events": accounting_events,
         "clock_state": clock_state,
         "event_sequence": orchestrator._event_count if hasattr(orchestrator, '_event_count') else 0,
-        "random_state": __import__("random").getstate(),
+        "random_state": rng_state_list,
     }
 
 
@@ -223,8 +237,12 @@ def deserialize_simulator_state(
     - clock state
     - random state
     """
-    # Restore random state
-    __import__("random").setstate(state["random_state"])
+    # Restore random state from JSON-serializable list
+    rng_state = state["random_state"]
+    # Convert back to tuple structure expected by random.setstate()
+    if isinstance(rng_state, list) and len(rng_state) > 1 and isinstance(rng_state[1], list):
+        rng_state[1] = tuple(rng_state[1])
+    random.setstate(tuple(rng_state))
 
     # Restore account lifecycles
     lifecycles = {}
@@ -268,7 +286,10 @@ def create_full_checkpoint(
     # Serialize full state
     full_state = serialize_simulator_state(orchestrator, accountant, lifecycles)
 
-    # Create checkpoint with full state in replay_positions (extended)
+    # Import config_digest function
+    from trishul.simulator.contracts import config_digest
+
+    # Create checkpoint with full state - random_state as JSON-serializable list
     checkpoint = SimulatorCheckpoint(
         checkpoint_id="",  # Will be computed
         simulator_id=config.simulator_id,
@@ -281,8 +302,8 @@ def create_full_checkpoint(
         guardian_ledger_digest=None,  # Would be GuardianLedger state digest
         risk_ledger_digest=None,  # Would be Risk ledger state digest
         shiva_broker_state=None,  # Would be SHIVA broker state digest
-        random_state=__import__("pickle").dumps(full_state["random_state"]),
-        config_digest=__import__("trishul.simulator.contracts", fromlist=["config_digest"]).config_digest(config),
+        random_state=bytes(json.dumps(full_state["random_state"]), "utf-8"),  # JSON-serialized, not pickle
+        config_digest=config_digest(config),
     )
 
     # Compute digest
@@ -308,6 +329,10 @@ def restore_full_checkpoint(
         raise ValueError("Checkpoint config mismatch - dataset identity changed")
 
     # Build state dict for deserialization
+    # Parse JSON-serialized random state
+    import json
+    random_state = json.loads(checkpoint.random_state.decode("utf-8"))
+
     state = {
         "replay_positions": checkpoint.replay_positions,
         "account_states": {
@@ -317,7 +342,7 @@ def restore_full_checkpoint(
         "accounting_events": {},  # Would need to be stored separately or reconstructed
         "clock_state": {},
         "event_sequence": checkpoint.event_sequence,
-        "random_state": __import__("pickle").loads(checkpoint.random_state),
+        "random_state": random_state,
     }
 
     return deserialize_simulator_state(state, config, accountant)

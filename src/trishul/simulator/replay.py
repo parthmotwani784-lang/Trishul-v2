@@ -114,15 +114,19 @@ class ReplayPartition:
         """Peek at the next event's timestamp without consuming.
 
         Returns event_at of next tick, or None if exhausted.
+
+        Raises:
+            RuntimeError: If data read fails (does not silently return None)
         """
         if self.is_exhausted:
             return None
-        try:
-            if self._current_batch is None or self._group_offset >= self._rows_in_group:
-                return None
-            return self._current_batch.column("event_at")[self._group_offset].as_py()  # type: ignore[no-any-return]
-        except Exception:
+        if self._current_batch is None or self._group_offset >= self._rows_in_group:
             return None
+        try:
+            return self._current_batch.column("event_at")[self._group_offset].as_py()  # type: ignore[no-any-return]
+        except Exception as e:
+            # Do not silently convert read failures to None (which looks like end-of-data)
+            raise RuntimeError(f"Failed to peek next time in partition {self.key}: {e}") from e
 
     def _advance_row_group(self) -> bool:
         """Advance to next row group. Returns True if successful."""
@@ -572,9 +576,10 @@ def _discover_partitions_for_config(
             _manifest = store.verified_manifest(partition, version)
 
             result.append((partition, version))
-        except Exception:
-            # Do not silently skip corrupted data - log and continue
-            # In production, this would be logged
-            continue
+        except Exception as e:
+            # Do not silently convert corrupted data or schema failures into successful end-of-data
+            raise RuntimeError(
+                f"Failed to discover partition {partition.key} version {version}: {e}"
+            ) from e
 
     return result
