@@ -71,7 +71,8 @@ def panel(title: str, content: str, detail: str = "") -> str:
 
 
 def metric(label: str, amount: object, detail: str) -> str:
-    return f"<div class='card'><div class='label'>{value(label)}</div><div class='metric'>{value(amount)}</div><div class='sub'>{value(detail)}</div></div>"
+    tone = " negative" if isinstance(amount, str) and amount.startswith("-") else ""
+    return f"<div class='card'><div class='label'>{value(label)}</div><div class='metric{tone}'>{value(amount)}</div><div class='sub'>{value(detail)}</div></div>"
 
 
 def table(
@@ -845,7 +846,7 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
         + stamp(snapshot.evidence_as_of)
         + "</span><span id='clock'></span></div><main id='main'><div class='toolbar' style='margin-bottom:16px'><label for='refresh'>Refresh</label><select id='refresh'><option value='off'>Off</option><option value='15'>15 sec</option><option value='30'>30 sec</option><option value='60'>60 sec</option></select><button id='pause-refresh' type='button'>Pause</button><button id='manual-refresh' type='button'>Refresh now</button><label for='timezone'>Time</label><select id='timezone'><option value='local'>Local</option><option value='utc'>UTC</option></select><label for='date-from'>Events from</label><input id='date-from' type='date'><label for='date-to'>to</label><input id='date-to' type='date'></div><div class='notice'>"
         + value(source)
-        + " · Read-only monitoring · Unknown values are not zero. Date filters apply to event tables; charts show their complete bounded source window.</div>"
+        + " · Read-only monitoring · Unknown values are not zero. Date filters apply to event tables; each chart has its own source-window range selector.</div>"
         + sections
         + "<div class='footer'>Authorized evidence only · Synthetic offline review · No trading controls · Source status is distinct from account state.</div></main></div></div><script>"
         + SCRIPT

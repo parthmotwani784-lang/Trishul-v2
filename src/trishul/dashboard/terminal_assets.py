@@ -7,6 +7,7 @@ CSS = """
 @media(max-width:1100px){.shell{grid-template-columns:196px minmax(0,1fr)}main{padding:18px}.topbar,.subbar{padding-left:18px;padding-right:18px}.split{grid-template-columns:1fr}.three{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.shell,.collapsed .shell{display:block}.sidebar{position:static;height:auto;padding:12px}.brand{padding:0 8px 8px}.brand strong{font-size:17px}.brand small,.sidebar-foot{display:none}.nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.nav-group{margin:0}.nav-group>summary{font-size:8px;padding:7px}.nav a{padding:7px;font-size:11px;gap:6px}.collapsed .nav{display:none}.collapsed .brand strong{font-size:17px}.collapsed .brand{padding:0}.topbar{padding:12px}.top-actions{width:100%}.top-actions select{max-width:160px}main{padding:15px 12px}.subbar{padding:8px 12px;gap:8px}.intro{align-items:start}.intro h2{font-size:21px}.intro .badge{white-space:normal}.equal,.three,.flow-grid{grid-template-columns:1fr}.metric{font-size:21px}.card{padding:13px}.heatmap{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(prefers-reduced-motion:no-preference){button,a{transition:background .12s,border-color .12s}}
+.negative{color:var(--red)}@media(max-width:700px){.chart text{font-size:16px}}
 """
 
 SCRIPT = """(() => {
