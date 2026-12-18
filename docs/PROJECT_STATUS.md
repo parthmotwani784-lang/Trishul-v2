@@ -1351,3 +1351,11 @@ docs/specifications/PHASE_07_5_INTEGRATED_PERFORMANCE.md. Retain SQLite as
 the offline reference. A backend change cannot resolve the measured stale
 Guardian predecessor. Full matrix remains gated on a representative admission
 improvement. No eligible successful single-account latency sample was obtained.
+
+Follow-up to c6ce238: policy_ledger reuses the versions, Guardian head and
+watcher revisions read within one preflight read transaction and the digest
+of its immutable checkpoint. The matched manual cost probe now uses 91 SELECTs
+and five BEGINs; writes and both terminal reasons match the baseline.
+Profile: docs/research/phase-07-7-closure/after-snapshot-reuse.json. The paired
+wave and protective JSONL files above identify the earlier candidate explicitly.
+Hosted Windows and Linux passed the first implementation commit in run 50327464223.

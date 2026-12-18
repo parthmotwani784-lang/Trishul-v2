@@ -926,30 +926,25 @@ class PolicyLedger(CandidateLedger):
                     at,
                     lease,
                     expiry,
+                    checkpoint_digest=state.checkpoint_digest,
                 )
                 if plan.authorization is None or plan.proof is None:
                     return None
-                # Build health tuple for watcher sources
-                health_tuple = tuple(
-                    (source, self.watcher.health_version(db, source))
-                    for source in enrolled.watcher_sources
-                )
-                guardian_state = None
-                if self._version(db)[1] == GUARDIAN_VERSION:
-                    head = db.execute(
-                        "SELECT digest FROM guardian_state WHERE account=?", (key,)
-                    ).fetchone()
-                    guardian_state = head[0] if head is not None else None
+                if state.projection.mode == "manual":
+                    health.extend(
+                        (source, self.watcher.health_version(db, source))
+                        for source in enrolled.watcher_sources
+                    )
                 return PreparedAdmission(
-                    versions=versions(db, key, budget.portfolio_id),
-                    watcher_sources=health_tuple,
+                    versions=current,
+                    watcher_sources=tuple(health),
                     at=at,
                     authorization=plan.authorization,
                     proof=plan.proof,
                     account_used=state.account_used,
                     portfolio_used=portfolio_used,
                     portfolio_external=plan.portfolio_external,
-                    guardian_state=guardian_state,
+                    guardian_state=head,
                 )
         except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
             return None
