@@ -90,8 +90,10 @@ async function main() {
       const balanceIndex = await wrap.locator('th').evaluateAll(nodes=>nodes.findIndex(n=>n.textContent.trim().startsWith('Balance')));
       if(balanceIndex>=0) {
         await wrap.locator('th button').nth(balanceIndex).click();
-        const values = await wrap.locator('tbody tr[data-row]:visible').evaluateAll((rows,i)=>rows.map(row=>Number(row.cells[i].dataset.sort)),balanceIndex);
+        const cells = await wrap.locator('tbody tr[data-row]:visible').evaluateAll((rows,i)=>rows.map(row=>({raw:row.cells[i].dataset.sort,text:row.cells[i].textContent.trim()})),balanceIndex);
+        const values = cells.filter(cell=>cell.text!=='Unknown').map(cell=>Number(cell.raw));
         results.push({check:'financial-sort-uses-numeric-values',passed:values.every((n,i)=>Number.isFinite(n)&&(i===0||n>=values[i-1]))});
+        results.push({check:'financial-sort-preserves-unknown-values',passed:cells.filter(cell=>cell.text==='Unknown').every(cell=>cell.raw!=='0')});
       }
       // Browser-only synthetic rows exercise pagination without altering source evidence.
       await wrap.evaluate(w=>{const source=w.rows[0];for(let i=0;i<24;i++){const copy=source.cloneNode(true);copy.cells[0].textContent='Browser synthetic row '+i;w.querySelector('tbody').append(copy);w.rows.push(copy);}});
