@@ -184,6 +184,7 @@ def main() -> None:
     parser.add_argument("--repetitions", type=int, choices=range(1, 11), default=3)
     parser.add_argument("--label", choices=("non-isolated", "controlled"), default="non-isolated")
     parser.add_argument("--portfolio-publication", choices=("segmented", "atomic"))
+    parser.add_argument("--publication-accounts", type=int, choices=(1, 5, 10))
     args = parser.parse_args()
     if args.sustained and (
         args.accounts,
@@ -197,11 +198,12 @@ def main() -> None:
         parser.error("One-position fixtures are reserved for sustained protection")
     if args.portfolio_publication and (
         args.phase != "p77"
-        or args.sustained
         or args.accounts not in {1, 5, 10}
         or (args.accounts > 1 and args.portfolio != "shared")
     ):
         parser.error("Portfolio publication requires a focused P7.7 cohort")
+    if bool(args.publication_accounts) != bool(args.sustained and args.portfolio_publication):
+        parser.error("Paced publication requires a separate cohort size")
     source = args.source_root.resolve(strict=True)
     fixture = args.fixture_root.resolve(strict=True)
     actual = subprocess.check_output(
@@ -330,6 +332,7 @@ def main() -> None:
                 "workload": "sustained" if protection else "matrix",
                 "fixture_revision": fixture_revision,
                 "portfolio_publication": args.portfolio_publication,
+                "publication_accounts": args.publication_accounts,
             }
         ),
         flush=True,
@@ -356,6 +359,7 @@ def main() -> None:
                 "manual" if args.policy == "news" else args.policy,
                 args.policy == "news",
                 auxiliary=protection is None,
+                publication_count=args.publication_accounts or 0,
             )
         finally:
             seed_stop.set()
@@ -391,6 +395,13 @@ def main() -> None:
 
             repetition_env = dict(env)
             repetition_env["portfolio_publication"] = args.portfolio_publication
+            if args.publication_accounts:
+                cohort, cohort_books, cohort_parts = env["benchmark_publication"]
+                repetition_env["benchmark_publication"] = (
+                    [copy(item) for item in cohort],
+                    cohort_books,
+                    list(cohort_parts),
+                )
             if not protection:
                 repetition_env["benchmark_auxiliary"] = tuple(
                     (copy(item), book, state) for item, book, state in env["benchmark_auxiliary"]
@@ -410,6 +421,7 @@ def main() -> None:
                         bench,
                         phase=args.phase,
                         rounds=args.waves,
+                        publication_trace=trace["LOCAL"],
                     )
                     if protection
                     else None

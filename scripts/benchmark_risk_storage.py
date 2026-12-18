@@ -47,11 +47,14 @@ class TimedConnection(sqlite3.Connection):
                 if sql == "BEGIN IMMEDIATE":
                     metrics["lock_ns"] += now - before
                     LOCAL.lock_at = now if self.in_transaction else None
+                    LOCAL.changes_at = self.total_changes
                 elif sql == "COMMIT":
                     metrics["commit_ns"] += now - before
                     acquired = getattr(LOCAL, "lock_at", None)
                     if acquired is not None:
                         metrics["write_hold_ns"] += now - acquired
+                        metrics["write_transactions"] += 1
+                        metrics["write_changes"] += self.total_changes - LOCAL.changes_at
                     LOCAL.lock_at = None
 
 

@@ -42,6 +42,7 @@ def seed(
     news: bool,
     *,
     auxiliary: bool = False,
+    publication_count: int = 0,
 ) -> tuple[Any, list[Any], list[Any], list[Any], dict[str, Any]]:
     env = runpy.run_path(str(ROOT / "tests/unit/test_guardian.py"))
     fixture = env["FIXTURE"]
@@ -53,7 +54,7 @@ def seed(
             mode=mode,
             extra=(fixture["news_rule"](),) if news else (),
         )
-        for i in range(count + (2 if auxiliary else 0))
+        for i in range(count + publication_count + (2 if auxiliary else 0))
     ]
     prior, clock = fixture["open_ledger"](path, kits)
     ledger = GuardianLedger(path, clock, prior.trust)
@@ -63,7 +64,13 @@ def seed(
             ledger,
             clock,
             kit,
-            portfolio="perf-shared" if shared and index < count else None,
+            portfolio=(
+                "perf-publication"
+                if count <= index < count + publication_count
+                else "perf-shared"
+                if shared and index < count
+                else None
+            ),
             hybrid_limit="900",
             news=(
                 fixture["news_calendar"](
@@ -79,9 +86,17 @@ def seed(
     initial = [
         env["healthy"](ledger, item, members=book) for item, book in zip(ready, books, strict=True)
     ]
+    if publication_count:
+        end = count + publication_count
+        env["benchmark_publication"] = (ready[count:end], books[count:end], initial[count:end])
     if auxiliary:
         env["benchmark_auxiliary"] = tuple(
-            zip(ready[count:], books[count:], initial[count:], strict=True)
+            zip(
+                ready[count + publication_count :],
+                books[count + publication_count :],
+                initial[count + publication_count :],
+                strict=True,
+            )
         )
     return ledger, ready[:count], books[:count], initial[:count], env
 
@@ -309,6 +324,7 @@ def complete_maintenance(
     # Generate identical evidence before either segmented or atomic publication.
     from trishul.risk_authority.checkpoints import advance
 
+    prepared_at = perf_counter_ns()
     at = ledger._clock.now_utc()
     evidence = []
     with ledger._connect() as db:
@@ -345,6 +361,7 @@ def complete_maintenance(
             ).model_copy(update={"event_at": at, "received_at": at})
             evidence.append((event, *feeds, observation))
 
+    preparation_ns = perf_counter_ns() - prepared_at
     rows = []
 
     def submit(label: str, action: Callable[[], LedgerResult], records: int) -> LedgerResult:
@@ -391,7 +408,7 @@ def complete_maintenance(
         ):
             ready.checkpoint = ledger.checkpoint(ready.enrollment.scope)
             parts[i] = parts[i][0], (registry, reconciliation), observation
-    return rows
+    return [{"stage": "assemble", "elapsed_ns": preparation_ns}, *rows]
 
 
 def offered_eligible(ledger: Any, value: Any) -> bool:

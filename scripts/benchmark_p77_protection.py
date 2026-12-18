@@ -23,6 +23,7 @@ def exercise(
     *,
     phase: str,
     rounds: int,
+    publication_trace: Any = None,
 ) -> dict[str, Any]:
     if phase == "p76":
         from trishul.risk_authority.prepared_accounts import PreparedAccounts
@@ -122,6 +123,11 @@ def exercise(
             "reason": result.reason,
         }
 
+    publication = env.get("benchmark_publication")
+    if publication is not None:
+        publication_items, publication_books, publication_parts = publication
+    maintenance_rows = []
+    maintenance_job = None
     ledger._write = measure_write
     try:
         with ThreadPoolExecutor(max_workers=48) as pool:
@@ -136,7 +142,22 @@ def exercise(
                     pool.submit(protection, index, action, adapter, offered)
                     for index, action, adapter in batch
                 )
+                if publication is not None:
+                    if maintenance_job is not None:
+                        maintenance_rows.append(maintenance_job.result())
+                    maintenance_job = pool.submit(
+                        bench["complete_maintenance"],
+                        ledger,
+                        publication_items,
+                        publication_books,
+                        publication_parts,
+                        env,
+                        writer,
+                        publication_trace,
+                    )
                 regular_jobs.append(pool.submit(regular, admission, offered))
+            if maintenance_job is not None:
+                maintenance_rows.append(maintenance_job.result())
             regular_rows = [job.result() for job in regular_jobs]
             protections = [job.result() for job in protective_jobs]
     finally:
@@ -181,6 +202,7 @@ def exercise(
             for row in protections
         ),
         "regular": regular_rows,
+        "maintenance": maintenance_rows,
         "protections": protections,
         "reconciliations": reconciliations,
         "longest_protection_streak_between_regular_commits": longest,

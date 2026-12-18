@@ -1642,7 +1642,7 @@ def portfolio_publication_fixture(db, items, *, loss=False):
 
 
 @pytest.mark.parametrize(
-    "case", ["complete", "loss", "missing", "timestamp", "bad_feed", "interrupt"]
+    "case", ["complete", "loss", "missing", "timestamp", "bad_feed", "interrupt", "lost_ack"]
 )
 def test_publish_complete_portfolio_uses_existing_lineage_and_vetoes(tmp_path, monkeypatch, case):
     kits = tuple(FIXTURE["prepare"](name) for name in ("publish-a", "publish-b"))
@@ -1679,19 +1679,38 @@ def test_publish_complete_portfolio_uses_existing_lineage_and_vetoes(tmp_path, m
         return observe(conn, item)
 
     monkeypatch.setattr(db, "_observe_guardian", inspect)
-    result = db.publish_complete_portfolio(evidence)
+    if case == "lost_ack":
+        from trishul.risk_authority import ledger as ledger_storage
+
+        commit = ledger_storage._commit
+
+        def lose_ack(connection):
+            commit(connection)
+            raise sqlite3.OperationalError("synthetic lost publication acknowledgement")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(ledger_storage, "_commit", lose_ack)
+            result = db.publish_complete_portfolio(evidence)
+    else:
+        result = db.publish_complete_portfolio(evidence)
     reopened = GuardianLedger(path, clock, db.trust)
     if case in {"missing", "timestamp", "interrupt"}:
         assert result.status == ("unknown" if case == "interrupt" else "denied")
         assert tuple(reopened.guardian_state(r.request.session) for r in items) == original
-        assert reopened.reserve_policy(requests[0]).status == "committed"
+        if case == "missing":
+            # Separately arriving evidence follows the existing immediate path.
+            assert reopened.observe_exposure(evidence[0][1]).status == "committed"
+            assert reopened.reserve_policy(requests[0]).reason == "guardian_exposure_unavailable"
+        else:
+            assert reopened.reserve_policy(requests[0]).status == "committed"
         return
     if case == "bad_feed":
         assert result.reason == "unverified_exposure_source"
         assert reopened.reserve_policy(requests[0]).status != "committed"
         assert reopened.reserve_policy(requests[1]).status != "committed"
         return
-    assert result.status == "committed" and len(seen) == 2
+    assert result.status == ("unknown" if case == "lost_ack" else "committed")
+    assert len(seen) == 2
     assert reopened.reserve_policy(requests[0]).reason == (
         "guardian_breach" if case == "loss" else "guardian_evidence_changed"
     )
