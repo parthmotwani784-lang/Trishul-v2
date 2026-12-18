@@ -90,3 +90,4 @@ history/
 # Local offline worker state
 notification_data/
 .night_backtester/
+.dashboard-v2/

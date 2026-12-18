@@ -1,5 +1,48 @@
 # Project status
 
+## 2026-12-18 — Dashboard V2 authorized workstream
+
+Owner authorized D2.1–D2.17 Dashboard-local implementation, isolated review
+services, synthetic fixtures, tests, milestone commits, feature-branch push
+and a draft PR. Base is accepted main `eb60f493d304a03419e8dfd3364adc8162a50f59`;
+fetched main matched that pin. Worktree `TRISHUL-dashboard-v2`, branch
+`feature/dashboard-v2-professional-terminal`, is separate from existing
+workstreams and the Prop Firm Simulator. This is not phase promotion.
+
+Acceptance requires scoped read-only pages, unknown/currency/freshness
+correctness, bounded offline projections, responsive browser verification,
+installed-wheel and frozen V11 regression, documentation and owner review.
+Sources are the accepted Dashboard and PR #25 observer, A24 direction and
+existing immutable fixture receipts/outbox. Core authority, frozen V11,
+dependency pins and historical archives are outside the edit scope.
+
+Milestones `81e7a0a`, `6baa2ab` and `2ecf56b` record the implementation audit,
+account-scoped history/execution/notification models and explicit projection
+failures. The shell milestone changes `dashboard/terminal.py`, adds
+`terminal_assets.py`, adjusts same-origin GET refresh CSP in `dashboard/web.py`,
+adds presentation tests and ignores `.dashboard-v2/` review runtime files.
+It supplies 15 grouped views, account cards, SVG history/range controls,
+drawdown gauges, sortable/paginated tables, local/UTC time, bounded refresh
+pause/recovery, Notifications, receipt-based Trade Journal and workflow.
+
+Focused Dashboard/projection/offline/presentation checks: **28 passed** on
+CPython 3.14.11. Ruff, strict mypy on 171 files and import boundaries passed
+before the final collection-bound addition. Full installed acceptance and
+final browser results remain in progress; final evidence belongs in
+`DASHBOARD_V2_TEST_REPORT.md`. No pending check is marked passed.
+
+Runtime observations include verified synthetic receipts, account Guardian
+state and recipient-safe durable local notification outcomes. Standalone
+financial history is a deterministic Dashboard fixture. Runtime financial
+histories, complete trades, feed/process telemetry, full research analytics
+and archive inventory still require upstream projections. Those gaps are
+documented, not fabricated. Production and P7.7 gates remain open.
+
+Next gate: finish exact-candidate checks, publish the dedicated draft PR and
+leave isolated synthetic services available for owner review. No merge or
+subsequent phase is authorized.
+
+
 ## Current status - accepted consolidated offline baseline
 
 The owner accepted [PR #25](https://github.com/parthmotwani784-lang/Trishul-v2/pull/25)
