@@ -1,5 +1,10 @@
 # Dashboard V2 review handoff
 
+For the current compact frontend and active viewer directories, use the
+2026-12-19 [simplification handoff](DASHBOARD_V2_FRONTEND_SIMPLIFICATION.md).
+The backend and synthetic offline scope below remain unchanged; earlier
+presentation screenshots and service IDs are historical observations.
+
 This branch upgrades the accepted synthetic offline Dashboard for independent
 owner review. It does not promote a TRISHUL phase or establish production
 readiness. The evidence matrix separates runtime observations, synthetic

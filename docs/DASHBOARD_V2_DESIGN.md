@@ -1,5 +1,10 @@
 # Dashboard V2 design and presentation boundaries
 
+The owner's 2026-12-19 frontend correction supersedes the original visual
+layout below. See [frontend simplification](DASHBOARD_V2_FRONTEND_SIMPLIFICATION.md)
+for the current compact header/sidebar, responsive tables and screenshots.
+The original design record is retained as delivery history.
+
 The terminal is a compact read-only operational viewer for authorized synthetic offline evidence. It retains the existing Python-rendered HTML, fixed JavaScript and standard-library localhost server. No frontend framework, separate server, chart library, font download or new dependency pin is required.
 
 ## Visual system

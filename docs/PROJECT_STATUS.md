@@ -1,5 +1,68 @@
 # Project status
 
+## 2026-12-19 — Dashboard V2 focused frontend simplification
+
+Owner authorized correction of existing draft PR #27 at `c10e052`, using
+accepted `eb60f49` as the visual reference. The acceptance criteria are a
+compact single header/fixed sidebar, contextual event dates, reduced visual
+and metadata clutter, responsive useful tables, hidden one-page pagination,
+all fifteen pages and preserved interactions/scoping/unknown semantics.
+This is a frontend correction, not an architecture or phase change.
+
+Changed product files: `src/trishul/dashboard/terminal.py` and
+`terminal_assets.py`. Updated the existing browser review script, frontend
+report/design/implementation/handoff notes, this status and screenshot/check
+artifacts. The backend adapters, models/service/web boundary, notification
+delivery, offline runtime/contracts, risk/Guardian/SHIVA/A24, frozen V11 and
+dependency pins have no diff from `c10e052`. There are no new product queries,
+dependencies, refresh loops, background workers, assets or trade controls.
+
+The new layout restores compact navy panels/plain links, one visible
+synthetic/offline/read-only freshness indicator, expandable row/global
+evidence and full references, desktop columns/mobile labelled rows with
+native sorting, and concise unavailable states. Financial/account/drawdown
+and execution evidence precedes secondary charts. Existing charts, range
+controls, reports, scoped account narrowing, pagination and refresh recovery
+remain available. Dates appear only on event pages and do not invisibly
+filter Overview after navigation.
+
+Final local pinned CPython 3.14.11 acceptance exited 0: **758 installed-wheel
+tests in 148.81 s**, **187 frozen V11 tests in 4.11 s**, Ruff format/lint,
+strict mypy on 171 files, import boundaries, dependency compatibility, six
+installed schema checks and reproducible builds passed. Two wheels matched
+SHA-256 `9a63b49ecaac04b402d57014ebcf60aa8e36604aef1a21ae724973e0327c5e8f`.
+An isolated installed-source comparison matched the final checkout.
+Focused Dashboard/projection/offline selection passed 36 tests. Existing
+Python tests are unchanged; browser checks were extended, not removed.
+
+All 15 pages passed four viewport sizes in fixture and actual unified modes:
+120 revised checks plus 120 before checks. No unexpected browser errors,
+external requests or document/table overflow were observed. Checks include
+mobile navigation/sorting/evidence, account narrowing, date/hidden-date
+behavior, complete hashes, charts, search/pagination, UTC, refresh failure
+and recovery, authentication and mutation denial. The selected 56 key-page
+screenshots and raw results are indexed in
+`docs/review/dashboard-v2-simplification/README.md`. The fixture Overview's
+1440-pixel capture is 1,001 pixels high versus 2,487 before. This is layout
+evidence, not a performance qualification.
+
+Updated local review URLs are loopback 8876 (fixture) and 8878 (actual unified
+launcher). Existing stores/settings, execution identities/states, delivered
+notification identities/states/attempt counts and fixture evidence time were
+preserved across the task-owned idle viewer restart. The older 8877 review
+harness is preserved. Current process/stop-marker information is in the
+frontend report and ignored service records; credentials are not published.
+
+Limitations: Chromium-only visual checks, synthetic evidence, no local
+OS-level egress denial and no new performance/isolation qualification.
+Missing upstream functionality and production gates remain open. Hosted
+exact-head checks and the correction commit are identified by PR #27 and
+the completion report. Next gate is independent owner review of this same
+draft PR. No merge, live/broker connectivity, external notifications,
+strategy promotion, production deployment, archive/simulator modification
+or other-worktree interference is authorized or performed.
+
+
 ## 2026-12-18 — Dashboard V2 delivered for independent offline review
 
 Draft [PR #27](https://github.com/parthmotwani784-lang/Trishul-v2/pull/27)

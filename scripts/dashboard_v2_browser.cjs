@@ -54,13 +54,45 @@ async function main() {
   const viewports = [[1920,1080],[1440,900],[1366,768],[390,844]];
   for (const [width,height] of viewports) {
     await page.setViewportSize({width,height});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     for(const id of pages) {
       await page.goto(url + '#' + id);
       await page.waitForTimeout(60);
       const visible = await page.locator(`[data-view='${id}']`).isVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
-      await page.screenshot({path: path.join(output, `${id}-${width}.png`), fullPage: true});
+      if(await page.locator('#header-evidence').count()) {
+        const dates = await page.locator('#event-filters').isVisible();
+        results.push({check:`contextual-dates-${id}-${width}`,passed:dates===['risk','shiva','journal','notifications','audit'].includes(id)});
+        results.push({check:`compact-shell-${id}-${width}`,passed:await page.locator('header:visible').count()===1 && await page.locator('.environment:visible').count()===1 && await page.locator('.intro,.notice,.badge,.eyebrow').count()===0});
+        results.push({check:`compact-tables-${id}-${width}`,passed:await page.locator(`[data-view='${id}'] [data-table] .table-wrap`).evaluateAll(nodes=>nodes.every(n=>n.scrollWidth<=n.clientWidth+2))});
+      }
+      await page.screenshot({path: path.join(output, `${id}-${width}.png`), fullPage: true, animations:'disabled'});
       results.push({page:id,width,height,visible,overflow});
+    }
+  }
+  if(await page.locator('#header-evidence').count()) {
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(url+'#accounts');
+    results.push({check:'mobile-sidebar-closed-by-default',passed:!(await page.locator('.sidebar').isVisible())});
+    await page.locator('#collapse-nav').click();
+    results.push({check:'mobile-sidebar-all-pages-accessible',passed:await page.locator('.sidebar').isVisible() && await page.locator('.sidebar [data-target]').count()===15});
+    await page.locator('#close-nav').click();
+    results.push({check:'mobile-sidebar-can-close',passed:!(await page.locator('.sidebar').isVisible())});
+    const mobileTable=page.locator("[data-view='accounts'] [data-table]").first();
+    if(await mobileTable.locator('[data-row]').count()>1) {
+      const mobileHeaders=await mobileTable.locator('th').allTextContents();
+      const balance=mobileHeaders.findIndex(text=>text.trim()==='Balance');
+      await mobileTable.locator('[data-mobile-sort]').selectOption(balance+':desc');
+      const descending=await mobileTable.locator('[data-row]:visible').evaluateAll((rows,column)=>rows.map(row=>Number(row.cells[column].dataset.sort)),balance);
+      results.push({check:'mobile-financial-sort-descending',passed:descending.every((number,index)=>Number.isFinite(number)&&(index===0||number<=descending[index-1]))});
+      await mobileTable.locator('[data-mobile-sort]').selectOption(balance+':asc');
+      results.push({check:'mobile-sort-direction-accessible',passed:await mobileTable.locator('th').nth(balance).getAttribute('aria-sort')==='ascending'});
+    }
+    const accountDetails=page.locator("[data-view='accounts'] .account-detail").first();
+    if(await accountDetails.count()) {
+      await accountDetails.locator(':scope > summary').click();
+      results.push({check:'mobile-account-evidence-expands',passed:await accountDetails.getAttribute('open')!==null});
+      results.push({check:'mobile-expanded-evidence-no-overflow',passed:await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)});
     }
   }
   await page.goto(url + '#accounts');
@@ -84,6 +116,7 @@ async function main() {
     }
     const wrap = page.locator("[data-view='accounts'] [data-table]").first();
     if(await wrap.locator('tbody tr[data-row]').count()) {
+      if(await page.locator('#header-evidence').count()) results.push({check:'single-page-pagination-hidden',passed:!(await wrap.locator('.pagination').isVisible())});
       const head = wrap.locator('th button').first();
       await head.click();
       results.push({check:'sortable-column',passed:await wrap.locator('th').first().getAttribute('aria-sort')==='ascending'});
@@ -105,15 +138,27 @@ async function main() {
       await wrap.locator('[data-prev]').click();
       results.push({check:'pagination-previous-page',passed:(await wrap.locator('[data-page]').innerText()).includes('Page 1 / 3')});
       await filter.fill('');
+      if(await page.locator('#header-evidence').count()) {
+        await filter.fill('no-match-unique-review');
+        results.push({check:'filtered-single-page-pagination-hidden',passed:!(await wrap.locator('.pagination').isVisible())});
+        await filter.fill('');
+      }
     }
     await page.goto(url + '#notifications');
     await page.locator('#date-from').fill('2099-01-01');
     await page.locator('#date-from').dispatchEvent('change');
     results.push({check:'date-range-hides-outside-events',passed:await page.locator("[data-view='notifications'] [data-dated] tbody tr[data-row]:visible").count()===0});
+    if(await page.locator('#header-evidence').count()) {
+      await page.goto(url+'#overview');
+      results.push({check:'hidden-dates-do-not-filter-overview',passed:!(await page.locator('#event-filters').isVisible()) && await page.locator("[data-view='overview'] [data-dated] [data-row]:visible").count()>0});
+      await page.goto(url+'#notifications');
+    }
     await page.locator('#date-from').fill('');
     await page.locator('#date-from').dispatchEvent('change');
+    if(await page.locator('#header-evidence').count()) await page.locator('#header-evidence').evaluate(node=>{node.open=true;});
     await page.locator('#timezone').selectOption('utc');
     results.push({check:'utc-time-option',passed:(await page.locator('#clock').innerText()).includes('UTC')});
+    if(await page.locator('#header-evidence').count()) await page.locator('#header-evidence').evaluate(node=>{node.open=false;});
     await page.locator('#pause-refresh').click();
     results.push({check:'resume-auto-refresh',passed:await page.locator('#pause-refresh').getAttribute('aria-pressed')==='false'});
     await page.locator('#pause-refresh').click();
@@ -126,6 +171,16 @@ async function main() {
     if(await details.count()) {
       await details.locator(':scope > summary').click();
       results.push({check:'expand-evidence-details',passed:await details.getAttribute('open')!==null});
+    }
+    if(url.startsWith('http://127.0.0.1:') && await page.locator('#header-evidence').count()) {
+      const response=await context.request.get(url+'api/v1/snapshot');
+      const snapshot=await response.json();await response.dispose();
+      const full=snapshot.research_jobs.find(job=>job.morning_report_digest)?.morning_report_digest;
+      if(full) {
+        const reference=page.locator("[data-view='night'] .mono").filter({hasText:full}).first();
+        await reference.evaluate(node=>{for(let parent=node.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;});
+        results.push({check:'complete-report-hash-accessible',passed:await reference.isVisible() && (await reference.innerText())===full});
+      }
     }
     await page.locator('#manual-refresh').click();
     await page.waitForFunction(()=>!document.querySelector('#manual-refresh')?.disabled);

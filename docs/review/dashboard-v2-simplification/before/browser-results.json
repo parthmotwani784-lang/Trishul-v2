@@ -1,0 +1,552 @@
+{
+  "url": "http://127.0.0.1:8876/",
+  "pages": [
+    "overview",
+    "workflow",
+    "notifications",
+    "accounts",
+    "risk",
+    "shiva",
+    "journal",
+    "brahma",
+    "vishnu",
+    "night",
+    "simulator",
+    "rules",
+    "data",
+    "system",
+    "audit"
+  ],
+  "results": [
+    {
+      "page": "overview",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "workflow",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "notifications",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "accounts",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "risk",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "shiva",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "journal",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "brahma",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "vishnu",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "night",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "simulator",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "rules",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "data",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "system",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "audit",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "overview",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "workflow",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "notifications",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "accounts",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "risk",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "shiva",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "journal",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "brahma",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "vishnu",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "night",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "simulator",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "rules",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "data",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "system",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "audit",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "overview",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "workflow",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "notifications",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "accounts",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "risk",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "shiva",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "journal",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "brahma",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "vishnu",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "night",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "simulator",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "rules",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "data",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "system",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "audit",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "overview",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "workflow",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "notifications",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "accounts",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "risk",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "shiva",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "journal",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "brahma",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "vishnu",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "night",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "simulator",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "rules",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "data",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "system",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "audit",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "check": "search-hides-unmatched-rows",
+      "passed": true
+    },
+    {
+      "check": "keyboard-focus",
+      "passed": true
+    },
+    {
+      "check": "account-selector-cards-isolated",
+      "passed": true
+    },
+    {
+      "check": "account-selector-hides-global-aggregates",
+      "passed": true
+    },
+    {
+      "check": "sortable-column",
+      "passed": true
+    },
+    {
+      "check": "financial-sort-uses-numeric-values",
+      "passed": true
+    },
+    {
+      "check": "financial-sort-preserves-unknown-values",
+      "passed": true
+    },
+    {
+      "check": "pagination-page-size",
+      "passed": true
+    },
+    {
+      "check": "pagination-next-page",
+      "passed": true
+    },
+    {
+      "check": "pagination-previous-page",
+      "passed": true
+    },
+    {
+      "check": "date-range-hides-outside-events",
+      "passed": true
+    },
+    {
+      "check": "utc-time-option",
+      "passed": true
+    },
+    {
+      "check": "resume-auto-refresh",
+      "passed": true
+    },
+    {
+      "check": "pause-auto-refresh",
+      "passed": true
+    },
+    {
+      "check": "collapse-navigation",
+      "passed": true
+    },
+    {
+      "check": "expand-evidence-details",
+      "passed": true
+    },
+    {
+      "check": "manual-refresh-preserves-page",
+      "passed": true
+    },
+    {
+      "check": "chart-time-range-redraw",
+      "passed": true
+    },
+    {
+      "check": "refresh-failure-retains-snapshot-and-status",
+      "passed": true
+    },
+    {
+      "check": "refresh-recovers-after-source-failure",
+      "passed": true
+    },
+    {
+      "check": "unauthenticated-denied",
+      "passed": true
+    },
+    {
+      "check": "read-only-POST",
+      "passed": true
+    },
+    {
+      "check": "read-only-PUT",
+      "passed": true
+    },
+    {
+      "check": "read-only-PATCH",
+      "passed": true
+    },
+    {
+      "check": "read-only-DELETE",
+      "passed": true
+    },
+    {
+      "check": "query-scope-expansion-denied",
+      "passed": true
+    },
+    {
+      "check": "no-store-and-csp",
+      "passed": true
+    }
+  ],
+  "errors": [],
+  "external": []
+}

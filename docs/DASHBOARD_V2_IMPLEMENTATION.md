@@ -1,5 +1,10 @@
 # Dashboard V2 implementation
 
+The current presentation follows the owner's 2026-12-19
+[frontend simplification](DASHBOARD_V2_FRONTEND_SIMPLIFICATION.md). Its backend
+integration and read contracts are unchanged. Original grouped-navigation
+descriptions below record the first D2 delivery, not the revised layout.
+
 The implementation upgrades the accepted synthetic offline Dashboard in its independent `feature/dashboard-v2-professional-terminal` worktree from `eb60f493d304a03419e8dfd3364adc8162a50f59`. It adds a grouped 15-page terminal, bounded charts and scoped execution/notification observations while preserving the existing cold-path read-only architecture. Final commit, draft PR, launched process information and exact startup/shutdown commands are recorded in the handoff. Actual executed checks and measurements belong in [the test report](DASHBOARD_V2_TEST_REPORT.md).
 
 ## Structure and contracts

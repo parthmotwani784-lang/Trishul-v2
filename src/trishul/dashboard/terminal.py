@@ -59,11 +59,13 @@ def stamp(at: datetime | None) -> str:
 def digest(reference: str | None) -> str:
     if reference is None:
         return "Unknown"
+    if len(reference) <= 18:
+        return value(reference)
     return f"<details class='evidence'><summary class='mono'>{value(reference[:12])}…</summary><p class='mono'>{value(reference)}</p></details>"
 
 
 def empty(title: str, reason: str) -> str:
-    return f"<div class='empty-state'><span class='empty-icon' aria-hidden='true'>◇</span><div><strong>{value(title)}</strong>{value(reason)}</div></div>"
+    return f"<div class='empty-state'><span>{value(title)}</span><details class='evidence'><summary>Evidence</summary><p>{value(reason)}</p></details></div>"
 
 
 def panel(title: str, content: str, detail: str = "") -> str:
@@ -72,7 +74,7 @@ def panel(title: str, content: str, detail: str = "") -> str:
 
 def metric(label: str, amount: object, detail: str) -> str:
     tone = " negative" if isinstance(amount, str) and amount.startswith("-") else ""
-    return f"<div class='card'><div class='label'>{value(label)}</div><div class='metric{tone}'>{value(amount)}</div><div class='sub'>{value(detail)}</div></div>"
+    return f"<div class='card'><div class='label' title='{value(detail)}'>{value(label)}</div><div class='metric{tone}'>{value(amount)}</div></div>"
 
 
 def table(
@@ -82,43 +84,92 @@ def table(
     account_column: int | None = None,
     time_column: int | None = None,
 ) -> str:
+    technical = {
+        "Event",
+        "Source",
+        "Provenance",
+        "As of",
+        "Diagnostic",
+        "Correlation",
+        "Exposure unit",
+        "Currency",
+        "Free margin",
+        "Exposure",
+        "Risk",
+        "Strategy",
+        "Direction",
+        "Protective",
+        "Module",
+        "Attempts",
+        "Next retry",
+        "Detail",
+        "Report digest",
+        "Evidence digest",
+    }
+    # Risk tables keep their financial exposure and risk state as primary values.
+    if "Account alias" in headers and "Balance" not in headers:
+        technical -= {"Exposure", "Exposure unit", "Risk"}
+    if "Health" in headers:
+        technical.discard("Module")
+    if "Research" in headers:
+        technical.discard("Strategy")
+    primary = [i for i, h in enumerate(headers) if h not in technical]
+    metadata = [i for i, h in enumerate(headers) if h in technical]
     head = "".join(
-        f"<th scope='col' aria-sort='none'><button type='button' title='Sort by {value(h)}'>{value(h)} ↕</button></th>"
-        for h in headers
-    )
+        f"<th scope='col' aria-sort='none'><button type='button' title='Sort by {value(headers[i])}'>{value(headers[i])}</button></th>"
+        for i in primary
+    ) + ("<th scope='col'>Evidence</th>" if metadata else "")
+
+    def cell(h: str, c: object) -> str:
+        if isinstance(c, datetime):
+            return stamp(c)
+        if h in {
+            "Health",
+            "Guardian",
+            "Freshness",
+            "Watcher",
+            "Source health",
+            "Status",
+            "State",
+        } and (isinstance(c, str) or c is None):
+            return status(c)
+        if ("digest" in h.lower() or h in {"Job", "Event", "Correlation", "Strategy"}) and (
+            isinstance(c, str) or c is None
+        ):
+            return digest(c)
+        return value(c)
+
     body = []
     for row in rows:
         alias = (row[account_column] or "global") if account_column is not None else "global"
         at = row[time_column] if time_column is not None else None
         when = f" data-at='{value(at.isoformat())}'" if isinstance(at, datetime) else ""
         cells = []
-        for h, c in zip(headers, row, strict=True):
-            if isinstance(c, datetime):
-                text = stamp(c)
-            elif h in {
-                "Health",
-                "Guardian",
-                "Freshness",
-                "Watcher",
-                "Source health",
-                "Status",
-                "State",
-            } and (isinstance(c, str) or c is None):
-                text = status(c)
-            elif "digest" in h.lower() and (isinstance(c, str) or c is None):
-                text = digest(c)
-            else:
-                text = value(c)
+        for i in primary:
+            h, c = headers[i], row[i]
+            text = cell(h, c)
             sort = c.isoformat() if isinstance(c, datetime) else c
             if h in {"Balance", "Equity", "Net P&L", "Free margin", "Exposure"} and isinstance(
                 c, str
             ):
                 sort = c.split()[0].replace(",", "")
-            cells.append(f"<td data-sort='{value(sort)}'>{text}</td>")
+            cells.append(f"<td data-label='{value(h)}' data-sort='{value(sort)}'>{text}</td>")
+        if metadata:
+            details = "".join(
+                f"<dt>{value(headers[i])}</dt><dd>{cell(headers[i], row[i])}</dd>" for i in metadata
+            )
+            cells.append(
+                f"<td class='evidence-cell' data-label='Evidence'><details class='evidence'><summary>Details</summary><dl>{details}</dl></details></td>"
+            )
         body.append(f"<tr data-row data-account='{value(alias)}'{when}>" + "".join(cells) + "</tr>")
-    no_match = f"<tr data-no-match><td colspan='{len(headers)}'>No matching authorized evidence in this snapshot.</td></tr>"
+    no_match = f"<tr data-no-match><td colspan='{len(primary) + bool(metadata)}'>No matching authorized evidence in this snapshot.</td></tr>"
     dated = " data-dated" if time_column is not None else ""
-    return f"<div data-table{dated}><div class='table-wrap'><table><thead><tr>{head}</tr></thead><tbody>{''.join(body)}{no_match}</tbody></table></div><div class='pagination'><span data-page>{len(rows)} rows</span><button data-prev type='button' aria-label='Previous page'>←</button><button data-next type='button' aria-label='Next page'>→</button></div></div>"
+    sort_options = "".join(
+        f"<option value='{position}:{direction}'>{value(headers[index])} ({label})</option>"
+        for position, index in enumerate(primary)
+        for direction, label in (("asc", "ascending"), ("desc", "descending"))
+    )
+    return f"<div data-table{dated}><label class='mobile-sort'{' hidden' if len(rows) < 2 else ''}>Sort <select data-mobile-sort aria-label='Sort rows'><option value=''>Choose column</option>{sort_options}</select></label><div class='table-wrap'><table><thead><tr>{head}</tr></thead><tbody>{''.join(body)}{no_match}</tbody></table></div><div class='pagination'{' hidden' if len(rows) <= 10 else ''}><span data-page>{len(rows)} rows</span><button data-prev type='button' aria-label='Previous page'>Previous</button><button data-next type='button' aria-label='Next page'>Next</button></div></div>"
 
 
 def account_total(snapshot: DashboardSnapshot, field: str) -> Decimal | None:
@@ -163,12 +214,12 @@ def history(snapshot: DashboardSnapshot, field: str, title: str) -> str:
             )
         )
         charts.append(
-            f"<div data-series='{value(account.key)}' data-points='{plot_points}'><div class='sub'>{value(account.key)} · {value(next(iter(currencies)))} · {value(points[0].provenance)}</div><svg class='chart' viewBox='0 0 720 210' role='img' aria-label='{value(title)} for {value(account.key)}'><path class='axis' fill='none' d='M65 25V175H690 M65 105H690 M65 40H690'/><text data-high x='3' y='43'>{value(format(high, ',.2f'))}</text><text data-low x='3' y='172'>{value(format(low, ',.2f'))}</text><polyline points='{coords}' fill='none' stroke='#63d9dc' stroke-width='2.5'/><text data-start x='65' y='199'>{value(points[0].at.strftime('%d %b %H:%M'))}</text><text data-end x='540' y='199'>{value(points[-1].at.strftime('%d %b %H:%M'))} UTC</text></svg><div data-chart-note class='sub'></div><details class='evidence'><summary>{len(points)} source observations · exact values</summary><div class='table-wrap'><table><thead><tr><th>UTC observation</th><th>{value(title)}</th></tr></thead><tbody>{detail_rows}</tbody></table></div></details></div>"
+            f"<div data-series='{value(account.key)}' data-points='{plot_points}'><div class='series-label'>{value(account.key)} · {value(next(iter(currencies)))}</div><svg class='chart' viewBox='0 0 720 210' role='img' aria-label='{value(title)} for {value(account.key)}'><path class='axis' fill='none' d='M65 25V175H690 M65 105H690 M65 40H690'/><text data-high x='3' y='43'>{value(format(high, ',.2f'))}</text><text data-low x='3' y='172'>{value(format(low, ',.2f'))}</text><polyline points='{coords}' fill='none' stroke='#55d7db' stroke-width='2'/><text data-start x='65' y='199'>{value(points[0].at.strftime('%d %b %H:%M'))}</text><text data-end x='540' y='199'>{value(points[-1].at.strftime('%d %b %H:%M'))} UTC</text></svg><div data-chart-note class='sub'></div><details class='evidence'><summary>{len(points)} source observations · exact values</summary><p>{value(points[0].provenance)}</p><div class='table-wrap'><table><thead><tr><th>UTC observation</th><th>{value(title)}</th></tr></thead><tbody>{detail_rows}</tbody></table></div></details></div>"
         )
     return (
-        "<div class='panel-body'><label class='sub'>Chart range <select data-chart-range aria-label='Chart time range'><option value='all'>Full snapshot</option><option value='6'>Last 6 hours</option><option value='12'>Last 12 hours</option><option value='24'>Last 24 hours</option></select></label>"
+        "<div class='panel-body'><label class='chart-range'>Range <select data-chart-range aria-label='Chart time range'><option value='all'>Full snapshot</option><option value='6'>Last 6 hours</option><option value='12'>Last 12 hours</option><option value='24'>Last 24 hours</option></select></label>"
         + "".join(charts)
-        + "<div class='chart-caption'>Individual account observations; no currency conversion or inferred trading permissions. Range ends at latest source observation; exact source values remain available below each chart.</div></div>"
+        + "<details class='evidence chart-caption'><summary>Chart evidence</summary><p>Individual account observations; no currency conversion or inferred trading permissions. Range ends at latest source observation. Axis labels are approximate; source values above retain their full precision.</p></details></div>"
         if charts
         else empty(
             "Historical series unavailable",
@@ -214,17 +265,35 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
         ),
         account_column=0,
     )
+    risk_accounts = table(
+        (
+            "Account alias",
+            "Guardian",
+            "Risk",
+            "Exposure",
+            "Exposure unit",
+            "Freshness",
+            "As of",
+            "Source",
+        ),
+        tuple(
+            (
+                a.key,
+                a.guardian_mode,
+                a.risk_state,
+                financial(a.exposure_risk),
+                a.exposure_currency,
+                a.freshness,
+                a.as_of,
+                a.provenance,
+            )
+            for a in snapshot.accounts
+        ),
+        account_column=0,
+    )
     module_table = table(
         ("Module", "Health", "Detail", "As of", "Source"),
         tuple((m.name, m.health, m.detail, m.as_of, m.provenance) for m in snapshot.modules),
-    )
-    modules = (
-        "<div class='panel-body module-grid'>"
-        + "".join(
-            f"<div class='module-tile'><strong>{value(m.name)}</strong>{status(m.health)}<p>{value(m.detail)}</p><p>{stamp(m.as_of)} · {value(m.provenance)}</p></div>"
-            for m in snapshot.modules
-        )
-        + "</div>"
     )
     audits = table(
         ("Event", "Time", "Category", "Outcome", "Account alias", "Correlation", "Source"),
@@ -306,7 +375,7 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             width = max(Decimal(0), min(Decimal(100), ratio)) if ratio is not None else 0
             fill = f"<span style='width:{width}%'></span>" if ratio is not None else ""
             gauge_rows.append(
-                f"<div class='gauge' data-account-card='{value(a.key)}'><div class='label'>{value(a.key)} · {value(d.rule_key)}</div><div class='metric'>{value(financial(d.loss, a.currency))} / {value(financial(d.allowance, a.currency))}</div><div class='bar{' breach' if d.breached else ''}'>{fill}</div><div class='sub'>Limit used: {value(format(ratio, '.2f') if ratio is not None else None)}% · Breached: {value(d.breached)}<br>Remaining: {value(financial(d.allowance - d.loss, a.currency))} · {value(a.provenance)}</div></div>"
+                f"<div class='gauge' data-account-card='{value(a.key)}'><div class='label'>{value(a.key)} · {value(d.rule_key)}</div><div class='metric'>{value(financial(d.loss, a.currency))} / {value(financial(d.allowance, a.currency))}</div><div class='bar{' breach' if d.breached else ''}'>{fill}</div><div class='gauge-footer'><span class='sub'>Remaining {value(financial(d.allowance - d.loss, a.currency))}</span><details class='evidence'><summary>Evidence</summary><p>Limit used: {value(format(ratio, '.2f') if ratio is not None else None)}% · Breached: {value(d.breached)} · {value(a.provenance)}</p></details></div></div>"
             )
     gauges = (
         "<div class='panel-body grid gauges'>" + "".join(gauge_rows) + "</div>"
@@ -326,13 +395,14 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
                 ("Equity − balance", financial(a.floating_delta, a.currency)),
                 ("Free margin", financial(a.available_margin, a.currency)),
                 ("Exposure", financial(a.exposure_risk, a.exposure_currency)),
+                ("Exposure unit", a.exposure_currency),
                 ("Open positions", a.position_count),
                 ("Reserved entries", a.reservation_count),
                 ("Risk state", a.risk_state),
             )
         )
         cards.append(
-            f"<article class='card account-card' data-account-card='{value(a.key)}'><div class='toolbar'><h3>{value(a.key)}</h3>{status(a.guardian_mode)}</div><div class='numbers'><div><span class='label'>Balance</span><div class='metric'>{value(financial(a.balance, a.currency))}</div></div><div><span class='label'>Equity</span><div class='metric'>{value(financial(a.equity, a.currency))}</div></div></div><div class='sub'>{status(a.freshness)} · {stamp(a.as_of)}</div><details class='evidence'><summary>Account details & provenance</summary><dl>{details}</dl><p>{value(a.provenance)}</p><p>Firm stage, strategy assignment, trading-day progress and profit target require authoritative account mapping evidence.</p></details></article>"
+            f"<details class='evidence account-detail' data-account-card='{value(a.key)}'><summary>{value(a.key)} · Guardian {status(a.guardian_mode)}</summary><dl><dt>Balance</dt><dd>{value(financial(a.balance, a.currency))}</dd><dt>Equity</dt><dd>{value(financial(a.equity, a.currency))}</dd>{details}<dt>Freshness</dt><dd>{status(a.freshness)}</dd><dt>As of</dt><dd>{stamp(a.as_of)}</dd><dt>Provenance</dt><dd>{value(a.provenance)}</dd></dl><p>Firm stage, strategy assignment, trading-day progress and profit target require authoritative account mapping evidence.</p></details>"
         )
     currency = snapshot.accounts[0].currency if snapshot.accounts else None
     kpis = (
@@ -389,7 +459,7 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
     )
     risk = (
         panel("Account risk gauges", gauges)
-        + panel("Guardian & risk states", accounts, filters)
+        + panel("Guardian & risk states", risk_accounts, filters)
         + panel("Drawdown history", history(snapshot, "drawdown", "Drawdown"))
         + panel(
             "Risk-event timeline",
@@ -462,7 +532,7 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             else ""
         )
         reports.append(
-            f"<div class='report'><strong>{value(j.key)} · {status(j.status)}</strong><div class='sub'>{value(j.completed)} / {value(j.total)} evaluated · {value(j.provenance)}</div>{progress}<details class='evidence'><summary>Morning report reference & diagnostics</summary>{digest(j.morning_report_digest)}<p>{value(j.diagnostic)}</p><p>Ranked candidates, report body, ETA, worker resource usage and robustness metrics require a bounded reviewed report projection.</p></details></div>"
+            f"<div class='report'><div class='report-heading'>{digest(j.key)}{status(j.status)}</div><div class='sub'>{value(j.completed)} / {value(j.total)} evaluated</div>{progress}<details class='evidence'><summary>Report evidence</summary>{digest(j.morning_report_digest)}<p>{value(j.diagnostic)}</p><p>{value(j.provenance)}</p><p>Ranked candidates, report body, ETA, worker resource usage and robustness metrics require a bounded reviewed report projection.</p></details></div>"
         )
     rules = table(
         ("Firm", "Revision", "Daily", "Overall", "Reset", "Watcher", "Source health", "Provenance"),
@@ -518,14 +588,14 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             title,
             "<div class='panel-body'><div class='flow-grid'>"
             + "".join(
-                f"<a class='flow-node' href='#{target}'><strong>{value(name)} ↗</strong><span>{value(detail)}</span></a>"
+                f"<a class='flow-node' href='#{target}'><strong>{value(name)}</strong><span>{value(detail)}</span></a>"
                 for name, target, detail in nodes
             )
-            + f"</div><div class='flow-line'>{value(path)}</div></div>",
+            + f"</div><details class='evidence flow-line'><summary>Evidence</summary><p>{value(path)}</p></details></div>",
         )
         for title, nodes, path in (
             (
-                "Research flow · no execution authority",
+                "Research",
                 (
                     ("Data Factory", "data", "Versioned data and provenance"),
                     (
@@ -542,7 +612,7 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
                 "Data → causal features → candidate evaluation → validation → independent review. Execution promotion remains a separate owner gate.",
             ),
             (
-                "Execution & protection · accepted synthetic path",
+                "Execution & protection",
                 (
                     (
                         "BRAHMA / A24",
@@ -563,7 +633,7 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
                 "Guardian retains the separate reviewed protective path. Reconciliation updates account strategy state; the original strategy version retains position and exit ownership.",
             ),
             (
-                "Monitoring & event flow",
+                "Monitoring",
                 (
                     (
                         "Notification System",
@@ -581,14 +651,12 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             ),
         )
     )
-    brahma = panel(
-        "BRAHMA responsibilities",
-        "<div class='panel-body'><div class='notice'>A24: market-data coordination, sequencing, normalization, freshness and account-rule information. BRAHMA has no independent prediction or execution authority.</div>"
-        + module_table
-        + "</div>",
-    ) + empty(
-        "Feed telemetry unavailable",
-        "Instrument coverage, spread, feed heartbeat, session metadata and account-rule mappings require bounded source-specific projections. Accepted module implementation does not prove a connected feed.",
+    brahma = (
+        empty(
+            "Feed telemetry unavailable",
+            "Instrument coverage, spread, feed heartbeat, session metadata and account-rule mappings require bounded source-specific projections. Accepted module implementation does not prove a connected feed.",
+        )
+        + "<details class='evidence panel-body'><summary>BRAHMA evidence</summary><p>A24: market-data coordination, sequencing, normalization, freshness and account-rule information. BRAHMA has no independent prediction or execution authority. Process evidence is available on System Health.</p></details>"
     )
     journal = panel("Trade Journal · execution evidence", execution_rows, filters) + empty(
         "Closed-trade analytics unavailable",
@@ -596,20 +664,18 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
     )
     overview = (
         kpis
-        + "<div class='grid split'>"
-        + panel("Equity history", history(snapshot, "equity", "Equity"))
-        + panel("Module evidence", modules)
-        + "</div>"
-        + panel(
-            "Multi-account monitoring",
-            "<div class='panel-body grid equal'>" + "".join(cards) + "</div>",
-        )
-        + "<div class='grid equal'>"
-        + panel("Risk allowance", gauges)
-        + panel("Research operations", "<div class='panel-body'>" + "".join(reports) + "</div>")
-        + "</div>"
-        + panel("Recent notifications", notifications)
+        + panel("Accounts", accounts)
+        + "<div class='grid split'><div>"
+        + panel("Drawdown & remaining allowance", gauges)
         + panel("Recent executions", execution_rows)
+        + panel("Recent notifications", notifications)
+        + "</div><div>"
+        + panel("System status", module_table)
+        + panel("Research jobs", jobs)
+        + "</div></div>"
+        + "<details class='panel history-details'><summary>Equity history</summary>"
+        + history(snapshot, "equity", "Equity")
+        + "</details>"
     )
     views = (
         (
@@ -650,12 +716,12 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             "Trading Operations",
             "Multi-account monitoring",
             "Compare authorized account snapshots and open account details.",
-            "<div class='grid equal'>"
-            + "".join(cards)
-            + "</div>"
-            + panel("Account comparison", accounts, filters)
+            panel("Account comparison", accounts, filters)
+            + panel("Account details", "".join(cards))
+            + "<div class='grid equal'>"
             + panel("Account equity history", history(snapshot, "equity", "Equity"))
-            + panel("Balance history", history(snapshot, "balance", "Balance")),
+            + panel("Balance history", history(snapshot, "balance", "Balance"))
+            + "</div>",
         ),
         (
             "risk",
@@ -673,10 +739,10 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             "Trading Operations",
             "SHIVA execution",
             "Read-only execution receipts, uncertainty and reconciliation evidence.",
-            "<div data-aggregate>"
-            + panel("Execution source summary · all authorized accounts", execution_status)
-            + "</div>"
-            + panel("Execution timeline", execution_rows, filters)
+            panel("Execution outcomes", execution_rows, filters)
+            + "<details class='panel history-details' data-aggregate><summary>Execution source evidence · all authorized accounts</summary>"
+            + execution_status
+            + "</details>"
             + empty(
                 "Execution analytics require measured evidence",
                 "Order inventory, pending effects, latency percentiles, slippage and reconciliation detail remain unavailable without complete scoped projections. Fixture measurements never qualify production performance.",
@@ -720,13 +786,10 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             "Intelligence & Research",
             "Night Backtester",
             "Bounded job observations and morning research report references.",
-            panel(
-                "Research progress & reports",
-                "<div class='panel-body'>"
-                + ("".join(reports) or "No research evidence supplied.")
-                + "</div>",
-            )
-            + panel("Job inventory", jobs, filters)
+            panel("Research jobs", jobs, filters)
+            + "<details class='panel history-details'><summary>Progress & report evidence</summary><div class='panel-body'>"
+            + ("".join(reports) or "No research evidence supplied.")
+            + "</div></details>"
             + empty(
                 "Worker connectivity is separate",
                 "Fixture running/completed job states are synthetic examples. Worker connectivity follows module evidence; resource utilization and ETA are unknown unless projected.",
@@ -764,8 +827,10 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             "Infrastructure",
             "Historical data coverage",
             "Verified inventory evidence only; no archive scanning during refresh.",
-            panel("Coverage overview", completeness)
-            + panel("Coverage inventory", coverage, filters)
+            panel("Coverage inventory", coverage, filters)
+            + "<details class='panel history-details'><summary>Coverage evidence</summary>"
+            + completeness
+            + "</details>"
             + empty(
                 "Period-level inventory unavailable",
                 "Monthly heatmaps, missing periods, duplicate counts and storage charts require verified period manifests. Intended forex/XAUUSD acquisition targets do not establish coverage.",
@@ -799,24 +864,30 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             ),
         ),
     )
-    groups = []
-    for group in (
-        "Command Centre",
-        "Trading Operations",
-        "Intelligence & Research",
-        "Infrastructure",
-    ):
-        links = "".join(
-            f"<a href='#{key}' data-target='{key}' data-title='{value(label)}' title='{value(label)}'><span class='icon' aria-hidden='true'>{icon}</span><span class='nav-text'>{value(label)}</span></a>"
-            for key, label, icon, g, _, _, _ in views
-            if g == group
-        )
-        groups.append(
-            f"<details class='nav-group' open><summary>{value(group)}</summary>{links}</details>"
-        )
+    nav_order = (
+        "overview",
+        "accounts",
+        "risk",
+        "shiva",
+        "journal",
+        "brahma",
+        "vishnu",
+        "night",
+        "rules",
+        "data",
+        "system",
+        "notifications",
+        "audit",
+        "workflow",
+        "simulator",
+    )
+    nav = "".join(
+        f"<a href='#{key}' data-target='{key}' data-title='{value(label)}' title='{value(label)}'><span class='nav-text'>{value(label)}{(' ' + str(len(snapshot.notifications))) if key == 'notifications' and snapshot.notifications else (' Unknown' if key == 'notifications' else '')}</span></a>"
+        for key, label, _, _, _, _, _ in sorted(views, key=lambda view: nav_order.index(view[0]))
+    )
     sections = "".join(
-        f"<section data-view='{key}' aria-label='{value(label)}'{' hidden' if key != 'overview' else ''}><div class='intro'><div><span class='eyebrow'>TRISHUL / {value(group)}</span><h2>{value(title)}</h2><p>{value(description)}</p></div><span class='badge neutral'>Read only · {value(snapshot.read_freshness)}</span></div>{content}</section>"
-        for key, label, _, group, title, description, content in views
+        f"<section data-view='{key}' aria-label='{value(title)}'{' hidden' if key != 'overview' else ''}>{content}</section>"
+        for key, _, _, _, title, _, content in views
     )
     options = "".join(
         f"<option value='{value(a.key)}'>{value(a.key)}</option>" for a in snapshot.accounts
@@ -826,30 +897,41 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
         if snapshot.source_mode == "synthetic_runtime"
         else "Synthetic fixture data"
     )
-    return (
-        "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>TRISHUL V2 · Control Terminal</title><style>"
-        + CSS
-        + "</style></head><body><a class='skip' href='#main'>Skip to monitoring content</a><div class='shell'><aside class='sidebar'><div class='brand'><strong>TRISHUL<span style='color:#63d9dc'>.</span></strong><small>Professional terminal / V2</small></div><nav class='nav' aria-label='Modules'>"
-        + "".join(groups)
-        + "</nav><div class='sidebar-foot'>LOCAL / SYNTHETIC<br>Read-only monitoring<br>Evidence before inference</div></aside><div class='workspace'><header class='topbar'><div class='toolbar'><button id='collapse-nav' type='button' aria-label='Toggle navigation' aria-expanded='true'>☰</button><h1 id='view-title'>Overview</h1><span class='badge'>Offline</span><span class='badge neutral'>Read only</span></div><div class='top-actions'><label for='account-select'>Account</label><select id='account-select'><option value='*'>All authorized accounts</option>"
-        + options
-        + "</select><a href='#notifications' class='badge' aria-label='Open notifications'>Notifications "
-        + (str(len(snapshot.notifications)) if snapshot.notifications else "Unknown")
-        + "</a></div></header><div class='subbar'><span id='connection-state' role='status'>"
+    mode = (
+        "Synthetic runtime" if snapshot.source_mode == "synthetic_runtime" else "Synthetic fixtures"
+    )
+    header_evidence = (
+        "<details class='header-options' id='header-evidence'><summary>Evidence</summary><div class='options-body'>"
+        "<dl><dt>Source</dt><dd>"
         + value(source)
-        + " · "
-        + value(snapshot.read_freshness)
-        + "</span><span>Snapshot "
+        + "</dd><dt>Snapshot</dt><dd>"
         + stamp(snapshot.generated_at)
-        + " · age <span id='snapshot-age' data-at='"
+        + " · <span id='snapshot-age' data-at='"
         + value(snapshot.generated_at.isoformat())
-        + "'>Unknown</span></span><span>Evidence as of "
+        + "'>Unknown</span> old</dd><dt>Source evidence as of</dt><dd>"
         + stamp(snapshot.evidence_as_of)
-        + "</span><span id='clock'></span></div><main id='main'><div class='toolbar' style='margin-bottom:16px'><label for='refresh'>Refresh</label><select id='refresh'><option value='off'>Off</option><option value='15'>15 sec</option><option value='30'>30 sec</option><option value='60'>60 sec</option></select><button id='pause-refresh' type='button'>Pause</button><button id='manual-refresh' type='button'>Refresh now</button><label for='timezone'>Time</label><select id='timezone'><option value='local'>Local</option><option value='utc'>UTC</option></select><label for='date-from'>Events from</label><input id='date-from' type='date'><label for='date-to'>to</label><input id='date-to' type='date'></div><div class='notice'>"
-        + value(source)
-        + " · Read-only monitoring · Unknown values are not zero. Date filters apply to event tables; each chart has its own source-window range selector.</div>"
+        + "</dd></dl><div class='toolbar'><label for='refresh'>Refresh</label><select id='refresh'><option value='off'>Off</option><option value='15'>15 sec</option><option value='30'>30 sec</option><option value='60'>60 sec</option></select><label for='timezone'>Time</label><select id='timezone'><option value='local'>Local</option><option value='utc'>UTC</option></select></div><div id='clock'></div><p>Only authorized evidence is displayed. Unknown is not zero. Financial totals require complete, compatible currencies and portfolio scope. Hold and position counts require fresh evidence from every visible account. Equity minus balance is a snapshot delta, not an inferred trade result.</p></div></details>"
+    )
+    return (
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>TRISHUL V2 Dashboard</title><style>"
+        + CSS
+        + "</style></head><body><a class='skip' href='#main'>Skip to monitoring content</a><div class='shell'><aside class='sidebar'><div class='brand'><strong>TRISHUL.</strong><button class='close-nav' id='close-nav' type='button'>Close</button></div><nav class='nav' aria-label='Modules'>"
+        + nav
+        + "</nav></aside><div class='workspace'><header class='topbar'><div class='heading'><button id='collapse-nav' type='button' aria-label='Toggle navigation' aria-expanded='true'>Menu</button><h1 id='view-title'>Overview</h1><span class='environment "
+        + value(snapshot.read_freshness)
+        + "' title='Read-only monitoring · Read only · "
+        + value(snapshot.read_freshness)
+        + "'>"
+        + value(mode)
+        + " / Offline / Read-only · <span id='connection-state' role='status'>"
+        + value(snapshot.read_freshness)
+        + "</span></span></div><div class='top-actions'><label for='account-select'>Account</label><select id='account-select' aria-label='Account'><option value='*'>All authorized accounts</option>"
+        + options
+        + "</select><button id='manual-refresh' type='button'>Refresh</button><button id='pause-refresh' type='button'>Pause</button>"
+        + header_evidence
+        + "</div></header><main id='main'><div id='event-filters' class='event-filters' hidden><span>Event dates (UTC)</span><label for='date-from'>From</label><input id='date-from' type='date'><label for='date-to'>to</label><input id='date-to' type='date'></div>"
         + sections
-        + "<div class='footer'>Authorized evidence only · Synthetic offline review · No trading controls · Source status is distinct from account state.</div></main></div></div><script>"
+        + "</main></div></div><script>"
         + SCRIPT
         + "</script></body></html>"
     )
