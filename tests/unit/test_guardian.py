@@ -1555,3 +1555,59 @@ def test_independent_admission_revalidates_maintenance_before_write(tmp_path, mo
         assert proof is None
         if update == "checkpoint":
             assert db.hold(kit.scope) is None
+
+
+@pytest.mark.parametrize("phase", ["half_pair", "mixed_epoch", "complete_successor"])
+def test_independent_offer_refuses_incompatible_maintenance_evidence(tmp_path, monkeypatch, phase):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("maintained", "peer"))
+    db, clock, (left, right) = use(
+        tmp_path / "maintenance-shared.sqlite", *kits, portfolios=("shared", "shared")
+    )
+    _, left_pair, _ = healthy(db, left)
+    _, right_pair, prior = healthy(db, right)
+    request = FIXTURE["admission"](
+        right if phase == "complete_successor" else left,
+        right_pair if phase == "complete_successor" else left_pair,
+    )
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    original = db._reserve
+
+    def advance_then_reserve(*args, **kwargs):
+        assert kwargs["prepared"] is not None
+        if phase == "mixed_epoch":
+            clock.at += timedelta(seconds=1)
+            mark = FIXTURE["equity"](
+                right.enrollment.scope,
+                right.request.session,
+                right.checkpoint.latest.observation.sequence + 1,
+                clock.at,
+                prior=right.checkpoint.latest,
+            )
+            assert db.append_equity(mark).status == "committed"
+            right.checkpoint = db.checkpoint(right.enrollment.scope)
+        pair = tuple(
+            feed.model_copy(
+                update={
+                    "sequence": feed.sequence + 1,
+                    "as_of": right.checkpoint.latest.observation.event_at,
+                    "received_at": clock.at,
+                }
+            )
+            for feed in right_pair
+        )
+        assert db.observe_exposure(pair[0]).status == "committed"
+        if phase != "half_pair":
+            assert db.observe_exposure(pair[1]).status == "committed"
+            evidence = observation(right, pair, sequence=2, predecessor=record_digest(prior))
+            assert db.observe_guardian(evidence).reason == "verified_observation"
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(db, "_reserve", advance_then_reserve)
+    (result,) = owner.reserve((request,))
+    assert (result.status, result.reason) == {
+        "half_pair": ("busy", "reconciliation_pending"),
+        "mixed_epoch": ("denied", "exposure_unreconciled"),
+        "complete_successor": ("denied", "guardian_evidence_changed"),
+    }[phase]
+    assert db.reconcile(request.request).status == "absent"
