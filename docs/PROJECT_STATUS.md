@@ -1377,3 +1377,18 @@ docs/research/phase-07-7-diagnostics/diagnose.py --cost-revision <full-commit>
 --out <external-json>. This mode uses the original costs() probe and verifies
 both source pins and the historical archive. Baseline is eb60f493, final
 runtime is b520d62. Focused timings include profiler and trace overhead.
+
+### P7.7 concurrent maintenance focused follow-up
+
+Runtime correction 554bdff on draft PR #28. Revalidate once under the write
+lock for independent prepared admissions, with the original offer and
+current Guardian clearance. Preserve committed evidence and distinguish
+obsolete offers from current risk holds. Added seven forced-race cases.
+Local targeted validation passed 14 selected tests on the corrected head.
+The initial broad fallback failed two hosted regressions and was narrowed.
+The matched synthetic cells and protective probes passed exact liability
+and reopen assertions. Eligible commits at 1/5/10 accounts were 0/6, 11/30,
+and 27/60 on the candidate. Current contract rejects mixed portfolio event
+times. No capacity gate passed. See docs/research/phase-07-7-maintenance
+for raw outcomes, timings, and the decision required for coherent
+portfolio publication. Final hosted results are linked in PR #28.

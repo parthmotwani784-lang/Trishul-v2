@@ -165,3 +165,10 @@ maintenance arrival, completion and protective waits in any comparison.
 The final runtime candidate b520d62 reduced successful focused admission to
 91 SELECTs, with unchanged writes, and committed 4/10 eligible shared offers.
 The raw cells, runnable cost probe and remaining gates are in PROJECT_STATUS.md.
+
+Maintenance follow-up at runtime commit 554bdff. Harmless Guardian refreshes
+now allow one locked reevaluation of the unchanged independent offer.
+Material updates and incomplete exposure still veto. The 1/5/10-account
+evidence did not qualify the admission gate. The next decision is how to
+publish a complete portfolio evidence cut while bounding writer hold time.
+See docs/research/phase-07-7-maintenance/REPORT.md and draft PR #28.
