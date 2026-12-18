@@ -42,6 +42,9 @@ class AccountView(ReadModel):
     net_pnl: Decimal | None = None
     available_margin: Decimal | None = None
     exposure_risk: Decimal | None = None
+    exposure_currency: str | None = None
+    position_count: int | None = Field(default=None, ge=0)
+    reservation_count: int | None = Field(default=None, ge=0)
     drawdowns: tuple[DrawdownView, ...] = ()
     guardian_mode: str | None = None
     risk_state: str | None = None
@@ -108,7 +111,8 @@ class CoverageView(ReadModel):
     timeframe: str
     start: UtcTime | None = None
     end: UtcTime | None = None
-    completeness: Decimal | None = None
+    # Fraction of the declared interval covered by verified observations, not percent.
+    completeness: Decimal | None = Field(default=None, ge=0, le=1)
     provenance: Provenance
 
 
@@ -131,24 +135,81 @@ class AuditView(ReadModel):
     provenance: Provenance
 
 
+class HistoryPoint(ReadModel):
+    account_key: str
+    at: UtcTime
+    currency: str
+    balance: Decimal | None = Field(default=None, allow_inf_nan=False)
+    equity: Decimal | None = Field(default=None, allow_inf_nan=False)
+    realized_pnl: Decimal | None = Field(default=None, allow_inf_nan=False)
+    drawdown: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
+    provenance: Provenance
+
+
+class ExecutionEventView(ReadModel):
+    event_key: str
+    at: UtcTime
+    account_key: str
+    state: str
+    instrument: str | None = None
+    strategy_revision: str | None = None
+    side: str | None = None
+    quantity: Decimal | None = None
+    fill_price: Decimal | None = None
+    protective: bool | None = None
+    provenance: Provenance
+
+
+class NotificationView(ReadModel):
+    # Deliberately excludes recipients, addresses, provider payloads and free text.
+    event_key: str
+    at: UtcTime
+    account_key: str | None = None
+    category: str
+    severity: Literal["P0", "P1", "P2", "P3", "P4"]
+    state: str
+    module: str
+    attempt_count: int = Field(default=0, ge=0)
+    next_retry_at: UtcTime | None = None
+    provenance: Provenance
+
+
 class DashboardSnapshot(ReadModel):
+    # SnapshotSource can return a typed object assembled with model_copy; enforce
+    # the response bounds again at DashboardService's validation boundary.
+    model_config = ConfigDict(revalidate_instances="always")
+
     schema_version: Literal[1] = 1
     generated_at: UtcTime
+    source_mode: Literal["synthetic_fixture", "synthetic_runtime"] = "synthetic_fixture"
+    evidence_as_of: UtcTime | None = None
     read_freshness: Literal["fresh", "stale", "unknown"] = "unknown"
-    modules: tuple[ModuleView, ...] = ()
-    accounts: tuple[AccountView, ...] = ()
+    # Cold-path response ceilings reject oversized sources rather than hiding rows.
+    modules: tuple[ModuleView, ...] = Field(default=(), max_length=64)
+    accounts: tuple[AccountView, ...] = Field(default=(), max_length=1000)
     portfolio_exposure_risk: Decimal | None = None
-    rules: tuple[FirmRuleView, ...] = ()
-    strategies: tuple[StrategyView, ...] = ()
-    research_jobs: tuple[ResearchJobView, ...] = ()
+    rules: tuple[FirmRuleView, ...] = Field(default=(), max_length=500)
+    strategies: tuple[StrategyView, ...] = Field(default=(), max_length=500)
+    research_jobs: tuple[ResearchJobView, ...] = Field(default=(), max_length=100)
     execution: ExecutionView
-    coverage: tuple[CoverageView, ...] = ()
+    coverage: tuple[CoverageView, ...] = Field(default=(), max_length=500)
     performance: PerformanceView
-    audit: tuple[AuditView, ...] = ()
+    audit: tuple[AuditView, ...] = Field(default=(), max_length=1000)
+    account_history: tuple[HistoryPoint, ...] = Field(default=(), max_length=480)
+    executions: tuple[ExecutionEventView, ...] = Field(default=(), max_length=100)
+    notifications: tuple[NotificationView, ...] = Field(default=(), max_length=100)
 
     @model_validator(mode="after")
     def unique_aliases(self) -> Self:
         keys = [account.key for account in self.accounts]
         if len(keys) != len(set(keys)):
             raise ValueError("duplicate account display aliases")
+        if any(point.at > self.generated_at for point in self.account_history):
+            raise ValueError("future account history evidence")
+        previous: dict[str, HistoryPoint] = {}
+        for point in self.account_history:
+            last = previous.get(point.account_key)
+            if last is not None and (point.at <= last.at or point.currency != last.currency):
+                raise ValueError("account history must be ordered, unique and currency compatible")
+            previous[point.account_key] = point
         return self

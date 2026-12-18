@@ -1,0 +1,2202 @@
+﻿=== toolchain ===
+uv 0.13.14 (4cfccfead 2026-12-10 x86_64-pc-windows-msvc)
+toolchain: exit 0
+=== venv interpreter ===
+Python 3.14.11
+venv interpreter: exit 0
+=== bundle verification ===
+Verified 25 wheel hashes and license declarations
+aiofiles 25.1.0: License :: OSI Approved :: Apache Software License
+aiosqlite 0.21.0: License :: OSI Approved :: MIT License
+annotated-types 0.8.0: MIT
+ast-serialize 0.13.1: MIT
+colorama 0.4.6: License :: OSI Approved :: BSD License
+duckdb 2.0.1: License :: OSI Approved :: MIT License
+iniconfig 2.3.1: MIT
+librt 0.17.0: MIT
+mypy 2.4.1: MIT
+mypy 2.4.1: MIT
+mypy-extensions 1.2.0: MIT
+packaging 26.4: Apache-2.0 OR BSD-2-Clause
+pathspec 1.1.1: License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)
+pluggy 1.7.0: License :: OSI Approved :: MIT License
+pyarrow 26.0.1: Apache-2.0
+pydantic 2.14.4: MIT
+pydantic-core 2.50.5: MIT
+pygments 2.21.0: BSD-2-Clause
+pytest 9.2.0: MIT
+pytest-asyncio 1.4.0: Apache-2.0
+ruff 0.17.7: MIT
+setuptools 84.2.1: MIT
+typing-extensions 4.16.0: PSF-2.0
+typing-inspection 0.4.5: MIT
+tzdata 2026.6: Apache-2.0
+bundle verification: exit 0
+=== locked export ===
+locked export: exit 0
+=== empty wheelhouse denial ===
+rtk : Using Python 3.14.11 environment at: .foundation\d2-reviewed
+At line:2 char:303
++ ... 2-reviewed; rtk proxy .foundation/d2-reviewed/Scripts/python.exe -I - ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Using Python 3....ion\d2-reviewed:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+WARN No packages found in `--find-links` entry: 
+file:///C:/Users/motwa/AppData/Local/Temp/trishul-accept-v43mm1cm/empty-wheelhouse
+error: No solution found when resolving dependencies
+  cause: Because there is no version of aiofiles{(platform_machine == 'x86_64' and sys_platform == 'linux') or 
+(platform_machine == 'AMD64' and sys_platform == 'win32')}==25.1.0 and you require aiofiles{(platform_machine == 
+'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')}==25.1.0, we can 
+conclude that your requirements are unsatisfiable.
+empty wheelhouse denial: exit 1
+=== hashed wheel sync ===
+Using Python 3.14.11 environment at: .foundation\d2-reviewed
+Resolved 24 packages in 2ms
+Prepared 24 packages in 13.83s
+Installed 24 packages in 2.52s
+ + aiofiles==25.1.0
+ + aiosqlite==0.21.0
+ + annotated-types==0.8.0
+ + ast-serialize==0.13.1
+ + colorama==0.4.6
+ + duckdb==2.0.1
+ + iniconfig==2.3.1
+ + librt==0.17.0
+ + mypy==2.4.1
+ + mypy-extensions==1.2.0
+ + packaging==26.4
+ + pathspec==1.1.1
+ + pluggy==1.7.0
+ + pyarrow==26.0.1
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pygments==2.21.0
+ + pytest==9.2.0
+ + pytest-asyncio==1.4.0
+ + ruff==0.17.7
+ + setuptools==84.2.1
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + tzdata==2026.6
+hashed wheel sync: exit 0
+=== format ===
+210 files already formatted
+format: exit 0
+=== lint ===
+All checks passed!
+lint: exit 0
+=== types ===
+Success: no issues found in 171 source files
+types: exit 0
+=== import boundaries ===
+Foundation, core and Data Factory import boundaries passed
+import boundaries: exit 0
+=== wheel build 1 ===
+Building wheel...
+running bdist_wheel
+running build
+running build_py
+creating build\lib
+copying research\backtesting\contracts_v2.py -> build\lib
+copying research\backtesting\economic_simulator.py -> build\lib
+copying research\backtesting\pipeline_v5.py -> build\lib
+copying research\backtesting\pipeline_v6.py -> build\lib
+copying research\backtesting\prototype.py -> build\lib
+copying research\backtesting\research_factory.py -> build\lib
+copying research\backtesting\research_job.py -> build\lib
+copying research\backtesting\risk_oracle_adapter.py -> build\lib
+copying research\backtesting\scalable_screen.py -> build\lib
+copying research\backtesting\shared_features.py -> build\lib
+copying research\backtesting\strategy_v5.py -> build\lib
+copying research\backtesting\strategy_v6.py -> build\lib
+copying research\backtesting\trade_analytics.py -> build\lib
+copying research\backtesting\validation_registry.py -> build\lib
+copying research\backtesting\validation_v3.py -> build\lib
+copying research\backtesting\validation_v8.py -> build\lib
+copying research\backtesting\workflow_v4.py -> build\lib
+copying research\backtesting\workflow_v5.py -> build\lib
+copying research\backtesting\workflow_v6.py -> build\lib
+creating build\lib\night_backtester
+copying src\night_backtester\cli.py -> build\lib\night_backtester
+copying src\night_backtester\orchestrator.py -> build\lib\night_backtester
+copying src\night_backtester\reporter.py -> build\lib\night_backtester
+copying src\night_backtester\__init__.py -> build\lib\night_backtester
+creating build\lib\trishul
+copying src\trishul\account_management.py -> build\lib\trishul
+copying src\trishul\environment.py -> build\lib\trishul
+copying src\trishul\firm_intelligence.py -> build\lib\trishul
+copying src\trishul\structured_logging.py -> build\lib\trishul
+copying src\trishul\__init__.py -> build\lib\trishul
+creating build\lib\night_backtester\contracts
+copying src\night_backtester\contracts\checkpoint.py -> build\lib\night_backtester\contracts
+copying src\night_backtester\contracts\research.py -> build\lib\night_backtester\contracts
+copying src\night_backtester\contracts\__init__.py -> build\lib\night_backtester\contracts
+creating build\lib\night_backtester\engine
+copying src\night_backtester\engine\interfaces.py -> build\lib\night_backtester\engine
+copying src\night_backtester\engine\mock_engines.py -> build\lib\night_backtester\engine
+copying src\night_backtester\engine\v11_adapter.py -> build\lib\night_backtester\engine
+copying src\night_backtester\engine\v11_strategy_generator.py -> build\lib\night_backtester\engine
+copying src\night_backtester\engine\__init__.py -> build\lib\night_backtester\engine
+creating build\lib\night_backtester\ports
+copying src\night_backtester\ports\compute.py -> build\lib\night_backtester\ports
+copying src\night_backtester\ports\persistence.py -> build\lib\night_backtester\ports
+copying src\night_backtester\ports\persistence_impl.py -> build\lib\night_backtester\ports
+copying src\night_backtester\ports\__init__.py -> build\lib\night_backtester\ports
+creating build\lib\trishul\a24
+copying src\trishul\a24\brahma.py -> build\lib\trishul\a24
+copying src\trishul\a24\decision.py -> build\lib\trishul\a24
+copying src\trishul\a24\features.py -> build\lib\trishul\a24
+copying src\trishul\a24\feedback_journal.py -> build\lib\trishul\a24
+copying src\trishul\a24\lifecycle.py -> build\lib\trishul\a24
+copying src\trishul\a24\protected_reservation.py -> build\lib\trishul\a24
+copying src\trishul\a24\protective_exit.py -> build\lib\trishul\a24
+copying src\trishul\a24\registry.py -> build\lib\trishul\a24
+copying src\trishul\a24\runtime.py -> build\lib\trishul\a24
+copying src\trishul\a24\__init__.py -> build\lib\trishul\a24
+creating build\lib\trishul\contracts
+copying src\trishul\contracts\accounts.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\checkpoint_rebuild.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\decision.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\events.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\execution.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\firm.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\guardian.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\identity.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\market.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\policy_integration.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\risk.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\ruleswatcher.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\rule_evidence.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\rule_policy.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\strategy_feedback.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\strategy_protection.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\types.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\__init__.py -> build\lib\trishul\contracts
+creating build\lib\trishul\dashboard
+copying src\trishul\dashboard\adapters.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\models.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\service.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\synthetic.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\terminal.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\terminal_assets.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\web.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\__init__.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\__main__.py -> build\lib\trishul\dashboard
+creating build\lib\trishul\data_factory
+copying src\trishul\data_factory\calendar.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\comparison.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\dukascopy.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\files.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\histdata.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\mt5_history.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\store.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\ticks.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\__init__.py -> build\lib\trishul\data_factory
+creating build\lib\trishul\notification_system
+copying src\trishul\notification_system\__init__.py -> build\lib\trishul\notification_system
+creating build\lib\trishul\offline
+copying src\trishul\offline\observer.py -> build\lib\trishul\offline
+copying src\trishul\offline\research.py -> build\lib\trishul\offline
+copying src\trishul\offline\runtime.py -> build\lib\trishul\offline
+copying src\trishul\offline\settings.py -> build\lib\trishul\offline
+copying src\trishul\offline\__init__.py -> build\lib\trishul\offline
+copying src\trishul\offline\__main__.py -> build\lib\trishul\offline
+creating build\lib\trishul\ports
+copying src\trishul\ports\clock.py -> build\lib\trishul\ports
+copying src\trishul\ports\persistence.py -> build\lib\trishul\ports
+copying src\trishul\ports\__init__.py -> build\lib\trishul\ports
+creating build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\authorization.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\checkpoints.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\continuous_state.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\eligibility.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\exposure_index.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\guardian.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\guardian_adapter.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\guardian_scheduler.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\guardian_store.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\integration_store.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\ledger.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\ledger_schema.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\policy_checks.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\policy_ledger.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\prepared_accounts.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\priority_writer.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\sizing.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\__init__.py -> build\lib\trishul\risk_authority
+creating build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\content.py -> build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\registry.py -> build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\store.py -> build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\transport.py -> build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\worker.py -> build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\__init__.py -> build\lib\trishul\ruleswatcher
+creating build\lib\trishul\rule_evidence
+copying src\trishul\rule_evidence\evaluate.py -> build\lib\trishul\rule_evidence
+copying src\trishul\rule_evidence\policies.py -> build\lib\trishul\rule_evidence
+copying src\trishul\rule_evidence\research.py -> build\lib\trishul\rule_evidence
+copying src\trishul\rule_evidence\store.py -> build\lib\trishul\rule_evidence
+copying src\trishul\rule_evidence\__init__.py -> build\lib\trishul\rule_evidence
+creating build\lib\trishul\shiva
+copying src\trishul\shiva\execution.py -> build\lib\trishul\shiva
+copying src\trishul\shiva\protected_fixture.py -> build\lib\trishul\shiva
+copying src\trishul\shiva\simulator.py -> build\lib\trishul\shiva
+copying src\trishul\shiva\__init__.py -> build\lib\trishul\shiva
+creating build\lib\trishul\notification_system\contracts
+copying src\trishul\notification_system\contracts\notification.py -> build\lib\trishul\notification_system\contracts
+copying src\trishul\notification_system\contracts\report.py -> build\lib\trishul\notification_system\contracts
+copying src\trishul\notification_system\contracts\routing.py -> build\lib\trishul\notification_system\contracts
+copying src\trishul\notification_system\contracts\types.py -> build\lib\trishul\notification_system\contracts
+copying src\trishul\notification_system\contracts\__init__.py -> build\lib\trishul\notification_system\contracts
+creating build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\dispatch.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\intake.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\monitoring.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\persistence.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\provider.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\reporting.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\routing.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\__init__.py -> build\lib\trishul\notification_system\ports
+creating build\lib\trishul\notification_system\providers
+copying src\trishul\notification_system\providers\control_plane.py -> build\lib\trishul\notification_system\providers
+copying src\trishul\notification_system\providers\failure_injection.py -> 
+build\lib\trishul\notification_system\providers
+copying src\trishul\notification_system\providers\in_memory.py -> build\lib\trishul\notification_system\providers
+copying src\trishul\notification_system\providers\local_durable.py -> build\lib\trishul\notification_system\providers
+copying src\trishul\notification_system\providers\__init__.py -> build\lib\trishul\notification_system\providers
+creating build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\dispatch.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\intake.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\manager.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\monitoring.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\persistence.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\reporting.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\routing.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\sqlite_persistence.py -> 
+build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\__init__.py -> build\lib\trishul\notification_system\services
+running egg_info
+creating research\backtesting\trishul_v2.egg-info
+writing research/backtesting\trishul_v2.egg-info\PKG-INFO
+writing dependency_links to research/backtesting\trishul_v2.egg-info\dependency_links.txt
+writing requirements to research/backtesting\trishul_v2.egg-info\requires.txt
+writing top-level names to research/backtesting\trishul_v2.egg-info\top_level.txt
+writing manifest file 'research/backtesting\trishul_v2.egg-info\SOURCES.txt'
+reading manifest file 'research/backtesting\trishul_v2.egg-info\SOURCES.txt'
+writing manifest file 'research/backtesting\trishul_v2.egg-info\SOURCES.txt'
+installing to build\bdist.win-amd64\wheel
+running install
+running install_lib
+creating build\bdist.win-amd64\wheel
+copying build\lib\contracts_v2.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\economic_simulator.py -> build\bdist.win-amd64\wheel\.
+creating build\bdist.win-amd64\wheel\night_backtester
+copying build\lib\night_backtester\cli.py -> build\bdist.win-amd64\wheel\.\night_backtester
+creating build\bdist.win-amd64\wheel\night_backtester\contracts
+copying build\lib\night_backtester\contracts\checkpoint.py -> build\bdist.win-amd64\wheel\.\night_backtester\contracts
+copying build\lib\night_backtester\contracts\research.py -> build\bdist.win-amd64\wheel\.\night_backtester\contracts
+copying build\lib\night_backtester\contracts\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester\contracts
+creating build\bdist.win-amd64\wheel\night_backtester\engine
+copying build\lib\night_backtester\engine\interfaces.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\mock_engines.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\v11_adapter.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\v11_strategy_generator.py -> 
+build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\orchestrator.py -> build\bdist.win-amd64\wheel\.\night_backtester
+creating build\bdist.win-amd64\wheel\night_backtester\ports
+copying build\lib\night_backtester\ports\compute.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\ports\persistence.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\ports\persistence_impl.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\ports\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\reporter.py -> build\bdist.win-amd64\wheel\.\night_backtester
+copying build\lib\night_backtester\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester
+copying build\lib\pipeline_v5.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\pipeline_v6.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\prototype.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\research_factory.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\research_job.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\risk_oracle_adapter.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\scalable_screen.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\shared_features.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\strategy_v5.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\strategy_v6.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\trade_analytics.py -> build\bdist.win-amd64\wheel\.
+creating build\bdist.win-amd64\wheel\trishul
+creating build\bdist.win-amd64\wheel\trishul\a24
+copying build\lib\trishul\a24\brahma.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\decision.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\features.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\feedback_journal.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\lifecycle.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\protected_reservation.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\protective_exit.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\registry.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\runtime.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\account_management.py -> build\bdist.win-amd64\wheel\.\trishul
+creating build\bdist.win-amd64\wheel\trishul\contracts
+copying build\lib\trishul\contracts\accounts.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\checkpoint_rebuild.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\decision.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\events.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\execution.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\firm.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\guardian.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\identity.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\market.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\policy_integration.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\risk.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\ruleswatcher.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\rule_evidence.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\rule_policy.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\strategy_feedback.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\strategy_protection.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\types.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+creating build\bdist.win-amd64\wheel\trishul\dashboard
+copying build\lib\trishul\dashboard\adapters.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\models.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\service.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\synthetic.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\terminal.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\terminal_assets.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\web.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\__main__.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+creating build\bdist.win-amd64\wheel\trishul\data_factory
+copying build\lib\trishul\data_factory\calendar.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\comparison.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\dukascopy.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\files.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\histdata.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\mt5_history.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\store.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\ticks.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\environment.py -> build\bdist.win-amd64\wheel\.\trishul
+copying build\lib\trishul\firm_intelligence.py -> build\bdist.win-amd64\wheel\.\trishul
+creating build\bdist.win-amd64\wheel\trishul\notification_system
+creating build\bdist.win-amd64\wheel\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\notification.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\report.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\routing.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\types.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\__init__.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+creating build\bdist.win-amd64\wheel\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\dispatch.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\intake.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\monitoring.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\persistence.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\provider.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\reporting.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\routing.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\__init__.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+creating build\bdist.win-amd64\wheel\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\control_plane.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\failure_injection.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\in_memory.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\local_durable.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\__init__.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+creating build\bdist.win-amd64\wheel\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\dispatch.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\intake.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\manager.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\monitoring.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\persistence.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\reporting.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\routing.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\sqlite_persistence.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\__init__.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system
+creating build\bdist.win-amd64\wheel\trishul\offline
+copying build\lib\trishul\offline\observer.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\research.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\runtime.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\settings.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\__main__.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+creating build\bdist.win-amd64\wheel\trishul\ports
+copying build\lib\trishul\ports\clock.py -> build\bdist.win-amd64\wheel\.\trishul\ports
+copying build\lib\trishul\ports\persistence.py -> build\bdist.win-amd64\wheel\.\trishul\ports
+copying build\lib\trishul\ports\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\ports
+creating build\bdist.win-amd64\wheel\trishul\risk_authority
+copying build\lib\trishul\risk_authority\authorization.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\checkpoints.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\continuous_state.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\eligibility.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\exposure_index.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian_adapter.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian_scheduler.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian_store.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\integration_store.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\ledger.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\ledger_schema.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\policy_checks.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\policy_ledger.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\prepared_accounts.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\priority_writer.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\sizing.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+creating build\bdist.win-amd64\wheel\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\content.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\registry.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\store.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\transport.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\worker.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+creating build\bdist.win-amd64\wheel\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\evaluate.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\policies.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\research.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\store.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+creating build\bdist.win-amd64\wheel\trishul\shiva
+copying build\lib\trishul\shiva\execution.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\shiva\protected_fixture.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\shiva\simulator.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\shiva\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\structured_logging.py -> build\bdist.win-amd64\wheel\.\trishul
+copying build\lib\trishul\__init__.py -> build\bdist.win-amd64\wheel\.\trishul
+copying build\lib\validation_registry.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\validation_v3.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\validation_v8.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\workflow_v4.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\workflow_v5.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\workflow_v6.py -> build\bdist.win-amd64\wheel\.
+running install_egg_info
+Copying research/backtesting\trishul_v2.egg-info to build\bdist.win-amd64\wheel\.\trishul_v2-0.1.0-py3.14.egg-info
+running install_scripts
+creating build\bdist.win-amd64\wheel\trishul_v2-0.1.0.dist-info\WHEEL
+creating 'C:\\Users\\motwa\\AppData\\Local\\Temp\\trishul-accept-v43mm1cm\\wheel-1\\.tmp-koykwu9r\\trishul_v2-0.1.0-py3
+-none-any.whl' and adding 'build\\bdist.win-amd64\\wheel' to it
+adding 'contracts_v2.py'
+adding 'economic_simulator.py'
+adding 'pipeline_v5.py'
+adding 'pipeline_v6.py'
+adding 'prototype.py'
+adding 'research_factory.py'
+adding 'research_job.py'
+adding 'risk_oracle_adapter.py'
+adding 'scalable_screen.py'
+adding 'shared_features.py'
+adding 'strategy_v5.py'
+adding 'strategy_v6.py'
+adding 'trade_analytics.py'
+adding 'validation_registry.py'
+adding 'validation_v3.py'
+adding 'validation_v8.py'
+adding 'workflow_v4.py'
+adding 'workflow_v5.py'
+adding 'workflow_v6.py'
+adding 'night_backtester/__init__.py'
+adding 'night_backtester/cli.py'
+adding 'night_backtester/orchestrator.py'
+adding 'night_backtester/reporter.py'
+adding 'night_backtester/contracts/__init__.py'
+adding 'night_backtester/contracts/checkpoint.py'
+adding 'night_backtester/contracts/research.py'
+adding 'night_backtester/engine/__init__.py'
+adding 'night_backtester/engine/interfaces.py'
+adding 'night_backtester/engine/mock_engines.py'
+adding 'night_backtester/engine/v11_adapter.py'
+adding 'night_backtester/engine/v11_strategy_generator.py'
+adding 'night_backtester/ports/__init__.py'
+adding 'night_backtester/ports/compute.py'
+adding 'night_backtester/ports/persistence.py'
+adding 'night_backtester/ports/persistence_impl.py'
+adding 'trishul/__init__.py'
+adding 'trishul/account_management.py'
+adding 'trishul/environment.py'
+adding 'trishul/firm_intelligence.py'
+adding 'trishul/structured_logging.py'
+adding 'trishul/a24/__init__.py'
+adding 'trishul/a24/brahma.py'
+adding 'trishul/a24/decision.py'
+adding 'trishul/a24/features.py'
+adding 'trishul/a24/feedback_journal.py'
+adding 'trishul/a24/lifecycle.py'
+adding 'trishul/a24/protected_reservation.py'
+adding 'trishul/a24/protective_exit.py'
+adding 'trishul/a24/registry.py'
+adding 'trishul/a24/runtime.py'
+adding 'trishul/contracts/__init__.py'
+adding 'trishul/contracts/accounts.py'
+adding 'trishul/contracts/checkpoint_rebuild.py'
+adding 'trishul/contracts/decision.py'
+adding 'trishul/contracts/events.py'
+adding 'trishul/contracts/execution.py'
+adding 'trishul/contracts/firm.py'
+adding 'trishul/contracts/guardian.py'
+adding 'trishul/contracts/identity.py'
+adding 'trishul/contracts/market.py'
+adding 'trishul/contracts/policy_integration.py'
+adding 'trishul/contracts/risk.py'
+adding 'trishul/contracts/rule_evidence.py'
+adding 'trishul/contracts/rule_policy.py'
+adding 'trishul/contracts/ruleswatcher.py'
+adding 'trishul/contracts/strategy_feedback.py'
+adding 'trishul/contracts/strategy_protection.py'
+adding 'trishul/contracts/types.py'
+adding 'trishul/dashboard/__init__.py'
+adding 'trishul/dashboard/__main__.py'
+adding 'trishul/dashboard/adapters.py'
+adding 'trishul/dashboard/models.py'
+adding 'trishul/dashboard/service.py'
+adding 'trishul/dashboard/synthetic.py'
+adding 'trishul/dashboard/terminal.py'
+adding 'trishul/dashboard/terminal_assets.py'
+adding 'trishul/dashboard/web.py'
+adding 'trishul/data_factory/__init__.py'
+adding 'trishul/data_factory/calendar.py'
+adding 'trishul/data_factory/comparison.py'
+adding 'trishul/data_factory/dukascopy.py'
+adding 'trishul/data_factory/files.py'
+adding 'trishul/data_factory/histdata.py'
+adding 'trishul/data_factory/mt5_history.py'
+adding 'trishul/data_factory/store.py'
+adding 'trishul/data_factory/ticks.py'
+adding 'trishul/notification_system/__init__.py'
+adding 'trishul/notification_system/contracts/__init__.py'
+adding 'trishul/notification_system/contracts/notification.py'
+adding 'trishul/notification_system/contracts/report.py'
+adding 'trishul/notification_system/contracts/routing.py'
+adding 'trishul/notification_system/contracts/types.py'
+adding 'trishul/notification_system/ports/__init__.py'
+adding 'trishul/notification_system/ports/dispatch.py'
+adding 'trishul/notification_system/ports/intake.py'
+adding 'trishul/notification_system/ports/monitoring.py'
+adding 'trishul/notification_system/ports/persistence.py'
+adding 'trishul/notification_system/ports/provider.py'
+adding 'trishul/notification_system/ports/reporting.py'
+adding 'trishul/notification_system/ports/routing.py'
+adding 'trishul/notification_system/providers/__init__.py'
+adding 'trishul/notification_system/providers/control_plane.py'
+adding 'trishul/notification_system/providers/failure_injection.py'
+adding 'trishul/notification_system/providers/in_memory.py'
+adding 'trishul/notification_system/providers/local_durable.py'
+adding 'trishul/notification_system/services/__init__.py'
+adding 'trishul/notification_system/services/dispatch.py'
+adding 'trishul/notification_system/services/intake.py'
+adding 'trishul/notification_system/services/manager.py'
+adding 'trishul/notification_system/services/monitoring.py'
+adding 'trishul/notification_system/services/persistence.py'
+adding 'trishul/notification_system/services/reporting.py'
+adding 'trishul/notification_system/services/routing.py'
+adding 'trishul/notification_system/services/sqlite_persistence.py'
+adding 'trishul/offline/__init__.py'
+adding 'trishul/offline/__main__.py'
+adding 'trishul/offline/observer.py'
+adding 'trishul/offline/research.py'
+adding 'trishul/offline/runtime.py'
+adding 'trishul/offline/settings.py'
+adding 'trishul/ports/__init__.py'
+adding 'trishul/ports/clock.py'
+adding 'trishul/ports/persistence.py'
+adding 'trishul/risk_authority/__init__.py'
+adding 'trishul/risk_authority/authorization.py'
+adding 'trishul/risk_authority/checkpoints.py'
+adding 'trishul/risk_authority/continuous_state.py'
+adding 'trishul/risk_authority/eligibility.py'
+adding 'trishul/risk_authority/exposure_index.py'
+adding 'trishul/risk_authority/guardian.py'
+adding 'trishul/risk_authority/guardian_adapter.py'
+adding 'trishul/risk_authority/guardian_scheduler.py'
+adding 'trishul/risk_authority/guardian_store.py'
+adding 'trishul/risk_authority/integration_store.py'
+adding 'trishul/risk_authority/ledger.py'
+adding 'trishul/risk_authority/ledger_schema.py'
+adding 'trishul/risk_authority/policy_checks.py'
+adding 'trishul/risk_authority/policy_ledger.py'
+adding 'trishul/risk_authority/prepared_accounts.py'
+adding 'trishul/risk_authority/priority_writer.py'
+adding 'trishul/risk_authority/sizing.py'
+adding 'trishul/rule_evidence/__init__.py'
+adding 'trishul/rule_evidence/evaluate.py'
+adding 'trishul/rule_evidence/policies.py'
+adding 'trishul/rule_evidence/research.py'
+adding 'trishul/rule_evidence/store.py'
+adding 'trishul/ruleswatcher/__init__.py'
+adding 'trishul/ruleswatcher/content.py'
+adding 'trishul/ruleswatcher/registry.py'
+adding 'trishul/ruleswatcher/store.py'
+adding 'trishul/ruleswatcher/transport.py'
+adding 'trishul/ruleswatcher/worker.py'
+adding 'trishul/shiva/__init__.py'
+adding 'trishul/shiva/execution.py'
+adding 'trishul/shiva/protected_fixture.py'
+adding 'trishul/shiva/simulator.py'
+adding 'trishul_v2-0.1.0.dist-info/METADATA'
+adding 'trishul_v2-0.1.0.dist-info/WHEEL'
+adding 'trishul_v2-0.1.0.dist-info/top_level.txt'
+adding 'trishul_v2-0.1.0.dist-info/RECORD'
+removing build\bdist.win-amd64\wheel
+Successfully built C:\Users\motwa\AppData\Local\Temp\trishul-accept-v43mm1cm\wheel-1\trishul_v2-0.1.0-py3-none-any.whl
+wheel build 1: exit 0
+=== wheel build 2 ===
+Building wheel...
+running bdist_wheel
+running build
+running build_py
+creating build\lib
+copying research\backtesting\contracts_v2.py -> build\lib
+copying research\backtesting\economic_simulator.py -> build\lib
+copying research\backtesting\pipeline_v5.py -> build\lib
+copying research\backtesting\pipeline_v6.py -> build\lib
+copying research\backtesting\prototype.py -> build\lib
+copying research\backtesting\research_factory.py -> build\lib
+copying research\backtesting\research_job.py -> build\lib
+copying research\backtesting\risk_oracle_adapter.py -> build\lib
+copying research\backtesting\scalable_screen.py -> build\lib
+copying research\backtesting\shared_features.py -> build\lib
+copying research\backtesting\strategy_v5.py -> build\lib
+copying research\backtesting\strategy_v6.py -> build\lib
+copying research\backtesting\trade_analytics.py -> build\lib
+copying research\backtesting\validation_registry.py -> build\lib
+copying research\backtesting\validation_v3.py -> build\lib
+copying research\backtesting\validation_v8.py -> build\lib
+copying research\backtesting\workflow_v4.py -> build\lib
+copying research\backtesting\workflow_v5.py -> build\lib
+copying research\backtesting\workflow_v6.py -> build\lib
+creating build\lib\night_backtester
+copying src\night_backtester\cli.py -> build\lib\night_backtester
+copying src\night_backtester\orchestrator.py -> build\lib\night_backtester
+copying src\night_backtester\reporter.py -> build\lib\night_backtester
+copying src\night_backtester\__init__.py -> build\lib\night_backtester
+creating build\lib\trishul
+copying src\trishul\account_management.py -> build\lib\trishul
+copying src\trishul\environment.py -> build\lib\trishul
+copying src\trishul\firm_intelligence.py -> build\lib\trishul
+copying src\trishul\structured_logging.py -> build\lib\trishul
+copying src\trishul\__init__.py -> build\lib\trishul
+creating build\lib\night_backtester\contracts
+copying src\night_backtester\contracts\checkpoint.py -> build\lib\night_backtester\contracts
+copying src\night_backtester\contracts\research.py -> build\lib\night_backtester\contracts
+copying src\night_backtester\contracts\__init__.py -> build\lib\night_backtester\contracts
+creating build\lib\night_backtester\engine
+copying src\night_backtester\engine\interfaces.py -> build\lib\night_backtester\engine
+copying src\night_backtester\engine\mock_engines.py -> build\lib\night_backtester\engine
+copying src\night_backtester\engine\v11_adapter.py -> build\lib\night_backtester\engine
+copying src\night_backtester\engine\v11_strategy_generator.py -> build\lib\night_backtester\engine
+copying src\night_backtester\engine\__init__.py -> build\lib\night_backtester\engine
+creating build\lib\night_backtester\ports
+copying src\night_backtester\ports\compute.py -> build\lib\night_backtester\ports
+copying src\night_backtester\ports\persistence.py -> build\lib\night_backtester\ports
+copying src\night_backtester\ports\persistence_impl.py -> build\lib\night_backtester\ports
+copying src\night_backtester\ports\__init__.py -> build\lib\night_backtester\ports
+creating build\lib\trishul\a24
+copying src\trishul\a24\brahma.py -> build\lib\trishul\a24
+copying src\trishul\a24\decision.py -> build\lib\trishul\a24
+copying src\trishul\a24\features.py -> build\lib\trishul\a24
+copying src\trishul\a24\feedback_journal.py -> build\lib\trishul\a24
+copying src\trishul\a24\lifecycle.py -> build\lib\trishul\a24
+copying src\trishul\a24\protected_reservation.py -> build\lib\trishul\a24
+copying src\trishul\a24\protective_exit.py -> build\lib\trishul\a24
+copying src\trishul\a24\registry.py -> build\lib\trishul\a24
+copying src\trishul\a24\runtime.py -> build\lib\trishul\a24
+copying src\trishul\a24\__init__.py -> build\lib\trishul\a24
+creating build\lib\trishul\contracts
+copying src\trishul\contracts\accounts.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\checkpoint_rebuild.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\decision.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\events.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\execution.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\firm.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\guardian.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\identity.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\market.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\policy_integration.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\risk.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\ruleswatcher.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\rule_evidence.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\rule_policy.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\strategy_feedback.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\strategy_protection.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\types.py -> build\lib\trishul\contracts
+copying src\trishul\contracts\__init__.py -> build\lib\trishul\contracts
+creating build\lib\trishul\dashboard
+copying src\trishul\dashboard\adapters.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\models.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\service.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\synthetic.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\terminal.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\terminal_assets.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\web.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\__init__.py -> build\lib\trishul\dashboard
+copying src\trishul\dashboard\__main__.py -> build\lib\trishul\dashboard
+creating build\lib\trishul\data_factory
+copying src\trishul\data_factory\calendar.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\comparison.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\dukascopy.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\files.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\histdata.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\mt5_history.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\store.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\ticks.py -> build\lib\trishul\data_factory
+copying src\trishul\data_factory\__init__.py -> build\lib\trishul\data_factory
+creating build\lib\trishul\notification_system
+copying src\trishul\notification_system\__init__.py -> build\lib\trishul\notification_system
+creating build\lib\trishul\offline
+copying src\trishul\offline\observer.py -> build\lib\trishul\offline
+copying src\trishul\offline\research.py -> build\lib\trishul\offline
+copying src\trishul\offline\runtime.py -> build\lib\trishul\offline
+copying src\trishul\offline\settings.py -> build\lib\trishul\offline
+copying src\trishul\offline\__init__.py -> build\lib\trishul\offline
+copying src\trishul\offline\__main__.py -> build\lib\trishul\offline
+creating build\lib\trishul\ports
+copying src\trishul\ports\clock.py -> build\lib\trishul\ports
+copying src\trishul\ports\persistence.py -> build\lib\trishul\ports
+copying src\trishul\ports\__init__.py -> build\lib\trishul\ports
+creating build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\authorization.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\checkpoints.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\continuous_state.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\eligibility.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\exposure_index.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\guardian.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\guardian_adapter.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\guardian_scheduler.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\guardian_store.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\integration_store.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\ledger.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\ledger_schema.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\policy_checks.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\policy_ledger.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\prepared_accounts.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\priority_writer.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\sizing.py -> build\lib\trishul\risk_authority
+copying src\trishul\risk_authority\__init__.py -> build\lib\trishul\risk_authority
+creating build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\content.py -> build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\registry.py -> build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\store.py -> build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\transport.py -> build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\worker.py -> build\lib\trishul\ruleswatcher
+copying src\trishul\ruleswatcher\__init__.py -> build\lib\trishul\ruleswatcher
+creating build\lib\trishul\rule_evidence
+copying src\trishul\rule_evidence\evaluate.py -> build\lib\trishul\rule_evidence
+copying src\trishul\rule_evidence\policies.py -> build\lib\trishul\rule_evidence
+copying src\trishul\rule_evidence\research.py -> build\lib\trishul\rule_evidence
+copying src\trishul\rule_evidence\store.py -> build\lib\trishul\rule_evidence
+copying src\trishul\rule_evidence\__init__.py -> build\lib\trishul\rule_evidence
+creating build\lib\trishul\shiva
+copying src\trishul\shiva\execution.py -> build\lib\trishul\shiva
+copying src\trishul\shiva\protected_fixture.py -> build\lib\trishul\shiva
+copying src\trishul\shiva\simulator.py -> build\lib\trishul\shiva
+copying src\trishul\shiva\__init__.py -> build\lib\trishul\shiva
+creating build\lib\trishul\notification_system\contracts
+copying src\trishul\notification_system\contracts\notification.py -> build\lib\trishul\notification_system\contracts
+copying src\trishul\notification_system\contracts\report.py -> build\lib\trishul\notification_system\contracts
+copying src\trishul\notification_system\contracts\routing.py -> build\lib\trishul\notification_system\contracts
+copying src\trishul\notification_system\contracts\types.py -> build\lib\trishul\notification_system\contracts
+copying src\trishul\notification_system\contracts\__init__.py -> build\lib\trishul\notification_system\contracts
+creating build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\dispatch.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\intake.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\monitoring.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\persistence.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\provider.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\reporting.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\routing.py -> build\lib\trishul\notification_system\ports
+copying src\trishul\notification_system\ports\__init__.py -> build\lib\trishul\notification_system\ports
+creating build\lib\trishul\notification_system\providers
+copying src\trishul\notification_system\providers\control_plane.py -> build\lib\trishul\notification_system\providers
+copying src\trishul\notification_system\providers\failure_injection.py -> 
+build\lib\trishul\notification_system\providers
+copying src\trishul\notification_system\providers\in_memory.py -> build\lib\trishul\notification_system\providers
+copying src\trishul\notification_system\providers\local_durable.py -> build\lib\trishul\notification_system\providers
+copying src\trishul\notification_system\providers\__init__.py -> build\lib\trishul\notification_system\providers
+creating build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\dispatch.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\intake.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\manager.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\monitoring.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\persistence.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\reporting.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\routing.py -> build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\sqlite_persistence.py -> 
+build\lib\trishul\notification_system\services
+copying src\trishul\notification_system\services\__init__.py -> build\lib\trishul\notification_system\services
+running egg_info
+creating research\backtesting\trishul_v2.egg-info
+writing research/backtesting\trishul_v2.egg-info\PKG-INFO
+writing dependency_links to research/backtesting\trishul_v2.egg-info\dependency_links.txt
+writing requirements to research/backtesting\trishul_v2.egg-info\requires.txt
+writing top-level names to research/backtesting\trishul_v2.egg-info\top_level.txt
+writing manifest file 'research/backtesting\trishul_v2.egg-info\SOURCES.txt'
+reading manifest file 'research/backtesting\trishul_v2.egg-info\SOURCES.txt'
+writing manifest file 'research/backtesting\trishul_v2.egg-info\SOURCES.txt'
+installing to build\bdist.win-amd64\wheel
+running install
+running install_lib
+creating build\bdist.win-amd64\wheel
+copying build\lib\contracts_v2.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\economic_simulator.py -> build\bdist.win-amd64\wheel\.
+creating build\bdist.win-amd64\wheel\night_backtester
+copying build\lib\night_backtester\cli.py -> build\bdist.win-amd64\wheel\.\night_backtester
+creating build\bdist.win-amd64\wheel\night_backtester\contracts
+copying build\lib\night_backtester\contracts\checkpoint.py -> build\bdist.win-amd64\wheel\.\night_backtester\contracts
+copying build\lib\night_backtester\contracts\research.py -> build\bdist.win-amd64\wheel\.\night_backtester\contracts
+copying build\lib\night_backtester\contracts\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester\contracts
+creating build\bdist.win-amd64\wheel\night_backtester\engine
+copying build\lib\night_backtester\engine\interfaces.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\mock_engines.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\v11_adapter.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\v11_strategy_generator.py -> 
+build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\orchestrator.py -> build\bdist.win-amd64\wheel\.\night_backtester
+creating build\bdist.win-amd64\wheel\night_backtester\ports
+copying build\lib\night_backtester\ports\compute.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\ports\persistence.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\ports\persistence_impl.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\ports\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\reporter.py -> build\bdist.win-amd64\wheel\.\night_backtester
+copying build\lib\night_backtester\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester
+copying build\lib\pipeline_v5.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\pipeline_v6.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\prototype.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\research_factory.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\research_job.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\risk_oracle_adapter.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\scalable_screen.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\shared_features.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\strategy_v5.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\strategy_v6.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\trade_analytics.py -> build\bdist.win-amd64\wheel\.
+creating build\bdist.win-amd64\wheel\trishul
+creating build\bdist.win-amd64\wheel\trishul\a24
+copying build\lib\trishul\a24\brahma.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\decision.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\features.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\feedback_journal.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\lifecycle.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\protected_reservation.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\protective_exit.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\registry.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\runtime.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\account_management.py -> build\bdist.win-amd64\wheel\.\trishul
+creating build\bdist.win-amd64\wheel\trishul\contracts
+copying build\lib\trishul\contracts\accounts.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\checkpoint_rebuild.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\decision.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\events.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\execution.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\firm.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\guardian.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\identity.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\market.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\policy_integration.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\risk.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\ruleswatcher.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\rule_evidence.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\rule_policy.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\strategy_feedback.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\strategy_protection.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\types.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+creating build\bdist.win-amd64\wheel\trishul\dashboard
+copying build\lib\trishul\dashboard\adapters.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\models.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\service.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\synthetic.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\terminal.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\terminal_assets.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\web.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\__main__.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+creating build\bdist.win-amd64\wheel\trishul\data_factory
+copying build\lib\trishul\data_factory\calendar.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\comparison.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\dukascopy.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\files.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\histdata.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\mt5_history.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\store.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\ticks.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\environment.py -> build\bdist.win-amd64\wheel\.\trishul
+copying build\lib\trishul\firm_intelligence.py -> build\bdist.win-amd64\wheel\.\trishul
+creating build\bdist.win-amd64\wheel\trishul\notification_system
+creating build\bdist.win-amd64\wheel\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\notification.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\report.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\routing.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\types.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\__init__.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+creating build\bdist.win-amd64\wheel\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\dispatch.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\intake.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\monitoring.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\persistence.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\provider.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\reporting.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\routing.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\__init__.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+creating build\bdist.win-amd64\wheel\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\control_plane.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\failure_injection.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\in_memory.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\local_durable.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\__init__.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+creating build\bdist.win-amd64\wheel\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\dispatch.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\intake.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\manager.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\monitoring.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\persistence.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\reporting.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\routing.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\sqlite_persistence.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\__init__.py -> 
+build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system
+creating build\bdist.win-amd64\wheel\trishul\offline
+copying build\lib\trishul\offline\observer.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\research.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\runtime.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\settings.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\__main__.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+creating build\bdist.win-amd64\wheel\trishul\ports
+copying build\lib\trishul\ports\clock.py -> build\bdist.win-amd64\wheel\.\trishul\ports
+copying build\lib\trishul\ports\persistence.py -> build\bdist.win-amd64\wheel\.\trishul\ports
+copying build\lib\trishul\ports\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\ports
+creating build\bdist.win-amd64\wheel\trishul\risk_authority
+copying build\lib\trishul\risk_authority\authorization.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\checkpoints.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\continuous_state.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\eligibility.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\exposure_index.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian_adapter.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian_scheduler.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian_store.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\integration_store.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\ledger.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\ledger_schema.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\policy_checks.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\policy_ledger.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\prepared_accounts.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\priority_writer.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\sizing.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+creating build\bdist.win-amd64\wheel\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\content.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\registry.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\store.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\transport.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\worker.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+creating build\bdist.win-amd64\wheel\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\evaluate.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\policies.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\research.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\store.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+creating build\bdist.win-amd64\wheel\trishul\shiva
+copying build\lib\trishul\shiva\execution.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\shiva\protected_fixture.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\shiva\simulator.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\shiva\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\structured_logging.py -> build\bdist.win-amd64\wheel\.\trishul
+copying build\lib\trishul\__init__.py -> build\bdist.win-amd64\wheel\.\trishul
+copying build\lib\validation_registry.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\validation_v3.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\validation_v8.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\workflow_v4.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\workflow_v5.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\workflow_v6.py -> build\bdist.win-amd64\wheel\.
+running install_egg_info
+Copying research/backtesting\trishul_v2.egg-info to build\bdist.win-amd64\wheel\.\trishul_v2-0.1.0-py3.14.egg-info
+running install_scripts
+creating build\bdist.win-amd64\wheel\trishul_v2-0.1.0.dist-info\WHEEL
+creating 'C:\\Users\\motwa\\AppData\\Local\\Temp\\trishul-accept-v43mm1cm\\wheel-2\\.tmp-sxteuoxk\\trishul_v2-0.1.0-py3
+-none-any.whl' and adding 'build\\bdist.win-amd64\\wheel' to it
+adding 'contracts_v2.py'
+adding 'economic_simulator.py'
+adding 'pipeline_v5.py'
+adding 'pipeline_v6.py'
+adding 'prototype.py'
+adding 'research_factory.py'
+adding 'research_job.py'
+adding 'risk_oracle_adapter.py'
+adding 'scalable_screen.py'
+adding 'shared_features.py'
+adding 'strategy_v5.py'
+adding 'strategy_v6.py'
+adding 'trade_analytics.py'
+adding 'validation_registry.py'
+adding 'validation_v3.py'
+adding 'validation_v8.py'
+adding 'workflow_v4.py'
+adding 'workflow_v5.py'
+adding 'workflow_v6.py'
+adding 'night_backtester/__init__.py'
+adding 'night_backtester/cli.py'
+adding 'night_backtester/orchestrator.py'
+adding 'night_backtester/reporter.py'
+adding 'night_backtester/contracts/__init__.py'
+adding 'night_backtester/contracts/checkpoint.py'
+adding 'night_backtester/contracts/research.py'
+adding 'night_backtester/engine/__init__.py'
+adding 'night_backtester/engine/interfaces.py'
+adding 'night_backtester/engine/mock_engines.py'
+adding 'night_backtester/engine/v11_adapter.py'
+adding 'night_backtester/engine/v11_strategy_generator.py'
+adding 'night_backtester/ports/__init__.py'
+adding 'night_backtester/ports/compute.py'
+adding 'night_backtester/ports/persistence.py'
+adding 'night_backtester/ports/persistence_impl.py'
+adding 'trishul/__init__.py'
+adding 'trishul/account_management.py'
+adding 'trishul/environment.py'
+adding 'trishul/firm_intelligence.py'
+adding 'trishul/structured_logging.py'
+adding 'trishul/a24/__init__.py'
+adding 'trishul/a24/brahma.py'
+adding 'trishul/a24/decision.py'
+adding 'trishul/a24/features.py'
+adding 'trishul/a24/feedback_journal.py'
+adding 'trishul/a24/lifecycle.py'
+adding 'trishul/a24/protected_reservation.py'
+adding 'trishul/a24/protective_exit.py'
+adding 'trishul/a24/registry.py'
+adding 'trishul/a24/runtime.py'
+adding 'trishul/contracts/__init__.py'
+adding 'trishul/contracts/accounts.py'
+adding 'trishul/contracts/checkpoint_rebuild.py'
+adding 'trishul/contracts/decision.py'
+adding 'trishul/contracts/events.py'
+adding 'trishul/contracts/execution.py'
+adding 'trishul/contracts/firm.py'
+adding 'trishul/contracts/guardian.py'
+adding 'trishul/contracts/identity.py'
+adding 'trishul/contracts/market.py'
+adding 'trishul/contracts/policy_integration.py'
+adding 'trishul/contracts/risk.py'
+adding 'trishul/contracts/rule_evidence.py'
+adding 'trishul/contracts/rule_policy.py'
+adding 'trishul/contracts/ruleswatcher.py'
+adding 'trishul/contracts/strategy_feedback.py'
+adding 'trishul/contracts/strategy_protection.py'
+adding 'trishul/contracts/types.py'
+adding 'trishul/dashboard/__init__.py'
+adding 'trishul/dashboard/__main__.py'
+adding 'trishul/dashboard/adapters.py'
+adding 'trishul/dashboard/models.py'
+adding 'trishul/dashboard/service.py'
+adding 'trishul/dashboard/synthetic.py'
+adding 'trishul/dashboard/terminal.py'
+adding 'trishul/dashboard/terminal_assets.py'
+adding 'trishul/dashboard/web.py'
+adding 'trishul/data_factory/__init__.py'
+adding 'trishul/data_factory/calendar.py'
+adding 'trishul/data_factory/comparison.py'
+adding 'trishul/data_factory/dukascopy.py'
+adding 'trishul/data_factory/files.py'
+adding 'trishul/data_factory/histdata.py'
+adding 'trishul/data_factory/mt5_history.py'
+adding 'trishul/data_factory/store.py'
+adding 'trishul/data_factory/ticks.py'
+adding 'trishul/notification_system/__init__.py'
+adding 'trishul/notification_system/contracts/__init__.py'
+adding 'trishul/notification_system/contracts/notification.py'
+adding 'trishul/notification_system/contracts/report.py'
+adding 'trishul/notification_system/contracts/routing.py'
+adding 'trishul/notification_system/contracts/types.py'
+adding 'trishul/notification_system/ports/__init__.py'
+adding 'trishul/notification_system/ports/dispatch.py'
+adding 'trishul/notification_system/ports/intake.py'
+adding 'trishul/notification_system/ports/monitoring.py'
+adding 'trishul/notification_system/ports/persistence.py'
+adding 'trishul/notification_system/ports/provider.py'
+adding 'trishul/notification_system/ports/reporting.py'
+adding 'trishul/notification_system/ports/routing.py'
+adding 'trishul/notification_system/providers/__init__.py'
+adding 'trishul/notification_system/providers/control_plane.py'
+adding 'trishul/notification_system/providers/failure_injection.py'
+adding 'trishul/notification_system/providers/in_memory.py'
+adding 'trishul/notification_system/providers/local_durable.py'
+adding 'trishul/notification_system/services/__init__.py'
+adding 'trishul/notification_system/services/dispatch.py'
+adding 'trishul/notification_system/services/intake.py'
+adding 'trishul/notification_system/services/manager.py'
+adding 'trishul/notification_system/services/monitoring.py'
+adding 'trishul/notification_system/services/persistence.py'
+adding 'trishul/notification_system/services/reporting.py'
+adding 'trishul/notification_system/services/routing.py'
+adding 'trishul/notification_system/services/sqlite_persistence.py'
+adding 'trishul/offline/__init__.py'
+adding 'trishul/offline/__main__.py'
+adding 'trishul/offline/observer.py'
+adding 'trishul/offline/research.py'
+adding 'trishul/offline/runtime.py'
+adding 'trishul/offline/settings.py'
+adding 'trishul/ports/__init__.py'
+adding 'trishul/ports/clock.py'
+adding 'trishul/ports/persistence.py'
+adding 'trishul/risk_authority/__init__.py'
+adding 'trishul/risk_authority/authorization.py'
+adding 'trishul/risk_authority/checkpoints.py'
+adding 'trishul/risk_authority/continuous_state.py'
+adding 'trishul/risk_authority/eligibility.py'
+adding 'trishul/risk_authority/exposure_index.py'
+adding 'trishul/risk_authority/guardian.py'
+adding 'trishul/risk_authority/guardian_adapter.py'
+adding 'trishul/risk_authority/guardian_scheduler.py'
+adding 'trishul/risk_authority/guardian_store.py'
+adding 'trishul/risk_authority/integration_store.py'
+adding 'trishul/risk_authority/ledger.py'
+adding 'trishul/risk_authority/ledger_schema.py'
+adding 'trishul/risk_authority/policy_checks.py'
+adding 'trishul/risk_authority/policy_ledger.py'
+adding 'trishul/risk_authority/prepared_accounts.py'
+adding 'trishul/risk_authority/priority_writer.py'
+adding 'trishul/risk_authority/sizing.py'
+adding 'trishul/rule_evidence/__init__.py'
+adding 'trishul/rule_evidence/evaluate.py'
+adding 'trishul/rule_evidence/policies.py'
+adding 'trishul/rule_evidence/research.py'
+adding 'trishul/rule_evidence/store.py'
+adding 'trishul/ruleswatcher/__init__.py'
+adding 'trishul/ruleswatcher/content.py'
+adding 'trishul/ruleswatcher/registry.py'
+adding 'trishul/ruleswatcher/store.py'
+adding 'trishul/ruleswatcher/transport.py'
+adding 'trishul/ruleswatcher/worker.py'
+adding 'trishul/shiva/__init__.py'
+adding 'trishul/shiva/execution.py'
+adding 'trishul/shiva/protected_fixture.py'
+adding 'trishul/shiva/simulator.py'
+adding 'trishul_v2-0.1.0.dist-info/METADATA'
+adding 'trishul_v2-0.1.0.dist-info/WHEEL'
+adding 'trishul_v2-0.1.0.dist-info/top_level.txt'
+adding 'trishul_v2-0.1.0.dist-info/RECORD'
+removing build\bdist.win-amd64\wheel
+Successfully built C:\Users\motwa\AppData\Local\Temp\trishul-accept-v43mm1cm\wheel-2\trishul_v2-0.1.0-py3-none-any.whl
+wheel build 2: exit 0
+Repeated wheel SHA-256: ['fca2d457d2c53b97246a0e7e5f52cd69f039fd055925fb1ed57915fda46da6dc', 'fca2d457d2c53b97246a0e7e5f52cd69f039fd055925fb1ed57915fda46da6dc']
+=== wheel install ===
+Using Python 3.14.11 environment at: .foundation\d2-reviewed
+Resolved 1 package in 3ms
+Prepared 1 package in 514ms
+Installed 1 package in 190ms
+ + trishul-v2==0.1.0 (from 
+file:///C:/Users/motwa/AppData/Local/Temp/trishul-accept-v43mm1cm/wheel-1/trishul_v2-0.1.0-py3-none-any.whl)
+wheel install: exit 0
+=== installed dependency check ===
+Using Python 3.14.11 environment at: .foundation\d2-reviewed
+Checked 25 packages in 393ms
+All installed packages are compatible
+installed dependency check: exit 0
+=== installed schema reproducibility ===
+Checked schema definitions and round-tripped 15 synthetic examples
+installed schema reproducibility: exit 0
+=== installed rule evidence schema ===
+Verified rule evidence schema and 13 canonical examples
+installed rule evidence schema: exit 0
+=== installed rule policy schema ===
+Verified rule policy schema and 12 canonical examples
+installed rule policy schema: exit 0
+=== installed RulesWatcher schema ===
+Verified RulesWatcher schema and 7 canonical examples
+installed RulesWatcher schema: exit 0
+=== installed policy integration schema ===
+Verified policy integration schema and 5 canonical examples
+installed policy integration schema: exit 0
+=== installed Guardian schema ===
+Verified Guardian schema and 7 canonical examples
+installed Guardian schema: exit 0
+=== test collection ===
+============================= test session starts =============================
+platform win32 -- Python 3.14.11, pytest-9.2.0, pluggy-1.7.0
+rootdir: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-dashboard-v2
+configfile: pyproject.toml
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 758 items
+
+<Dir TRISHUL-dashboard-v2>
+  <Dir tests>
+    <Dir contract>
+      <Module test_clock_port.py>
+        <Function test_wall_clock_adjustment_does_not_change_monotonic_duration>
+      <Module test_import_boundary.py>
+        <Function test_forbidden_import_fixture[import socket as transport-forbidden import socket]>
+        <Function test_forbidden_import_fixture[from subprocess import run-forbidden import subprocess]>
+        <Function test_forbidden_import_fixture[import application_sdk-forbidden import application_sdk]>
+        <Function test_forbidden_import_fixture[from .terminal import submit-unknown local module trishul.terminal]>
+        <Function test_forbidden_import_fixture[loader = __import__-dynamic loading via __import__]>
+        <Function test_forbidden_import_fixture[from builtins import __import__ as load-dynamic loading via builtins.__import__]>
+        <Function test_forbidden_import_fixture[import builtins as b\nb.__import__('socket')-dynamic loading via __import__]>
+        <Function test_import_cycle_fixture>
+        <Function test_phase_two_layer_fixture[contracts/model.py-from pydantic import BaseModel-0-boundaries passed]>
+        <Function test_phase_two_layer_fixture[outside.py-import pydantic-1-forbidden import pydantic]>
+        <Function test_phase_two_layer_fixture[ports/adapter.py-import pydantic-1-forbidden import pydantic]>
+        <Function test_phase_two_layer_fixture[contracts/model.py-import pydantic_core-1-forbidden import pydantic_core]>
+        <Function test_phase_two_layer_fixture[contracts/model.py-from ..ports import adapter-1-forbidden layer import]>
+        <Function test_phase_two_layer_fixture[outside.py-from .contracts import model-1-forbidden layer import]>
+        <Function test_phase_two_layer_fixture[data_factory/store.py-import duckdb; import pyarrow-0-boundaries passed]>
+        <Function test_phase_two_layer_fixture[data_factory/ticks.py-import duckdb-1-forbidden import duckdb]>
+        <Function test_phase_two_layer_fixture[data_factory/store.py-import MetaTrader5-1-forbidden import MetaTrader5]>
+        <Function test_phase_two_layer_fixture[data_factory/store.py-import socket-1-forbidden import socket]>
+        <Function test_phase_two_layer_fixture[data_factory/calendar.py-from importlib.resources import files-0-boundaries passed]>
+        <Function test_phase_two_layer_fixture[data_factory/calendar.py-import importlib-1-forbidden import importlib]>
+        <Function test_phase_two_layer_fixture[data_factory/ticks.py-from importlib.resources import files-1-forbidden import importlib]>
+        <Function test_phase_two_layer_fixture[contracts/model.py-from ..data_factory import store-1-forbidden layer import]>
+        <Function test_phase_two_layer_fixture[risk_authority/ledger.py-import sqlite3-0-boundaries passed]>
+        <Function test_phase_two_layer_fixture[risk_authority/sizing.py-import sqlite3-1-forbidden import sqlite3]>
+        <Function test_phase_two_layer_fixture[risk_authority/ledger.py-import socket-1-forbidden import socket]>
+        <Function test_phase_two_layer_fixture[shiva/execution.py-import sqlite3-0-boundaries passed]>
+        <Function test_phase_two_layer_fixture[shiva/execution.py-import socket-1-forbidden import socket]>
+        <Function test_phase_two_layer_fixture[shiva/simulator.py-import sqlite3-1-forbidden import sqlite3]>
+        <Function test_phase_two_layer_fixture[a24/features.py-import sqlite3-0-boundaries passed]>
+        <Function test_phase_two_layer_fixture[a24/registry.py-import sqlite3-0-boundaries passed]>
+        <Function test_phase_two_layer_fixture[a24/protected_reservation.py-import sqlite3-0-boundaries passed]>
+        <Function test_phase_two_layer_fixture[a24/runtime.py-import sqlite3-1-forbidden import sqlite3]>
+        <Function test_phase_two_layer_fixture[a24/runtime.py-import socket-1-forbidden import socket]>
+        <Function test_phase_two_layer_fixture[a24/runtime.py-import shared_features-0-boundaries passed]>
+        <Function test_phase_two_layer_fixture[shiva/simulator.py-import shared_features-1-forbidden import shared_features]>
+        <Function test_phase_two_layer_fixture[contracts/model.py-from ..shiva import execution-1-forbidden layer import]>
+        <Function test_phase_two_layer_fixture[risk_authority/sizing.py-from ..data_factory.store import read-1-forbidden layer import]>
+        <Function test_phase_two_layer_fixture[firm_intelligence.py-from .data_factory.calendar import wall_utc-0-boundaries passed]>
+        <Function test_phase_two_layer_fixture[firm_intelligence.py-from .data_factory.store import open_store-1-forbidden layer import]>
+        <Function test_phase_two_layer_fixture[data_factory/store.py-from ..firm_intelligence import evaluate-1-forbidden layer import]>
+      <Module test_v1_contracts.py>
+        <Function test_roundtrip_and_schema_registration[AccountIdentity]>
+        <Function test_roundtrip_and_schema_registration[InstrumentSpec]>
+        <Function test_roundtrip_and_schema_registration[MarketEvent]>
+        <Function test_roundtrip_and_schema_registration[StrategyIdentity]>
+        <Function test_roundtrip_and_schema_registration[TradeSignal]>
+        <Function test_roundtrip_and_schema_registration[Prediction]>
+        <Function test_roundtrip_and_schema_registration[RiskDecision]>
+        <Function test_roundtrip_and_schema_registration[RiskReservation]>
+        <Function test_roundtrip_and_schema_registration[AccountSnapshot]>
+        <Function test_roundtrip_and_schema_registration[OrderIntent]>
+        <Function test_roundtrip_and_schema_registration[ExecutionReport]>
+        <Function test_roundtrip_and_schema_registration[GuardianState]>
+        <Function test_roundtrip_and_schema_registration[EventEnvelope]>
+        <Function test_roundtrip_and_schema_registration[SessionIdentity]>
+        <Function test_roundtrip_and_schema_registration[ReservationCommit]>
+        <Function test_schema_version_rejects_coercion[None]>
+        <Function test_schema_version_rejects_coercion[True]>
+        <Function test_schema_version_rejects_coercion[1]>
+        <Function test_schema_version_rejects_coercion[1.0]>
+        <Function test_schema_version_rejects_coercion[2]>
+        <Function test_missing_nested_version_and_extra_fields_are_rejected>
+        <Function test_duplicate_keys_and_nonfinite_json_are_rejected>
+        <Function test_wire_never_coerces_decimal_values[0.01]>
+        <Function test_wire_never_coerces_decimal_values[1]>
+        <Function test_wire_never_coerces_decimal_values[True]>
+        <Function test_wire_never_coerces_decimal_values[NaN]>
+        <Function test_wire_never_coerces_decimal_values[Infinity]>
+        <Function test_wire_never_coerces_decimal_values[1e-4]>
+        <Function test_wire_never_coerces_decimal_values[00.10]>
+        <Function test_wire_never_coerces_decimal_values[value7]>
+        <Function test_native_decimal_must_be_finite_and_representable[value0]>
+        <Function test_native_decimal_must_be_finite_and_representable[value1]>
+        <Function test_native_decimal_must_be_finite_and_representable[value2]>
+        <Function test_decimal_preserves_precision_and_scale_under_small_context>
+        <Function test_naive_non_utc_and_lossy_timestamps_are_rejected[2026-01-01T12:00:00]>
+        <Function test_naive_non_utc_and_lossy_timestamps_are_rejected[2026-01-01T12:00:00+01:00]>
+        <Function test_naive_non_utc_and_lossy_timestamps_are_rejected[2026-01-01T12:00:00.0000001Z]>
+        <Function test_naive_non_utc_and_lossy_timestamps_are_rejected[1767268800]>
+        <Function test_utc_normalization_and_half_open_freshness>
+        <Function test_gold_display_and_broker_increments_are_independent>
+        <Function test_approval_rejects_unknown_stale_and_mismatched_evidence[instrument-tick_size-None-complete, fresh evidence]>
+        <Function test_approval_rejects_unknown_stale_and_mismatched_evidence[instrument-valuation_account-None-valuation scoped to its account]>
+        <Function test_approval_rejects_unknown_stale_and_mismatched_evidence[instrument-tick_value_currency-JPY-tick value in the account currency]>
+        <Function test_approval_rejects_unknown_stale_and_mismatched_evidence[instrument-expires_at-2026-01-01T12:00:01Z-complete, fresh evidence]>
+        <Function test_approval_rejects_unknown_stale_and_mismatched_evidence[snapshot-equity-None-complete, fresh evidence]>
+        <Function test_approval_rejects_unknown_stale_and_mismatched_evidence[snapshot-expires_at-2026-01-01T12:00:02Z-outlive its evidence]>
+        <Function test_approval_rejects_unknown_stale_and_mismatched_evidence[signal-observed_at-2026-01-01T12:00:02Z-complete, fresh evidence]>
+        <Function test_approval_rejects_unknown_stale_and_mismatched_evidence[session-fencing_token-4-same fenced session]>
+        <Function test_explicit_risk_denial_and_missing_guardian_state>
+        <Function test_quote_bar_and_receipt_invariants>
+        <Function test_intent_keeps_protective_authority_separate>
+        <Function test_intent_idempotency_scope_contains_account_and_environment>
+        <Function test_execution_fills_are_coherent[status-filled-Fill status]>
+        <Function test_execution_fills_are_coherent[fill_quantity-0.003-increment]>
+        <Function test_execution_fills_are_coherent[cumulative_quantity-0.030-exceed requested]>
+        <Function test_execution_fills_are_coherent[broker_event_id-None-Fill requires identity]>
+        <Function test_execution_fills_are_coherent[fill_price-None-Fill requires identity]>
+        <Function test_execution_fills_are_coherent[fill_quantity-0-positive decimal]>
+        <Function test_report_must_match_intent_and_account>
+        <Function test_reservation_bundle_rejects_broken_links[reservation-reservation_id-fixture-other-committed reservation]>
+        <Function test_reservation_bundle_rejects_broken_links[reservation-currency-JPY-snapshot]>
+        <Function test_reservation_bundle_rejects_broken_links[intent-side-sell-direction]>
+        <Function test_reservation_bundle_rejects_broken_links[intent-quantity-0.011-approved quantity]>
+        <Function test_reservation_bundle_rejects_broken_links[intent-expires_at-2026-01-01T12:02:00Z-reservation lifetime]>
+        <Function test_reservation_bundle_rejects_foreign_account_and_outbox>
+        <Function test_duplicate_event_identity_and_conflicting_content>
+        <Function test_monotonic_duration_is_not_a_timestamp_or_coerced_value[-1]>
+        <Function test_monotonic_duration_is_not_a_timestamp_or_coerced_value[True]>
+        <Function test_monotonic_duration_is_not_a_timestamp_or_coerced_value[1.0]>
+        <Function test_monotonic_duration_is_not_a_timestamp_or_coerced_value[1]>
+        <Function test_public_contract_import_surface>
+    <Dir integration>
+      <Dir notification_system>
+        <Module test_claim_recovery.py>
+          <Coroutine test_competing_workers_and_restart_preserve_per_recipient_results>
+          <Coroutine test_expired_claim_fences_original_and_unknown_effect_is_not_resent>
+          <Coroutine test_failed_retry_expires_without_resubmitting_or_erasing_recipient_history>
+          <Coroutine test_active_worker_cannot_be_cancelled_by_another_manager>
+        <Module test_sqlite_end_to_end.py>
+          <Class TestSQLiteEndToEnd>
+            <Coroutine test_full_delivery_flow>
+            <Coroutine test_atomic_intake_envelope_dedup_outbox>
+            <Coroutine test_p0_bypass_queue_saturation>
+            <Coroutine test_per_recipient_delivery_status>
+          <Class TestSQLiteCrashRecovery>
+            <Coroutine test_recover_stale_dispatching>
+            <Coroutine test_outbox_persistence_across_restart>
+          <Class TestConcurrentDeduplication>
+            <Coroutine test_concurrent_duplicate_events>
+          <Class TestP0Backpressure>
+            <Coroutine test_p0_always_accepted>
+          <Class TestAtomicIntakeNoFallback>
+            <Coroutine test_sqlite_intake_no_fallback_on_duplicate_dedup>
+          <Class TestAutoRetryAndStaleRecovery>
+            <Coroutine test_auto_process_retry_ready_outbox>
+            <Coroutine test_recover_stale_dispatching_on_startup>
+          <Class TestPerRecipientRetry>
+            <Coroutine test_failed_recipient_retried_independently>
+      <Module test_installed.py>
+        <Function test_installed_wheel_imports_without_capabilities[foundation]>
+        <Function test_installed_wheel_imports_without_capabilities[contracts]>
+        <Function test_pilot_denies_plan_outside_ignored_storage>
+        <Function test_installed_research_cli_reuses_frozen_engine>
+        <Function test_all_installed_v11_sources_match_the_frozen_manifest>
+        <Coroutine test_supervised_research_runs_in_a_child_and_publishes_report>
+      <Module test_p77_benchmark.py>
+        <Function test_cell_records_updates_protection_and_resources[normal-wal-False]>
+        <Function test_cell_records_updates_protection_and_resources[burst-delete-False]>
+        <Function test_cell_records_updates_protection_and_resources[burst-wal-True]>
+        <Function test_matrix_summary_reports_missing_and_corrupt_cells>
+        <Function test_matrix_plan_covers_all_requested_dimensions>
+        <Function test_stages_partition_factorial_matrix_and_preserve_tail_cases>
+        <Function test_stage_checkpoint_retains_failed_attempt_and_reuses_verified_cell>
+    <Module test_orchestrator.py>
+      <Class TestMockEngines>
+        <Function test_strategy_generator>
+        <Function test_screening_engine>
+        <Function test_backtesting_engine>
+        <Function test_validation_engine>
+        <Function test_optimization_engine>
+        <Function test_ranking_engine>
+      <Class TestPersistence>
+        <Function test_duckdb_memory>
+        <Function test_sqlite_checkpoint_store>
+        <Function test_sqlite_job_queue>
+      <Class TestComputeProviders>
+        <Function test_local_provider>
+        <Function test_mock_kaggle_provider>
+      <Class TestOrchestrator>
+        <Function test_orchestrator_smoke>
+        <Function test_reporter_generation>
+      <Class TestV11Integration>
+        <Function test_v11_interrupted_job_recovers_and_report_roundtrips>
+        <Function test_v11_deduplication_changed_dataset>
+        <Function test_v11_deduplication_same_dataset>
+        <Function test_v11_restart_recovery>
+        <Function test_v11_provider_execution_local>
+        <Function test_v11_provider_execution_mock_kaggle>
+        <Function test_v11_preserves_strategy_identity>
+        <Function test_v11_semantic_fingerprint_includes_config>
+    <Dir unit>
+      <Dir notification_system>
+        <Module test_contracts.py>
+          <Class TestNotificationTypes>
+            <Function test_priority_values>
+            <Function test_category_values>
+            <Function test_status_values>
+            <Function test_delivery_provider_values>
+          <Class TestRoutingPolicy>
+            <Function test_valid_policy>
+            <Function test_invalid_provider_rejected>
+            <Function test_defaults>
+          <Class TestExpirationPolicy>
+            <Function test_valid_policy>
+            <Function test_ttl_validation>
+          <Class TestRetryPolicy>
+            <Function test_valid_policy>
+            <Function test_attempts_validation>
+            <Function test_jitter_validation>
+            <Function test_compute_delay>
+            <Function test_max_delay_cap>
+          <Class TestDeduplicationKey>
+            <Function test_to_string>
+            <Function test_to_string_with_none>
+          <Class TestNotificationEvent>
+            <Function test_minimal_event>
+            <Function test_full_event>
+            <Function test_to_payload>
+          <Class TestNotificationPayload>
+            <Function test_valid_payload>
+            <Function test_created_before_event_rejected>
+            <Function test_expiration_before_creation_rejected>
+          <Class TestNotificationEnvelope>
+            <Function test_valid_envelope>
+            <Function test_received_before_event_rejected>
+            <Function test_self_causation_rejected>
+            <Function test_content_digest>
+          <Class TestDeliveryAttempt>
+            <Function test_valid_attempt>
+            <Function test_failed_attempt>
+          <Class TestRoutingContracts>
+            <Function test_account_routing_policy>
+            <Function test_quiet_hours_validation>
+            <Function test_firm_routing_policy>
+            <Function test_recipient_config>
+            <Function test_escalation_rule>
+          <Class TestReportContracts>
+            <Function test_report_template>
+            <Function test_report_schedule>
+            <Function test_report_payload>
+            <Function test_aggregated_report>
+        <Module test_manager.py>
+          <Class TestNotificationManager>
+            <Coroutine test_manager_lifecycle>
+            <Coroutine test_notify_risk_breach>
+            <Coroutine test_notify_execution_failure>
+            <Coroutine test_notify_research_event>
+            <Coroutine test_notify_infrastructure_event>
+            <Coroutine test_notify_strategy_lifecycle>
+            <Coroutine test_set_account_policy>
+            <Coroutine test_set_firm_policy>
+            <Coroutine test_set_recipient>
+            <Coroutine test_set_escalation_rule>
+            <Coroutine test_report_template_and_schedule>
+            <Coroutine test_get_metrics>
+            <Coroutine test_get_health>
+            <Coroutine test_add_provider>
+            <Coroutine test_full_flow>
+        <Module test_providers.py>
+          <Class TestInMemoryProvider>
+            <Coroutine test_deliver_success>
+            <Coroutine test_deliver_stores_notification>
+            <Coroutine test_validate_recipient>
+            <Coroutine test_health_check>
+            <Coroutine test_get_metrics>
+            <Coroutine test_clear>
+            <Coroutine test_fail_after>
+            <Coroutine test_fail_rate>
+          <Class TestLocalDurableProvider>
+            <Coroutine test_deliver_persists>
+            <Coroutine test_health_check>
+            <Coroutine test_metrics>
+          <Class TestFailureInjectionProvider>
+            <Coroutine test_none_mode>
+            <Coroutine test_always_fail_mode>
+            <Coroutine test_random_fail_mode>
+            <Coroutine test_timeout_mode>
+            <Coroutine test_slow_response_mode>
+            <Coroutine test_first_n_succeed_mode>
+            <Coroutine test_alternate_mode>
+            <Coroutine test_intermittent_mode>
+            <Coroutine test_metrics>
+            <Coroutine test_reset_counters>
+          <Class TestControlPlaneProvider>
+            <Coroutine test_deliver_queues>
+            <Coroutine test_get_notifications>
+            <Coroutine test_get_notifications_with_filters>
+            <Coroutine test_acknowledge>
+            <Coroutine test_queue_stats>
+            <Coroutine test_max_queue_size>
+            <Coroutine test_clear_expired>
+        <Module test_services.py>
+          <Class TestNotificationIntakeService>
+            <Coroutine test_intake_event_accepted>
+            <Coroutine test_intake_event_duplicate>
+            <Coroutine test_intake_batch>
+          <Class TestNotificationRoutingService>
+            <Coroutine test_default_routing>
+            <Coroutine test_account_policy_routing>
+            <Coroutine test_firm_policy_routing>
+            <Coroutine test_quiet_hours_suppression>
+            <Coroutine test_rate_limiting>
+          <Class TestNotificationDispatchService>
+            <Coroutine test_dispatch_success>
+            <Coroutine test_dispatch_no_recipients>
+            <Coroutine test_dispatch_suppressed>
+            <Coroutine test_retry_failed>
+            <Coroutine test_cancel_dispatch>
+          <Class TestNotificationPersistenceService>
+            <Coroutine test_store_envelope>
+            <Coroutine test_get_envelope>
+            <Coroutine test_update_envelope_status>
+            <Coroutine test_outbox_operations>
+            <Coroutine test_get_pending_outbox>
+            <Coroutine test_deduplication>
+            <Coroutine test_dead_letter>
+            <Coroutine test_count_by_status>
+            <Coroutine test_count_by_account>
+          <Class TestNotificationMonitoringService>
+            <Coroutine test_get_metrics>
+            <Coroutine test_get_health_status>
+            <Coroutine test_record_metric>
+            <Coroutine test_export_metrics_prometheus>
+            <Coroutine test_export_metrics_json>
+      <Module test_a24_features.py>
+        <Function test_incremental_matches_v11_and_replays_after_restart[sma]>
+        <Function test_incremental_matches_v11_and_replays_after_restart[ema]>
+        <Function test_incremental_matches_v11_and_replays_after_restart[rsi]>
+        <Function test_incremental_matches_v11_and_replays_after_restart[stochastic]>
+        <Function test_incremental_matches_v11_and_replays_after_restart[macd]>
+        <Function test_incremental_matches_v11_and_replays_after_restart[atr]>
+        <Function test_incremental_matches_v11_and_replays_after_restart[bb_upper]>
+        <Function test_incremental_matches_v11_and_replays_after_restart[trend_regime]>
+        <Function test_gaps_future_staleness_and_corruption_fail_closed>
+        <Function test_reader_gets_published_immutable_values_without_owning_live_worker>
+        <Function test_frozen_feature_source_matches_reviewed_v11>
+      <Module test_a24_lifecycle.py>
+        <Function test_protected_lifecycle_restarts_and_preserves_revoked_owner[stop]>
+        <Function test_protected_lifecycle_restarts_and_preserves_revoked_owner[take]>
+        <Function test_protected_lifecycle_restarts_and_preserves_revoked_owner[strategy]>
+        <Function test_restart_refuses_missing_confirmed_fixture_history>
+        <Function test_unwitnessed_fill_and_changed_bracket_cannot_mutate_exposure>
+        <Function test_witnessed_complete_fill_survives_crash_before_ledger_reconciliation>
+        <Function test_blocked_research_worker_does_not_own_live_lifecycle>
+        <Coroutine test_consolidated_fixture_restart_publishes_reconciled_delivery_and_dashboard>
+      <Module test_a24_protected_reservation.py>
+        <Function test_binding_is_atomic_replay_checked_and_dispatch_remains_held>
+        <Function test_binding_failure_rolls_back_reservation_intent_and_outbox>
+        <Function test_authorization_evidence_failure_rolls_back_and_missing_evidence_fails_closed>
+        <Function test_feedback_requires_reconciled_evidence_and_recovers_sequence>
+      <Module test_a24_registry.py>
+        <Function test_approval_scope_immutability_revoke_and_restart>
+        <Function test_runtime_shares_feature_updates_and_fences_signal_replay>
+        <Function test_unmapped_protective_proposals_never_reach_risk_or_broker>
+      <Module test_dashboard.py>
+        <Function test_financial_display_is_exact_and_status_classes_are_bounded>
+        <Function test_accepted_account_contract_projects_exact_fresh_values_and_unknowns>
+        <Function test_scopes_hide_other_accounts_global_portfolio_and_audit>
+        <Function test_firm_rule_projection_requires_explicit_watcher_source_binding>
+        <Function test_stale_snapshot_and_source_error_are_not_synthetic_health_proof>
+        <Function test_html_escapes_source_content_and_renders_all_read_only_panels>
+        <Function test_terminal_does_not_invent_portfolio_totals_for_scoped_or_incomplete_accounts>
+        <Function test_loopback_http_requires_scope_credentials_and_rejects_mutations>
+      <Module test_dashboard_v2_projection.py>
+        <Function test_snapshot_rejects_oversized_collections_without_truncation[modules-64]>
+        <Function test_snapshot_rejects_oversized_collections_without_truncation[accounts-1000]>
+        <Function test_snapshot_rejects_oversized_collections_without_truncation[rules-500]>
+        <Function test_snapshot_rejects_oversized_collections_without_truncation[strategies-500]>
+        <Function test_snapshot_rejects_oversized_collections_without_truncation[research_jobs-100]>
+        <Function test_snapshot_rejects_oversized_collections_without_truncation[coverage-500]>
+        <Function test_snapshot_rejects_oversized_collections_without_truncation[audit-1000]>
+        <Function test_runtime_execution_projection_uses_receipt_fields_without_native_identity>
+        <Function test_history_notifications_and_execution_never_expand_account_scope>
+        <Function test_separate_scopes_hide_history_drawdowns_execution_and_notifications>
+        <Function test_normalized_completeness_zero_unknown_and_bounds>
+        <Function test_history_rejects_nonfinite_values_unordered_points_and_currency_changes>
+        <Coroutine test_runtime_notifications_use_durable_safe_evidence>
+        <Coroutine test_notification_projection_failure_is_visible_separately_from_delivery_health>
+      <Module test_dashboard_v2_terminal.py>
+        <Function test_new_terminal_escapes_attribute_and_event_injection>
+        <Function test_currency_incompatibility_and_missing_pnl_never_become_totals>
+        <Function test_scope_filter_precedes_charts_events_and_account_selector>
+        <Function test_modes_and_missing_history_have_explicit_evidence_labels>
+        <Function test_absent_notifications_and_undefined_utilization_are_not_zero>
+      <Module test_data_factory.py>
+        <Function test_exact_prices_and_separate_units>
+        <Function test_identity_replays_and_distinct_same_time_quotes>
+        <Function test_pilot_retry_missing_resume_and_normalization>
+        <Function test_corrupt_or_crossed_archives_never_publish[corrupt]>
+        <Function test_corrupt_or_crossed_archives_never_publish[\xfd7zXZ\x00\x00\x04\xe6\xd6\xb4F\x02\x00!\x01\x16\x00\x00\x00t/\xe5\xa3\xe0\x00\x13\x00\x12]\x00\x00h\xfe\xadB\x92\x12\x90d\x85\xa1\n\xe3?H,\x00\x00\x00\x00\x006\xce\x94X\x84-eb\x00\x01.\x14zh[1\x1f\xb6\xf3}\x01\x00\x00\x00\x00\x04Y]>
+        <Function test_corrupt_or_crossed_archives_never_publish[body2]>
+        <Function test_corrupt_or_crossed_archives_never_publish[\xfd7zXZ\x00\x00\x04\xe6\xd6\xb4F\x02\x00!\x01\x16\x00\x00\x00t/\xe5\xa3\x01\x00\x13\x05&\\x00\x00\x01\x86\xa2\x00\x01\x86\xa1@\x00\x00\x00?\x80\x00\x00\x00\xc1\xba\xe1\x1bU\x8c\x94^\x00\x01,\x14\xf8\nm\x03\x1f\xb6\xf3}\x01\x00\x00\x00\x00\x04YZ]>
+        <Function test_corrupt_or_crossed_archives_never_publish[\xfd7zXZ\x00\x00\x04\xe6\xd6\xb4F\x02\x00!\x01\x16\x00\x00\x00t/\xe5\xa3\xe0\x00\x13\x00\x12]\x00\x00i\xfe\xb8\x03\x94'\xc4\xb9\xbe$N>\x90\x00\x00\x00\x00\x00\x00\x00\xfa\x05\x87H\x82\x1a\xf7}\x00\x01.\x14zh[1\x1f\xb6\xf3}\x01\x00\x00\x00\x00\x04YZ]>
+        <Function test_pilot_persists_budget_and_denials>
+        <Function test_pilot_time_and_plan_limits>
+        <Function test_local_sessions_resolve_dst_without_guessing>
+        <Function test_bars_close_on_session_boundaries[M1]>
+        <Function test_bars_close_on_session_boundaries[M5]>
+        <Function test_bars_close_on_session_boundaries[M15]>
+        <Function test_bars_close_on_session_boundaries[M30]>
+        <Function test_bars_close_on_session_boundaries[H1]>
+        <Function test_bars_close_on_session_boundaries[H4]>
+        <Function test_bars_close_on_session_boundaries[D1]>
+        <Function test_late_ticks_are_causal_and_empty_minutes_remain_empty>
+        <Function test_parquet_versions_as_of_restart_and_recovery>
+        <Function test_manifest_identity_is_deterministic>
+        <Function test_comparison_reports_exact_unmatched_and_ambiguous_times>
+        <Function test_read_only_history_binding[None]>
+        <Function test_read_only_history_binding[before]>
+        <Function test_read_only_history_binding[after]>
+      <Module test_dukascopy_https.py>
+        <Function test_hourly_utc_offsets_gaps_and_parquet_handoff>
+        <Function test_hourly_rejects_out_of_hour_record_and_preserves_unattempted>
+        <Function test_hourly_plan_rejects_incomplete_duplicate_and_mixed_partitions>
+        <Function test_hourly_shared_budget_persists_on_retry_and_route_change>
+        <Function test_default_private_plan_requires_https_rights_and_scale_without_aws>
+        <Function test_https_transport_classifies_response_without_redirects_or_aws[200-0-valid-shape-ok]>
+        <Function test_https_transport_classifies_response_without_redirects_or_aws[200-0--denied]>
+        <Function test_https_transport_classifies_response_without_redirects_or_aws[200-63--over-limit]>
+        <Function test_https_transport_classifies_response_without_redirects_or_aws[404-22--missing]>
+        <Function test_https_transport_classifies_response_without_redirects_or_aws[500-22--transient]>
+        <Function test_https_transport_classifies_response_without_redirects_or_aws[503-22--denied]>
+        <Function test_https_transport_classifies_response_without_redirects_or_aws[429-22--denied]>
+        <Function test_https_transport_classifies_response_without_redirects_or_aws[403-22--denied]>
+        <Function test_https_transport_classifies_response_without_redirects_or_aws[302-0--denied]>
+        <Function test_over_limit_stops_and_reports_unknown_response_size>
+      <Module test_execution_safety.py>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[1-2-canceled-filled]>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[1-2-rejected-filled]>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[1-2-canceled-partial_fill]>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[1-3-canceled-filled]>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[1-3-rejected-filled]>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[1-3-canceled-partial_fill]>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[2-2-canceled-filled]>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[2-2-rejected-filled]>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[2-2-canceled-partial_fill]>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[3-4-canceled-filled]>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[3-4-rejected-filled]>
+        <Function test_terminal_late_fill_quarantines_account_and_peer[3-4-canceled-partial_fill]>
+        <Function test_terminal_accepts_consistent_historical_partial>
+        <Function test_integrated_terminal_conflict_requires_scoped_review[False]>
+        <Function test_integrated_terminal_conflict_requires_scoped_review[True]>
+        <Function test_atomic_ownership_and_independent_ticket_reuse>
+        <Function test_legacy_duplicate_bindings_remain_quarantined>
+        <Function test_previous_ownership_sidecar_cannot_be_bypassed>
+        <Function test_old_terminal_review_records_fail_closed_for_shared_portfolio>
+        <Function test_explicit_zero_fill_replacement_retains_both_ticket_owners>
+        <Function test_ownership_survives_writer_process_exit>
+        <Function test_integrated_ownership_conflict_blocks_shared_peer[False]>
+        <Function test_integrated_ownership_conflict_blocks_shared_peer[True]>
+        <Function test_ownership_schema_failure_rolls_back_additive_changes>
+      <Module test_firm_intelligence.py>
+        <Function test_exact_threshold_equality[breach_on_equal-breach-amount-10-daily]>
+        <Function test_exact_threshold_equality[breach_on_equal-breach-amount-10-overall]>
+        <Function test_exact_threshold_equality[breach_on_equal-breach-fraction-0.10-daily]>
+        <Function test_exact_threshold_equality[breach_on_equal-breach-fraction-0.10-overall]>
+        <Function test_exact_threshold_equality[breach_above-clear-amount-10-daily]>
+        <Function test_exact_threshold_equality[breach_above-clear-amount-10-overall]>
+        <Function test_exact_threshold_equality[breach_above-clear-fraction-0.10-daily]>
+        <Function test_exact_threshold_equality[breach_above-clear-fraction-0.10-overall]>
+        <Function test_floating_loss_on_equity_and_missing_required_money>
+        <Function test_deposits_withdrawals_and_fees[neutralize-net-88]>
+        <Function test_deposits_withdrawals_and_fees[neutralize-gross-90]>
+        <Function test_deposits_withdrawals_and_fees[include-net-108]>
+        <Function test_high_water_and_exact_reset[static-100-100]>
+        <Function test_high_water_and_exact_reset[intraday_trailing-124-124]>
+        <Function test_high_water_and_exact_reset[end_of_day_trailing-100-120]>
+        <Function test_fall_back_respects_selected_instant[first-2026-11-01T05:30:00Z]>
+        <Function test_fall_back_respects_selected_instant[second-2026-11-01T06:30:00Z]>
+        <Function test_rejects_gap_ambiguous_fold_and_invalid_zones[2026-03-08-2-America/New_York]>
+        <Function test_rejects_gap_ambiguous_fold_and_invalid_zones[2026-11-01-1-America/New_York]>
+        <Function test_rejects_gap_ambiguous_fold_and_invalid_zones[2026-01-01-1-../invalid]>
+        <Function test_rejects_gap_ambiguous_fold_and_invalid_zones[2026-01-01-1-No/Such_Zone]>
+        <Function test_reset_pins_the_installed_timezone_release>
+        <Function test_delayed_event_stays_in_prior_firm_day_and_replay_is_immutable>
+        <Function test_rejects_conflicting_sequence_and_event_time_inversion>
+        <Function test_binding_mismatch[currency-EUR]>
+        <Function test_binding_mismatch[rule_digest-0000000000000000000000000000000000000000000000000000000000000000]>
+        <Function test_binding_mismatch[scope-value2]>
+        <Function test_account_scoping_staleness_and_effective_interval>
+        <Function test_overall_intraday_trailing_replays_without_daily_reset_evidence>
+        <Function test_missing_reset_is_detected_even_with_a_newer_boundary_snapshot>
+        <Function test_canonical_frozen_version_and_source_gate>
+        <Function test_contract_rejects_unsupported_policy_and_unchecked_evidence>
+      <Module test_foundation.py>
+        <Function test_environment_fails_closed[None]>
+        <Function test_environment_fails_closed[]>
+        <Function test_environment_fails_closed[live]>
+        <Function test_environment_fails_closed[demo]>
+        <Function test_environment_fails_closed[Offline]>
+        <Function test_environment_fails_closed[offline ]>
+        <Function test_explicit_offline>
+        <Function test_log_has_only_allowlisted_fields>
+        <Function test_invalid_event_is_redacted_from_error>
+        <Function test_logging_requires_utc_and_synthetic_id>
+      <Module test_guardian.py>
+        <Function test_guardian_required_by_direct_and_batch_entry_points[manual]>
+        <Function test_guardian_required_by_direct_and_batch_entry_points[automatic]>
+        <Function test_guardian_required_by_direct_and_batch_entry_points[hybrid]>
+        <Function test_mandatory_unknowns_are_durable_holds[changes0-connection_or_heartbeat_stale]>
+        <Function test_mandatory_unknowns_are_durable_holds[changes1-margin_unavailable_or_below_buffer]>
+        <Function test_mandatory_unknowns_are_durable_holds[changes2-margin_unavailable_or_below_buffer]>
+        <Function test_mandatory_unknowns_are_durable_holds[changes3-quote_unavailable]>
+        <Function test_mandatory_unknowns_are_durable_holds[changes4-exposure_unverified]>
+        <Function test_mandatory_unknowns_are_durable_holds[changes5-checkpoint_or_policy_unverified]>
+        <Function test_validated_quote_and_exact_expiry_are_checked_at_commit>
+        <Function test_duplicate_gap_wrong_fence_and_restart_latch>
+        <Function test_manual_kill_vetoes_already_prepared_proof_and_needs_fresh_reset>
+        <Function test_unverified_shared_scope_does_not_block_independent_account>
+        <Function test_floating_drawdown_and_exact_buffer_use_incremental_checkpoints>
+        <Function test_partial_protection_unknown_and_reviewed_reconciliation>
+        <Function test_scheduler_keeps_protection_lane_available_when_monitor_stalls>
+        <Function test_kill_before_first_observation_blocks_bootstrap>
+        <Function test_batch_rolls_back_first_reservation_if_guardian_expires_before_commit>
+        <Function test_cancel_requires_acked_order_and_confirmed_cancellation>
+        <Function test_protective_write_uncertainty_never_repeats_fake_effect>
+        <Function test_direct_guardian_expiry_during_mutation_rolls_back>
+        <Function test_reconnect_keeps_kill_latch_and_rejects_old_fence>
+        <Function test_prepared_matches_full_admission_and_replay[manual]>
+        <Function test_prepared_matches_full_admission_and_replay[automatic]>
+        <Function test_prepared_matches_full_admission_and_replay[hybrid]>
+        <Function test_prepared_matches_full_admission_and_replay[news]>
+        <Function test_prepared_refuses_changed_authority_without_full_evaluation[kill]>
+        <Function test_prepared_refuses_changed_authority_without_full_evaluation[exposure]>
+        <Function test_prepared_refuses_changed_authority_without_full_evaluation[rollback]>
+        <Function test_prepared_refuses_changed_authority_without_full_evaluation[expire]>
+        <Function test_priority_writer_keeps_prepared_batch_together>
+        <Function test_prepared_refreshes_shared_exposure_after_peer_receipts>
+        <Function test_prepared_batch_requires_reconciliation_after_uncertain_commit>
+        <Function test_prepared_failed_evaluation_records_checkpoint_hold[False-False]>
+        <Function test_prepared_failed_evaluation_records_checkpoint_hold[False-True]>
+        <Function test_prepared_failed_evaluation_records_checkpoint_hold[True-False]>
+        <Function test_prepared_failed_evaluation_records_checkpoint_hold[True-True]>
+        <Function test_independent_wave_records_partial_outcomes_and_kill>
+        <Function test_independent_wave_conserves_shared_portfolio>
+        <Function test_continuous_owner_rebuilds_and_matches_full_evaluator>
+        <Function test_continuous_owner_exposure_sequence_gap_fails_closed>
+        <Function test_continuous_coordinator_orders_shared_wave_and_preserves_oracle>
+        <Function test_continuous_owner_capacity_and_busy_are_explicit>
+        <Function test_continuous_coordinator_unknown_commit_requires_reconciliation>
+        <Function test_continuous_admission_matches_authoritative_policy[manual]>
+        <Function test_continuous_admission_matches_authoritative_policy[automatic]>
+        <Function test_continuous_admission_matches_authoritative_policy[hybrid]>
+        <Function test_continuous_admission_matches_authoritative_policy[news]>
+        <Function test_continuous_equity_updates_durable_checkpoint_and_restarts>
+        <Function test_priority_writer_protects_between_independent_account_commits>
+        <Function test_priority_wave_timeout_requires_finished_operation_and_reconciliation>
+        <Function test_replayed_observation_reuses_only_current_projection>
+        <Function test_priority_writer_bounds_regular_starvation_during_protection>
+        <Function test_sustained_protection_services_waiting_admission>
+        <Function test_prepared_policy_revocation_matches_current_ledger_hold[False]>
+        <Function test_prepared_policy_revocation_matches_current_ledger_hold[True]>
+        <Function test_missing_operational_evidence_matches_accepted_evaluator[False-False]>
+        <Function test_missing_operational_evidence_matches_accepted_evaluator[False-True]>
+        <Function test_missing_operational_evidence_matches_accepted_evaluator[True-False]>
+        <Function test_missing_operational_evidence_matches_accepted_evaluator[True-True]>
+        <Function test_portfolio_lookup_preserves_order_duplicates_and_missing_accounts>
+        <Function test_unhealthy_mandatory_watcher_preserves_guardian_latch[False-False-False]>
+        <Function test_unhealthy_mandatory_watcher_preserves_guardian_latch[False-False-True]>
+        <Function test_unhealthy_mandatory_watcher_preserves_guardian_latch[False-True-False]>
+        <Function test_unhealthy_mandatory_watcher_preserves_guardian_latch[False-True-True]>
+        <Function test_unhealthy_mandatory_watcher_preserves_guardian_latch[True-False-False]>
+        <Function test_unhealthy_mandatory_watcher_preserves_guardian_latch[True-False-True]>
+        <Function test_unhealthy_mandatory_watcher_preserves_guardian_latch[True-True-False]>
+        <Function test_unhealthy_mandatory_watcher_preserves_guardian_latch[True-True-True]>
+        <Function test_news_window_denial_matches_accepted_evaluator[False-False]>
+        <Function test_news_window_denial_matches_accepted_evaluator[False-True]>
+        <Function test_news_window_denial_matches_accepted_evaluator[True-False]>
+        <Function test_news_window_denial_matches_accepted_evaluator[True-True]>
+        <Function test_priority_writer_bounds_repeated_regular_waits>
+      <Module test_histdata_import.py>
+        <Function test_fixed_est_does_not_follow_dst>
+        <Function test_boundary_requires_both_months_and_checkpoints_empty_days>
+        <Function test_bad_records_fail_before_publishing_the_day[20210102 000000000,1901,1900,0\n-crossed]>
+        <Function test_bad_records_fail_before_publishing_the_day[20210102 000000000,nan,1901,0\n-Malformed]>
+        <Function test_bad_records_fail_before_publishing_the_day[20210102 000000000,1901,1902,-1\n-Malformed]>
+        <Function test_bad_records_fail_before_publishing_the_day[20210102 000000000,0,1,0\n-Nonpositive]>
+        <Function test_bad_records_fail_before_publishing_the_day[20210202 000000000,1901,1902,0\n-timestamp]>
+        <Function test_bad_records_fail_before_publishing_the_day[20210102 00000000,1901,1902,0\n-timestamp]>
+        <Function test_bad_records_fail_before_publishing_the_day[20210102 000001000,1901,1902,0\n20210102 000000000,1901,1902,0\n-Out-of-order]>
+        <Function test_bad_records_fail_before_publishing_the_day[data7-Oversized]>
+        <Function test_archive_crc_and_paths_fail_closed>
+        <Function test_incremental_revision_and_stale_checkpoint_recover>
+        <Function test_manual_download_detection_updates_coverage_and_skips_published_days>
+        <Function test_changed_manual_archive_cannot_replace_verified_catalog>
+      <Module test_integrated_performance.py>
+        <Function test_collective_rebases_only_when_exact_amount_fits[10000-2]>
+        <Function test_collective_rebases_only_when_exact_amount_fits[15-1]>
+        <Function test_batch_after_commit_connection_loss_does_not_retry>
+        <Function test_record_cache_never_accepts_changed_bytes_at_old_address>
+        <Function test_reserved_lane_runs_first_after_active_call>
+        <Function test_portfolio_membership_rule_recomputes_after_prior_batch_member>
+        <Function test_broker_update_between_prepare_and_batch_blocks_unreconciled_portfolio[canceled-0]>
+        <Function test_broker_update_between_prepare_and_batch_blocks_unreconciled_portfolio[filled-10]>
+      <Module test_multi_account.py>
+        <Function test_allocator_orders_by_identity_and_keeps_independent_outcomes>
+        <Function test_batch_denies_duplicate_accounts_and_mismatched_signals>
+        <Function test_mixed_currencies_require_separate_portfolios>
+        <Function test_registry_limits_scope_and_risk[program]>
+        <Function test_registry_limits_scope_and_risk[rule]>
+        <Function test_registry_limits_scope_and_risk[instrument]>
+        <Function test_registry_limits_scope_and_risk[strategy]>
+        <Function test_registry_limits_scope_and_risk[risk_ceiling]>
+        <Function test_profile_history_revokes_lease_and_rejects_in_place_budget_edit>
+        <Function test_competing_leases_expiry_restart_and_explicit_revocation>
+        <Function test_managed_snapshot_reconciles_exact_money_including_fees_and_cash>
+        <Function test_same_signal_across_leases_cannot_reserve_twice>
+        <Function test_unknown_ack_stale_confirmation_and_broker_conflict_isolate_accounts>
+        <Function test_conflicting_terminal_fill_blocks_shared_portfolio>
+        <Function test_migration_ddl_failure_does_not_promote_partial_schema>
+        <Function test_shared_budget_contention_has_one_winner>
+        <Function test_migration_keeps_old_fence_exposure_and_original_reconciliation>
+        <Function test_migration_quarantines_unverified_phase_five_ack_clear>
+        <Function test_partial_allocation_reports_commit_busy_and_unknown>
+        <Function test_writer_backpressure_shutdown_and_partial_failures>
+      <Module test_offline_review.py>
+        <Coroutine test_research_failure_changes_only_auxiliary_exit>
+        <Coroutine test_terminal_notification_failure_changes_only_auxiliary_exit>
+        <Coroutine test_monitor_exception_observed_at_shutdown>
+        <Function test_source_unknown_is_never_reported_fresh>
+        <Coroutine test_idle_refresh_cannot_make_fixture_fresh>
+        <Coroutine test_subprocess_capture_is_bounded_and_sanitized>
+        <Function test_handoff_distinguishes_review_from_historical_gate>
+        <Coroutine test_idle_tick_uses_cached_verified_history>
+        <Function test_execution_summary_cannot_disclose_hidden_account>
+      <Module test_policy_integration.py>
+        <Function test_offline_precedence_and_atomic_reservation[manual-EURUSD-USD]>
+        <Function test_offline_precedence_and_atomic_reservation[automatic-USDJPY-JPY]>
+        <Function test_offline_precedence_and_atomic_reservation[hybrid-XAUUSD-USD]>
+        <Function test_verified_discrete_resize_and_futures_quantities>
+        <Function test_prohibited_behavior_cannot_be_resized>
+        <Function test_checkpoint_parity_and_latch_recovery_across_restart>
+        <Function test_protective_reduce_is_independent_of_persistent_hold>
+        <Function test_disagreeing_exposure_and_cross_account_are_held>
+        <Function test_atomic_proof_write_failure_preserves_budget_and_reservation>
+        <Function test_archived_rejections_verified_restore_and_no_replay>
+        <Function test_atomic_policy_revocation_race_and_scope>
+        <Function test_policy_revision_rebuild_requires_verified_contiguous_history>
+        <Function test_checkpoint_oracle_match_at_boundary_and_dst[UTC-static]>
+        <Function test_checkpoint_oracle_match_at_boundary_and_dst[UTC-intraday]>
+        <Function test_checkpoint_oracle_match_at_boundary_and_dst[UTC-end_of_day]>
+        <Function test_checkpoint_oracle_match_at_boundary_and_dst[America/New_York-static]>
+        <Function test_checkpoint_oracle_match_at_boundary_and_dst[America/New_York-intraday]>
+        <Function test_checkpoint_oracle_match_at_boundary_and_dst[America/New_York-end_of_day]>
+        <Function test_authoritative_watcher_peek_ignores_caller_fabricated_accounts>
+        <Function test_rejection_audit_capacity_fails_closed>
+      <Module test_risk_authority.py>
+        <Function test_fx_tick_units_rounding_and_costs[buy]>
+        <Function test_fx_tick_units_rounding_and_costs[sell]>
+        <Function test_jpy_conversion_and_phase_two_account_valuation>
+        <Function test_xau_display_pip_and_point_never_replace_tick>
+        <Function test_no_minimum_uplift[12.19-headroom]>
+        <Function test_no_minimum_uplift[12.2-clear]>
+        <Function test_missing_tick_stale_metadata_wrong_direction_and_bounded_volume>
+        <Function test_approval_binds_identity_and_freshness[strategy]>
+        <Function test_approval_binds_identity_and_freshness[session]>
+        <Function test_approval_binds_identity_and_freshness[rule_digest]>
+        <Function test_approval_binds_identity_and_freshness[instrument_digest]>
+        <Function test_approval_binds_identity_and_freshness[expired]>
+        <Function test_drawdown_and_existing_exposure_remain_distinct[breach_on_equal-1.99]>
+        <Function test_drawdown_and_existing_exposure_remain_distinct[breach_above-2]>
+        <Function test_unavailable_or_breached_firm_replay_always_denies>
+        <Function test_account_registration_pins_the_effective_rule_revision>
+        <Function test_atomic_records_replay_conflict_and_auditing>
+        <Function test_failure_at_each_reservation_write_rolls_back[reservations-INSERT]>
+        <Function test_failure_at_each_reservation_write_rolls_back[intents-INSERT]>
+        <Function test_failure_at_each_reservation_write_rolls_back[outbox-INSERT]>
+        <Function test_failure_at_each_reservation_write_rolls_back[accounts-UPDATE]>
+        <Function test_failure_at_each_reservation_write_rolls_back[portfolios-UPDATE]>
+        <Function test_failure_at_each_fill_write_rolls_back[reservations-UPDATE]>
+        <Function test_failure_at_each_fill_write_rolls_back[broker_events-INSERT]>
+        <Function test_failure_at_each_fill_write_rolls_back[accounts-UPDATE]>
+        <Function test_failure_at_each_fill_write_rolls_back[portfolios-UPDATE]>
+        <Function test_real_process_exit_commit_boundary[before-absent]>
+        <Function test_real_process_exit_commit_boundary[after-replayed]>
+        <Function test_ambiguous_commit_needs_reconciliation>
+        <Function test_concurrent_connections_observe_account_and_portfolio_caps[False]>
+        <Function test_concurrent_connections_observe_account_and_portfolio_caps[True]>
+        <Function test_busy_and_invalid_schema_fail_closed>
+        <Function test_negative_stored_exposure_cannot_fund_a_reservation>
+        <Function test_partial_fills_cancel_unknown_ack_and_duplicate_events>
+        <Function test_fenced_reports_account_scoping_and_conservation>
+      <Module test_risk_storage_optimization.py>
+        <Function test_index_matches_full_recomputation_and_reconciles_atomic_mutation>
+        <Function test_compiled_admission_is_revalidated_after_checkpoint_cas>
+        <Function test_stress_drawdown_is_distinct_from_order_ceiling_and_expired_profile_is_unknown>
+        <Function test_checkpoint_cursor_survives_restart_and_rejects_stale_tail>
+        <Function test_overall_only_native_breach_reports_correct_reason>
+        <Function test_legacy_upgrade_is_additive_and_requires_fresh_index>
+        <Function test_bounded_queue_distinguishes_queued_expiry_and_started_unknown>
+        <Function test_preflight_survives_unrelated_portfolio_mutation>
+        <Function test_two_shared_reservations_keep_verified_external_exposure>
+        <Function test_atomic_batch_returns_per_account_and_never_replays_dispatch>
+        <Function test_automatic_news_cutoff_invalidates_prepared_admission>
+        <Function test_v4_scoped_upgrade_keeps_current_external_index_and_append_only_lineage>
+      <Module test_rule_evidence.py>
+        <Function test_exact_wire_values_and_duplicate_member_rejection>
+        <Function test_revision_requires_prospective_and_matching_action>
+        <Function test_fail_closed_schema_variants_and_compatibility>
+        <Function test_incomplete_mandatory_rule_is_preserved_but_denied[unknown]>
+        <Function test_incomplete_mandatory_rule_is_preserved_but_denied[conflict]>
+        <Function test_incomplete_mandatory_rule_is_preserved_but_denied[historical]>
+        <Function test_explicit_absence_is_distinct_from_unknown[disabled]>
+        <Function test_explicit_absence_is_distinct_from_unknown[not_applicable]>
+        <Function test_unsupported_registry_links_scope_and_provenance>
+        <Function test_research_csv_preserves_raw_unknowns_and_cannot_publish>
+        <Function test_source_cas_retransmission_and_capture_constraints>
+        <Function test_source_authorization_and_field_capture_scope>
+        <Function test_stale_unauthorized_or_mismatched_approval_denied[self]>
+        <Function test_stale_unauthorized_or_mismatched_approval_denied[stale]>
+        <Function test_stale_unauthorized_or_mismatched_approval_denied[early]>
+        <Function test_stale_unauthorized_or_mismatched_approval_denied[scope]>
+        <Function test_stale_unauthorized_or_mismatched_approval_denied[mismatch]>
+        <Function test_stale_unauthorized_or_mismatched_approval_denied[actor]>
+        <Function test_cohort_boundary_and_provider_effective_coverage>
+        <Function test_cas_adjacent_intervals_immutable_history_and_replay>
+        <Function test_synthetic_rollback_and_revocation_keep_original_record>
+        <Function test_revocation_can_cancel_pending_schedule_without_rewriting_history>
+        <Function test_atomic_failure_no_partial_authority[records]>
+        <Function test_atomic_failure_no_partial_authority[revisions]>
+        <Function test_atomic_failure_no_partial_authority[audit]>
+        <Function test_busy_and_version_unknown_fail_closed>
+        <Function test_process_restart_commit_boundary[before-absent]>
+        <Function test_process_restart_commit_boundary[after-recorded]>
+      <Module test_rule_policy.py>
+        <Function test_manual_agreement_offline_and_exact_scope>
+        <Function test_unverified_manual_draft_can_be_saved_but_not_published[omit]>
+        <Function test_unverified_manual_draft_can_be_saved_but_not_published[locator]>
+        <Function test_unverified_manual_draft_can_be_saved_but_not_published[claim]>
+        <Function test_unverified_manual_draft_can_be_saved_but_not_published[untrusted]>
+        <Function test_unverified_manual_draft_can_be_saved_but_not_published[unsupported]>
+        <Function test_unverified_manual_draft_can_be_saved_but_not_published[unknown]>
+        <Function test_retained_source_forgery_rejected[bytes]>
+        <Function test_retained_source_forgery_rejected[hash]>
+        <Function test_retained_source_forgery_rejected[issuer]>
+        <Function test_retained_source_forgery_rejected[foreign_scope]>
+        <Function test_retained_source_forgery_rejected[destination]>
+        <Function test_retained_source_forgery_rejected[future]>
+        <Function test_absence_requires_exact_disabled_clause_and_pinned_manifest>
+        <Function test_modes_independently_intersect_reviewed_terms[automatic-None-None-970-0-expected0]>
+        <Function test_modes_independently_intersect_reviewed_terms[hybrid-20-equity-970-0-expected1]>
+        <Function test_modes_independently_intersect_reviewed_terms[hybrid-80-equity-940-0-expected2]>
+        <Function test_modes_independently_intersect_reviewed_terms[hybrid-20-balance-970-10-expected3]>
+        <Function test_replacement_bitemporal_restart_rollback_revocation_and_audit>
+        <Function test_rejected_review_redacts_and_survives_restart[stale]>
+        <Function test_rejected_review_redacts_and_survives_restart[self]>
+        <Function test_rejected_review_redacts_and_survives_restart[different_request]>
+        <Function test_rejected_review_redacts_and_survives_restart[unqualified]>
+        <Function test_audit_failure_denies_change_and_retries_after_recovery>
+        <Function test_policy_extension_preserves_legacy_archive>
+        <Function test_exact_equality_and_phase_four_parity[950-ge-breach]>
+        <Function test_exact_equality_and_phase_four_parity[950-gt-pass]>
+        <Function test_exact_equality_and_phase_four_parity[949.9999999999999999-gt-breach]>
+        <Function test_trailing_cashflows_fees_and_boundary_snapshot[static-pass]>
+        <Function test_trailing_cashflows_fees_and_boundary_snapshot[intraday-breach]>
+        <Function test_trailing_cashflows_fees_and_boundary_snapshot[end_of_day-pass]>
+        <Function test_daily_wall_clock_fold_gap_and_pinned_tzdata[first-date0-boundary0-pass]>
+        <Function test_daily_wall_clock_fold_gap_and_pinned_tzdata[second-date1-boundary1-pass]>
+        <Function test_daily_wall_clock_fold_gap_and_pinned_tzdata[reject-date2-boundary2-unknown]>
+        <Function test_daily_wall_clock_fold_gap_and_pinned_tzdata[reject-date3-boundary3-unknown]>
+        <Function test_future_conflicting_and_stale_equity_fail_closed_and_replay>
+        <Function test_fractional_lot_and_integer_contract_units>
+        <Function test_explicit_false_permission_vs_missing_and_consistency_cycle>
+        <Function test_news_cutoffs_require_complete_scoped_calendar>
+        <Function test_missing_or_unsupported_rule_has_no_authority>
+        <Function test_grouped_idea_risk_requires_complete_exact_currency_scope>
+        <Function test_qualifying_days_equality_and_unknown_cycle[ge-pass]>
+        <Function test_qualifying_days_equality_and_unknown_cycle[gt-pending]>
+        <Function test_stale_authority_and_exact_approved_baseline_scope>
+        <Function test_failed_revision_transaction_recovers_without_partial_publication>
+        <Function test_independent_anchor_basis_and_initial_denominator>
+        <Function test_replacement_rejects_gap_after_finite_interval>
+        <Function test_revision_cutoff_uses_prior_anchor_without_retroactive_breaches>
+        <Function test_unexpected_provider_rule_is_explicitly_unavailable>
+        <Function test_superseding_baseline_bitemporal_without_automatic_activation>
+      <Module test_ruleswatcher.py>
+        <Function test_seed_import_is_idempotent_inert_and_preserves_full_register>
+        <Function test_noncanonical_or_unapproved_url_shapes_denied[https://127.0.0.1/rules]>
+        <Function test_noncanonical_or_unapproved_url_shapes_denied[https://[::1]/rules]>
+        <Function test_noncanonical_or_unapproved_url_shapes_denied[http://issuer.fixture.test/rules]>
+        <Function test_noncanonical_or_unapproved_url_shapes_denied[https://issuer.fixture.test:8443/rules]>
+        <Function test_noncanonical_or_unapproved_url_shapes_denied[https://user@issuer.fixture.test/rules]>
+        <Function test_noncanonical_or_unapproved_url_shapes_denied[https://issuer.fixture.test/rules/../other]>
+        <Function test_noncanonical_or_unapproved_url_shapes_denied[https://issuer.fixture.test/rules/%2e%2e]>
+        <Function test_noncanonical_or_unapproved_url_shapes_denied[https://issuer.fixture.test/rules\\suffix]>
+        <Function test_noncanonical_or_unapproved_url_shapes_denied[https://issuer.fixture.test/rules\n]>
+        <Function test_noncanonical_or_unapproved_url_shapes_denied[https://issuer.fixture.test/rules#fragment]>
+        <Function test_noncanonical_or_unapproved_url_shapes_denied[https://issuer.fixture.test../rules]>
+        <Function test_exact_host_path_query_and_segment_boundaries>
+        <Function test_every_dns_answer_is_screened[127.0.0.1]>
+        <Function test_every_dns_answer_is_screened[10.0.0.1]>
+        <Function test_every_dns_answer_is_screened[169.254.169.254]>
+        <Function test_every_dns_answer_is_screened[192.0.2.1]>
+        <Function test_every_dns_answer_is_screened[::1]>
+        <Function test_every_dns_answer_is_screened[fc00::1]>
+        <Function test_every_dns_answer_is_screened[::ffff:93.184.216.34]>
+        <Function test_every_dns_answer_is_screened[64:ff9b::a00:1]>
+        <Function test_every_dns_answer_is_screened[224.0.0.1]>
+        <Function test_pinned_tls_connection_never_accepts_rebinding[mismatch0]>
+        <Function test_pinned_tls_connection_never_accepts_rebinding[mismatch1]>
+        <Function test_pinned_tls_connection_never_accepts_rebinding[mismatch2]>
+        <Function test_pinned_tls_connection_never_accepts_rebinding[mismatch3]>
+        <Function test_redirect_revalidates_each_hop_and_never_forwards_validators>
+        <Function test_off_policy_redirect_and_third_redirect_fail_before_next_request>
+        <Function test_bounded_body_and_decompression[wire0-headers0-compressed_limit]>
+        <Function test_bounded_body_and_decompression[wire1-headers1-decoded_limit]>
+        <Function test_bounded_body_and_decompression[\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xffKLJ\x06\x00\xc2A$5\x03\x00-headers2-incomplete_gzip]>
+        <Function test_bounded_body_and_decompression[\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xffKLJ\x06\x00\xc2A$5\x03\x00\x00\x00\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff\xab\xa8\xac\x02\x00g\xba\x8e\xeb\x03\x00\x00\x00-headers3-invalid_or_oversized_gzip]>
+        <Function test_bounded_body_and_decompression[abc-headers4-content_length_mismatch]>
+        <Function test_parser_ignores_inert_scripts_and_rejects_malformed_model_output>
+        <Function test_sitemap_links_and_entity_declarations_are_inert>
+        <Function test_separate_format_adapters_and_unsupported_registry[pdf-application/pdf]>
+        <Function test_separate_format_adapters_and_unsupported_registry[dynamic-text/html]>
+        <Function test_capture_change_noise_304_and_manual_impact>
+        <Function test_source_predecessor_scope_and_case_sensitive_dedup>
+        <Function test_lease_fencing_restart_host_spacing_and_global_limit>
+        <Function test_retries_are_bounded_and_retry_after_is_respected>
+        <Function test_budget_exhaustion_preserves_prior_validation_and_expires>
+        <Function test_discovery_traverses_only_reviewed_paths_and_queues_candidates>
+        <Function test_atomic_capture_outbox_and_budget_recovery>
+        <Function test_review_predecessor_revocation_rollback_and_stale_bounds>
+        <Function test_staggered_load_and_bounded_overload[43]>
+        <Function test_staggered_load_and_bounded_overload[78]>
+        <Function test_forged_reordered_and_replaced_capture_runs_are_rejected>
+        <Function test_changed_304_validators_never_extend_freshness>
+        <Function test_discovery_total_monotonic_runtime_is_bounded>
+      <Module test_shiva.py>
+        <Function test_multiple_accounts_execute_only_committed_intents_and_replay_is_nonexecuting>
+        <Function test_lost_ack_holds_shared_portfolio_and_reconciles_without_resubmit>
+        <Function test_restarted_broker_without_receipt_cannot_resubmit>
+        <Function test_crash_after_claim_holds_capacity_without_reexecution>
+        <Function test_kill_after_reservation_prevents_execution>
+        <Function test_kill_after_claim_refuses_effect_and_preserves_uncertainty>
+        <Function test_simulated_order_fill_and_replay_use_ledger_accounting>
+        <Function test_simulated_partial_cancel_and_forged_receipt>
+        <Function test_expired_authorization_cannot_reach_simulator>
+        <Function test_rejects_nonfixture_adapter>
+
+======================== 758 tests collected in 6.29s =========================
+test collection: exit 0
+=== installed wheel tests ===
+============================= test session starts =============================
+platform win32 -- Python 3.14.11, pytest-9.2.0, pluggy-1.7.0
+rootdir: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-dashboard-v2
+configfile: pyproject.toml
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 758 items
+
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\contract\test_clock_port.py . [  0%]
+                                                                         [  0%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\contract\test_import_boundary.py . [  0%]
+.......................................                                  [  5%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\contract\test_v1_contracts.py . [  5%]
+......................................................................   [ 14%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\integration\notification_system\test_claim_recovery.py . [ 14%]
+...                                                                      [ 15%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\integration\notification_system\test_sqlite_end_to_end.py . [ 15%]
+...........                                                              [ 16%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\integration\test_installed.py . [ 17%]
+.....                                                                    [ 17%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\integration\test_p77_benchmark.py . [ 17%]
+......                                                                   [ 18%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\test_orchestrator.py . [ 18%]
+....................                                                     [ 21%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\notification_system\test_contracts.py . [ 21%]
+....................................                                     [ 26%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\notification_system\test_manager.py . [ 26%]
+..............                                                           [ 28%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\notification_system\test_providers.py . [ 28%]
+...........................                                              [ 31%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\notification_system\test_services.py . [ 32%]
+..........................                                               [ 35%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_a24_features.py . [ 35%]
+..........                                                               [ 36%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_a24_lifecycle.py . [ 37%]
+.......                                                                  [ 37%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_a24_protected_reservation.py . [ 38%]
+...                                                                      [ 38%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_a24_registry.py . [ 38%]
+..                                                                       [ 38%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_dashboard.py . [ 39%]
+.......                                                                  [ 39%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_dashboard_v2_projection.py . [ 40%]
+.............                                                            [ 41%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_dashboard_v2_terminal.py . [ 41%]
+....                                                                     [ 42%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_data_factory.py . [ 42%]
+........................                                                 [ 45%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_dukascopy_https.py . [ 45%]
+..............                                                           [ 47%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_execution_safety.py . [ 47%]
+.......................                                                  [ 50%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_firm_intelligence.py . [ 51%]
+...............................                                          [ 55%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_foundation.py . [ 55%]
+.........                                                                [ 56%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_guardian.py . [ 56%]
+........................................................................ [ 66%]
+.                                                                        [ 66%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_histdata_import.py . [ 66%]
+.............                                                            [ 68%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_integrated_performance.py . [ 68%]
+.......                                                                  [ 69%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_multi_account.py . [ 69%]
+...................                                                      [ 71%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_offline_review.py . [ 71%]
+........                                                                 [ 72%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_policy_integration.py . [ 73%]
+...................                                                      [ 75%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_risk_authority.py . [ 75%]
+..................................                                       [ 80%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_risk_storage_optimization.py . [ 80%]
+...........                                                              [ 81%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_rule_evidence.py . [ 81%]
+...........................                                              [ 85%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_rule_policy.py . [ 85%]
+.................................................                        [ 92%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_ruleswatcher.py . [ 92%]
+.................................................                        [ 98%]
+..\..\..\..\Downloads\TradingProjects\TRISHUL-dashboard-v2\tests\unit\test_shiva.py . [ 98%]
+.........                                                                [100%]
+
+======================= 758 passed in 197.11s (0:03:17) =======================
+installed wheel tests: exit 0
+=== installed frozen V11 tests ===
+........................................................................ [ 38%]
+........................................................................ [ 77%]
+...........................................                              [100%]
+187 passed in 5.33s
+installed frozen V11 tests: exit 0
+

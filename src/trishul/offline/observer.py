@@ -16,8 +16,10 @@ from ..dashboard.models import (
     AccountView,
     AuditView,
     DashboardSnapshot,
+    ExecutionEventView,
     ExecutionView,
     ModuleView,
+    NotificationView,
     PerformanceView,
     ResearchJobView,
 )
@@ -39,6 +41,7 @@ class Evidence:
     at: datetime
     audit: tuple[AuditView, ...]
     accounts: tuple[AccountView, ...]
+    executions: tuple[ExecutionEventView, ...] = ()
 
 
 class FixtureObserver:
@@ -195,6 +198,7 @@ class FixtureObserver:
         if current is None:
             return DashboardSnapshot(
                 generated_at=at,
+                source_mode="synthetic_runtime",
                 execution=ExecutionView(status="unavailable", provenance="unavailable"),
                 performance=PerformanceView(provenance="unavailable"),
             )
@@ -205,6 +209,7 @@ class FixtureObserver:
         events = history(self._ledger, self._accounts)
         sessions: dict[str, SessionIdentity] = {}
         audits = []
+        executions = []
         for item in events:
             phase: str
             if isinstance(item, Authorization):
@@ -215,11 +220,30 @@ class FixtureObserver:
                 alias, session = auth.alias, report.session
                 evidence, observed = item.evidence.evidence_digest, report.received_at
                 phase = report.status
+                intent = auth.intent
+                quantity, price, protective = report.fill_quantity, report.fill_price, False
             else:
                 alias, session = item.alias, item.resolution.receipt.session
                 evidence, observed = record_digest(item.resolution), item.resolution.receipt.at
                 phase = item.kind
+                intent = item.intent
+                quantity, price, protective = None, None, True
             identity = sha256(f"{alias}|{evidence}".encode()).hexdigest()
+            executions.append(
+                ExecutionEventView(
+                    event_key=identity,
+                    at=observed,
+                    account_key=alias,
+                    state=phase,
+                    instrument=intent.instrument_id,
+                    strategy_revision=intent.strategy.revision,
+                    side=intent.side,
+                    quantity=quantity,
+                    fill_price=price,
+                    protective=protective,
+                    provenance="synthetic_fixture",
+                )
+            )
             audits.append(
                 AuditView(
                     event_key=identity,
@@ -246,7 +270,41 @@ class FixtureObserver:
                     provenance="synthetic_fixture",
                 )
             )
-        return Evidence(at, tuple(audits), tuple(accounts))
+        return Evidence(at, tuple(audits), tuple(accounts), tuple(executions[-100:]))
+
+    async def _notification_views(self, evidence: Evidence) -> tuple[NotificationView, ...]:
+        """Only known observer-owned events; no recipients, credentials or free text."""
+        if self._store is None:
+            return ()
+        views = []
+        for audit in evidence.audit[-100:]:
+            saved = await self._store.read_outbox_by_notification_id("execution-" + audit.event_key)
+            if saved is None:
+                continue
+            payload = saved.envelope.payload
+            if (
+                saved.envelope.producer_id != "fixture-observer"
+                or payload.account_id != audit.account_key
+                or payload.account_id not in self._accounts
+                or payload.source_event_id != "execution-" + audit.event_key
+                or payload.source_module != "a24"
+            ):
+                continue
+            views.append(
+                NotificationView(
+                    event_key=audit.event_key,
+                    at=payload.event_timestamp,
+                    account_key=audit.account_key,
+                    category=payload.event_category.value,
+                    severity=payload.priority.value,
+                    state=saved.status,
+                    module="a24",
+                    attempt_count=len(saved.attempts),
+                    next_retry_at=saved.next_retry_at,
+                    provenance="synthetic_fixture",
+                )
+            )
+        return tuple(views)
 
     async def refresh(self, research: ResearchJobView | None = None) -> DashboardSnapshot:
         at = self._operational.now_utc()
@@ -265,6 +323,12 @@ class FixtureObserver:
             healthy = True
             await self._publish_page(evidence)
         state = await self.notification_health()
+        notification_projection_failed = False
+        try:
+            notifications = await self._notification_views(evidence)
+        except OSError, ValueError, SQLiteError:
+            notifications = ()
+            notification_projection_failed = True
         idle = (
             tick - self._last_activity >= 30_000_000_000
             or at - self._last_operational_refresh >= timedelta(seconds=30)
@@ -272,6 +336,8 @@ class FixtureObserver:
         latest = evidence.audit[-1] if evidence.audit else None
         self._snapshot = DashboardSnapshot(
             generated_at=at,
+            source_mode="synthetic_runtime",
+            evidence_as_of=evidence.at if healthy else None,
             read_freshness=("unknown" if not healthy else "stale" if idle else "fresh"),
             modules=(
                 ModuleView(
@@ -288,13 +354,17 @@ class FixtureObserver:
                     provenance="synthetic_fixture",
                     as_of=at,
                     health=(
-                        "unavailable"
+                        "degraded"
+                        if notification_projection_failed
+                        else "unavailable"
                         if state == "disabled"
                         else "healthy"
                         if state == "healthy"
                         else "degraded"
                     ),
-                    detail={
+                    detail="Dashboard notification evidence projection unavailable"
+                    if notification_projection_failed
+                    else {
                         "disabled": "Delivery disabled",
                         "healthy": "Delivery reconciled",
                         "pending": "Delivery work pending",
@@ -309,6 +379,8 @@ class FixtureObserver:
                 for account in evidence.accounts
             ),
             audit=evidence.audit[-100:],
+            executions=evidence.executions,
+            notifications=notifications,
             execution=ExecutionView(
                 status="offline_fixture" if healthy else "unavailable",
                 acknowledgement_state=latest.outcome if latest else None,

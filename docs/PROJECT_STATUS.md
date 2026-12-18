@@ -1,5 +1,183 @@
 # Project status
 
+## 2026-12-19 — Dashboard V2 focused frontend simplification
+
+Owner authorized correction of existing draft PR #27 at `c10e052`, using
+accepted `eb60f49` as the visual reference. The acceptance criteria are a
+compact single header/fixed sidebar, contextual event dates, reduced visual
+and metadata clutter, responsive useful tables, hidden one-page pagination,
+all fifteen pages and preserved interactions/scoping/unknown semantics.
+This is a frontend correction, not an architecture or phase change.
+
+Changed product files: `src/trishul/dashboard/terminal.py` and
+`terminal_assets.py`. Updated the existing browser review script, frontend
+report/design/implementation/handoff notes, this status and screenshot/check
+artifacts. The backend adapters, models/service/web boundary, notification
+delivery, offline runtime/contracts, risk/Guardian/SHIVA/A24, frozen V11 and
+dependency pins have no diff from `c10e052`. There are no new product queries,
+dependencies, refresh loops, background workers, assets or trade controls.
+
+The new layout restores compact navy panels/plain links, one visible
+synthetic/offline/read-only freshness indicator, expandable row/global
+evidence and full references, desktop columns/mobile labelled rows with
+native sorting, and concise unavailable states. Financial/account/drawdown
+and execution evidence precedes secondary charts. Existing charts, range
+controls, reports, scoped account narrowing, pagination and refresh recovery
+remain available. Dates appear only on event pages and do not invisibly
+filter Overview after navigation.
+
+Final local pinned CPython 3.14.11 acceptance exited 0: **758 installed-wheel
+tests in 148.81 s**, **187 frozen V11 tests in 4.11 s**, Ruff format/lint,
+strict mypy on 171 files, import boundaries, dependency compatibility, six
+installed schema checks and reproducible builds passed. Two wheels matched
+SHA-256 `9a63b49ecaac04b402d57014ebcf60aa8e36604aef1a21ae724973e0327c5e8f`.
+An isolated installed-source comparison matched the final checkout.
+Focused Dashboard/projection/offline selection passed 36 tests. Existing
+Python tests are unchanged; browser checks were extended, not removed.
+
+All 15 pages passed four viewport sizes in fixture and actual unified modes:
+120 revised checks plus 120 before checks. No unexpected browser errors,
+external requests or document/table overflow were observed. Checks include
+mobile navigation/sorting/evidence, account narrowing, date/hidden-date
+behavior, complete hashes, charts, search/pagination, UTC, refresh failure
+and recovery, authentication and mutation denial. The selected 56 key-page
+screenshots and raw results are indexed in
+`docs/review/dashboard-v2-simplification/README.md`. The fixture Overview's
+1440-pixel capture is 1,001 pixels high versus 2,487 before. This is layout
+evidence, not a performance qualification.
+
+Updated local review URLs are loopback 8876 (fixture) and 8878 (actual unified
+launcher). Existing stores/settings, execution identities/states, delivered
+notification identities/states/attempt counts and fixture evidence time were
+preserved across the task-owned idle viewer restart. The older 8877 review
+harness is preserved. Current process/stop-marker information is in the
+frontend report and ignored service records; credentials are not published.
+
+Limitations: Chromium-only visual checks, synthetic evidence, no local
+OS-level egress denial and no new performance/isolation qualification.
+Missing upstream functionality and production gates remain open. Hosted
+exact-head checks and the correction commit are identified by PR #27 and
+the completion report. Next gate is independent owner review of this same
+draft PR. No merge, live/broker connectivity, external notifications,
+strategy promotion, production deployment, archive/simulator modification
+or other-worktree interference is authorized or performed.
+
+
+## 2026-12-18 — Dashboard V2 delivered for independent offline review
+
+Draft [PR #27](https://github.com/parthmotwani784-lang/Trishul-v2/pull/27)
+contains the authorized Dashboard-local terminal on
+`feature/dashboard-v2-professional-terminal`. Base and re-fetched main both
+remain `eb60f493d304a03419e8dfd3364adc8162a50f59`. Source milestones and the
+full commit inventory are recorded in the handoff and branch history; final
+review head is the PR head. No merge or phase promotion occurred.
+
+Changed files are the Dashboard read models/adapters/scoping/synthetic source,
+terminal/assets/GET refresh CSP, the existing offline observer's monitoring
+projections, two focused test files, optional review/browser harnesses,
+Dashboard-specific audit/design/implementation/evidence/test/handoff/probe
+documents, screenshots/raw measurements, `.gitignore` and this status.
+Core contracts and risk/Guardian/SHIVA/A24 authority sources, frozen V11,
+dependency pins, archive files and the independent simulator are unchanged.
+Sources remain accepted main, the A24 direction, immutable verified receipt
+evidence and recipient-safe observer-owned durable outbox state.
+
+Final local CPython 3.14.11 installed-wheel checks passed **758 tests** and
+**187 frozen V11 tests**, Ruff, strict mypy on 171 files, import boundaries,
+installed dependency compatibility, six schema checks and reproducible wheel
+builds. Repeated wheel SHA-256:
+`fca2d457d2c53b97246a0e7e5f52cd69f039fd055925fb1ed57915fda46da6dc`.
+An isolated installed-source comparison matched every Dashboard/offline Python
+file against the final checkout. The test report retains the earlier
+mixed-source failed attempt and the Windows PowerShell stderr-capture status
+quirk; results are taken from actual checker/pytest output, not inferred from
+an outer shell status. Local OS egress denial was not applied.
+
+Hosted source head `4b2f7d0` passed Windows 2025 and Ubuntu 24.04 in
+[run 50226482908](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50226482908).
+That predates the final unknown-display edge correction; exact published-head
+hosted status belongs to [PR #27 checks](https://github.com/parthmotwani784-lang/Trishul-v2/pull/27/checks)
+and the completion report. No pending hosted result is asserted passed here.
+
+Browser evidence passed **180 page/viewport checks** across standalone fixtures,
+the runtime review harness and the actual unified launcher (15 pages, four
+viewports each), with zero unexpected script errors, external requests or
+document overflow. Recorded interactions cover account narrowing, financial
+sorting, search/pagination, date bounds, chart ranges, UTC, details, navigation,
+refresh failure/recovery, authentication and read-only endpoints. The 268
+before/after screenshots and raw results are indexed in
+`docs/review/dashboard-v2/README.md`.
+
+The bounded contention probe committed 66/66 expected synthetic operations
+with 1,705 GETs and no request errors. Aggressive monitoring increased
+lifecycle wall time (idle 1.165–2.103 s; loaded 3.100–3.727 s). This is evidence
+of contention, not production isolation or P7.7 qualification. HTTP-only
+runtime p95 was 22.043 ms for HTML and 17.322 ms for JSON under the documented
+short, non-isolated workload. CPU/RSS sampling, workload definitions and
+limitations are in `DASHBOARD_V2_TEST_REPORT.md`.
+
+Services are retained on loopback 8876 (fixture), 8877 (runtime harness) and
+8878 (actual unified launcher with completed 1/1 synthetic research). The
+private local credential and task-owned shutdown markers/PIDs are documented
+in the handoff/probe; no credential is committed or printed. Actual unified
+idle evidence becomes stale without advancing fixture time.
+
+Missing upstream financial history, complete trade, feed/process telemetry,
+research report and historical inventory contracts remain explicit. Simulator
+integration remains owner-deferred. No live/broker/platform connectivity,
+production deployment, strategy promotion, external notification delivery,
+new trading authority, unauthorized dependency change, other-worktree
+interference, simulator/archive modification or merge occurred.
+
+Recommendation: independent synthetic offline review only, conditional on
+exact-head hosted checks and owner acceptance. Production resource isolation,
+P7.7, migration/durability/security and all existing production gates stay
+open. Next gate is owner review of this draft, not automatic phase advancement.
+
+
+## 2026-12-18 — Dashboard V2 authorized workstream
+
+Owner authorized D2.1–D2.17 Dashboard-local implementation, isolated review
+services, synthetic fixtures, tests, milestone commits, feature-branch push
+and a draft PR. Base is accepted main `eb60f493d304a03419e8dfd3364adc8162a50f59`;
+fetched main matched that pin. Worktree `TRISHUL-dashboard-v2`, branch
+`feature/dashboard-v2-professional-terminal`, is separate from existing
+workstreams and the Prop Firm Simulator. This is not phase promotion.
+
+Acceptance requires scoped read-only pages, unknown/currency/freshness
+correctness, bounded offline projections, responsive browser verification,
+installed-wheel and frozen V11 regression, documentation and owner review.
+Sources are the accepted Dashboard and PR #25 observer, A24 direction and
+existing immutable fixture receipts/outbox. Core authority, frozen V11,
+dependency pins and historical archives are outside the edit scope.
+
+Milestones `81e7a0a`, `6baa2ab` and `2ecf56b` record the implementation audit,
+account-scoped history/execution/notification models and explicit projection
+failures. The shell milestone changes `dashboard/terminal.py`, adds
+`terminal_assets.py`, adjusts same-origin GET refresh CSP in `dashboard/web.py`,
+adds presentation tests and ignores `.dashboard-v2/` review runtime files.
+It supplies 15 grouped views, account cards, SVG history/range controls,
+drawdown gauges, sortable/paginated tables, local/UTC time, bounded refresh
+pause/recovery, Notifications, receipt-based Trade Journal and workflow.
+
+Focused Dashboard/projection/offline/presentation checks: **28 passed** on
+CPython 3.14.11. Ruff, strict mypy on 171 files and import boundaries passed
+before the final collection-bound addition. Full installed acceptance and
+final browser results remain in progress; final evidence belongs in
+`DASHBOARD_V2_TEST_REPORT.md`. No pending check is marked passed.
+
+Runtime observations include verified synthetic receipts, account Guardian
+state and recipient-safe durable local notification outcomes. Standalone
+financial history is a deterministic Dashboard fixture. Runtime financial
+histories, complete trades, feed/process telemetry, full research analytics
+and archive inventory still require upstream projections. Those gaps are
+documented, not fabricated. Production and P7.7 gates remain open.
+
+Next gate: finish exact-candidate checks, publish the dedicated draft PR and
+leave isolated synthetic services available for owner review. No merge or
+subsequent phase is authorized.
+
+
 ## Current status - accepted consolidated offline baseline
 
 The owner accepted [PR #25](https://github.com/parthmotwani784-lang/Trishul-v2/pull/25)

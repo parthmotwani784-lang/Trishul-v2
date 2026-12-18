@@ -1,0 +1,9 @@
+{
+  "port": 8878,
+  "reused_existing_stores": true,
+  "executions_preserved": 2,
+  "notification_states_and_attempts_preserved": 2,
+  "fixture_clock_unchanged": true,
+  "listener_pid": 1512,
+  "launcher_pid": 20988
+}

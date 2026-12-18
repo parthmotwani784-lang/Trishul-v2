@@ -62,7 +62,7 @@ def make_server(
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header(
                 "Content-Security-Policy",
-                f"default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{SCRIPT_HASH}'; frame-ancestors 'none'",
+                f"default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'sha256-{SCRIPT_HASH}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             )
             if code == 401:
                 self.send_header("WWW-Authenticate", 'Basic realm="TRISHUL read-only"')
