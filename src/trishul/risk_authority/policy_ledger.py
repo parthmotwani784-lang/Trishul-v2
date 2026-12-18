@@ -1182,6 +1182,13 @@ class PolicyLedger(CandidateLedger):
                     self._hold(db, key, "watcher_material_uncertainty", at, source)
                 return None, None, "watcher_material_uncertainty"
             deadline = min(expiry, deadline)
+        checkpoint_digest = record_digest(checkpoint)
+        # A superseded offer says nothing about the health of its successor.
+        if (
+            admission.checkpoint != checkpoint_digest
+            or admission.policy != checkpoint.policy_digest
+        ):
+            return None, None, "admission_predecessor_changed"
         plan = authorize_integrated(
             db,
             key,
@@ -1195,6 +1202,7 @@ class PolicyLedger(CandidateLedger):
             at,
             lease,
             deadline,
+            checkpoint_digest=checkpoint_digest,
         )
         if portfolio_dependencies is not None:
             portfolio_dependencies.append(plan.portfolio_external)
@@ -1391,6 +1399,7 @@ class PolicyLedger(CandidateLedger):
                 budget = budget.model_copy(update={"session": lease.session})
             proof = None
             guard = None
+            commit_records = records
             if integrated:
                 if admission is None or lease is None:
                     return LedgerResult("denied", "policy_admission_required")
@@ -1408,7 +1417,10 @@ class PolicyLedger(CandidateLedger):
                     and guard is not None
                     and (checked_preflight.guardian_state != guard.state)
                 ):
-                    return self._preflight_refusal(db, key, "preflight_invalidated")
+                    # The latest clearance still binds every predecessor of this offer.
+                    # Evaluate it once within this write transaction using current risk.
+                    checked_preflight = None
+                    commit_records = None
                 result, proof, reason = self._integrated_authorization(
                     db,
                     key,
@@ -1459,9 +1471,11 @@ class PolicyLedger(CandidateLedger):
                     intent_id,
                     digest,
                     payload,
-                    records.decision if records is not None else canonical_bytes(commit.decision),
-                    records.reservation
-                    if records is not None
+                    commit_records.decision
+                    if commit_records is not None
+                    else canonical_bytes(commit.decision),
+                    commit_records.reservation
+                    if commit_records is not None
                     else canonical_bytes(commit.reservation),
                     _wire(amount),
                 ),
@@ -1471,7 +1485,9 @@ class PolicyLedger(CandidateLedger):
                 (
                     key,
                     intent_id,
-                    records.intent if records is not None else canonical_bytes(intent),
+                    commit_records.intent
+                    if commit_records is not None
+                    else canonical_bytes(intent),
                 ),
             )
             db.execute(
@@ -1480,7 +1496,9 @@ class PolicyLedger(CandidateLedger):
                     commit.outbox.event_id,
                     key,
                     intent_id,
-                    records.outbox if records is not None else canonical_bytes(commit.outbox),
+                    commit_records.outbox
+                    if commit_records is not None
+                    else canonical_bytes(commit.outbox),
                 ),
             )
             if proof is not None and admission is not None:
@@ -1490,7 +1508,9 @@ class PolicyLedger(CandidateLedger):
                         key,
                         intent_id,
                         proof.request_digest,
-                        records.proof if records is not None else canonical_bytes(proof),
+                        commit_records.proof
+                        if commit_records is not None
+                        else canonical_bytes(proof),
                     ),
                 )
                 self._record_internal_exposure(db, key, commit.intent, amount, proof)

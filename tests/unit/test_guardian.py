@@ -1496,3 +1496,62 @@ def test_priority_writer_bounds_repeated_regular_waits(tmp_path):
         finally:
             release.set()
             assert writer.close(timeout=5)
+
+
+@pytest.mark.parametrize("update", ["refresh", "checkpoint", "disconnect", "material_equity"])
+def test_independent_admission_revalidates_maintenance_before_write(tmp_path, monkeypatch, update):
+    kit = FIXTURE["prepare"]()
+    db, clock, (ready,) = use(tmp_path / "maintenance-race.sqlite", kit)
+    _, reports, previous = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    original = db._reserve
+    advanced = False
+
+    def advance_then_reserve(*args, **kwargs):
+        nonlocal advanced
+        assert not advanced
+        assert kwargs["prepared"] is not None
+        advanced = True
+        if update in {"checkpoint", "material_equity"}:
+            mark = FIXTURE["equity"](
+                ready.enrollment.scope,
+                ready.request.session,
+                ready.checkpoint.latest.observation.sequence + 1,
+                clock.at,
+                prior=ready.checkpoint.latest,
+                gross="8000" if update == "material_equity" else "10000",
+            )
+            assert db.append_equity(mark).status == "committed"
+        else:
+            successor = observation(
+                ready,
+                reports,
+                sequence=2,
+                predecessor=record_digest(previous),
+                connected=update != "disconnect",
+            )
+            assert db.observe_guardian(successor).status == "committed"
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(db, "_reserve", advance_then_reserve)
+    (result,) = owner.reserve((request,))
+    assert advanced
+    proof = db.proof(kit.scope, request.request.intent_id)
+    if update == "refresh":
+        assert result.status == "committed", result
+        assert proof is not None and proof.request_digest == record_digest(request)
+        assert db.reconcile(request.request).status == "replayed"
+    else:
+        assert (result.status, result.reason) == (
+            "denied",
+            {
+                "checkpoint": "admission_predecessor_changed",
+                "disconnect": "guardian_hold",
+                "material_equity": "new_risk_hold",
+            }[update],
+        )
+        assert proof is None
+        if update == "checkpoint":
+            assert db.hold(kit.scope) is None
