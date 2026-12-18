@@ -179,13 +179,16 @@ def reconcile_fixture(
     ready.checkpoint = ledger.checkpoint(ready.enrollment.scope)
     if ready.checkpoint is None:
         return {"status": "denied", "reason": "fixture_checkpoint_unavailable"}
-    checkpoint_time = ready.checkpoint.latest.observation.event_at
+    fixture_ready = copy(ready)
+    snapshot = ready.request.snapshot.model_copy(
+        update={"observed_at": ready.checkpoint.latest.observation.event_at}
+    )
+    fixture_ready.request = ready.request.model_copy(update={"snapshot": snapshot})
     pair = env["FIXTURE"]["observations"](
         ledger,
-        ready,
+        fixture_ready,
         members=tuple(m for m in book if m.obligation != action.obligation),
         seq=sequence,
-        checkpoint_time=checkpoint_time,
     )
     resolution = GuardianResolution(
         schema_version=1,
@@ -239,12 +242,17 @@ def maintain(
     ready.checkpoint = ledger.checkpoint(ready.enrollment.scope)
     # P0: Use the new checkpoint's latest observation event time for exposure as_of
     new_checkpoint_time = ready.checkpoint.latest.observation.event_at
-    reports = fixture["observations"](
-        db=ledger,
-        ready=ready,
-        members=books[i],
-        seq=pair[0].sequence + 1,
-        checkpoint_time=new_checkpoint_time,
+    reports = tuple(
+        item.model_copy(
+            update={
+                "sequence": item.sequence + 1,
+                "members": books[i],
+                "as_of": new_checkpoint_time,
+                "received_at": ready.clock.at,
+                "expires_at": ready.clock.at + timedelta(hours=1),
+            }
+        )
+        for item in pair
     )
     receipts = []
     entries = [checkpoint]

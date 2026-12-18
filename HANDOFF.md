@@ -148,3 +148,9 @@ and the [project status](docs/PROJECT_STATUS.md) for executed checks and remaini
 gates. Roll back the baseline as a wheel plus a compatible fixture
 store copy and reconcile outstanding original effects before resuming. The
 frozen branches remain reproducible review anchors.
+
+P7.7 performance branch starts at eb60f493. The first focused comparison removes
+one redundant eligibility read in the same transaction and skips ordering a
+single account. The benchmark now writes each maintenance feed once with the
+checkpoint event time. See PROJECT_STATUS.md and docs/research/phase-07-7-closure.
+The next gate is matched qualification including protective and restart workloads.

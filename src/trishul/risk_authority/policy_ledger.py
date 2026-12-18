@@ -821,9 +821,6 @@ class PolicyLedger(CandidateLedger):
                 head = self._guardian_head(db, key)
                 if head is None or head != state.guardian_state:
                     return None
-                lease, _ = self._managed_eligibility(db, key, request, at)
-                if lease is None:
-                    return None
                 expiry = state.expires
                 health: list[tuple[str, str]] = []
                 enrolled = state.projection.enrollment

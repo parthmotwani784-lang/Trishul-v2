@@ -1307,3 +1307,16 @@ The existing foundation workflow's pull-request branch filter also includes
 the frozen P7.7 branch so the stacked Phase 8 draft receives the same offline
 Windows/Linux checks. The acceptance commands and isolation controls are
 unchanged.
+
+## P7.7 performance closure, focused experiment
+
+Based on eb60f493. The archived diagnostic costs probe on the consolidated manual
+one-account fixture committed the offer and refused its stale successor with
+guardian_evidence_changed before and after the runtime change. The liability
+check passed. Instrumented successful reserve fell from 104 to 93 SELECTs and
+six to five BEGINs, with ten INSERTs, fifteen UPDATEs and one COMMIT both times.
+See docs/research/phase-07-7-closure for the raw profiles. The runner subsequently
+passed the same cost probe with the pinned P7.6 fixture after repairing the
+checkpoint keyword incompatibility and duplicate maintenance feed writes.
+These are shared-host operation counts. Latency, eligible admission, protection,
+storage selection and the complete qualification matrix remain open.
