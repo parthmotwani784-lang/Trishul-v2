@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, StringConstraints, model_validator
 
-from trishul.contracts.firm import FirmRule
+from trishul.contracts.firm import FirmBinding, FirmRule
 from trishul.contracts.identity import AccountIdentity
 from trishul.contracts.types import (
     Contract,
@@ -220,6 +220,23 @@ class FirmAccountBinding(Contract):
         if self.current_phase >= 0 and self.current_phase >= len(self.challenge_config.phases):
             raise ValueError("Current phase index exceeds configured phases")
         return self
+
+    def to_firm_binding(self) -> FirmBinding:
+        """Convert to core FirmBinding for firm intelligence evaluation."""
+        current_rule = self.firm_rule
+        # Use the same digest computation as firm_intelligence
+        import hashlib
+
+        from trishul.contracts.types import canonical_bytes
+        rule_digest = hashlib.sha256(canonical_bytes(current_rule)).hexdigest()
+        return FirmBinding(
+            schema_version=1,
+            account=self.account,
+            scope=current_rule.scope,
+            currency=self.challenge_config.currency,
+            rule_digest=rule_digest,
+            opened_at=self.opened_at,
+        )
 
 
 class SimulatorConfig(Contract):

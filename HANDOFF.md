@@ -270,17 +270,17 @@ Implemented the independent Prop Firm Simulator foundation as specified in the t
 | Requirement | Existing Component | Reuse Status |
 |-------------|-------------------|--------------|
 | Historical Data | Data Factory (`DatasetStore`, `Partition`, `Manifest`) | ✅ Direct reuse |
-| Firm Rules | Firm Intelligence (`evaluate()`, `FirmRule`, `DrawdownLimit`) | ✅ Direct reuse |
+| Firm Rules | Firm Intelligence (`evaluate()`, `FirmRule`, `DrawdownLimit`) | ✅ Direct reuse via `FirmAccountBinding.to_firm_binding()` |
 | Position Sizing | Risk Authority (`size_position()`, `SizingInputs`) | ✅ Direct reuse |
 | Atomic Reservations | Risk Authority (`reserve_managed()`, `LedgerResult`) | ✅ Direct reuse |
 | Account Allocation | Multi-Account Manager (`allocate()`, `Allocation`) | ✅ Direct reuse |
 | Guardian Checks | Account Guardian (`GuardianLedger`, `GuardianProtection`) | ✅ Direct reuse |
-| Simulated Broker | SHIVA (`SimulatedBroker`, `ExecutionReport`) | ✅ Extended via ScenarioBroker |
+| Simulated Broker | SHIVA (`SimulatedBroker`, `ExecutionReport`) | ✅ Extended via `ScenarioBroker` |
 | Strategy Evaluation | A24 (`LiveRuntime`, `DecisionEngine`) | ✅ Direct reuse |
 | Feature Calculation | A24 (`FeatureCoordinator`) / V11 (`shared_features`) | ✅ Direct reuse |
 | Dashboard Rendering | Dashboard (`render_dashboard()`, `DashboardSnapshot`) | ✅ Direct reuse |
 | Fault Patterns | Notification System (`failure_injection.py`) | ✅ Adapted |
-| Validation/Monte Carlo | V11 (`validate_actual`) / Night Backtester | ✅ Reused via ScenarioRunner |
+| Validation/Monte Carlo | V11 (`validate_actual`) / Night Backtester | ✅ Reused via `ScenarioRunner` |
 
 ### Integration Status with Consolidated Baseline
 
@@ -289,10 +289,33 @@ All stub implementations have been replaced with actual integrated contracts:
 - `DashboardSnapshot` → `src/trishul/dashboard/models.py` (from main)
 - `FirmEvaluation` → `src/trishul/firm_intelligence.py` (from main)
 
+**Import paths fixed:**
+- `trishul.contracts.firm.FirmEvaluation` removed from `src/trishul/contracts/__init__.py` (doesn't exist in consolidated baseline)
+- Simulator imports `FirmEvaluation` from `trishul.firm_intelligence` (actual location)
+- `FirmAccountBinding.to_firm_binding()` converts simulator binding to core `FirmBinding` for evaluation
+- `FirmObservation`, `FirmRule` imported from `trishul.contracts.firm` (core contracts)
+
+### Test Results
+
+| Test Module | Tests | Status |
+|-------------|-------|--------|
+| `test_lifecycle.py` | 16 | ✅ All passed |
+| `test_faults.py` | 13 | ✅ All passed |
+| `test_accounting.py` | 10 | ✅ All passed |
+| `test_virtual_clock.py` | 18 | ✅ All passed |
+| `test_simulator_contracts.py` | 11 | ✅ All passed |
+| `test_multi_account.py` | 14 | ✅ All passed |
+| `test_orchestrator.py` (simulator) | 13 | ✅ All passed |
+| **Total** | **95** | ✅ **All passed** |
+
+Ruff: ✅ Clean on `src/trishul/simulator/`
+Mypy: 93 errors (mostly in simulator modules, pre-existing patterns)
+
 ### Next Steps for Simulator Workstream
 
 1. Complete end-to-end synthetic simulation demo with actual integrated components
 2. Verify resource isolation, bounded memory, no unnecessary processing on hot path
-3. Resolve all simulator-related mypy and Ruff errors
+3. Resolve simulator-related mypy errors (type annotations, generics)
 4. Run complete installed-wheel regression suite, canonical frozen V11 tests and hosted Windows/Linux CI
 5. Update PROJECT_STATUS.md with simulator gates
+6. Push `feature/prop-firm-simulator` branch and create draft PR

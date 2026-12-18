@@ -14,8 +14,9 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
-from trishul.contracts.firm import FirmEvaluation, FirmObservation, FirmRule
+from trishul.contracts.firm import FirmObservation, FirmRule
 from trishul.contracts.types import utc_datetime
+from trishul.firm_intelligence import FirmEvaluation
 from trishul.simulator.contracts import (
     AccountLifecycleStage,
     CashFlowEvent,
@@ -393,7 +394,9 @@ class AccountLifecycle:
         # Import here to avoid circular dependency
         from trishul.firm_intelligence import evaluate as evaluate_firm
 
-        return evaluate_firm(firm_rule, self._binding, observations, as_of)
+        # Convert simulator binding to core FirmBinding for evaluation
+        core_binding = self._binding.to_firm_binding()
+        return evaluate_firm(firm_rule, core_binding, observations, as_of)
 
     def check_payout_eligibility(
         self,

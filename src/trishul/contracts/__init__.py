@@ -3,7 +3,6 @@
 from .decision import GuardianState, Prediction, RiskDecision, TradeSignal
 from .events import EventEnvelope, ReservationCommit, compare_event
 from .execution import ExecutionReport, OrderIntent, RiskReservation
-from .firm import FirmEvaluation
 from .identity import AccountIdentity, AccountSnapshot, SessionIdentity, StrategyIdentity
 from .market import InstrumentSpec, MarketEvent
 from .types import canonical_bytes, decode_contract
@@ -13,7 +12,6 @@ __all__ = [
     "AccountSnapshot",
     "EventEnvelope",
     "ExecutionReport",
-    "FirmEvaluation",
     "GuardianState",
     "InstrumentSpec",
     "MarketEvent",
