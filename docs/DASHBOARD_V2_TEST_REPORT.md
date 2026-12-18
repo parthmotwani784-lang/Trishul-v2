@@ -86,6 +86,38 @@ were corrected to `fill:none`, followed by fresh captures. The final
 [screenshot index](review/dashboard-v2/README.md) links every page in both modes
 at desktop and narrow sizes, with the other two viewport captures alongside.
 
+## Accepted unified launcher browser proof
+
+The accepted unified launcher was additionally exercised directly through
+`python -m trishul.offline --root .dashboard-v2/unified-cli/stores --config
+.dashboard-v2/unified-cli/settings.json --watch`, using pinned Python 3.14.11,
+current source, a separately provisioned accepted synthetic lifecycle fixture,
+notifications enabled and `research_target=1`. This is a third service at
+`http://127.0.0.1:8878/`, PID 12372; it supplements the review harness services.
+See [provisioning and source evidence](DASHBOARD_V2_UNIFIED_PROBE.md).
+
+All fifteen actual unified-launcher pages passed the four viewports and the
+same browser interactions/HTTP checks: **60 additional page/viewport checks**,
+bringing the final candidate total to **180** across three services. The real
+local research child completed 1/1 with exit zero and a report digest. The
+Dashboard displayed one authorized account, accepted/filled execution evidence
+and two delivered local notifications. Balance/history remained unavailable.
+The unchanged fixture clock correctly aged to stale. Account aliases and the
+execution/notification sequences agreed with the runtime review harness; the
+actual launcher additionally supplied the worker job evidence.
+
+One test-harness selector initially matched both an outer report summary and
+the nested full-digest summary. It was narrowed to the outer direct child,
+then the complete unified browser pass was rerun. This was a tooling issue;
+the nested report details remained available to users. No product code or
+accepted contract changed for this supplemental verification.
+
+Actual unified captures and results are linked in the screenshot index and in
+[the machine-readable result](review/dashboard-v2/after-unified/browser-results.json).
+The service uses the same private local review token and remains running for
+owner inspection. Its supervisor shutdown is described in the unified probe
+document; harness stop markers do not control this separate accepted CLI.
+
 ## Controlled local resource measurements
 
 Each HTTP measurement used one reviewer, ten warmups followed by 200

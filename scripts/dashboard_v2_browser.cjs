@@ -124,7 +124,7 @@ async function main() {
     await page.goto(url + '#night');
     const details = page.locator("[data-view='night'] details.evidence").first();
     if(await details.count()) {
-      await details.locator('summary').click();
+      await details.locator(':scope > summary').click();
       results.push({check:'expand-evidence-details',passed:await details.getAttribute('open')!==null});
     }
     await page.locator('#manual-refresh').click();
