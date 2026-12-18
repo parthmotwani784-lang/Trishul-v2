@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from trishul.a24.lifecycle import Authorization, Receipt
-from trishul.dashboard.models import AuditView, CoverageView, ExecutionEventView
+from trishul.dashboard.models import AuditView, CoverageView, ExecutionEventView, HistoryPoint
 from trishul.dashboard.service import ALL_SCOPES, DashboardService, Principal
 from trishul.dashboard.synthetic import SyntheticSource
 from trishul.offline.observer import Evidence, FixtureObserver
@@ -129,6 +129,27 @@ def test_normalized_completeness_zero_unknown_and_bounds():
         )
 
 
+def test_history_rejects_nonfinite_values_unordered_points_and_currency_changes():
+    for value in (Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")):
+        with pytest.raises(ValidationError):
+            HistoryPoint(
+                account_key="display",
+                at=NOW,
+                currency="USD",
+                equity=value,
+                provenance="synthetic_fixture",
+            )
+    snapshot = SyntheticSource().read_snapshot(NOW)
+    first, second = snapshot.account_history[:2]
+    for points in (
+        (second, first),
+        (first, first),
+        (first, second.model_copy(update={"currency": "EUR"})),
+    ):
+        with pytest.raises(ValidationError, match="history must be ordered"):
+            type(snapshot).model_validate({**snapshot.model_dump(), "account_history": points})
+
+
 @pytest.mark.asyncio
 async def test_runtime_notifications_use_durable_safe_evidence(tmp_path, mock_clock, monkeypatch):
     audit = AuditView(
@@ -177,3 +198,26 @@ async def test_runtime_notifications_use_durable_safe_evidence(tmp_path, mock_cl
         assert snapshot.notifications == views
     finally:
         await observer.stop()
+
+
+@pytest.mark.asyncio
+async def test_notification_projection_failure_is_visible_separately_from_delivery_health(
+    monkeypatch,
+    mock_clock,
+):
+    observer = FixtureObserver(SimpleNamespace(), {}, mock_clock, notifications=None)
+    monkeypatch.setattr(observer, "_read_if_changed", lambda: Evidence(NOW, (), ()))
+
+    async def healthy_delivery():
+        return "healthy"
+
+    async def failed_projection(evidence):
+        raise OSError("synthetic read failure")
+
+    monkeypatch.setattr(observer, "notification_health", healthy_delivery)
+    monkeypatch.setattr(observer, "_notification_views", failed_projection)
+    snapshot = await observer.refresh()
+    module = next(item for item in snapshot.modules if item.name == "Notifications")
+    assert module.health == "degraded"
+    assert module.detail == "Dashboard notification evidence projection unavailable"
+    assert snapshot.notifications == ()

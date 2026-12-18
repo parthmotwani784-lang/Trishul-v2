@@ -139,10 +139,10 @@ class HistoryPoint(ReadModel):
     account_key: str
     at: UtcTime
     currency: str
-    balance: Decimal | None = None
-    equity: Decimal | None = None
-    realized_pnl: Decimal | None = None
-    drawdown: Decimal | None = None
+    balance: Decimal | None = Field(default=None, allow_inf_nan=False)
+    equity: Decimal | None = Field(default=None, allow_inf_nan=False)
+    realized_pnl: Decimal | None = Field(default=None, allow_inf_nan=False)
+    drawdown: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
     provenance: Provenance
 
 
@@ -201,4 +201,10 @@ class DashboardSnapshot(ReadModel):
             raise ValueError("duplicate account display aliases")
         if any(point.at > self.generated_at for point in self.account_history):
             raise ValueError("future account history evidence")
+        previous: dict[str, HistoryPoint] = {}
+        for point in self.account_history:
+            last = previous.get(point.account_key)
+            if last is not None and (point.at <= last.at or point.currency != last.currency):
+                raise ValueError("account history must be ordered, unique and currency compatible")
+            previous[point.account_key] = point
         return self

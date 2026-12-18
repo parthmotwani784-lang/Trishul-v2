@@ -323,10 +323,12 @@ class FixtureObserver:
             healthy = True
             await self._publish_page(evidence)
         state = await self.notification_health()
+        notification_projection_failed = False
         try:
             notifications = await self._notification_views(evidence)
         except OSError, ValueError, SQLiteError:
             notifications = ()
+            notification_projection_failed = True
         idle = (
             tick - self._last_activity >= 30_000_000_000
             or at - self._last_operational_refresh >= timedelta(seconds=30)
@@ -352,13 +354,17 @@ class FixtureObserver:
                     provenance="synthetic_fixture",
                     as_of=at,
                     health=(
-                        "unavailable"
+                        "degraded"
+                        if notification_projection_failed
+                        else "unavailable"
                         if state == "disabled"
                         else "healthy"
                         if state == "healthy"
                         else "degraded"
                     ),
-                    detail={
+                    detail="Dashboard notification evidence projection unavailable"
+                    if notification_projection_failed
+                    else {
                         "disabled": "Delivery disabled",
                         "healthy": "Delivery reconciled",
                         "pending": "Delivery work pending",
