@@ -42,6 +42,9 @@ class AccountView(ReadModel):
     net_pnl: Decimal | None = None
     available_margin: Decimal | None = None
     exposure_risk: Decimal | None = None
+    exposure_currency: str | None = None
+    position_count: int | None = Field(default=None, ge=0)
+    reservation_count: int | None = Field(default=None, ge=0)
     drawdowns: tuple[DrawdownView, ...] = ()
     guardian_mode: str | None = None
     risk_state: str | None = None
@@ -108,7 +111,8 @@ class CoverageView(ReadModel):
     timeframe: str
     start: UtcTime | None = None
     end: UtcTime | None = None
-    completeness: Decimal | None = None
+    # Fraction of the declared interval covered by verified observations, not percent.
+    completeness: Decimal | None = Field(default=None, ge=0, le=1)
     provenance: Provenance
 
 
@@ -131,9 +135,50 @@ class AuditView(ReadModel):
     provenance: Provenance
 
 
+class HistoryPoint(ReadModel):
+    account_key: str
+    at: UtcTime
+    currency: str
+    balance: Decimal | None = None
+    equity: Decimal | None = None
+    realized_pnl: Decimal | None = None
+    drawdown: Decimal | None = None
+    provenance: Provenance
+
+
+class ExecutionEventView(ReadModel):
+    event_key: str
+    at: UtcTime
+    account_key: str
+    state: str
+    instrument: str | None = None
+    strategy_revision: str | None = None
+    side: str | None = None
+    quantity: Decimal | None = None
+    fill_price: Decimal | None = None
+    protective: bool | None = None
+    provenance: Provenance
+
+
+class NotificationView(ReadModel):
+    # Deliberately excludes recipients, addresses, provider payloads and free text.
+    event_key: str
+    at: UtcTime
+    account_key: str | None = None
+    category: str
+    severity: Literal["P0", "P1", "P2", "P3", "P4"]
+    state: str
+    module: str
+    attempt_count: int = Field(default=0, ge=0)
+    next_retry_at: UtcTime | None = None
+    provenance: Provenance
+
+
 class DashboardSnapshot(ReadModel):
     schema_version: Literal[1] = 1
     generated_at: UtcTime
+    source_mode: Literal["synthetic_fixture", "synthetic_runtime"] = "synthetic_fixture"
+    evidence_as_of: UtcTime | None = None
     read_freshness: Literal["fresh", "stale", "unknown"] = "unknown"
     modules: tuple[ModuleView, ...] = ()
     accounts: tuple[AccountView, ...] = ()
@@ -145,10 +190,15 @@ class DashboardSnapshot(ReadModel):
     coverage: tuple[CoverageView, ...] = ()
     performance: PerformanceView
     audit: tuple[AuditView, ...] = ()
+    account_history: tuple[HistoryPoint, ...] = Field(default=(), max_length=480)
+    executions: tuple[ExecutionEventView, ...] = Field(default=(), max_length=100)
+    notifications: tuple[NotificationView, ...] = Field(default=(), max_length=100)
 
     @model_validator(mode="after")
     def unique_aliases(self) -> Self:
         keys = [account.key for account in self.accounts]
         if len(keys) != len(set(keys)):
             raise ValueError("duplicate account display aliases")
+        if any(point.at > self.generated_at for point in self.account_history):
+            raise ValueError("future account history evidence")
         return self
