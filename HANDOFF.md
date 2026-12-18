@@ -154,3 +154,10 @@ one redundant eligibility read in the same transaction and skips ordering a
 single account. The benchmark now writes each maintenance feed once with the
 checkpoint event time. See PROJECT_STATUS.md and docs/research/phase-07-7-closure.
 The next gate is matched qualification including protective and restart workloads.
+
+At c6ce238, matched one-account maintenance admitted 0/2 eligible offers on
+each revision; five-account shared burst admitted 4/10 before and 3/10 after.
+Keep qualification paused at the focused gate. Any proposal to rebind an
+in-flight offer to successor Guardian evidence requires a reviewed authority
+contract. Test scheduling alternatives against original offers and retain
+maintenance arrival, completion and protective waits in any comparison.

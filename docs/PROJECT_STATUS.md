@@ -1320,3 +1320,34 @@ passed the same cost probe with the pinned P7.6 fixture after repairing the
 checkpoint keyword incompatibility and duplicate maintenance feed writes.
 These are shared-host operation counts. Latency, eligible admission, protection,
 storage selection and the complete qualification matrix remain open.
+
+## Matched non-isolated cells, candidate c6ce238
+
+Six raw JSONL files under docs/research/phase-07-7-closure retain every outcome.
+Both source revisions ran sequentially with the c6ce238 harness, clean P7.6
+fixtures, CPython 3.14.11, manual policy and DELETE/EXTRA. Each file records
+its environment, hashes, resource counters, queue times and reopen checks.
+Use scripts/benchmark_p77_cell.py with the source and fixture pins in the header,
+--phase p77 --repetitions 1 --label non-isolated and its recorded cell settings
+(--sustained for the protect files). Each run used one fresh copied store.
+
+| Workload | eb60f493 | c6ce238 |
+| --- | --- | --- |
+| 1 account, 4 normal waves, eligible commits | 0/2 | 0/2 |
+| 5 accounts, 2 shared bursts, eligible commits | 4/10 | 3/10 |
+| Complete five-account wave times, ms | 1170, 1095 | 1140, 647 |
+| 2 paced bursts, protective claims applied and reconciled | 16/16 | 16/16 |
+| Longest protective claim, ms | 210.3 | 362.3 |
+| Regular commits during paced bursts | 2/2 | 2/2 |
+
+All six runs passed their liability and reopen assertions. The 85 focused
+Guardian, A24 and benchmark tests passed locally with the source tree on the
+import path. The older profiling environment lacks the repository asyncio
+pytest configuration, so the focused run used -c NUL (four marker warnings).
+In the one-account candidate cell sampled peak RSS was 89,112,576 bytes.
+These samples cannot size the 100-account service or establish sustained
+starvation bounds. Historical PostgreSQL trials are summarized in
+docs/specifications/PHASE_07_5_INTEGRATED_PERFORMANCE.md. Retain SQLite as
+the offline reference. A backend change cannot resolve the measured stale
+Guardian predecessor. Full matrix remains gated on a representative admission
+improvement. No eligible successful single-account latency sample was obtained.
