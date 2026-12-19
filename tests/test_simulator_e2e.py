@@ -26,8 +26,10 @@ from trishul.simulator.authority import AccountEvidence, ReplayAuthoritySettings
 from trishul.simulator.checkpoint import CheckpointManager
 from trishul.simulator.contracts import (
     AccountLifecycleStage,
+    CashFlowType,
     ChallengeConfig,
     ChallengeType,
+    ExecutionScenarioType,
     FeeSchedule,
     FirmAccountBinding,
     SimulatorConfig,
@@ -41,7 +43,7 @@ NOW = FIXTURE["NOW"]
 SYMBOL = "synthetic-fx"
 
 
-def provision(root, data):
+def provision(root, data, scenario=ExecutionScenarioType.NOMINAL):
     root.mkdir()
     registry = StrategyRegistry(root / "registry.sqlite", frozenset({"reviewer"}))
     kits = []
@@ -51,7 +53,34 @@ def provision(root, data):
         ("gain", "1", AccountLifecycleStage.EVALUATION_ACTIVE, "400", "12000"),
         ("loss", "3", AccountLifecycleStage.CHALLENGE_PURCHASED, "15", "8000"),
     ):
+        if scenario == ExecutionScenarioType.LOST_ACKNOWLEDGEMENT and alias == "loss":
+            continue
         kit = FIXTURE["prepare"](account=alias, initial_balance=initial)
+        if scenario == ExecutionScenarioType.PARTIAL_FILLS:
+            req = kit.request
+            instrument = req.sizing.instrument.model_copy(
+                update={
+                    "quantity_step": Decimal("0.5"),
+                    "minimum_quantity": Decimal("0.5"),
+                }
+            )
+            kit = replace(
+                kit,
+                request=req.model_copy(
+                    update={
+                        "risk_ceiling": Decimal(11),
+                        "sizing": req.sizing.model_copy(
+                            update={
+                                "instrument": instrument,
+                                "round_trip_fee_per_lot": Decimal(1),
+                            }
+                        ),
+                        "approval": req.approval.model_copy(
+                            update={"instrument_digest": record_digest(instrument)}
+                        ),
+                    }
+                ),
+            )
         rule = kit.request.rule.model_copy(
             update={
                 "overall": kit.request.rule.overall.model_copy(
@@ -188,6 +217,7 @@ def provision(root, data):
             output_root=root,
             authority_settings=authority,
             replay_batch_size=30,
+            execution_scenario=scenario,
         ).model_dump_json(),
         encoding="utf-8",
     )
@@ -225,8 +255,8 @@ def dataset(tmp_path, monkeypatch):
             at,
             at,
             "event_time_proxy",
-            Decimal(price),
-            Decimal(price),
+            Decimal("99") if offset == 0 else Decimal(price),
+            max(Decimal(price), Decimal("100")) if offset == 20 else Decimal(price),
         )
         for i, (offset, price) in enumerate(quotes)
         for at in (NOW + timedelta(seconds=offset),)
@@ -362,3 +392,50 @@ def test_resume_rejects_stale_authoritative_store(dataset, tmp_path):
     result = subprocess_replay(config, "--resume", before["checkpoint"], check=False)
     assert result.returncode != 0
     assert "checkpoint authority evidence does not match" in result.stderr
+
+
+def test_partial_fill_receipts_book_one_exit_per_account(dataset, tmp_path):
+    config = provision(tmp_path / "partial", dataset, ExecutionScenarioType.PARTIAL_FILLS)
+    before = subprocess_replay(config, "--max-events", "8")
+    assert before["open_positions"] == {"loss": "1.0"}
+    result = subprocess_replay(config, "--resume", before["checkpoint"])
+    _, restored = state(result)
+    assert result["trading"]["total_trades"] == 2
+    assert [(e.flow_type, e.amount) for e in restored.accounting] == [
+        (CashFlowType.TRADING_PNL, Decimal(10)),
+        (CashFlowType.COMMISSION, Decimal(-1)),
+        (CashFlowType.TRADING_PNL, Decimal(-20)),
+        (CashFlowType.COMMISSION, Decimal(-1)),
+    ]
+    assert Decimal(result["trading"]["net_pnl"]) == Decimal(-12)
+    assert Decimal(result["business"]["commissions_paid"]) == Decimal(2)
+    with sqlite3.connect(config.parent / "risk.sqlite") as risk:
+        reports = [
+            json.loads(payload)
+            for (payload,) in risk.execute(
+                "SELECT payload FROM shiva_bracket_events ORDER BY account, sequence"
+            )
+        ]
+    fills = [r for r in reports if r["status"] in ("partial_fill", "filled")]
+    assert [
+        (r["status"], Decimal(r["fill_quantity"]), Decimal(r["cumulative_quantity"])) for r in fills
+    ] == [
+        ("partial_fill", Decimal("0.5"), Decimal("0.5")),
+        ("filled", Decimal("0.5"), Decimal(1)),
+    ] * 2
+
+
+def test_lost_ack_reconciles_original_protected_effect(dataset, tmp_path):
+    config = provision(tmp_path / "lost", dataset, ExecutionScenarioType.LOST_ACKNOWLEDGEMENT)
+    result = subprocess_replay(config)
+    assert result["trading"]["total_trades"] == 1
+    assert Decimal(result["trading"]["net_pnl"]) == Decimal(10)
+    with sqlite3.connect(config.parent / "risk.sqlite") as risk:
+        assert risk.execute("SELECT count(*) FROM shiva_brackets").fetchone() == (1,)
+        reports = [
+            json.loads(payload)["status"]
+            for (payload,) in risk.execute(
+                "SELECT payload FROM shiva_bracket_events ORDER BY sequence"
+            )
+        ]
+    assert reports == ["accepted", "filled"]

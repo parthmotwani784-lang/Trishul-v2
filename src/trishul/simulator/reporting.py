@@ -63,6 +63,8 @@ class SimulationMetrics:
     # Trading metrics
     trades: list[dict[str, Any]] = field(default_factory=list)
     equity_curve: list[EquityCurvePoint] = field(default_factory=list)
+    equity_digest: str = "0" * 64
+    max_equity_drawdown: Decimal = Decimal(0)
     account_peaks: dict[str, Decimal] = field(default_factory=dict)
 
     # Prop firm metrics
@@ -153,15 +155,39 @@ class SimulationReporter:
         self._metrics.account_peaks[account_alias] = peak
         drawdown = (peak - equity) / peak if peak > 0 else Decimal(0)
 
-        self._metrics.equity_curve.append(
-            EquityCurvePoint(
-                timestamp=timestamp,
-                equity=equity,
-                balance=balance,
-                drawdown=drawdown,
-                account_alias=account_alias,
-            )
-        )
+        point = EquityCurvePoint(timestamp, equity, balance, drawdown, account_alias)
+        self._accumulate_equity(point)
+
+    def _accumulate_equity(self, point: EquityCurvePoint) -> None:
+        metrics = self._metrics
+        payload = json.dumps(
+            [
+                point.account_alias,
+                point.timestamp.isoformat(),
+                str(point.equity),
+                str(point.balance),
+                str(point.drawdown),
+            ],
+            separators=(",", ":"),
+        ).encode()
+        metrics.equity_digest = hashlib.sha256(
+            bytes.fromhex(metrics.equity_digest) + payload
+        ).hexdigest()
+        metrics.max_equity_drawdown = max(metrics.max_equity_drawdown, point.drawdown)
+        if len(metrics.equity_curve) == 64:
+            del metrics.equity_curve[0]
+        metrics.equity_curve.append(point)
+
+    def restore_equity(
+        self, recent: tuple[EquityCurvePoint, ...], digest: str | None, max_drawdown: Decimal
+    ) -> None:
+        if digest is None:
+            for point in recent:
+                self._accumulate_equity(point)
+            return
+        self._metrics.equity_curve.extend(recent[-64:])
+        self._metrics.equity_digest = digest
+        self._metrics.max_equity_drawdown = max_drawdown
 
     def record_challenge_start(self) -> None:
         self._metrics.challenge_starts += 1
@@ -224,7 +250,8 @@ class SimulationReporter:
         self._metrics.duplicate_avoided += 1
 
     def add_warning(self, warning: str) -> None:
-        self._warnings.append(warning)
+        if warning not in self._warnings and len(self._warnings) < 64:
+            self._warnings.append(warning)
 
     def set_timing(self, start: datetime, end: datetime) -> None:
         self._metrics.start_time = start
@@ -281,9 +308,7 @@ class SimulationReporter:
                 net_pnl=Decimal(0),
                 gross_pnl=Decimal(0),
                 win_rate=Decimal(0),
-                max_drawdown=max(
-                    (p.drawdown for p in self._metrics.equity_curve), default=Decimal(0)
-                ),
+                max_drawdown=self._metrics.max_equity_drawdown,
                 expectancy=Decimal(0),
                 total_trades=0,
                 winning_trades=0,
@@ -321,7 +346,7 @@ class SimulationReporter:
         expectancy = (avg_win * win_rate) + (avg_loss * (Decimal(1) - win_rate))
 
         # Max drawdown from equity curve
-        max_dd = max((p.drawdown for p in self._metrics.equity_curve), default=Decimal(0))
+        max_dd = self._metrics.max_equity_drawdown
 
         return TradingPerformance(
             net_pnl=net_pnl,
@@ -478,20 +503,7 @@ class SimulationReporter:
 
     def _compute_equity_digest(self) -> str:
         """Compute digest of equity curve for verification."""
-        data = json.dumps(
-            [
-                {
-                    "account": p.account_alias,
-                    "t": p.timestamp.isoformat(),
-                    "e": str(p.equity),
-                    "b": str(p.balance),
-                    "d": str(p.drawdown),
-                }
-                for p in self._metrics.equity_curve
-            ],
-            sort_keys=True,
-        )
-        return hashlib.sha256(data.encode()).hexdigest()
+        return self._metrics.equity_digest
 
     def generate_dashboard_snapshot(self) -> DashboardSnapshot:
         """Generate DashboardSnapshot for visualization (reuses existing Dashboard models)."""

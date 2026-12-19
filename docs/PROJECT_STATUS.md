@@ -1502,3 +1502,45 @@ passed locally on Windows with the locked wheel bundle. The
 track the current draft head. The next gate is independent review of the
 draft replay, checkpoint scope and acceptance evidence. Production
 integration and phase promotion require owner approval.
+
+
+## 2026-12-19 Draft PR #26 bounded replay and protected fill follow-up
+
+Recovered the clean existing simulator worktree at `7f05fec` and verified
+its Windows and Ubuntu acceptance in run `50468559978`. The interpreter
+and lockfile matched the accepted baseline. Changes in this follow-up
+cover Data Factory manifest reading, simulator replay, checkpoint and
+report contracts, the authority adapter and the protected workflow.
+Tests cover synthetic partition scale, causal receipt ordering, partial
+fills, commissions, lost acknowledgement and restart. The full installed
+wheel and frozen V11 gates are tracked on the
+[existing draft](https://github.com/parthmotwani784-lang/Trishul-v2/pull/26/checks).
+
+The bounded synthetic regression traversed 2,048 partitions and 6,144
+quotes across two instruments. Initial catalog discovery and cursor
+restore each opened zero Parquet files. The peak was two concurrent
+readers. Across the interrupted and resumed runs, 2,050 opens accounted
+for the 2,048 partition files and two reopens on the interrupted day.
+The cursor payload was below 2 KiB. A separate 1,401-row group fixture
+exercised 512-row streaming, a delayed receipt crossing a UTC date,
+resume within that row group and checksum refusal. Equity reporting uses
+a rolling digest and a bounded 64-point tail.
+
+The synthetic A24 regression retains the USD 10 take-profit and USD 20
+stop-loss demonstration and its separate-process parity. A split-fill
+variant reconciles two 0.5-lot receipts per account and books a single
+USD 1 commission per completed trade. Net P&L is -USD 12. The lost-ACK
+fixture reconciles the original SHIVA bracket and verifies a single
+completed effect. Fills at different prices, swaps, slippage, rejected
+and delayed effects, and wider fault scenarios remain gated by durable
+protected-execution evidence. The simulator does not drive the in-memory
+ScenarioBroker around that authority.
+
+The replay work did not change firm policy semantics. Later lifecycle
+stages require approved stage-specific rules, session and risk rebinding,
+and a reviewed transition path. Existing stale-checkpoint refusal still
+applies because authority journals lack durable attribution to the
+simulator receipt and settlement cursor. The independently audited
+HistData sample was unavailable. No archive access or Phase 7.7
+performance comparison was performed. Next gate is independent review
+of this draft and approval before broader account or execution coverage.

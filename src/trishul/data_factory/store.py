@@ -130,26 +130,46 @@ class DatasetStore:
         """Verify the pinned manifest and Parquet digest without materializing quotes."""
         return self._read(partition, version)[0]
 
-    def _read(self, partition: Partition, version: str) -> tuple[Manifest, Path]:
+    def partition_manifest(self, version: str) -> tuple[Partition, Manifest]:
+        """Read and validate catalog metadata without opening the quote file."""
         path = self.root / "manifests" / (checked_digest(version) + ".json")
         data = path.read_bytes()
         if sha256(data) != version:
             raise ValueError("Manifest checksum mismatch")
         record = json.loads(data)
-        if record["schema_version"] != 1 or record["partition"] != partition.descriptor:
-            raise ValueError("Manifest does not describe the requested partition")
-        parquet_digest = checked_digest(record["parquet_sha256"])
-        parquet = self.root / "parquet" / (parquet_digest + ".parquet")
-        if file_sha256(parquet) != parquet_digest:
-            raise ValueError("Parquet checksum mismatch")
-        return Manifest(
+        descriptor = record["partition"]
+        if record["schema_version"] != 1 or not isinstance(descriptor, dict):
+            raise ValueError("Unsupported partition manifest")
+        partition = Partition(
+            source=descriptor["source"],
+            instrument=descriptor["instrument"],
+            source_symbol=descriptor["source_symbol"],
+            day=date.fromisoformat(descriptor["day"]),
+        )
+        rows = record["rows"]
+        if descriptor != partition.descriptor or type(rows) is not int or rows < 0:
+            raise ValueError("Invalid partition descriptor or row count")
+        return partition, Manifest(
             version,
             record["parent"],
-            parquet_digest,
+            checked_digest(record["parquet_sha256"]),
             tuple(checked_digest(value) for value in record["source_digests"]),
-            record["rows"],
+            rows,
             tuple(record["empty_utc_hours"]),
-        ), parquet
+        )
+
+    def verified_parquet(self, manifest: Manifest) -> Path:
+        digest = checked_digest(manifest.parquet_sha256)
+        parquet = self.root / "parquet" / (digest + ".parquet")
+        if file_sha256(parquet) != digest:
+            raise ValueError("Parquet checksum mismatch")
+        return parquet
+
+    def _read(self, partition: Partition, version: str) -> tuple[Manifest, Path]:
+        described, manifest = self.partition_manifest(version)
+        if described != partition:
+            raise ValueError("Manifest does not describe the requested partition")
+        return manifest, self.verified_parquet(manifest)
 
     def publish(
         self,

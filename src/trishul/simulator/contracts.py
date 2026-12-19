@@ -263,7 +263,7 @@ class SimulatorConfig(Contract):
     checkpoint_interval: Annotated[int, Field(ge=1)] = 1000  # Events between checkpoints
     max_memory_mb: Annotated[int, Field(ge=100)] = 4096
     max_concurrent_accounts: Annotated[int, Field(ge=1, le=100)] = 100
-    replay_batch_size: Annotated[int, Field(ge=1)] = 10000
+    replay_batch_size: Annotated[int, Field(ge=1, le=10000)] = 10000
     virtual_time_acceleration: Annotated[Decimal, Field(gt=0)] = Decimal(
         1000
     )  # Simulated seconds per real second
@@ -417,6 +417,10 @@ class SimulatorCheckpoint(Contract):
     dataset_versions: dict[str, Digest] = Field(default_factory=dict)
     simulator_state: str | None = None
     registry_digest: Digest | None = None
+    replay_catalog: Digest | None = None
+    replay_finished: int | None = None
+    replay_last_day: date | None = None
+    replay_last_receipt: UtcTime | None = None
     config_digest: Digest
 
     @model_validator(mode="after")
@@ -613,6 +617,10 @@ def checkpoint_digest(checkpoint: SimulatorCheckpoint) -> Digest:
     """Compute deterministic digest of checkpoint (excluding checkpoint_id itself to avoid circularity)."""
     data = checkpoint.model_dump(mode="json")
     data.pop("checkpoint_id", None)
+    # Older checkpoints predate the cross-batch receipt predecessor.
+    for optional in ("replay_catalog", "replay_finished", "replay_last_day", "replay_last_receipt"):
+        if data[optional] is None:
+            del data[optional]
     return Digest(
         sha256(
             json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")

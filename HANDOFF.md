@@ -203,13 +203,24 @@ drawdown breach. A separate process resumes with the loss position open
 and reproduces the uninterrupted run's accounting, equity and lifecycle
 history. The suite also checks empty input and stale checkpoint refusal.
 
-This draft covers provisioned nominal M1 replay with one approved
-strategy per account, one reporting currency and zero execution fees.
-An entry requires the exact reviewed sizing input and matching replay
-quote. Partial fills, scenario fault execution, automated multi-phase
-progression, sparse reset-boundary recovery and crash recovery after the
-stores have advanced beyond the last checkpoint remain open. Historical
+The draft runs provisioned M1 replay with one approved strategy per
+account and one reporting currency. Entry requires the exact reviewed
+sizing and matching replay quote. Split same-price fills and single-account
+lost acknowledgements use the canonical SHIVA reconciliation path.
+Approved round-trip commission settles once per reconciled close.
+Protected rejection, slippage, swaps, delayed acknowledgement, wider
+fault scenarios, automated multi-phase progression, sparse reset-boundary
+recovery and recovery with stores ahead of the checkpoint remain open. Historical
 HistData processing was reported complete by the owner. This work used
 synthetic data and did not exercise the archive. The next gate is
 independent review of the draft and its
 [hosted Windows and Ubuntu checks](https://github.com/parthmotwani784-lang/Trishul-v2/pull/26/checks).
+
+
+The bounded replay fixture spans 2,048 synthetic partitions and two
+instruments. It checks every expected quote and receipt across partition
+and row-group boundaries, measures readers and Python allocations, and
+restores the cursor without reopening completed files. The replay adapter
+caps the catalog at 100,000 entries, live readers at 32, a decoded batch
+at 512 rows per reader and the returned event batch at 10,000.
+Excess overlapping receipt windows fail closed at the reader cap.

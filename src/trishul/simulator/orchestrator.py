@@ -20,7 +20,7 @@ from trishul.contracts.guardian import GuardianObservation, GuardianProtection, 
 from trishul.contracts.policy_integration import Checkpoint, ExposureMember, PolicyAdmission
 from trishul.contracts.rule_evidence import record_digest
 from trishul.contracts.strategy_protection import StrategyProtection
-from trishul.contracts.types import Contract, Identifier
+from trishul.contracts.types import Contract, Digest, Identifier
 from trishul.data_factory.calendar import Session, closed_bars
 from trishul.data_factory.ticks import Tick
 from trishul.offline.runtime import OfflineRuntime
@@ -86,6 +86,8 @@ class ReplayState(Contract):
     exposure_sequences: dict[str, int]
     guardian_observations: dict[str, GuardianObservation | None]
     equity_curve: tuple[EquityCurvePoint, ...]
+    equity_digest: Digest | None = None
+    max_equity_drawdown: Decimal = Decimal(0)
     peak_equity: dict[str, Decimal]
     drawdown: dict[str, Decimal]
     trading_days: dict[str, dict[date, Decimal]]
@@ -184,10 +186,20 @@ class SimulatorOrchestrator:
             raise ValueError("provisioned offline authority settings required")
         if (
             config.timeframes != ("M1",)
-            or config.execution_scenario != ExecutionScenarioType.NOMINAL
+            or config.execution_scenario
+            not in {
+                ExecutionScenarioType.NOMINAL,
+                ExecutionScenarioType.PARTIAL_FILLS,
+                ExecutionScenarioType.LOST_ACKNOWLEDGEMENT,
+            }
             or config.enabled_faults
         ):
-            raise ValueError("protected replay supports nominal M1 execution")
+            raise ValueError("unsupported protected replay timeframe or scenario")
+        if (
+            config.execution_scenario == ExecutionScenarioType.LOST_ACKNOWLEDGEMENT
+            and len(config.accounts) != 1
+        ):
+            raise ValueError("lost acknowledgement replay currently requires one account")
         settings = ReplayAuthoritySettings.model_validate_json(
             config.authority_settings.read_bytes()
         )
@@ -222,8 +234,6 @@ class SimulatorOrchestrator:
                 or evidence.admission.request.sizing.instrument.instrument_id != item.instrument
                 or evidence.enrollment.legacy_binding != life.binding.to_firm_binding()
                 or evidence.enrollment.legacy_rule != life.binding.firm_rule
-                or evidence.admission.request.sizing.round_trip_fee_per_lot
-                or evidence.admission.request.sizing.fixed_fee
             ):
                 raise ValueError(
                     "approved strategy, account, instrument or costs do not match replay"
@@ -240,6 +250,7 @@ class SimulatorOrchestrator:
             tuple(strategies),
             tuple(subscriptions),
             runtime.reviewers,
+            lose_ack=config.execution_scenario == ExecutionScenarioType.LOST_ACKNOWLEDGEMENT,
         )
         if checkpoint is None and history(self._runtime.ledger, accounts):
             raise ValueError("existing execution evidence requires its matching checkpoint")
@@ -263,13 +274,17 @@ class SimulatorOrchestrator:
                 authority.guardian_observation = saved.guardian_observations[alias]
         closed = self._refresh_positions()
         accounting = [
-            (event.related_trade_id, event.account_alias, event.amount)
+            (event.related_trade_id or "", event.account_alias, event.flow_type, event.amount)
             for event in self._accountant.export_events()
-            if event.flow_type == CashFlowType.TRADING_PNL
+            if event.flow_type in {CashFlowType.TRADING_PNL, CashFlowType.COMMISSION}
         ]
-        if sorted(accounting, key=lambda item: item[0] or "") != sorted(
-            (key, exit.alias, pnl) for key, (exit, pnl) in closed.items()
-        ):
+        expected = []
+        for key, (exit, pnl) in closed.items():
+            expected.append((key, exit.alias, CashFlowType.TRADING_PNL, pnl))
+            fee = self._commission(exit.alias, exit.resolution.receipt.reduced_by)
+            if fee:
+                expected.append((key, exit.alias, CashFlowType.COMMISSION, -fee))
+        if sorted(accounting) != sorted(expected):
             raise ValueError("checkpoint accounting does not match reconciled protection")
 
     def _refresh_positions(self) -> dict[str, tuple[Exit, Decimal]]:
@@ -279,21 +294,30 @@ class SimulatorOrchestrator:
             if isinstance(item, Receipt):
                 report = item.evidence.report
                 alias = item.authorization.alias
-                if (
-                    report.status == "filled"
-                    and report.fill_price is not None
-                    and report.cumulative_quantity
-                ):
-                    if alias in positions:
+                if report.status in {"partial_fill", "filled"}:
+                    intent = item.authorization.intent
+                    previous = positions.get(alias)
+                    if previous is not None and previous.intent != intent:
                         raise ValueError("multiple open fixture positions for an account")
+                    if (
+                        report.fill_price is None
+                        or report.fill_quantity is None
+                        or report.cumulative_quantity is None
+                    ):
+                        raise ValueError("incomplete reconciled fill")
+                    prior_quantity = previous.quantity if previous else Decimal(0)
+                    if report.cumulative_quantity != prior_quantity + report.fill_quantity:
+                        raise ValueError("noncontiguous reconciled fill")
+                    if previous is not None and previous.entry != report.fill_price:
+                        raise ValueError("mixed-price fills require reviewed cost-basis support")
                     positions[alias] = OpenPosition(
-                        item.authorization.intent,
+                        intent,
                         item.authorization.protection,
                         report.fill_price,
                         report.cumulative_quantity,
                     )
-                elif report.status not in {"accepted", "filled"}:
-                    raise ValueError("unexpected protected execution in nominal replay")
+                elif report.status not in {"accepted", "canceled"}:
+                    raise ValueError("unexpected protected execution in replay")
             elif isinstance(item, Exit):
                 if item.remaining != 0 or item.price is None or item.alias not in positions:
                     raise ValueError("unsupported or incomplete fixture reduction")
@@ -314,6 +338,10 @@ class SimulatorOrchestrator:
         assert tick_size is not None and tick_value is not None
         return move / tick_size * tick_value * position.quantity
 
+    def _commission(self, alias: str, quantity: Decimal) -> Decimal:
+        sizing = self._authorities[alias].source.admission.request.sizing
+        return sizing.fixed_fee + sizing.round_trip_fee_per_lot * quantity
+
     def _balance(self, alias: str) -> Decimal:
         flow = self._accountant.get_account_flow(alias)
         initial = self._lifecycles[alias].binding.challenge_config.account_size
@@ -331,7 +359,10 @@ class SimulatorOrchestrator:
         margin = max(Decimal(0), equity - used)
         prior = self._runtime.ledger.checkpoint(authority.source.enrollment.scope)
         boundary = at if prior is not None and prior.next_boundary_before == at else None
-        checkpoint = authority.mark(at, balance, floating, boundary=boundary)
+        flow = self._accountant.get_account_flow(alias)
+        checkpoint = authority.mark(
+            at, balance, floating, flow.total_commissions + flow.total_swaps, boundary=boundary
+        )
         self._reporter.record_equity_point(at, equity, balance, account_alias=alias)
         return checkpoint, balance, equity, margin
 
@@ -513,9 +544,19 @@ class SimulatorOrchestrator:
             trade_id=order.intent_id,
             realized=True,
         )
+        commission = self._commission(alias, receipt.reduced_by)
+        if commission:
+            self._accountant.record_commission(
+                alias,
+                commission,
+                self._lifecycles[alias].binding.challenge_config.currency,
+                at,
+                trade_id=order.intent_id,
+            )
         day = at.date()
-        self._trading_days[alias][day] = self._trading_days[alias].get(day, Decimal(0)) + pnl
-        self._reporter.record_trade(alias, pnl, Decimal(0), Decimal(0), at, pnl > 0)
+        net = pnl - commission
+        self._trading_days[alias][day] = self._trading_days[alias].get(day, Decimal(0)) + net
+        self._reporter.record_trade(alias, net, commission, Decimal(0), at, net > 0)
 
     def _tick(self, tick: Tick) -> None:
         at = max(tick.available_at, self._clock.current_time)
@@ -596,12 +637,19 @@ class SimulatorOrchestrator:
 
         _, outcomes = self._runtime.ingest(event, at=at, admission=admission)
         for outcome in outcomes:
+            alias = outcome.account_alias
             if outcome.status == "unknown":
-                raise ValueError(f"entry requires reconciliation: {outcome.reason}")
-            if outcome.status != "committed" or outcome.execution is None:
+                if (
+                    outcome.reason != "reconcile_original_claim"
+                    or self.config.execution_scenario != ExecutionScenarioType.LOST_ACKNOWLEDGEMENT
+                ):
+                    raise ValueError(f"entry requires reconciliation: {outcome.reason}")
+                recovered = self._runtime.engine.reconcile(alias, accepted_ids[alias])
+                if recovered.status != "committed":
+                    raise ValueError(f"entry lookup refused: {recovered.reason}")
+            elif outcome.status != "committed" or outcome.execution is None:
                 self._reporter.add_warning(f"entry {outcome.status}: {outcome.reason}")
                 continue
-            alias = outcome.account_alias
             orders = [
                 item
                 for item in history(self._runtime.ledger, {alias: self._runtime.accounts[alias]})
@@ -611,12 +659,23 @@ class SimulatorOrchestrator:
             ]
             accepted = orders[-1]
             order = accepted.authorization.intent
-            fill = self._runtime.engine.advance(
-                alias,
-                order.intent_id,
-                "filled",
-                cumulative=order.quantity,
-                fill_price=accepted.authorization.protection.reference_price,
+            engine = self._runtime.engine
+            price = accepted.authorization.protection.reference_price
+            if self.config.execution_scenario == ExecutionScenarioType.PARTIAL_FILLS:
+                spec = self._authorities[alias].source.admission.request.sizing.instrument
+                step, minimum = spec.quantity_step, spec.minimum_quantity
+                if step is None or minimum is None:
+                    raise ValueError("partial fill quantity precision is unavailable")
+                first = (order.quantity // (2 * step)) * step
+                if not minimum <= first < order.quantity:
+                    raise ValueError("approved quantity cannot be split at the fixture step")
+                partial = engine.advance(
+                    alias, order.intent_id, "partial_fill", cumulative=first, fill_price=price
+                )
+                if partial.status != "committed":
+                    raise ValueError(f"partial fill requires reconciliation: {partial.reason}")
+            fill = engine.advance(
+                alias, order.intent_id, "filled", cumulative=order.quantity, fill_price=price
             )
             if fill.status != "committed":
                 raise ValueError(f"entry fill requires reconciliation: {fill.reason}")
@@ -640,6 +699,8 @@ class SimulatorOrchestrator:
                 alias: item.guardian_observation for alias, item in self._authorities.items()
             },
             equity_curve=tuple(self._reporter.metrics.equity_curve),
+            equity_digest=self._reporter.metrics.equity_digest,
+            max_equity_drawdown=self._reporter.metrics.max_equity_drawdown,
             peak_equity=self._reporter.metrics.account_peaks,
             drawdown=self._drawdown,
             trading_days=self._trading_days,
@@ -661,6 +722,7 @@ class SimulatorOrchestrator:
         checkpoint = checkpoint.model_copy(update={"checkpoint_id": checkpoint_digest(checkpoint)})
         CheckpointManager(self.config.output_root / "checkpoints").save_checkpoint(checkpoint)
         self._checkpoints.append(checkpoint)
+        self._checkpoints = self._checkpoints[-1:]
         return checkpoint
 
     def _restore(self, checkpoint: SimulatorCheckpoint) -> None:
@@ -694,18 +756,27 @@ class SimulatorOrchestrator:
         metrics.event_count = self._event_count
         metrics.checkpoint_count = state.checkpoint_count
         metrics.rule_breaches.update(state.rule_breaches)
-        metrics.equity_curve.extend(state.equity_curve)
+        self._reporter.restore_equity(
+            state.equity_curve, state.equity_digest, state.max_equity_drawdown
+        )
         metrics.account_peaks.update(state.peak_equity)
+        commissions = {
+            event.related_trade_id: -event.amount
+            for event in state.accounting
+            if event.flow_type == CashFlowType.COMMISSION
+        }
         for event in state.accounting:
             self._accountant.record_event(event)
             if event.flow_type == CashFlowType.TRADING_PNL:
+                fee = commissions.get(event.related_trade_id, Decimal(0))
+                net = event.amount - fee
                 self._reporter.record_trade(
                     event.account_alias,
-                    event.amount,
-                    Decimal(0),
+                    net,
+                    fee,
                     Decimal(0),
                     event.timestamp,
-                    event.amount > 0,
+                    net > 0,
                 )
         for life in self._lifecycles.values():
             for transition in life.history:
@@ -765,6 +836,8 @@ class SimulatorOrchestrator:
                     self._checkpoint()
         except (ValueError, OSError, RuntimeError, sqlite3.Error) as failure:
             error = str(failure)
+        finally:
+            self._replay.close()
         metrics = self._reporter.metrics
         metrics.challenge_starts = sum(
             binding.lifecycle_stage
