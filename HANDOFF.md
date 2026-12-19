@@ -151,223 +151,65 @@ frozen branches remain reproducible review anchors.
 
 ---
 
-## Prop Firm Simulator Workstream (`feature/prop-firm-simulator`)
+## Draft PR #26 synthetic offline replay
 
-**Branch**: `feature/prop-firm-simulator`  
-**Worktree**: `TRISHUL-prop-simulator`  
-**Base Commit**: `f045884` (main, post-consolidated integration)
+[PR #26](https://github.com/parthmotwani784-lang/Trishul-v2/pull/26) builds on
+the accepted PR #25 offline baseline. The simulator consumes immutable
+Data Factory quote partitions by receipt time. The canonical Data Factory
+aggregator builds completed bid-side M1 bars for BRAHMA and A24. The
+installed frozen V11 strategy runs through LiveRuntime, the shared feature
+cache and Decision Engine. Risk Authority, Multi-Account Manager and
+Guardian retain entry authority. SHIVA records the protected entry fill.
+Guardian reviews a triggered reduction and reconciles its durable effect
+before the simulator books realized P&L.
 
-### Summary
+### Run and resume an offline fixture
 
-Implemented the independent Prop Firm Simulator foundation as specified in the task. The simulator provides a standalone offline simulation and testing environment that evaluates the complete TRISHUL V2 trading system against historical market data under realistic prop firm conditions.
+Provision `risk.sqlite` and `registry.sqlite` in the run output directory
+using the existing A24 synthetic authorities. The fixture needs an
+approved frozen strategy per account, a managed session and opening
+equity checkpoint, reviewed instrument and sizing evidence, a compatible
+strategy risk profile and a Guardian policy. Set `authority_settings` in
+the simulator JSON to the file containing the matching
+`ReplayAuthoritySettings`. The installed-wheel fixture in
+`tests/test_simulator_e2e.py` demonstrates provisioning with the canonical
+A24 test helpers. `generate-config` emits a scenario configuration for
+editing. Run against the CPython 3.14.11 wheel and a locked environment.
 
-### Implemented Components
+```text
+python -I -m trishul.simulator.cli run --config CONFIG.json
+python -I -m trishul.simulator.cli run --config CONFIG.json --max-events 8
+python -I -m trishul.simulator.cli run --config CONFIG.json --resume CHECKPOINT.json.gz
+```
 
-#### 1. Core Contracts (`src/trishul/simulator/contracts.py`)
-- **AccountLifecycleStage**: 15-stage prop firm account lifecycle enum
-- **ChallengeConfig**: Complete challenge configuration (one-step, two-step, multi-step, instant-funded)
-- **FeeSchedule**: Challenge fees, reset fees, activation fees, subscriptions, profit sharing
-- **PayoutPolicy**: Eligibility rules, profit split tiers, withdrawal restrictions
-- **FirmAccountBinding**: Links TRISHUL accounts to prop firm challenges
-- **ExecutionScenario**: Configurable execution parameters (spread, slippage, latency, gaps, etc.)
-- **SimulatorFault**: Deterministic fault injection specifications
-- **SimulatorConfig**: Root simulator configuration
-- **SimulatorCheckpoint**: Pause/resume/recovery state
-- **SimulatorReport**: Complete machine-readable simulation report
-- **TradingPerformance / PropFirmPerformance / BusinessPerformance / SystemPerformance**: Metric sections
+Use a fresh output directory for a new run. For resume, retain the
+checkpoint and its matching `risk.sqlite`, `registry.sqlite` and
+`features.sqlite` together. The risk store contains Guardian, risk
+reservations, SHIVA brackets and reviewed reconciliation. The checkpoint
+validates these stores and the dataset versions before resuming and
+preserves the cursor, unfinished bars, accounting, lifecycle and report
+state. A24 rebuilds open position ownership from the original journal.
+Use `--max-events` to stop at a completed replay boundary and explicitly
+choose the emitted checkpoint to resume. A checkpoint paired with stores
+that have advanced is refused.
 
-#### 2. Virtual Clock (`src/trishul/simulator/clock.py`)
-- **VirtualClock**: Deterministic time controller with configurable acceleration
-- Pause/resume with exact virtual time preservation
-- Callback notification on time changes
-- Checkpoint/restore support via state dict
-- Context managers for temporary pause/acceleration changes
+### Verified fixture and review gate
 
-#### 3. Historical Replay Controller (`src/trishul/simulator/replay.py`)
-- **ReplayController**: Orchestrates Data Factory playback
-- Multi-instrument chronological merge using heap
-- Tick/M1 playback through existing `DatasetStore` interfaces
-- Configurable batch sizes for memory efficiency
-- Seek/fast-forward capability
-- Checkpoint integration with replay positions
-- Progress tracking statistics
+The installed-wheel test uses five Parquet row groups, known take-profit
+of USD 10, known stop-loss of USD 20, two distinct opening balances and
+account-specific firm drawdown of USD 0 and USD 20. The profitable
+account passes its one-step challenge and the other fails after its
+drawdown breach. A separate process resumes with the loss position open
+and reproduces the uninterrupted run's accounting, equity and lifecycle
+history. The suite also checks empty input and stale checkpoint refusal.
 
-#### 4. Account Lifecycle (`src/trishul/simulator/lifecycle.py`)
-- **AccountLifecycle**: State machine for 15-stage prop firm lifecycle
-- Valid transition enforcement (prevents invalid jumps)
-- Integration with Firm Intelligence for rule evaluation
-- Payout eligibility assessment
-- Inactivity and expiry checking
-- Cash flow event recording
-- Full checkpoint/restore support
-
-#### 5. Execution Scenarios (`src/trishul/simulator/execution_scenarios.py`)
-- **ScenarioBroker**: Wraps SHIVA `SimulatedBroker` with scenario controls
-- Variable spreads, slippage, latency, partial fills, rejections
-- Price gaps, lost acknowledgements, market closures
-- Connection failures, liquidity constraints
-- Stop-loss/TP slippage modeling
-- Statistics collection (latency percentiles, fill rates)
-
-#### 6. Payout Accounting (`src/trishul/simulator/accounting.py`)
-- **PayoutAccountant**: Central cash flow tracking
-- Records: challenge fees, reset fees, activation fees, subscriptions
-- Records: trading P&L, commissions, swaps, profit shares, payouts, withdrawals
-- **AccountCashFlow**: Per-account aggregation
-- **BusinessPerformance**: Aggregate metrics (net cash flow, ROI on fees, cost recovery)
-- Payout eligibility assessment with profit split tiers
-
-#### 7. Fault Injection (`src/trishul/simulator/faults.py`)
-- **FaultInjector**: Deterministic fault management
-- 15 fault types across 11 injection points
-- Time-based, condition-based, and account/instrument-filtered triggers
-- Default handlers for all injection points
-- Predefined stress and recovery fault suites
-- History tracking for reproducibility
-
-#### 8. Scenario Runner (`src/trishul/simulator/scenarios.py`)
-- **ScenarioRunner**: Statistical scenario orchestration
-- Deterministic seed management per run
-- Parallel execution with resource limits
-- Success criteria evaluation
-- Predefined scenarios: challenge pass rate, funded survival, payout distribution, fault resilience, multi-account scaling
-
-#### 9. Reporting (`src/trishul/simulator/reporting.py`)
-- **SimulationReporter**: Generates `SimulatorReport` from accumulated metrics
-- Equity curve digest for verification
-- DashboardSnapshot integration (reuses existing Dashboard models)
-- JSON export and human-readable summary
-
-#### 10. Multi-Account Scenarios (`src/trishul/simulator/multi_account.py`)
-- **AccountProfile**: Template for creating similar accounts
-- 4 standard profiles: one-step 10K, two-step 25K, instant 50K, aggressive 100K
-- **MultiAccountScenario**: Complete scenario definitions
-- Standard scenarios: 1, 5, 10, 25, 50, 100 accounts
-- Filtering by lifecycle stage and firm
-- SimulatorConfig factory from scenarios
-
-#### 11. Main Orchestrator (`src/trishul/simulator/orchestrator.py`)
-- **SimulatorOrchestrator**: Ties all components together
-- Main simulation loop with batch processing
-- Pause/resume/stop control
-- Progress tracking
-- Checkpoint creation
-
-#### 12. Checkpoint Management (`src/trishul/simulator/checkpoint.py`)
-- **CheckpointManager**: Atomic checkpoint writes with validation
-- Compression support
-- Automatic cleanup of old checkpoints
-- Consistency validation
-
-#### 13. CLI (`src/trishul/simulator/cli.py`)
-- `run`: Execute simulation scenarios
-- `generate-config`: Create configuration files
-- `show-report`: Display report summaries
-- `list-profiles` / `list-scenarios`: List available configurations
-
-### Reuse Matrix Compliance (Post-Consolidated Integration)
-
-| Requirement | Existing Component | Reuse Status |
-|-------------|-------------------|--------------|
-| Historical Data | Data Factory (`DatasetStore`, `Partition`, `Manifest`) | ✅ Direct reuse |
-| Firm Rules | Firm Intelligence (`evaluate()`, `FirmRule`, `DrawdownLimit`) | ✅ Direct reuse via `FirmAccountBinding.to_firm_binding()` |
-| Position Sizing | Risk Authority (`size_position()`, `SizingInputs`) | ✅ Direct reuse |
-| Atomic Reservations | Risk Authority (`reserve_managed()`, `LedgerResult`) | ✅ Direct reuse |
-| Account Allocation | Multi-Account Manager (`allocate()`, `Allocation`) | ✅ Direct reuse |
-| Guardian Checks | Account Guardian (`GuardianLedger`, `GuardianProtection`) | ✅ Direct reuse |
-| Simulated Broker | SHIVA (`SimulatedBroker`, `ExecutionReport`) | ✅ Extended via `ScenarioBroker` |
-| Strategy Evaluation | A24 (`LiveRuntime`, `DecisionEngine`) | ✅ Direct reuse |
-| Feature Calculation | A24 (`FeatureCoordinator`) / V11 (`shared_features`) | ✅ Direct reuse |
-| Dashboard Rendering | Dashboard (`render_dashboard()`, `DashboardSnapshot`) | ✅ Direct reuse |
-| Fault Patterns | Notification System (`failure_injection.py`) | ✅ Adapted |
-| Validation/Monte Carlo | V11 (`validate_actual`) / Night Backtester | ✅ Reused via `ScenarioRunner` |
-
-### Integration Status with Consolidated Baseline
-
-All stub implementations have been replaced with actual integrated contracts:
-- `SimulatedBroker` → `src/trishul/shiva/simulator.py` (from main)
-- `DashboardSnapshot` → `src/trishul/dashboard/models.py` (from main)
-- `FirmEvaluation` → `src/trishul/firm_intelligence.py` (from main)
-
-**Import paths fixed:**
-- `trishul.contracts.firm.FirmEvaluation` removed from `src/trishul/contracts/__init__.py` (doesn't exist in consolidated baseline)
-- Simulator imports `FirmEvaluation` from `trishul.firm_intelligence` (actual location)
-- `FirmAccountBinding.to_firm_binding()` converts simulator binding to core `FirmBinding` for evaluation
-- `FirmObservation`, `FirmRule` imported from `trishul.contracts.firm` (core contracts)
-
-### Test Results (Current)
-
-| Test Module | Tests | Status |
-|-------------|-------|--------|
-| `test_lifecycle.py` | 16 | ✅ All passed |
-| `test_faults.py` | 13 | ✅ All passed |
-| `test_accounting.py` | 10 | ✅ All passed |
-| `test_virtual_clock.py` | 18 | ✅ All passed |
-| `test_simulator_contracts.py` | 11 | ✅ All passed |
-| `test_multi_account.py` | 14 | ✅ All passed |
-| `test_orchestrator.py` (simulator) | 13 | ✅ All passed |
-| `test_replay.py` | 8 | ✅ All passed |
-| `test_checkpoint.py` | 6 | ✅ All passed |
-| **Total** | **103** | ✅ **All passed** |
-
-Ruff: ✅ Clean on `src/trishul/simulator/` (14 files)
-Mypy: ✅ Clean on `src/trishul/simulator/` (14 files, `--ignore-missing-imports`)
-
-### Completed Integration Corrections
-
-**1. Actual Pipeline Integration (orchestrator.py)**
-- Replaced `_simulate_account_trading()` and `_create_observations()` placeholders with full A24 pipeline:
-  - BRAHMA bar ingestion and rule evidence
-  - FeatureCoordinator feature calculation
-  - LiveRuntime strategy evaluation
-  - DecisionEngine signal routing and admission
-  - Risk Authority position sizing
-  - GuardianLedger continuous risk monitoring
-  - SHIVA execution via ScenarioBroker (SimulatedBroker + execution scenarios)
-- Fixed imports: `SizingInputs` from `trishul.contracts.risk`, `Shiva` from `trishul.shiva.execution`
-- Added `IntegrationTrust`, `ActorScope`, `Fence` imports for GuardianLedger initialization
-- Fixed `LifecycleTransition` enum usage (e.g., `FAIL_CHALLENGE` not `CHALLENGE_FAILED`)
-
-**2. Historical Replay Correctness (replay.py)**
-- Optimized `ReplayPartition` to reuse `ParquetFile` readers across batches (avoids repeated row group decompression)
-- Added explicit error handling for corrupted data/schema failures
-- Improved partition discovery with manifest verification
-- Fixed `sha256`/`checked_digest` imports from `trishul.data_factory.files`
-- Fixed `random_state` type from `str` to `bytes` for deterministic recovery
-
-**3. Real Account Observations (lifecycle.py + orchestrator.py)**
-- Modified `check_payout_eligibility()` to derive equity/balance from actual `PayoutAccountant` state
-- Added `accountant` parameter for cash flow integration
-- `receive_payout()` includes `profit_split_pct` parameter
-- Observations built from actual trading P&L, cash flows, and fees
-
-**4. Durable Deterministic Recovery (checkpoint.py)**
-- Added `serialize_simulator_state()` and `deserialize_simulator_state()` for full state preservation
-- Added `create_full_checkpoint()` and `restore_full_checkpoint()` for process-restart recovery
-- Preserves: replay cursors, immutable dataset identities, account lifecycles, reconciled positions, accounting events, pending work, random-generator state
-- Uses SHA-256 of canonical bytes for stable deterministic digests (replaces Python hash seeds)
-
-**5. Accounting Correctness (accounting.py)**
-- Added `TRADING_PNL_UNREALIZED` cash flow type
-- Separated nominal funded capital from trading P&L (realized + unrealized)
-- Fixed profit-split handling: firm share vs trader share
-- Added `record_activation()` for nominal capital tracking
-- Fixed double-deduction of commissions/swaps
-- Added `trading_pnl_realized`, `trading_pnl_unrealized`, `trading_pnl_total` properties
-
-**6. Resource Efficiency**
-- Bounded memory: Replay reads one row group at a time
-- Bounded open partition readers
-- Shared feature calculations when data/config/features match
-- Simulator entirely outside operational execution hot path
-
-**7. Quality Acceptance**
-- All 103 simulator tests pass
-- Ruff: Clean on all 14 simulator source files
-- Mypy: Clean on all 14 simulator source files (with `--ignore-missing-imports`)
-
-### Next Steps for Simulator Workstream
-
-1. Run complete installed-wheel regression suite, canonical frozen V11 tests and hosted Windows/Linux CI
-2. Update PROJECT_STATUS.md with simulator gates
-3. Push `feature/prop-firm-simulator` branch and create draft PR
+This draft covers provisioned nominal M1 replay with one approved
+strategy per account, one reporting currency and zero execution fees.
+An entry requires the exact reviewed sizing input and matching replay
+quote. Partial fills, scenario fault execution, automated multi-phase
+progression, sparse reset-boundary recovery and crash recovery after the
+stores have advanced beyond the last checkpoint remain open. Historical
+HistData processing was reported complete by the owner. This work used
+synthetic data and did not exercise the archive. The next gate is
+independent review of the draft and its
+[hosted Windows and Ubuntu checks](https://github.com/parthmotwani784-lang/Trishul-v2/pull/26/checks).

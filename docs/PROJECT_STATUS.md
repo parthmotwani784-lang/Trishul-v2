@@ -1451,3 +1451,54 @@ existing tests.
 1. Hosted Windows/Linux CI on PR #26 with Python 3.14.11.
 2. Independent review of orchestrator wiring, accounting and recovery design.
 3. No merge, live connectivity or production deployment.
+
+
+## 2026-12-19 Draft PR #26 synthetic protected replay review
+
+The simulator takeover started from `5bf936e`. Implementation commits
+`56608f6` and `8310461` use the consolidated PR #25 A24 offline runtime
+and frozen V11 at `16150c3`. Source changes cover
+`src/trishul/simulator/authority.py`, `orchestrator.py`, `replay.py`,
+`checkpoint.py`, `contracts.py`, `lifecycle.py`, `reporting.py` and
+`cli.py`. A24's protective-exit reader exposes the recorded trigger price
+for the P&L projection. The unused SHIVA in-memory fill lookup was
+removed. Other simulator modules and tests received Ruff corrections.
+`scripts/check_boundaries.py` registers the simulator's inward-only
+adapter dependencies. Ruff uses the accepted baseline configuration and
+mypy retains strict mode. The Python and dependency pins are preserved.
+
+The installed-wheel fixture in `tests/test_simulator_e2e.py` asserts
+both protected entry fills and two reviewed reductions through the
+existing A24 lifecycle. It reads ten ticks across five Parquet row
+groups and checks completed M1 OHLC. Accounts begin at USD 12,000 and
+USD 8,000 and finish at USD 12,010 and USD 7,980. Realized trades are
++USD 10 and -USD 20. Canonical account drawdown is USD 0 and USD 20.
+One account passes and the other fails its challenge. A fresh process
+resumes at eight ticks with the loss position open and the profit
+already booked. It reproduces the uninterrupted accounting, equity
+and lifecycle results. Empty replay and stale authority stores fail
+closed. The installed-wheel targeted run passed all three tests.
+
+The checkpoint references and validates the corresponding durable
+Guardian, risk, SHIVA, strategy registry and feature journals. Replayed
+reductions must match restored P&L events. Checkpoints describe completed
+replay boundaries and travel with the corresponding stores. Restart
+after those stores have moved ahead of the saved boundary requires
+additional recovery work. Current trading coverage is provisioned
+nominal M1 replay with zero execution fees. Wider execution scenarios,
+autonomous multi-phase transitions and sparse reset handling remain
+open. The owner reported HistData processing complete. The archive
+was outside this synthetic validation.
+
+[Run 50415604543](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50415604543)
+stopped on Ruff formatting on both hosted platforms.
+[Run 50467874395](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50467874395)
+passed on Windows 2025 and Ubuntu 24.04 for implementation commit `56608f6`.
+Each runner passed 824 installed-wheel tests and 187 frozen V11 tests
+with Ruff, strict mypy, layer boundaries, schema checks and reproducible
+wheel builds under pinned CPython 3.14.11. The same acceptance script
+passed locally on Windows with the locked wheel bundle. The
+[PR #26 checks](https://github.com/parthmotwani784-lang/Trishul-v2/pull/26/checks)
+track the current draft head. The next gate is independent review of the
+draft replay, checkpoint scope and acceptance evidence. Production
+integration and phase promotion require owner approval.

@@ -4,6 +4,17 @@
 **Source**: Consolidated Integration PR #25 (merged at `f0458848`)  
 **Target**: `feature/prop-firm-simulator` branch
 
+**Review update (2026-12-19)**
+
+The tables below describe the earlier simulator inventory. Current
+implementation uses Data Factory `closed_bars`, BRAHMA, the A24 offline
+launcher runtime, frozen V11 features, the A24 Decision Engine and the
+durable Guardian/SHIVA lifecycle. The simulator supplies synthetic
+account evidence and books P&L from reviewed entry and reduction
+effects. Checkpoint resume retains the original authority stores. See
+[the current offline handoff](../HANDOFF.md#draft-pr-26-synthetic-offline-replay)
+for fixture scope and evidence.
+
 ---
 
 ## 1. Existing Functionality Inventory (Consolidated Baseline)
