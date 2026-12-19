@@ -1,0 +1,4524 @@
+{
+  "cells": [
+    {
+      "cell": 1,
+      "file": "cell-0001-p77-attempt-001.jsonl",
+      "accounts": 1,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "baseline",
+      "cap": 0,
+      "offered": 12,
+      "eligible": 12,
+      "committed": 0,
+      "eligible_committed": 0,
+      "eligible_pct": 0.0,
+      "success_ms": null,
+      "terminal_ms": {
+        "p50": 103.09,
+        "p95": 183.72,
+        "p99": 183.72,
+        "max": 183.72
+      },
+      "signal_commit_ms": null,
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 58.969,
+        "p95": 146.141,
+        "p99": 146.141,
+        "max": 146.141
+      },
+      "protect_claim_ms": {
+        "p50": 67.441,
+        "p95": 169.494,
+        "p99": 169.494,
+        "max": 169.494
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.256,
+        "p95": 21.851,
+        "p99": 32.326,
+        "max": 34.302
+      },
+      "writer_acquire_ms": {
+        "p50": 0.114,
+        "p95": 20.162,
+        "p99": 63.809,
+        "max": 82.898
+      },
+      "counted_sql": {
+        "sql_pragma": 1822,
+        "sql_begin": 157,
+        "sql_select": 3158,
+        "sql_insert": 534,
+        "sql_commit": 157,
+        "write_transactions": 157,
+        "write_changes": 1469,
+        "sql_delete": 31,
+        "sql_update": 18
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 2343750000,
+      "page_faults": 6504,
+      "peak_rss": 98803712,
+      "min_available_ram": 8189349888,
+      "process_io": {
+        "read_ops": 13236,
+        "write_ops": 5717,
+        "other_ops": 6676,
+        "read_bytes": 49791260,
+        "write_bytes": 11379332,
+        "other_bytes": 1160
+      },
+      "statuses": {
+        "denied": 12
+      },
+      "reasons": {
+        "guardian_evidence_changed": 9,
+        "admission_predecessor_changed": 3
+      },
+      "recovery": {
+        "absent": 12
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 12
+    },
+    {
+      "cell": 2,
+      "file": "cell-0002-p77-attempt-001.jsonl",
+      "accounts": 1,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "scoped",
+      "cap": 0,
+      "offered": 12,
+      "eligible": 12,
+      "committed": 0,
+      "eligible_committed": 0,
+      "eligible_pct": 0.0,
+      "success_ms": null,
+      "terminal_ms": {
+        "p50": 97.112,
+        "p95": 135.541,
+        "p99": 135.541,
+        "max": 135.541
+      },
+      "signal_commit_ms": null,
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 43.706,
+        "p95": 118.599,
+        "p99": 118.599,
+        "max": 118.599
+      },
+      "protect_claim_ms": {
+        "p50": 69.229,
+        "p95": 126.008,
+        "p99": 126.008,
+        "max": 126.008
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.339,
+        "p95": 25.018,
+        "p99": 31.96,
+        "max": 32.954
+      },
+      "writer_acquire_ms": {
+        "p50": 0.119,
+        "p95": 29.636,
+        "p99": 50.475,
+        "max": 76.565
+      },
+      "counted_sql": {
+        "sql_pragma": 1558,
+        "sql_begin": 133,
+        "sql_select": 2682,
+        "sql_insert": 444,
+        "sql_commit": 133,
+        "write_transactions": 133,
+        "write_changes": 1205,
+        "sql_delete": 25,
+        "sql_update": 18
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 2000000000,
+      "page_faults": 6364,
+      "peak_rss": 101613568,
+      "min_available_ram": 8189272064,
+      "process_io": {
+        "read_ops": 11837,
+        "write_ops": 4777,
+        "other_ops": 5823,
+        "read_bytes": 44519860,
+        "write_bytes": 9505420,
+        "other_bytes": 1048
+      },
+      "statuses": {
+        "denied": 12
+      },
+      "reasons": {
+        "admission_predecessor_changed": 5,
+        "guardian_evidence_changed": 7
+      },
+      "recovery": {
+        "absent": 12
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {
+        "context_reused": 1
+      },
+      "offer_digest_matches_baseline": 3
+    },
+    {
+      "cell": 3,
+      "file": "cell-0003-p77-attempt-001.jsonl",
+      "accounts": 1,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "shadow",
+      "cap": 0,
+      "offered": 12,
+      "eligible": 12,
+      "committed": 0,
+      "eligible_committed": 0,
+      "eligible_pct": 0.0,
+      "success_ms": null,
+      "terminal_ms": {
+        "p50": 99.84,
+        "p95": 163.032,
+        "p99": 163.032,
+        "max": 163.032
+      },
+      "signal_commit_ms": null,
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 75.493,
+        "p95": 182.469,
+        "p99": 182.469,
+        "max": 182.469
+      },
+      "protect_claim_ms": {
+        "p50": 85.035,
+        "p95": 191.995,
+        "p99": 191.995,
+        "max": 191.995
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.42,
+        "p95": 24.299,
+        "p99": 34.173,
+        "max": 34.969
+      },
+      "writer_acquire_ms": {
+        "p50": 0.124,
+        "p95": 30.087,
+        "p99": 58.652,
+        "max": 92.559
+      },
+      "counted_sql": {
+        "sql_pragma": 1724,
+        "sql_begin": 149,
+        "sql_select": 2960,
+        "sql_insert": 504,
+        "sql_commit": 149,
+        "write_transactions": 149,
+        "write_changes": 1381,
+        "sql_delete": 29,
+        "sql_update": 18
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 2703125000,
+      "page_faults": 8012,
+      "peak_rss": 106536960,
+      "min_available_ram": 8188170240,
+      "process_io": {
+        "read_ops": 16598,
+        "write_ops": 9198,
+        "other_ops": 9186,
+        "read_bytes": 63301512,
+        "write_bytes": 26104068,
+        "other_bytes": 106144
+      },
+      "statuses": {
+        "denied": 12
+      },
+      "reasons": {
+        "guardian_evidence_changed": 10,
+        "admission_predecessor_changed": 2
+      },
+      "recovery": {
+        "absent": 12
+      },
+      "shadow": {
+        "same_effect": 12
+      },
+      "shadow_reasons": {
+        "same_effect_under_current_predicates": 12
+      },
+      "scoped": {},
+      "offer_digest_matches_baseline": 3
+    },
+    {
+      "cell": 4,
+      "file": "cell-0004-p77-attempt-001.jsonl",
+      "accounts": 1,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "grouped",
+      "cap": 2,
+      "offered": 12,
+      "eligible": 12,
+      "committed": 1,
+      "eligible_committed": 1,
+      "eligible_pct": 8.333,
+      "success_ms": {
+        "p50": 92.265,
+        "p95": 92.265,
+        "p99": 92.265,
+        "max": 92.265
+      },
+      "terminal_ms": {
+        "p50": 96.747,
+        "p95": 149.791,
+        "p99": 149.791,
+        "max": 149.791
+      },
+      "signal_commit_ms": {
+        "p50": 150.042,
+        "p95": 150.042,
+        "p99": 150.042,
+        "max": 150.042
+      },
+      "complete_ms": {
+        "p50": 150.042,
+        "p95": 150.042,
+        "p99": 150.042,
+        "max": 150.042
+      },
+      "waves": 12,
+      "complete": 1,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 0.298,
+        "p95": 39.111,
+        "p99": 39.111,
+        "max": 39.111
+      },
+      "protect_claim_ms": {
+        "p50": 31.474,
+        "p95": 58.384,
+        "p99": 58.384,
+        "max": 58.384
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.794,
+        "p95": 23.548,
+        "p99": 29.759,
+        "max": 30.461
+      },
+      "writer_acquire_ms": {
+        "p50": 0.116,
+        "p95": 30.121,
+        "p99": 76.712,
+        "max": 80.764
+      },
+      "counted_sql": {
+        "sql_pragma": 1592,
+        "sql_begin": 137,
+        "sql_select": 2760,
+        "sql_insert": 465,
+        "sql_commit": 137,
+        "write_transactions": 137,
+        "write_changes": 1267,
+        "sql_update": 20,
+        "sql_delete": 26
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 2015625000,
+      "page_faults": 6580,
+      "peak_rss": 101994496,
+      "min_available_ram": 8200679424,
+      "process_io": {
+        "read_ops": 11440,
+        "write_ops": 5004,
+        "other_ops": 5844,
+        "read_bytes": 42994324,
+        "write_bytes": 9963120,
+        "other_bytes": 1088
+      },
+      "statuses": {
+        "committed": 1,
+        "denied": 11
+      },
+      "reasons": {
+        "reserved": 1,
+        "guardian_evidence_changed": 9,
+        "admission_predecessor_changed": 2
+      },
+      "recovery": {
+        "replayed": 1,
+        "absent": 11
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 3
+    },
+    {
+      "cell": 5,
+      "file": "cell-0005-p77-attempt-001.jsonl",
+      "accounts": 1,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "baseline",
+      "cap": 0,
+      "offered": 12,
+      "eligible": 12,
+      "committed": 12,
+      "eligible_committed": 12,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 20.978,
+        "p95": 35.732,
+        "p99": 35.732,
+        "max": 35.732
+      },
+      "terminal_ms": {
+        "p50": 28.905,
+        "p95": 45.974,
+        "p99": 45.974,
+        "max": 45.974
+      },
+      "signal_commit_ms": {
+        "p50": 38.99,
+        "p95": 65.716,
+        "p99": 65.716,
+        "max": 65.716
+      },
+      "complete_ms": {
+        "p50": 38.99,
+        "p95": 65.716,
+        "p99": 65.716,
+        "max": 65.716
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.039,
+        "p95": 11.771,
+        "p99": 11.771,
+        "max": 11.771
+      },
+      "writer_acquire_ms": {
+        "p50": 0.091,
+        "p95": 0.291,
+        "p99": 0.291,
+        "max": 0.291
+      },
+      "counted_sql": {
+        "sql_pragma": 168,
+        "sql_begin": 12,
+        "sql_select": 336,
+        "sql_insert": 72,
+        "sql_update": 24,
+        "sql_commit": 12,
+        "write_transactions": 12,
+        "write_changes": 216
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 656250000,
+      "page_faults": 3157,
+      "peak_rss": 85618688,
+      "min_available_ram": 8260980736,
+      "process_io": {
+        "read_ops": 4899,
+        "write_ops": 930,
+        "other_ops": 1618,
+        "read_bytes": 18607392,
+        "write_bytes": 1949520,
+        "other_bytes": 96
+      },
+      "statuses": {
+        "committed": 12
+      },
+      "reasons": {
+        "reserved": 12
+      },
+      "recovery": {
+        "replayed": 12
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 12
+    },
+    {
+      "cell": 6,
+      "file": "cell-0006-p77-attempt-001.jsonl",
+      "accounts": 1,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "scoped",
+      "cap": 0,
+      "offered": 12,
+      "eligible": 12,
+      "committed": 12,
+      "eligible_committed": 12,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 22.668,
+        "p95": 34.543,
+        "p99": 34.543,
+        "max": 34.543
+      },
+      "terminal_ms": {
+        "p50": 31.049,
+        "p95": 47.347,
+        "p99": 47.347,
+        "max": 47.347
+      },
+      "signal_commit_ms": {
+        "p50": 46.853,
+        "p95": 64.373,
+        "p99": 64.373,
+        "max": 64.373
+      },
+      "complete_ms": {
+        "p50": 46.853,
+        "p95": 64.373,
+        "p99": 64.373,
+        "max": 64.373
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.212,
+        "p95": 12.551,
+        "p99": 12.551,
+        "max": 12.551
+      },
+      "writer_acquire_ms": {
+        "p50": 0.094,
+        "p95": 0.149,
+        "p99": 0.149,
+        "max": 0.149
+      },
+      "counted_sql": {
+        "sql_pragma": 168,
+        "sql_begin": 12,
+        "sql_select": 336,
+        "sql_insert": 72,
+        "sql_update": 24,
+        "sql_commit": 12,
+        "write_transactions": 12,
+        "write_changes": 216
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 671875000,
+      "page_faults": 3230,
+      "peak_rss": 88510464,
+      "min_available_ram": 8203948032,
+      "process_io": {
+        "read_ops": 4797,
+        "write_ops": 930,
+        "other_ops": 1614,
+        "read_bytes": 18189600,
+        "write_bytes": 1949520,
+        "other_bytes": 96
+      },
+      "statuses": {
+        "committed": 12
+      },
+      "reasons": {
+        "reserved": 12
+      },
+      "recovery": {
+        "replayed": 12
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {
+        "context_reused": 12
+      },
+      "offer_digest_matches_baseline": 12
+    },
+    {
+      "cell": 7,
+      "file": "cell-0007-p77-attempt-001.jsonl",
+      "accounts": 1,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "shadow",
+      "cap": 0,
+      "offered": 12,
+      "eligible": 12,
+      "committed": 12,
+      "eligible_committed": 12,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 23.435,
+        "p95": 31.548,
+        "p99": 31.548,
+        "max": 31.548
+      },
+      "terminal_ms": {
+        "p50": 34.62,
+        "p95": 41.039,
+        "p99": 41.039,
+        "max": 41.039
+      },
+      "signal_commit_ms": {
+        "p50": 50.549,
+        "p95": 66.105,
+        "p99": 66.105,
+        "max": 66.105
+      },
+      "complete_ms": {
+        "p50": 50.549,
+        "p95": 66.105,
+        "p99": 66.105,
+        "max": 66.105
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.309,
+        "p95": 9.456,
+        "p99": 9.456,
+        "max": 9.456
+      },
+      "writer_acquire_ms": {
+        "p50": 0.094,
+        "p95": 0.182,
+        "p99": 0.182,
+        "max": 0.182
+      },
+      "counted_sql": {
+        "sql_pragma": 168,
+        "sql_begin": 12,
+        "sql_select": 336,
+        "sql_insert": 72,
+        "sql_update": 24,
+        "sql_commit": 12,
+        "write_transactions": 12,
+        "write_changes": 216
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 984375000,
+      "page_faults": 3643,
+      "peak_rss": 89948160,
+      "min_available_ram": 8201101312,
+      "process_io": {
+        "read_ops": 8079,
+        "write_ops": 4062,
+        "other_ops": 4333,
+        "read_bytes": 31242240,
+        "write_bytes": 14594160,
+        "other_bytes": 104544
+      },
+      "statuses": {
+        "committed": 12
+      },
+      "reasons": {
+        "reserved": 12
+      },
+      "recovery": {
+        "replayed": 12
+      },
+      "shadow": {
+        "withheld": 12
+      },
+      "shadow_reasons": {
+        "original_effect_already_recorded": 12
+      },
+      "scoped": {},
+      "offer_digest_matches_baseline": 12
+    },
+    {
+      "cell": 8,
+      "file": "cell-0008-p77-attempt-001.jsonl",
+      "accounts": 1,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "grouped",
+      "cap": 2,
+      "offered": 12,
+      "eligible": 12,
+      "committed": 12,
+      "eligible_committed": 12,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 34.778,
+        "p95": 50.615,
+        "p99": 50.615,
+        "max": 50.615
+      },
+      "terminal_ms": {
+        "p50": 34.812,
+        "p95": 50.651,
+        "p99": 50.651,
+        "max": 50.651
+      },
+      "signal_commit_ms": {
+        "p50": 62.72,
+        "p95": 121.874,
+        "p99": 121.874,
+        "max": 121.874
+      },
+      "complete_ms": {
+        "p50": 62.72,
+        "p95": 121.874,
+        "p99": 121.874,
+        "max": 121.874
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 16.546,
+        "p95": 23.375,
+        "p99": 23.375,
+        "max": 23.375
+      },
+      "writer_acquire_ms": {
+        "p50": 0.105,
+        "p95": 0.167,
+        "p99": 0.167,
+        "max": 0.167
+      },
+      "counted_sql": {
+        "sql_pragma": 216,
+        "sql_begin": 12,
+        "sql_select": 672,
+        "sql_insert": 72,
+        "sql_update": 24,
+        "sql_commit": 12,
+        "write_transactions": 12,
+        "write_changes": 216
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 796875000,
+      "page_faults": 3285,
+      "peak_rss": 88551424,
+      "min_available_ram": 8204894208,
+      "process_io": {
+        "read_ops": 4500,
+        "write_ops": 930,
+        "other_ops": 1455,
+        "read_bytes": 17166912,
+        "write_bytes": 1949520,
+        "other_bytes": 136
+      },
+      "statuses": {
+        "committed": 12
+      },
+      "reasons": {
+        "reserved": 12
+      },
+      "recovery": {
+        "replayed": 12
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 12
+    },
+    {
+      "cell": 9,
+      "file": "cell-0009-p77-attempt-002.jsonl",
+      "accounts": 5,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "scoped",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 48,
+      "eligible_committed": 48,
+      "eligible_pct": 80.0,
+      "success_ms": {
+        "p50": 233.456,
+        "p95": 424.504,
+        "p99": 447.311,
+        "max": 447.311
+      },
+      "terminal_ms": {
+        "p50": 302.918,
+        "p95": 547.778,
+        "p99": 592.938,
+        "max": 592.938
+      },
+      "signal_commit_ms": {
+        "p50": 357.164,
+        "p95": 537.515,
+        "p99": 568.472,
+        "max": 568.472
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 42.006,
+        "p95": 208.171,
+        "p99": 208.171,
+        "max": 208.171
+      },
+      "protect_claim_ms": {
+        "p50": 84.795,
+        "p95": 215.616,
+        "p99": 215.616,
+        "max": 215.616
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 8.682,
+        "p95": 22.154,
+        "p99": 30.306,
+        "max": 36.701
+      },
+      "writer_acquire_ms": {
+        "p50": 0.12,
+        "p95": 29.631,
+        "p99": 62.654,
+        "max": 126.855
+      },
+      "counted_sql": {
+        "sql_pragma": 5144,
+        "sql_begin": 437,
+        "sql_select": 9538,
+        "sql_insert": 1692,
+        "sql_commit": 437,
+        "write_transactions": 437,
+        "write_changes": 4885,
+        "sql_delete": 89,
+        "sql_update": 114
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 7921875000,
+      "page_faults": 8473,
+      "peak_rss": 109727744,
+      "min_available_ram": 8450961408,
+      "process_io": {
+        "read_ops": 49912,
+        "write_ops": 19212,
+        "other_ops": 21308,
+        "read_bytes": 189751856,
+        "write_bytes": 38744580,
+        "other_bytes": 4000
+      },
+      "statuses": {
+        "committed": 48,
+        "denied": 12
+      },
+      "reasons": {
+        "reserved": 48,
+        "guardian_evidence_changed": 12
+      },
+      "recovery": {
+        "replayed": 48,
+        "absent": 12
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {
+        "context_reused": 48
+      },
+      "offer_digest_matches_baseline": 51
+    },
+    {
+      "cell": 10,
+      "file": "cell-0010-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "shadow",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 48,
+      "eligible_committed": 48,
+      "eligible_pct": 80.0,
+      "success_ms": {
+        "p50": 246.394,
+        "p95": 540.909,
+        "p99": 755.616,
+        "max": 755.616
+      },
+      "terminal_ms": {
+        "p50": 347.351,
+        "p95": 700.707,
+        "p99": 952.259,
+        "max": 952.259
+      },
+      "signal_commit_ms": {
+        "p50": 416.3,
+        "p95": 767.048,
+        "p99": 1019.612,
+        "max": 1019.612
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 132.463,
+        "p95": 266.468,
+        "p99": 266.468,
+        "max": 266.468
+      },
+      "protect_claim_ms": {
+        "p50": 159.632,
+        "p95": 299.399,
+        "p99": 299.399,
+        "max": 299.399
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 9.819,
+        "p95": 24.18,
+        "p99": 35.127,
+        "max": 38.355
+      },
+      "writer_acquire_ms": {
+        "p50": 0.133,
+        "p95": 29.462,
+        "p99": 64.233,
+        "max": 182.545
+      },
+      "counted_sql": {
+        "sql_pragma": 5558,
+        "sql_begin": 473,
+        "sql_select": 10342,
+        "sql_insert": 1827,
+        "sql_commit": 473,
+        "write_transactions": 473,
+        "write_changes": 5281,
+        "sql_delete": 98,
+        "sql_update": 114
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 10265625000,
+      "page_faults": 11221,
+      "peak_rss": 113385472,
+      "min_available_ram": 8132997120,
+      "process_io": {
+        "read_ops": 59437,
+        "write_ops": 27056,
+        "other_ops": 25615,
+        "read_bytes": 227636300,
+        "write_bytes": 67409996,
+        "other_bytes": 108856
+      },
+      "statuses": {
+        "committed": 48,
+        "denied": 12
+      },
+      "reasons": {
+        "reserved": 48,
+        "guardian_evidence_changed": 12
+      },
+      "recovery": {
+        "replayed": 48,
+        "absent": 12
+      },
+      "shadow": {
+        "withheld": 48,
+        "same_effect": 12
+      },
+      "shadow_reasons": {
+        "original_effect_already_recorded": 48,
+        "same_effect_under_current_predicates": 12
+      },
+      "scoped": {},
+      "offer_digest_matches_baseline": 51
+    },
+    {
+      "cell": 11,
+      "file": "cell-0011-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "grouped",
+      "cap": 2,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 48,
+      "eligible_committed": 48,
+      "eligible_pct": 80.0,
+      "success_ms": {
+        "p50": 253.945,
+        "p95": 532.807,
+        "p99": 561.762,
+        "max": 561.762
+      },
+      "terminal_ms": {
+        "p50": 291.687,
+        "p95": 561.778,
+        "p99": 631.765,
+        "max": 631.765
+      },
+      "signal_commit_ms": {
+        "p50": 375.575,
+        "p95": 690.93,
+        "p99": 836.132,
+        "max": 836.132
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 0.207,
+        "p95": 86.731,
+        "p99": 86.731,
+        "max": 86.731
+      },
+      "protect_claim_ms": {
+        "p50": 57.442,
+        "p95": 117.447,
+        "p99": 117.447,
+        "max": 117.447
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 9.876,
+        "p95": 23.481,
+        "p99": 34.715,
+        "max": 35.78
+      },
+      "writer_acquire_ms": {
+        "p50": 0.127,
+        "p95": 41.9,
+        "p99": 91.134,
+        "max": 109.297
+      },
+      "counted_sql": {
+        "sql_pragma": 4646,
+        "sql_begin": 377,
+        "sql_select": 9604,
+        "sql_insert": 1467,
+        "sql_commit": 377,
+        "write_transactions": 377,
+        "write_changes": 4225,
+        "sql_delete": 74,
+        "sql_update": 114
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 7953125000,
+      "page_faults": 7797,
+      "peak_rss": 107036672,
+      "min_available_ram": 8475570176,
+      "process_io": {
+        "read_ops": 43431,
+        "write_ops": 16818,
+        "other_ops": 18188,
+        "read_bytes": 165244732,
+        "write_bytes": 33965508,
+        "other_bytes": 3320
+      },
+      "statuses": {
+        "committed": 48,
+        "denied": 12
+      },
+      "reasons": {
+        "reserved": 48,
+        "guardian_evidence_changed": 12
+      },
+      "recovery": {
+        "replayed": 48,
+        "absent": 12
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 52
+    },
+    {
+      "cell": 12,
+      "file": "cell-0012-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "baseline",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 48,
+      "eligible_committed": 48,
+      "eligible_pct": 80.0,
+      "success_ms": {
+        "p50": 234.187,
+        "p95": 543.282,
+        "p99": 548.505,
+        "max": 548.505
+      },
+      "terminal_ms": {
+        "p50": 337.646,
+        "p95": 644.103,
+        "p99": 673.098,
+        "max": 673.098
+      },
+      "signal_commit_ms": {
+        "p50": 378.01,
+        "p95": 663.538,
+        "p99": 715.343,
+        "max": 715.343
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 78.837,
+        "p95": 165.768,
+        "p99": 165.768,
+        "max": 165.768
+      },
+      "protect_claim_ms": {
+        "p50": 107.895,
+        "p95": 173.677,
+        "p99": 173.677,
+        "max": 173.677
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 9.591,
+        "p95": 22.977,
+        "p99": 31.178,
+        "max": 42.229
+      },
+      "writer_acquire_ms": {
+        "p50": 0.121,
+        "p95": 27.267,
+        "p99": 62.608,
+        "max": 141.516
+      },
+      "counted_sql": {
+        "sql_pragma": 5650,
+        "sql_begin": 481,
+        "sql_select": 10532,
+        "sql_insert": 1857,
+        "sql_commit": 481,
+        "write_transactions": 481,
+        "write_changes": 5369,
+        "sql_delete": 100,
+        "sql_update": 114
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 9296875000,
+      "page_faults": 8303,
+      "peak_rss": 106127360,
+      "min_available_ram": 8471707648,
+      "process_io": {
+        "read_ops": 53560,
+        "write_ops": 21320,
+        "other_ops": 23013,
+        "read_bytes": 203828940,
+        "write_bytes": 42982292,
+        "other_bytes": 4512
+      },
+      "statuses": {
+        "committed": 48,
+        "denied": 12
+      },
+      "reasons": {
+        "reserved": 48,
+        "guardian_evidence_changed": 12
+      },
+      "recovery": {
+        "replayed": 48,
+        "absent": 12
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 60
+    },
+    {
+      "cell": 13,
+      "file": "cell-0013-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "scoped",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 60,
+      "eligible_committed": 60,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 75.253,
+        "p95": 151.632,
+        "p99": 177.094,
+        "max": 177.094
+      },
+      "terminal_ms": {
+        "p50": 85.895,
+        "p95": 162.047,
+        "p99": 186.845,
+        "max": 186.845
+      },
+      "signal_commit_ms": {
+        "p50": 184.312,
+        "p95": 268.823,
+        "p99": 300.672,
+        "max": 300.672
+      },
+      "complete_ms": {
+        "p50": 248.214,
+        "p95": 300.672,
+        "p99": 300.672,
+        "max": 300.672
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 8.034,
+        "p95": 10.979,
+        "p99": 13.56,
+        "max": 13.56
+      },
+      "writer_acquire_ms": {
+        "p50": 0.104,
+        "p95": 0.166,
+        "p99": 0.419,
+        "max": 0.419
+      },
+      "counted_sql": {
+        "sql_pragma": 840,
+        "sql_begin": 60,
+        "sql_select": 1680,
+        "sql_insert": 360,
+        "sql_update": 120,
+        "sql_commit": 60,
+        "write_transactions": 60,
+        "write_changes": 1080
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 3062500000,
+      "page_faults": 3586,
+      "peak_rss": 90292224,
+      "min_available_ram": 8779853824,
+      "process_io": {
+        "read_ops": 24639,
+        "write_ops": 4653,
+        "other_ops": 7513,
+        "read_bytes": 94014432,
+        "write_bytes": 9759888,
+        "other_bytes": 480
+      },
+      "statuses": {
+        "committed": 60
+      },
+      "reasons": {
+        "reserved": 60
+      },
+      "recovery": {
+        "replayed": 60
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {
+        "context_reused": 60
+      },
+      "offer_digest_matches_baseline": 60
+    },
+    {
+      "cell": 14,
+      "file": "cell-0014-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "shadow",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 60,
+      "eligible_committed": 60,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 78.969,
+        "p95": 155.357,
+        "p99": 178.21,
+        "max": 178.21
+      },
+      "terminal_ms": {
+        "p50": 88.93,
+        "p95": 164.384,
+        "p99": 186.96,
+        "max": 186.96
+      },
+      "signal_commit_ms": {
+        "p50": 194.301,
+        "p95": 260.165,
+        "p99": 294.66,
+        "max": 294.66
+      },
+      "complete_ms": {
+        "p50": 254.621,
+        "p95": 294.66,
+        "p99": 294.66,
+        "max": 294.66
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.713,
+        "p95": 10.243,
+        "p99": 14.955,
+        "max": 14.955
+      },
+      "writer_acquire_ms": {
+        "p50": 0.103,
+        "p95": 0.176,
+        "p99": 0.444,
+        "max": 0.444
+      },
+      "counted_sql": {
+        "sql_pragma": 840,
+        "sql_begin": 60,
+        "sql_select": 1680,
+        "sql_insert": 360,
+        "sql_update": 120,
+        "sql_commit": 60,
+        "write_transactions": 60,
+        "write_changes": 1080
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 3593750000,
+      "page_faults": 4584,
+      "peak_rss": 92418048,
+      "min_available_ram": 8784396288,
+      "process_io": {
+        "read_ops": 30372,
+        "write_ops": 9408,
+        "other_ops": 10265,
+        "read_bytes": 117106368,
+        "write_bytes": 29052336,
+        "other_bytes": 104928
+      },
+      "statuses": {
+        "committed": 60
+      },
+      "reasons": {
+        "reserved": 60
+      },
+      "recovery": {
+        "replayed": 60
+      },
+      "shadow": {
+        "withheld": 60
+      },
+      "shadow_reasons": {
+        "original_effect_already_recorded": 60
+      },
+      "scoped": {},
+      "offer_digest_matches_baseline": 60
+    },
+    {
+      "cell": 15,
+      "file": "cell-0015-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "grouped",
+      "cap": 2,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 60,
+      "eligible_committed": 60,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 90.022,
+        "p95": 179.021,
+        "p99": 316.356,
+        "max": 316.356
+      },
+      "terminal_ms": {
+        "p50": 90.045,
+        "p95": 179.071,
+        "p99": 316.404,
+        "max": 316.404
+      },
+      "signal_commit_ms": {
+        "p50": 216.862,
+        "p95": 372.246,
+        "p99": 473.22,
+        "max": 473.22
+      },
+      "complete_ms": {
+        "p50": 294.666,
+        "p95": 473.22,
+        "p99": 473.22,
+        "max": 473.22
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 15.575,
+        "p95": 28.716,
+        "p99": 38.453,
+        "max": 38.453
+      },
+      "writer_acquire_ms": {
+        "p50": 0.105,
+        "p95": 0.258,
+        "p99": 0.303,
+        "max": 0.303
+      },
+      "counted_sql": {
+        "sql_pragma": 1080,
+        "sql_begin": 60,
+        "sql_select": 3360,
+        "sql_insert": 360,
+        "sql_update": 120,
+        "sql_commit": 60,
+        "write_transactions": 60,
+        "write_changes": 1080
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 3687500000,
+      "page_faults": 3605,
+      "peak_rss": 90337280,
+      "min_available_ram": 8748736512,
+      "process_io": {
+        "read_ops": 23496,
+        "write_ops": 4653,
+        "other_ops": 6705,
+        "read_bytes": 90301824,
+        "write_bytes": 9759888,
+        "other_bytes": 480
+      },
+      "statuses": {
+        "committed": 60
+      },
+      "reasons": {
+        "reserved": 60
+      },
+      "recovery": {
+        "replayed": 60
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 60
+    },
+    {
+      "cell": 16,
+      "file": "cell-0016-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "baseline",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 60,
+      "eligible_committed": 60,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 135.328,
+        "p95": 361.534,
+        "p99": 443.364,
+        "max": 443.364
+      },
+      "terminal_ms": {
+        "p50": 153.425,
+        "p95": 392.428,
+        "p99": 464.733,
+        "max": 464.733
+      },
+      "signal_commit_ms": {
+        "p50": 390.892,
+        "p95": 757.111,
+        "p99": 871.087,
+        "max": 871.087
+      },
+      "complete_ms": {
+        "p50": 453.389,
+        "p95": 871.087,
+        "p99": 871.087,
+        "max": 871.087
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 14.495,
+        "p95": 25.156,
+        "p99": 25.836,
+        "max": 25.836
+      },
+      "writer_acquire_ms": {
+        "p50": 0.229,
+        "p95": 0.545,
+        "p99": 2.033,
+        "max": 2.033
+      },
+      "counted_sql": {
+        "sql_pragma": 840,
+        "sql_begin": 60,
+        "sql_select": 1680,
+        "sql_insert": 360,
+        "sql_update": 120,
+        "sql_commit": 60,
+        "write_transactions": 60,
+        "write_changes": 1080
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 6687500000,
+      "page_faults": 3600,
+      "peak_rss": 87404544,
+      "min_available_ram": 8598904832,
+      "process_io": {
+        "read_ops": 25569,
+        "write_ops": 4653,
+        "other_ops": 8380,
+        "read_bytes": 97823712,
+        "write_bytes": 9759888,
+        "other_bytes": 640
+      },
+      "statuses": {
+        "committed": 60
+      },
+      "reasons": {
+        "reserved": 60
+      },
+      "recovery": {
+        "replayed": 60
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 60
+    },
+    {
+      "cell": 17,
+      "file": "cell-0017-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "shared",
+      "workload": "matrix",
+      "arm": "shadow",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 30,
+      "committed": 11,
+      "eligible_committed": 11,
+      "eligible_pct": 36.667,
+      "success_ms": {
+        "p50": 454.733,
+        "p95": 763.695,
+        "p99": 763.695,
+        "max": 763.695
+      },
+      "terminal_ms": {
+        "p50": 357.721,
+        "p95": 828.417,
+        "p99": 926.98,
+        "max": 926.98
+      },
+      "signal_commit_ms": {
+        "p50": 627.699,
+        "p95": 920.792,
+        "p99": 920.792,
+        "max": 920.792
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 156.391,
+        "p95": 224.264,
+        "p99": 224.264,
+        "max": 224.264
+      },
+      "protect_claim_ms": {
+        "p50": 197.119,
+        "p95": 252.859,
+        "p99": 252.859,
+        "max": 252.859
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 11.51,
+        "p95": 29.155,
+        "p99": 42.886,
+        "max": 54.237
+      },
+      "writer_acquire_ms": {
+        "p50": 0.179,
+        "p95": 31.869,
+        "p99": 69.73,
+        "max": 285.328
+      },
+      "counted_sql": {
+        "sql_pragma": 5188,
+        "sql_begin": 429,
+        "sql_select": 9979,
+        "sql_insert": 1452,
+        "sql_commit": 429,
+        "write_transactions": 429,
+        "write_changes": 4167,
+        "sql_delete": 87,
+        "sql_update": 40
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 11062500000,
+      "page_faults": 9793,
+      "peak_rss": 112082944,
+      "min_available_ram": 8992518144,
+      "process_io": {
+        "read_ops": 52653,
+        "write_ops": 22288,
+        "other_ops": 22609,
+        "read_bytes": 202567396,
+        "write_bytes": 56667016,
+        "other_bytes": 108344
+      },
+      "statuses": {
+        "committed": 11,
+        "denied": 48,
+        "busy": 1
+      },
+      "reasons": {
+        "reserved": 11,
+        "guardian_evidence_changed": 12,
+        "exposure_unreconciled": 12,
+        "new_risk_hold": 24,
+        "reconciliation_pending": 1
+      },
+      "recovery": {
+        "replayed": 11,
+        "absent": 49
+      },
+      "shadow": {
+        "withheld": 56,
+        "same_effect": 4
+      },
+      "shadow_reasons": {
+        "original_effect_already_recorded": 11,
+        "same_effect_under_current_predicates": 4,
+        "new_risk_hold": 12,
+        "exposure_unreconciled": 3,
+        "original_effect_unverified": 30
+      },
+      "scoped": {},
+      "offer_digest_matches_baseline": 51
+    },
+    {
+      "cell": 18,
+      "file": "cell-0018-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "shared",
+      "workload": "matrix",
+      "arm": "grouped",
+      "cap": 5,
+      "offered": 60,
+      "eligible": 30,
+      "committed": 4,
+      "eligible_committed": 4,
+      "eligible_pct": 13.333,
+      "success_ms": {
+        "p50": 317.718,
+        "p95": 318.013,
+        "p99": 318.013,
+        "max": 318.013
+      },
+      "terminal_ms": {
+        "p50": 213.758,
+        "p95": 370.773,
+        "p99": 371.318,
+        "max": 371.318
+      },
+      "signal_commit_ms": {
+        "p50": 438.602,
+        "p95": 438.602,
+        "p99": 438.602,
+        "max": 438.602
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 0.367,
+        "p95": 98.076,
+        "p99": 98.076,
+        "max": 98.076
+      },
+      "protect_claim_ms": {
+        "p50": 44.717,
+        "p95": 106.063,
+        "p99": 106.063,
+        "max": 106.063
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 8.861,
+        "p95": 25.45,
+        "p99": 30.262,
+        "max": 40.791
+      },
+      "writer_acquire_ms": {
+        "p50": 0.115,
+        "p95": 30.932,
+        "p99": 56.222,
+        "max": 93.089
+      },
+      "counted_sql": {
+        "sql_pragma": 2880,
+        "sql_begin": 213,
+        "sql_select": 6224,
+        "sql_insert": 780,
+        "sql_commit": 213,
+        "write_transactions": 213,
+        "write_changes": 2193,
+        "sql_delete": 45,
+        "sql_update": 26
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 4687500000,
+      "page_faults": 6473,
+      "peak_rss": 102035456,
+      "min_available_ram": 9028837376,
+      "process_io": {
+        "read_ops": 25733,
+        "write_ops": 8345,
+        "other_ops": 10722,
+        "read_bytes": 97929088,
+        "write_bytes": 16666748,
+        "other_bytes": 1880
+      },
+      "statuses": {
+        "busy": 8,
+        "denied": 48,
+        "committed": 4
+      },
+      "reasons": {
+        "reconciliation_pending": 8,
+        "guardian_evidence_changed": 12,
+        "exposure_unreconciled": 12,
+        "new_risk_hold": 24,
+        "reserved": 4
+      },
+      "recovery": {
+        "absent": 56,
+        "replayed": 4
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 51
+    },
+    {
+      "cell": 19,
+      "file": "cell-0019-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "shared",
+      "workload": "matrix",
+      "arm": "grouped",
+      "cap": 2,
+      "offered": 60,
+      "eligible": 30,
+      "committed": 0,
+      "eligible_committed": 0,
+      "eligible_pct": 0.0,
+      "success_ms": null,
+      "terminal_ms": {
+        "p50": 6.899,
+        "p95": 13.231,
+        "p99": 14.043,
+        "max": 14.043
+      },
+      "signal_commit_ms": null,
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 0.289,
+        "p95": 45.391,
+        "p99": 45.391,
+        "max": 45.391
+      },
+      "protect_claim_ms": {
+        "p50": 18.198,
+        "p95": 54.644,
+        "p99": 54.644,
+        "max": 54.644
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.064,
+        "p95": 13.07,
+        "p99": 14.944,
+        "max": 14.944
+      },
+      "writer_acquire_ms": {
+        "p50": 0.104,
+        "p95": 14.643,
+        "p99": 47.824,
+        "max": 47.824
+      },
+      "counted_sql": {
+        "sql_pragma": 1062,
+        "sql_begin": 93,
+        "sql_select": 1713,
+        "sql_insert": 339,
+        "sql_commit": 93,
+        "write_transactions": 93,
+        "write_changes": 897,
+        "sql_update": 18,
+        "sql_delete": 18
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 2343750000,
+      "page_faults": 5108,
+      "peak_rss": 96178176,
+      "min_available_ram": 9032265728,
+      "process_io": {
+        "read_ops": 14921,
+        "write_ops": 3769,
+        "other_ops": 5814,
+        "read_bytes": 56466212,
+        "write_bytes": 7498228,
+        "other_bytes": 744
+      },
+      "statuses": {
+        "denied": 60
+      },
+      "reasons": {
+        "benchmark_cohort_outside_bound": 60
+      },
+      "recovery": {
+        "absent": 60
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 51
+    },
+    {
+      "cell": 20,
+      "file": "cell-0020-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "shared",
+      "workload": "matrix",
+      "arm": "baseline",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 30,
+      "committed": 11,
+      "eligible_committed": 11,
+      "eligible_pct": 36.667,
+      "success_ms": {
+        "p50": 440.507,
+        "p95": 701.661,
+        "p99": 701.661,
+        "max": 701.661
+      },
+      "terminal_ms": {
+        "p50": 255.242,
+        "p95": 711.675,
+        "p99": 869.581,
+        "max": 869.581
+      },
+      "signal_commit_ms": {
+        "p50": 575.646,
+        "p95": 884.686,
+        "p99": 884.686,
+        "max": 884.686
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 69.674,
+        "p95": 169.79,
+        "p99": 169.79,
+        "max": 169.79
+      },
+      "protect_claim_ms": {
+        "p50": 94.964,
+        "p95": 185.939,
+        "p99": 185.939,
+        "max": 185.939
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 8.987,
+        "p95": 22.095,
+        "p99": 31.161,
+        "max": 35.394
+      },
+      "writer_acquire_ms": {
+        "p50": 0.126,
+        "p95": 31.346,
+        "p99": 70.924,
+        "max": 106.551
+      },
+      "counted_sql": {
+        "sql_pragma": 5170,
+        "sql_begin": 425,
+        "sql_select": 10062,
+        "sql_insert": 1437,
+        "sql_commit": 425,
+        "write_transactions": 425,
+        "write_changes": 4123,
+        "sql_delete": 86,
+        "sql_update": 40
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 7796875000,
+      "page_faults": 8344,
+      "peak_rss": 106455040,
+      "min_available_ram": 9017782272,
+      "process_io": {
+        "read_ops": 46639,
+        "write_ops": 16265,
+        "other_ops": 19059,
+        "read_bytes": 178438200,
+        "write_bytes": 32555240,
+        "other_bytes": 3544
+      },
+      "statuses": {
+        "committed": 11,
+        "denied": 45,
+        "busy": 4
+      },
+      "reasons": {
+        "reserved": 11,
+        "guardian_evidence_changed": 12,
+        "exposure_unreconciled": 12,
+        "reconciliation_pending": 4,
+        "new_risk_hold": 21
+      },
+      "recovery": {
+        "replayed": 11,
+        "absent": 49
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 60
+    },
+    {
+      "cell": 21,
+      "file": "cell-0021-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "shared",
+      "workload": "matrix",
+      "arm": "scoped",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 30,
+      "committed": 11,
+      "eligible_committed": 11,
+      "eligible_pct": 36.667,
+      "success_ms": {
+        "p50": 306.749,
+        "p95": 577.48,
+        "p99": 577.48,
+        "max": 577.48
+      },
+      "terminal_ms": {
+        "p50": 254.008,
+        "p95": 584.727,
+        "p99": 726.712,
+        "max": 726.712
+      },
+      "signal_commit_ms": {
+        "p50": 446.128,
+        "p95": 737.89,
+        "p99": 737.89,
+        "max": 737.89
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 54.613,
+        "p95": 100.975,
+        "p99": 100.975,
+        "max": 100.975
+      },
+      "protect_claim_ms": {
+        "p50": 92.166,
+        "p95": 121.022,
+        "p99": 121.022,
+        "max": 121.022
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 8.515,
+        "p95": 21.44,
+        "p99": 29.11,
+        "max": 36.47
+      },
+      "writer_acquire_ms": {
+        "p50": 0.123,
+        "p95": 29.789,
+        "p99": 66.857,
+        "max": 107.13
+      },
+      "counted_sql": {
+        "sql_pragma": 5100,
+        "sql_begin": 421,
+        "sql_select": 9841,
+        "sql_insert": 1422,
+        "sql_commit": 421,
+        "write_transactions": 421,
+        "write_changes": 4079,
+        "sql_delete": 85,
+        "sql_update": 40
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 7484375000,
+      "page_faults": 8171,
+      "peak_rss": 108654592,
+      "min_available_ram": 9013526528,
+      "process_io": {
+        "read_ops": 46264,
+        "write_ops": 15954,
+        "other_ops": 18890,
+        "read_bytes": 177032740,
+        "write_bytes": 31925856,
+        "other_bytes": 3832
+      },
+      "statuses": {
+        "committed": 11,
+        "busy": 3,
+        "denied": 46
+      },
+      "reasons": {
+        "reserved": 11,
+        "reconciliation_pending": 3,
+        "guardian_evidence_changed": 12,
+        "exposure_unreconciled": 12,
+        "new_risk_hold": 22
+      },
+      "recovery": {
+        "replayed": 11,
+        "absent": 49
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {
+        "context_reused": 3,
+        "canonical_fallback": 1
+      },
+      "offer_digest_matches_baseline": 51
+    },
+    {
+      "cell": 22,
+      "file": "cell-0022-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "shared",
+      "workload": "uncontended",
+      "arm": "shadow",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 60,
+      "eligible_committed": 60,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 107.625,
+        "p95": 214.848,
+        "p99": 339.896,
+        "max": 339.896
+      },
+      "terminal_ms": {
+        "p50": 118.063,
+        "p95": 227.073,
+        "p99": 359.502,
+        "max": 359.502
+      },
+      "signal_commit_ms": {
+        "p50": 252.269,
+        "p95": 439.748,
+        "p99": 649.323,
+        "max": 649.323
+      },
+      "complete_ms": {
+        "p50": 306.847,
+        "p95": 649.323,
+        "p99": 649.323,
+        "max": 649.323
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.841,
+        "p95": 12.881,
+        "p99": 17.787,
+        "max": 17.787
+      },
+      "writer_acquire_ms": {
+        "p50": 0.11,
+        "p95": 0.257,
+        "p99": 0.43,
+        "max": 0.43
+      },
+      "counted_sql": {
+        "sql_pragma": 840,
+        "sql_begin": 60,
+        "sql_select": 1680,
+        "sql_insert": 360,
+        "sql_update": 120,
+        "sql_commit": 60,
+        "write_transactions": 60,
+        "write_changes": 1080
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 4875000000,
+      "page_faults": 4186,
+      "peak_rss": 93081600,
+      "min_available_ram": 8997912576,
+      "process_io": {
+        "read_ops": 35529,
+        "write_ops": 9408,
+        "other_ops": 11359,
+        "read_bytes": 137454144,
+        "write_bytes": 29052336,
+        "other_bytes": 104928
+      },
+      "statuses": {
+        "committed": 60
+      },
+      "reasons": {
+        "reserved": 60
+      },
+      "recovery": {
+        "replayed": 60
+      },
+      "shadow": {
+        "withheld": 60
+      },
+      "shadow_reasons": {
+        "original_effect_already_recorded": 60
+      },
+      "scoped": {},
+      "offer_digest_matches_baseline": 60
+    },
+    {
+      "cell": 23,
+      "file": "cell-0023-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "shared",
+      "workload": "uncontended",
+      "arm": "grouped",
+      "cap": 5,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 60,
+      "eligible_committed": 60,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 108.664,
+        "p95": 135.853,
+        "p99": 136.454,
+        "max": 136.454
+      },
+      "terminal_ms": {
+        "p50": 108.72,
+        "p95": 135.886,
+        "p99": 136.487,
+        "max": 136.487
+      },
+      "signal_commit_ms": {
+        "p50": 217.582,
+        "p95": 267.199,
+        "p99": 267.199,
+        "max": 267.199
+      },
+      "complete_ms": {
+        "p50": 217.582,
+        "p95": 267.199,
+        "p99": 267.199,
+        "max": 267.199
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 44.505,
+        "p95": 60.927,
+        "p99": 60.927,
+        "max": 60.927
+      },
+      "writer_acquire_ms": {
+        "p50": 0.104,
+        "p95": 0.179,
+        "p99": 0.179,
+        "max": 0.179
+      },
+      "counted_sql": {
+        "sql_pragma": 696,
+        "sql_begin": 12,
+        "sql_select": 3576,
+        "sql_insert": 360,
+        "sql_update": 120,
+        "sql_commit": 12,
+        "write_transactions": 12,
+        "write_changes": 1080
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 2718750000,
+      "page_faults": 3892,
+      "peak_rss": 90955776,
+      "min_available_ram": 9025720320,
+      "process_io": {
+        "read_ops": 19902,
+        "write_ops": 1173,
+        "other_ops": 5129,
+        "read_bytes": 76165056,
+        "write_bytes": 2797536,
+        "other_bytes": 96
+      },
+      "statuses": {
+        "committed": 60
+      },
+      "reasons": {
+        "reserved": 60
+      },
+      "recovery": {
+        "replayed": 60
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 60
+    },
+    {
+      "cell": 24,
+      "file": "cell-0024-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "shared",
+      "workload": "uncontended",
+      "arm": "grouped",
+      "cap": 2,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 0,
+      "eligible_committed": 0,
+      "eligible_pct": 0.0,
+      "success_ms": null,
+      "terminal_ms": {
+        "p50": 3.239,
+        "p95": 5.793,
+        "p99": 6.661,
+        "max": 6.661
+      },
+      "signal_commit_ms": null,
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": null,
+      "writer_acquire_ms": null,
+      "counted_sql": {},
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 1437500000,
+      "page_faults": 980,
+      "peak_rss": 79097856,
+      "min_available_ram": 9040986112,
+      "process_io": {
+        "read_ops": 11187,
+        "write_ops": 0,
+        "other_ops": 3455,
+        "read_bytes": 41583600,
+        "write_bytes": 0,
+        "other_bytes": 0
+      },
+      "statuses": {
+        "denied": 60
+      },
+      "reasons": {
+        "benchmark_cohort_outside_bound": 60
+      },
+      "recovery": {
+        "absent": 60
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 60
+    },
+    {
+      "cell": 25,
+      "file": "cell-0025-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "shared",
+      "workload": "uncontended",
+      "arm": "baseline",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 60,
+      "eligible_committed": 60,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 97.886,
+        "p95": 179.434,
+        "p99": 207.083,
+        "max": 207.083
+      },
+      "terminal_ms": {
+        "p50": 107.037,
+        "p95": 189.056,
+        "p99": 214.609,
+        "max": 214.609
+      },
+      "signal_commit_ms": {
+        "p50": 203.733,
+        "p95": 300.129,
+        "p99": 337.466,
+        "max": 337.466
+      },
+      "complete_ms": {
+        "p50": 275.731,
+        "p95": 337.466,
+        "p99": 337.466,
+        "max": 337.466
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.804,
+        "p95": 10.977,
+        "p99": 13.011,
+        "max": 13.011
+      },
+      "writer_acquire_ms": {
+        "p50": 0.101,
+        "p95": 0.166,
+        "p99": 0.339,
+        "max": 0.339
+      },
+      "counted_sql": {
+        "sql_pragma": 840,
+        "sql_begin": 60,
+        "sql_select": 1680,
+        "sql_insert": 360,
+        "sql_update": 120,
+        "sql_commit": 60,
+        "write_transactions": 60,
+        "write_changes": 1080
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 3375000000,
+      "page_faults": 3960,
+      "peak_rss": 88416256,
+      "min_available_ram": 9036812288,
+      "process_io": {
+        "read_ops": 30726,
+        "write_ops": 4653,
+        "other_ops": 8411,
+        "read_bytes": 118171488,
+        "write_bytes": 9759888,
+        "other_bytes": 480
+      },
+      "statuses": {
+        "committed": 60
+      },
+      "reasons": {
+        "reserved": 60
+      },
+      "recovery": {
+        "replayed": 60
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 60
+    },
+    {
+      "cell": 26,
+      "file": "cell-0026-p77-attempt-001.jsonl",
+      "accounts": 5,
+      "portfolio": "shared",
+      "workload": "uncontended",
+      "arm": "scoped",
+      "cap": 0,
+      "offered": 60,
+      "eligible": 60,
+      "committed": 60,
+      "eligible_committed": 60,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 90.996,
+        "p95": 288.925,
+        "p99": 586.954,
+        "max": 586.954
+      },
+      "terminal_ms": {
+        "p50": 99.572,
+        "p95": 345.689,
+        "p99": 610.975,
+        "max": 610.975
+      },
+      "signal_commit_ms": {
+        "p50": 206.482,
+        "p95": 475.573,
+        "p99": 774.821,
+        "max": 774.821
+      },
+      "complete_ms": {
+        "p50": 267.261,
+        "p95": 774.821,
+        "p99": 774.821,
+        "max": 774.821
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.43,
+        "p95": 20.474,
+        "p99": 52.452,
+        "max": 52.452
+      },
+      "writer_acquire_ms": {
+        "p50": 0.092,
+        "p95": 0.324,
+        "p99": 0.516,
+        "max": 0.516
+      },
+      "counted_sql": {
+        "sql_pragma": 840,
+        "sql_begin": 60,
+        "sql_select": 1680,
+        "sql_insert": 360,
+        "sql_update": 120,
+        "sql_commit": 60,
+        "write_transactions": 60,
+        "write_changes": 1080
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 3718750000,
+      "page_faults": 3629,
+      "peak_rss": 90312704,
+      "min_available_ram": 9012940800,
+      "process_io": {
+        "read_ops": 30006,
+        "write_ops": 4653,
+        "other_ops": 8481,
+        "read_bytes": 115222368,
+        "write_bytes": 9759888,
+        "other_bytes": 720
+      },
+      "statuses": {
+        "committed": 60
+      },
+      "reasons": {
+        "reserved": 60
+      },
+      "recovery": {
+        "replayed": 60
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {
+        "context_reused": 60
+      },
+      "offer_digest_matches_baseline": 60
+    },
+    {
+      "cell": 27,
+      "file": "cell-0027-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "grouped",
+      "cap": 2,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 108,
+      "eligible_committed": 108,
+      "eligible_pct": 90.0,
+      "success_ms": {
+        "p50": 437.356,
+        "p95": 837.415,
+        "p99": 916.25,
+        "max": 935.164
+      },
+      "terminal_ms": {
+        "p50": 475.85,
+        "p95": 906.126,
+        "p99": 1011.132,
+        "max": 1022.87
+      },
+      "signal_commit_ms": {
+        "p50": 670.952,
+        "p95": 1089.936,
+        "p99": 1163.55,
+        "max": 1192.766
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 0.181,
+        "p95": 86.193,
+        "p99": 86.193,
+        "max": 86.193
+      },
+      "protect_claim_ms": {
+        "p50": 57.268,
+        "p95": 110.925,
+        "p99": 110.925,
+        "max": 110.925
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 10.716,
+        "p95": 22.46,
+        "p99": 35.696,
+        "max": 58.534
+      },
+      "writer_acquire_ms": {
+        "p50": 0.122,
+        "p95": 43.239,
+        "p99": 80.871,
+        "max": 195.576
+      },
+      "counted_sql": {
+        "sql_pragma": 7980,
+        "sql_begin": 633,
+        "sql_select": 17328,
+        "sql_insert": 2562,
+        "sql_commit": 633,
+        "write_transactions": 633,
+        "write_changes": 7461,
+        "sql_update": 234,
+        "sql_delete": 123
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 13140625000,
+      "page_faults": 8328,
+      "peak_rss": 109494272,
+      "min_available_ram": 9023447040,
+      "process_io": {
+        "read_ops": 86753,
+        "write_ops": 29688,
+        "other_ops": 31937,
+        "read_bytes": 332665892,
+        "write_bytes": 60247860,
+        "other_bytes": 5328
+      },
+      "statuses": {
+        "committed": 108,
+        "denied": 12
+      },
+      "reasons": {
+        "reserved": 108,
+        "guardian_evidence_changed": 12
+      },
+      "recovery": {
+        "replayed": 108,
+        "absent": 12
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 111
+    },
+    {
+      "cell": 28,
+      "file": "cell-0028-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "baseline",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 108,
+      "eligible_committed": 108,
+      "eligible_pct": 90.0,
+      "success_ms": {
+        "p50": 557.356,
+        "p95": 1048.846,
+        "p99": 1155.251,
+        "max": 1158.934
+      },
+      "terminal_ms": {
+        "p50": 602.2,
+        "p95": 1181.163,
+        "p99": 1259.278,
+        "max": 1282.938
+      },
+      "signal_commit_ms": {
+        "p50": 778.935,
+        "p95": 1255.194,
+        "p99": 1380.409,
+        "max": 1397.985
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 70.424,
+        "p95": 154.721,
+        "p99": 154.721,
+        "max": 154.721
+      },
+      "protect_claim_ms": {
+        "p50": 129.19,
+        "p95": 190.485,
+        "p99": 190.485,
+        "max": 190.485
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 10.184,
+        "p95": 22.244,
+        "p99": 34.82,
+        "max": 41.569
+      },
+      "writer_acquire_ms": {
+        "p50": 0.117,
+        "p95": 28.141,
+        "p99": 70.089,
+        "max": 172.535
+      },
+      "counted_sql": {
+        "sql_pragma": 10538,
+        "sql_begin": 893,
+        "sql_select": 20044,
+        "sql_insert": 3537,
+        "sql_commit": 893,
+        "write_transactions": 893,
+        "write_changes": 10321,
+        "sql_delete": 188,
+        "sql_update": 234
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 17390625000,
+      "page_faults": 9631,
+      "peak_rss": 109961216,
+      "min_available_ram": 9028984832,
+      "process_io": {
+        "read_ops": 109673,
+        "write_ops": 40889,
+        "other_ops": 43341,
+        "read_bytes": 419753196,
+        "write_bytes": 82675028,
+        "other_bytes": 8648
+      },
+      "statuses": {
+        "committed": 108,
+        "denied": 12
+      },
+      "reasons": {
+        "reserved": 108,
+        "guardian_evidence_changed": 12
+      },
+      "recovery": {
+        "replayed": 108,
+        "absent": 12
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 120
+    },
+    {
+      "cell": 29,
+      "file": "cell-0029-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "scoped",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 108,
+      "eligible_committed": 108,
+      "eligible_pct": 90.0,
+      "success_ms": {
+        "p50": 484.281,
+        "p95": 914.018,
+        "p99": 1006.175,
+        "max": 1143.731
+      },
+      "terminal_ms": {
+        "p50": 545.534,
+        "p95": 1092.298,
+        "p99": 1263.967,
+        "max": 1279.952
+      },
+      "signal_commit_ms": {
+        "p50": 718.715,
+        "p95": 1129.673,
+        "p99": 1241.147,
+        "max": 1347.459
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 88.346,
+        "p95": 143.849,
+        "p99": 143.849,
+        "max": 143.849
+      },
+      "protect_claim_ms": {
+        "p50": 115.559,
+        "p95": 195.718,
+        "p99": 195.718,
+        "max": 195.718
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 9.992,
+        "p95": 22.019,
+        "p99": 30.874,
+        "max": 38.336
+      },
+      "writer_acquire_ms": {
+        "p50": 0.119,
+        "p95": 27.645,
+        "p99": 73.509,
+        "max": 172.602
+      },
+      "counted_sql": {
+        "sql_pragma": 9664,
+        "sql_begin": 817,
+        "sql_select": 18350,
+        "sql_insert": 3252,
+        "sql_commit": 817,
+        "write_transactions": 817,
+        "write_changes": 9485,
+        "sql_delete": 169,
+        "sql_update": 234
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 16000000000,
+      "page_faults": 9301,
+      "peak_rss": 113061888,
+      "min_available_ram": 9045385216,
+      "process_io": {
+        "read_ops": 102408,
+        "write_ops": 37696,
+        "other_ops": 40490,
+        "read_bytes": 391543136,
+        "write_bytes": 76300900,
+        "other_bytes": 7720
+      },
+      "statuses": {
+        "committed": 108,
+        "denied": 12
+      },
+      "reasons": {
+        "reserved": 108,
+        "guardian_evidence_changed": 12
+      },
+      "recovery": {
+        "replayed": 108,
+        "absent": 12
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {
+        "context_reused": 108
+      },
+      "offer_digest_matches_baseline": 112
+    },
+    {
+      "cell": 30,
+      "file": "cell-0030-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "independent",
+      "workload": "matrix",
+      "arm": "shadow",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 108,
+      "eligible_committed": 108,
+      "eligible_pct": 90.0,
+      "success_ms": {
+        "p50": 584.146,
+        "p95": 1144.745,
+        "p99": 1350.363,
+        "max": 1493.912
+      },
+      "terminal_ms": {
+        "p50": 658.445,
+        "p95": 1301.763,
+        "p99": 1508.085,
+        "max": 1617.695
+      },
+      "signal_commit_ms": {
+        "p50": 828.563,
+        "p95": 1396.449,
+        "p99": 1603.397,
+        "max": 1747.749
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 69.362,
+        "p95": 159.707,
+        "p99": 159.707,
+        "max": 159.707
+      },
+      "protect_claim_ms": {
+        "p50": 147.44,
+        "p95": 215.226,
+        "p99": 215.226,
+        "max": 215.226
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 10.205,
+        "p95": 28.133,
+        "p99": 36.544,
+        "max": 46.308
+      },
+      "writer_acquire_ms": {
+        "p50": 0.125,
+        "p95": 31.402,
+        "p99": 85.583,
+        "max": 241.929
+      },
+      "counted_sql": {
+        "sql_pragma": 10354,
+        "sql_begin": 877,
+        "sql_select": 19694,
+        "sql_insert": 3477,
+        "sql_commit": 877,
+        "write_transactions": 877,
+        "write_changes": 10145,
+        "sql_delete": 184,
+        "sql_update": 234
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 18859375000,
+      "page_faults": 19910,
+      "peak_rss": 118685696,
+      "min_available_ram": 8992792576,
+      "process_io": {
+        "read_ops": 118408,
+        "write_ops": 49788,
+        "other_ops": 45905,
+        "read_bytes": 455344008,
+        "write_bytes": 120345336,
+        "other_bytes": 113488
+      },
+      "statuses": {
+        "committed": 108,
+        "denied": 12
+      },
+      "reasons": {
+        "reserved": 108,
+        "guardian_evidence_changed": 12
+      },
+      "recovery": {
+        "replayed": 108,
+        "absent": 12
+      },
+      "shadow": {
+        "withheld": 108,
+        "same_effect": 12
+      },
+      "shadow_reasons": {
+        "original_effect_already_recorded": 108,
+        "same_effect_under_current_predicates": 12
+      },
+      "scoped": {},
+      "offer_digest_matches_baseline": 111
+    },
+    {
+      "cell": 31,
+      "file": "cell-0031-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "grouped",
+      "cap": 2,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 120,
+      "eligible_committed": 120,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 179.659,
+        "p95": 326.475,
+        "p99": 415.911,
+        "max": 447.068
+      },
+      "terminal_ms": {
+        "p50": 179.694,
+        "p95": 326.503,
+        "p99": 415.933,
+        "max": 447.095
+      },
+      "signal_commit_ms": {
+        "p50": 414.319,
+        "p95": 590.921,
+        "p99": 695.58,
+        "max": 727.039
+      },
+      "complete_ms": {
+        "p50": 533.017,
+        "p95": 727.039,
+        "p99": 727.039,
+        "max": 727.039
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 15.213,
+        "p95": 21.702,
+        "p99": 25.584,
+        "max": 32.807
+      },
+      "writer_acquire_ms": {
+        "p50": 0.103,
+        "p95": 0.272,
+        "p99": 0.465,
+        "max": 0.598
+      },
+      "counted_sql": {
+        "sql_pragma": 2160,
+        "sql_begin": 120,
+        "sql_select": 6720,
+        "sql_insert": 720,
+        "sql_update": 240,
+        "sql_commit": 120,
+        "write_transactions": 120,
+        "write_changes": 2160
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 6703125000,
+      "page_faults": 4162,
+      "peak_rss": 92438528,
+      "min_available_ram": 9022685184,
+      "process_io": {
+        "read_ops": 51291,
+        "write_ops": 9339,
+        "other_ops": 13120,
+        "read_bytes": 198309264,
+        "write_bytes": 19654944,
+        "other_bytes": 960
+      },
+      "statuses": {
+        "committed": 120
+      },
+      "reasons": {
+        "reserved": 120
+      },
+      "recovery": {
+        "replayed": 120
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 120
+    },
+    {
+      "cell": 32,
+      "file": "cell-0032-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "baseline",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 120,
+      "eligible_committed": 120,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 162.41,
+        "p95": 311.334,
+        "p99": 333.215,
+        "max": 374.267
+      },
+      "terminal_ms": {
+        "p50": 173.717,
+        "p95": 320.497,
+        "p99": 344.371,
+        "max": 386.969
+      },
+      "signal_commit_ms": {
+        "p50": 383.712,
+        "p95": 522.928,
+        "p99": 558.899,
+        "max": 600.085
+      },
+      "complete_ms": {
+        "p50": 519.471,
+        "p95": 600.085,
+        "p99": 600.085,
+        "max": 600.085
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 8.119,
+        "p95": 11.707,
+        "p99": 12.923,
+        "max": 14.48
+      },
+      "writer_acquire_ms": {
+        "p50": 0.107,
+        "p95": 0.198,
+        "p99": 0.511,
+        "max": 0.793
+      },
+      "counted_sql": {
+        "sql_pragma": 1680,
+        "sql_begin": 120,
+        "sql_select": 3360,
+        "sql_insert": 720,
+        "sql_update": 240,
+        "sql_commit": 120,
+        "write_transactions": 120,
+        "write_changes": 2160
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 6406250000,
+      "page_faults": 4158,
+      "peak_rss": 89427968,
+      "min_available_ram": 9063870464,
+      "process_io": {
+        "read_ops": 55029,
+        "write_ops": 9339,
+        "other_ops": 14965,
+        "read_bytes": 211681872,
+        "write_bytes": 19654944,
+        "other_bytes": 960
+      },
+      "statuses": {
+        "committed": 120
+      },
+      "reasons": {
+        "reserved": 120
+      },
+      "recovery": {
+        "replayed": 120
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 120
+    },
+    {
+      "cell": 33,
+      "file": "cell-0033-p77-attempt-002.jsonl",
+      "accounts": 10,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "scoped",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 120,
+      "eligible_committed": 120,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 153.1,
+        "p95": 290.587,
+        "p99": 316.114,
+        "max": 334.121
+      },
+      "terminal_ms": {
+        "p50": 160.309,
+        "p95": 299.587,
+        "p99": 331.462,
+        "max": 342.158
+      },
+      "signal_commit_ms": {
+        "p50": 367.555,
+        "p95": 513.751,
+        "p99": 521.458,
+        "max": 527.275
+      },
+      "complete_ms": {
+        "p50": 513.751,
+        "p95": 527.275,
+        "p99": 527.275,
+        "max": 527.275
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.841,
+        "p95": 11.259,
+        "p99": 13.072,
+        "max": 13.319
+      },
+      "writer_acquire_ms": {
+        "p50": 0.099,
+        "p95": 0.171,
+        "p99": 0.302,
+        "max": 0.69
+      },
+      "counted_sql": {
+        "sql_pragma": 1680,
+        "sql_begin": 120,
+        "sql_select": 3360,
+        "sql_insert": 720,
+        "sql_update": 240,
+        "sql_commit": 120,
+        "write_transactions": 120,
+        "write_changes": 2160
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 5968750000,
+      "page_faults": 4173,
+      "peak_rss": 92692480,
+      "min_available_ram": 9120518144,
+      "process_io": {
+        "read_ops": 52677,
+        "write_ops": 9339,
+        "other_ops": 14881,
+        "read_bytes": 202048080,
+        "write_bytes": 19654944,
+        "other_bytes": 960
+      },
+      "statuses": {
+        "committed": 120
+      },
+      "reasons": {
+        "reserved": 120
+      },
+      "recovery": {
+        "replayed": 120
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {
+        "context_reused": 120
+      },
+      "offer_digest_matches_baseline": 120
+    },
+    {
+      "cell": 34,
+      "file": "cell-0034-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "independent",
+      "workload": "uncontended",
+      "arm": "shadow",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 120,
+      "eligible_committed": 120,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 162.321,
+        "p95": 313.359,
+        "p99": 366.153,
+        "max": 404.831
+      },
+      "terminal_ms": {
+        "p50": 170.106,
+        "p95": 322.615,
+        "p99": 377.127,
+        "max": 416.283
+      },
+      "signal_commit_ms": {
+        "p50": 379.329,
+        "p95": 532.12,
+        "p99": 582.402,
+        "max": 621.227
+      },
+      "complete_ms": {
+        "p50": 514.45,
+        "p95": 621.227,
+        "p99": 621.227,
+        "max": 621.227
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 8.236,
+        "p95": 10.872,
+        "p99": 12.273,
+        "max": 14.784
+      },
+      "writer_acquire_ms": {
+        "p50": 0.106,
+        "p95": 0.215,
+        "p99": 0.263,
+        "max": 0.333
+      },
+      "counted_sql": {
+        "sql_pragma": 1680,
+        "sql_begin": 120,
+        "sql_select": 3360,
+        "sql_insert": 720,
+        "sql_update": 240,
+        "sql_commit": 120,
+        "write_transactions": 120,
+        "write_changes": 2160
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 6765625000,
+      "page_faults": 11401,
+      "peak_rss": 96923648,
+      "min_available_ram": 9048940544,
+      "process_io": {
+        "read_ops": 62124,
+        "write_ops": 16386,
+        "other_ops": 17728,
+        "read_bytes": 240352560,
+        "write_bytes": 48335424,
+        "other_bytes": 105408
+      },
+      "statuses": {
+        "committed": 120
+      },
+      "reasons": {
+        "reserved": 120
+      },
+      "recovery": {
+        "replayed": 120
+      },
+      "shadow": {
+        "withheld": 120
+      },
+      "shadow_reasons": {
+        "original_effect_already_recorded": 120
+      },
+      "scoped": {},
+      "offer_digest_matches_baseline": 120
+    },
+    {
+      "cell": 35,
+      "file": "cell-0035-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "shared",
+      "workload": "matrix",
+      "arm": "grouped",
+      "cap": 2,
+      "offered": 120,
+      "eligible": 60,
+      "committed": 0,
+      "eligible_committed": 0,
+      "eligible_pct": 0.0,
+      "success_ms": null,
+      "terminal_ms": {
+        "p50": 6.908,
+        "p95": 10.568,
+        "p99": 11.681,
+        "max": 11.961
+      },
+      "signal_commit_ms": null,
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 0.304,
+        "p95": 71.722,
+        "p99": 71.722,
+        "max": 71.722
+      },
+      "protect_claim_ms": {
+        "p50": 45.127,
+        "p95": 80.514,
+        "p99": 80.514,
+        "max": 80.514
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.301,
+        "p95": 14.122,
+        "p99": 22.156,
+        "max": 22.156
+      },
+      "writer_acquire_ms": {
+        "p50": 0.109,
+        "p95": 14.694,
+        "p99": 61.692,
+        "max": 61.692
+      },
+      "counted_sql": {
+        "sql_pragma": 1062,
+        "sql_begin": 93,
+        "sql_select": 1713,
+        "sql_insert": 339,
+        "sql_commit": 93,
+        "write_transactions": 93,
+        "write_changes": 897,
+        "sql_update": 18,
+        "sql_delete": 18
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 3421875000,
+      "page_faults": 5994,
+      "peak_rss": 98902016,
+      "min_available_ram": 9056616448,
+      "process_io": {
+        "read_ops": 26134,
+        "write_ops": 3842,
+        "other_ops": 8065,
+        "read_bytes": 99831220,
+        "write_bytes": 7666292,
+        "other_bytes": 744
+      },
+      "statuses": {
+        "denied": 120
+      },
+      "reasons": {
+        "benchmark_cohort_outside_bound": 120
+      },
+      "recovery": {
+        "absent": 120
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 111
+    },
+    {
+      "cell": 36,
+      "file": "cell-0036-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "shared",
+      "workload": "matrix",
+      "arm": "baseline",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 60,
+      "committed": 22,
+      "eligible_committed": 22,
+      "eligible_pct": 36.667,
+      "success_ms": {
+        "p50": 568.08,
+        "p95": 1282.653,
+        "p99": 1374.168,
+        "max": 1374.168
+      },
+      "terminal_ms": {
+        "p50": 528.267,
+        "p95": 1186.135,
+        "p99": 1382.883,
+        "max": 1416.417
+      },
+      "signal_commit_ms": {
+        "p50": 827.774,
+        "p95": 1575.721,
+        "p99": 1634.771,
+        "max": 1634.771
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 65.361,
+        "p95": 134.576,
+        "p99": 134.576,
+        "max": 134.576
+      },
+      "protect_claim_ms": {
+        "p50": 74.035,
+        "p95": 143.541,
+        "p99": 143.541,
+        "max": 143.541
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 9.448,
+        "p95": 22.259,
+        "p99": 29.203,
+        "max": 42.905
+      },
+      "writer_acquire_ms": {
+        "p50": 0.121,
+        "p95": 30.661,
+        "p99": 76.489,
+        "max": 330.711
+      },
+      "counted_sql": {
+        "sql_pragma": 10054,
+        "sql_begin": 821,
+        "sql_select": 20069,
+        "sql_insert": 2778,
+        "sql_commit": 821,
+        "write_transactions": 821,
+        "write_changes": 8062,
+        "sql_delete": 170,
+        "sql_update": 62
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 14937500000,
+      "page_faults": 9007,
+      "peak_rss": 109047808,
+      "min_available_ram": 9043513344,
+      "process_io": {
+        "read_ops": 99903,
+        "write_ops": 31748,
+        "other_ops": 36900,
+        "read_bytes": 384869328,
+        "write_bytes": 63612632,
+        "other_bytes": 7120
+      },
+      "statuses": {
+        "committed": 22,
+        "busy": 13,
+        "denied": 85
+      },
+      "reasons": {
+        "reserved": 22,
+        "reconciliation_pending": 13,
+        "guardian_evidence_changed": 12,
+        "exposure_unreconciled": 27,
+        "new_risk_hold": 46
+      },
+      "recovery": {
+        "replayed": 22,
+        "absent": 98
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 120
+    },
+    {
+      "cell": 37,
+      "file": "cell-0037-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "shared",
+      "workload": "matrix",
+      "arm": "scoped",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 60,
+      "committed": 26,
+      "eligible_committed": 26,
+      "eligible_pct": 43.333,
+      "success_ms": {
+        "p50": 737.518,
+        "p95": 1309.551,
+        "p99": 1329.082,
+        "max": 1329.082
+      },
+      "terminal_ms": {
+        "p50": 452.173,
+        "p95": 1101.485,
+        "p99": 1319.651,
+        "max": 1338.832
+      },
+      "signal_commit_ms": {
+        "p50": 969.86,
+        "p95": 1542.548,
+        "p99": 1609.459,
+        "max": 1609.459
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 90.848,
+        "p95": 157.211,
+        "p99": 157.211,
+        "max": 157.211
+      },
+      "protect_claim_ms": {
+        "p50": 116.462,
+        "p95": 167.016,
+        "p99": 167.016,
+        "max": 167.016
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 9.55,
+        "p95": 22.78,
+        "p99": 31.729,
+        "max": 40.256
+      },
+      "writer_acquire_ms": {
+        "p50": 0.127,
+        "p95": 31.409,
+        "p99": 71.135,
+        "max": 181.45
+      },
+      "counted_sql": {
+        "sql_pragma": 8706,
+        "sql_begin": 705,
+        "sql_select": 17412,
+        "sql_insert": 2367,
+        "sql_commit": 705,
+        "write_transactions": 705,
+        "write_changes": 6858,
+        "sql_delete": 141,
+        "sql_update": 70
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 13140625000,
+      "page_faults": 9291,
+      "peak_rss": 112070656,
+      "min_available_ram": 9060155392,
+      "process_io": {
+        "read_ops": 92022,
+        "write_ops": 27152,
+        "other_ops": 32858,
+        "read_bytes": 354810880,
+        "write_bytes": 54444032,
+        "other_bytes": 6224
+      },
+      "statuses": {
+        "committed": 26,
+        "denied": 88,
+        "busy": 6
+      },
+      "reasons": {
+        "reserved": 26,
+        "guardian_evidence_changed": 12,
+        "exposure_unreconciled": 27,
+        "new_risk_hold": 49,
+        "reconciliation_pending": 6
+      },
+      "recovery": {
+        "replayed": 26,
+        "absent": 94
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {
+        "context_reused": 13,
+        "canonical_fallback": 1
+      },
+      "offer_digest_matches_baseline": 111
+    },
+    {
+      "cell": 38,
+      "file": "cell-0038-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "shared",
+      "workload": "matrix",
+      "arm": "shadow",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 60,
+      "committed": 25,
+      "eligible_committed": 25,
+      "eligible_pct": 41.667,
+      "success_ms": {
+        "p50": 678.689,
+        "p95": 1469.581,
+        "p99": 1581.086,
+        "max": 1581.086
+      },
+      "terminal_ms": {
+        "p50": 456.583,
+        "p95": 1229.149,
+        "p99": 1509.537,
+        "max": 1588.933
+      },
+      "signal_commit_ms": {
+        "p50": 917.159,
+        "p95": 1720.794,
+        "p99": 1784.767,
+        "max": 1784.767
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 100.688,
+        "p95": 146.851,
+        "p99": 146.851,
+        "max": 146.851
+      },
+      "protect_claim_ms": {
+        "p50": 129.424,
+        "p95": 197.738,
+        "p99": 197.738,
+        "max": 197.738
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 9.481,
+        "p95": 22.154,
+        "p99": 31.584,
+        "max": 38.34
+      },
+      "writer_acquire_ms": {
+        "p50": 0.127,
+        "p95": 32.018,
+        "p99": 68.423,
+        "max": 232.176
+      },
+      "counted_sql": {
+        "sql_pragma": 9650,
+        "sql_begin": 789,
+        "sql_select": 19138,
+        "sql_insert": 2676,
+        "sql_commit": 789,
+        "write_transactions": 789,
+        "write_changes": 7764,
+        "sql_delete": 162,
+        "sql_update": 68
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 15578125000,
+      "page_faults": 17235,
+      "peak_rss": 116441088,
+      "min_available_ram": 9019191296,
+      "process_io": {
+        "read_ops": 106686,
+        "write_ops": 39156,
+        "other_ops": 38629,
+        "read_bytes": 412875400,
+        "write_bytes": 96335280,
+        "other_bytes": 111176
+      },
+      "statuses": {
+        "committed": 25,
+        "busy": 9,
+        "denied": 86
+      },
+      "reasons": {
+        "reserved": 25,
+        "reconciliation_pending": 9,
+        "guardian_evidence_changed": 12,
+        "exposure_unreconciled": 27,
+        "new_risk_hold": 47
+      },
+      "recovery": {
+        "replayed": 25,
+        "absent": 95
+      },
+      "shadow": {
+        "withheld": 114,
+        "same_effect": 6
+      },
+      "shadow_reasons": {
+        "original_effect_already_recorded": 25,
+        "same_effect_under_current_predicates": 6,
+        "new_risk_hold": 21,
+        "exposure_unreconciled": 8,
+        "original_effect_unverified": 60
+      },
+      "scoped": {},
+      "offer_digest_matches_baseline": 111
+    },
+    {
+      "cell": 39,
+      "file": "cell-0039-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "shared",
+      "workload": "matrix",
+      "arm": "grouped",
+      "cap": 10,
+      "offered": 120,
+      "eligible": 60,
+      "committed": 18,
+      "eligible_committed": 18,
+      "eligible_pct": 30.0,
+      "success_ms": {
+        "p50": 599.246,
+        "p95": 776.399,
+        "p99": 776.399,
+        "max": 776.399
+      },
+      "terminal_ms": {
+        "p50": 421.144,
+        "p95": 774.586,
+        "p99": 776.104,
+        "max": 776.441
+      },
+      "signal_commit_ms": {
+        "p50": 859.32,
+        "p95": 1107.042,
+        "p99": 1107.042,
+        "max": 1107.042
+      },
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 6,
+      "protect_outcomes": {
+        "committed": 6
+      },
+      "protect_reconciliation": {
+        "committed": 6
+      },
+      "protect_queue_ms": {
+        "p50": 0.494,
+        "p95": 195.421,
+        "p99": 195.421,
+        "max": 195.421
+      },
+      "protect_claim_ms": {
+        "p50": 107.627,
+        "p95": 323.671,
+        "p99": 323.671,
+        "max": 323.671
+      },
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 12.402,
+        "p95": 30.826,
+        "p99": 76.091,
+        "max": 148.02
+      },
+      "writer_acquire_ms": {
+        "p50": 0.163,
+        "p95": 60.602,
+        "p99": 157.239,
+        "max": 180.543
+      },
+      "counted_sql": {
+        "sql_pragma": 4110,
+        "sql_begin": 273,
+        "sql_select": 10050,
+        "sql_insert": 1104,
+        "sql_commit": 273,
+        "write_transactions": 273,
+        "write_changes": 3150,
+        "sql_delete": 60,
+        "sql_update": 54
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 9671875000,
+      "page_faults": 8360,
+      "peak_rss": 108527616,
+      "min_available_ram": 9012776960,
+      "process_io": {
+        "read_ops": 46168,
+        "write_ops": 11051,
+        "other_ops": 16619,
+        "read_bytes": 177141368,
+        "write_bytes": 22208696,
+        "other_bytes": 3568
+      },
+      "statuses": {
+        "committed": 18,
+        "denied": 93,
+        "busy": 9
+      },
+      "reasons": {
+        "reserved": 18,
+        "guardian_evidence_changed": 12,
+        "exposure_unreconciled": 27,
+        "new_risk_hold": 54,
+        "reconciliation_pending": 9
+      },
+      "recovery": {
+        "replayed": 18,
+        "absent": 102
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 111
+    },
+    {
+      "cell": 40,
+      "file": "cell-0040-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "shared",
+      "workload": "uncontended",
+      "arm": "grouped",
+      "cap": 2,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 0,
+      "eligible_committed": 0,
+      "eligible_pct": 0.0,
+      "success_ms": null,
+      "terminal_ms": {
+        "p50": 4.393,
+        "p95": 7.921,
+        "p99": 10.279,
+        "max": 10.544
+      },
+      "signal_commit_ms": null,
+      "complete_ms": null,
+      "waves": 12,
+      "complete": 0,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": null,
+      "writer_acquire_ms": null,
+      "counted_sql": {},
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 2890625000,
+      "page_faults": 1644,
+      "peak_rss": 81178624,
+      "min_available_ram": 9059393536,
+      "process_io": {
+        "read_ops": 23901,
+        "write_ops": 0,
+        "other_ops": 6753,
+        "read_bytes": 89518704,
+        "write_bytes": 0,
+        "other_bytes": 0
+      },
+      "statuses": {
+        "denied": 120
+      },
+      "reasons": {
+        "benchmark_cohort_outside_bound": 120
+      },
+      "recovery": {
+        "absent": 120
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 120
+    },
+    {
+      "cell": 41,
+      "file": "cell-0041-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "shared",
+      "workload": "uncontended",
+      "arm": "baseline",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 120,
+      "eligible_committed": 120,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 190.902,
+        "p95": 364.094,
+        "p99": 393.186,
+        "max": 414.003
+      },
+      "terminal_ms": {
+        "p50": 199.588,
+        "p95": 372.054,
+        "p99": 403.467,
+        "max": 426.295
+      },
+      "signal_commit_ms": {
+        "p50": 409.14,
+        "p95": 592.239,
+        "p99": 621.276,
+        "max": 630.708
+      },
+      "complete_ms": {
+        "p50": 592.239,
+        "p95": 630.708,
+        "p99": 630.708,
+        "max": 630.708
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 8.008,
+        "p95": 12.13,
+        "p99": 13.28,
+        "max": 13.444
+      },
+      "writer_acquire_ms": {
+        "p50": 0.097,
+        "p95": 0.15,
+        "p99": 0.301,
+        "max": 1.106
+      },
+      "counted_sql": {
+        "sql_pragma": 1680,
+        "sql_begin": 120,
+        "sql_select": 3360,
+        "sql_insert": 720,
+        "sql_update": 240,
+        "sql_commit": 120,
+        "write_transactions": 120,
+        "write_changes": 2160
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 7015625000,
+      "page_faults": 4297,
+      "peak_rss": 90370048,
+      "min_available_ram": 9074946048,
+      "process_io": {
+        "read_ops": 71220,
+        "write_ops": 9339,
+        "other_ops": 16925,
+        "read_bytes": 276255792,
+        "write_bytes": 19654944,
+        "other_bytes": 960
+      },
+      "statuses": {
+        "committed": 120
+      },
+      "reasons": {
+        "reserved": 120
+      },
+      "recovery": {
+        "replayed": 120
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 120
+    },
+    {
+      "cell": 42,
+      "file": "cell-0042-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "shared",
+      "workload": "uncontended",
+      "arm": "scoped",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 120,
+      "eligible_committed": 120,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 197.382,
+        "p95": 377.389,
+        "p99": 434.764,
+        "max": 451.311
+      },
+      "terminal_ms": {
+        "p50": 206.261,
+        "p95": 389.801,
+        "p99": 442.707,
+        "max": 464.046
+      },
+      "signal_commit_ms": {
+        "p50": 422.514,
+        "p95": 628.154,
+        "p99": 661.758,
+        "max": 686.703
+      },
+      "complete_ms": {
+        "p50": 584.427,
+        "p95": 686.703,
+        "p99": 686.703,
+        "max": 686.703
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 8.271,
+        "p95": 11.526,
+        "p99": 13.007,
+        "max": 13.081
+      },
+      "writer_acquire_ms": {
+        "p50": 0.104,
+        "p95": 0.17,
+        "p99": 0.399,
+        "max": 0.421
+      },
+      "counted_sql": {
+        "sql_pragma": 1680,
+        "sql_begin": 120,
+        "sql_select": 3360,
+        "sql_insert": 720,
+        "sql_update": 240,
+        "sql_commit": 120,
+        "write_transactions": 120,
+        "write_changes": 2160
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 7234375000,
+      "page_faults": 4557,
+      "peak_rss": 94064640,
+      "min_available_ram": 9064030208,
+      "process_io": {
+        "read_ops": 69351,
+        "write_ops": 9339,
+        "other_ops": 16969,
+        "read_bytes": 268600368,
+        "write_bytes": 19654944,
+        "other_bytes": 960
+      },
+      "statuses": {
+        "committed": 120
+      },
+      "reasons": {
+        "reserved": 120
+      },
+      "recovery": {
+        "replayed": 120
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {
+        "context_reused": 120
+      },
+      "offer_digest_matches_baseline": 120
+    },
+    {
+      "cell": 43,
+      "file": "cell-0043-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "shared",
+      "workload": "uncontended",
+      "arm": "shadow",
+      "cap": 0,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 120,
+      "eligible_committed": 120,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 190.617,
+        "p95": 365.041,
+        "p99": 396.684,
+        "max": 402.081
+      },
+      "terminal_ms": {
+        "p50": 198.028,
+        "p95": 373.329,
+        "p99": 404.45,
+        "max": 412.542
+      },
+      "signal_commit_ms": {
+        "p50": 422.893,
+        "p95": 605.063,
+        "p99": 636.157,
+        "max": 674.985
+      },
+      "complete_ms": {
+        "p50": 572.638,
+        "p95": 674.985,
+        "p99": 674.985,
+        "max": 674.985
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 7.897,
+        "p95": 10.784,
+        "p99": 12.034,
+        "max": 12.122
+      },
+      "writer_acquire_ms": {
+        "p50": 0.099,
+        "p95": 0.152,
+        "p99": 0.289,
+        "max": 0.541
+      },
+      "counted_sql": {
+        "sql_pragma": 1680,
+        "sql_begin": 120,
+        "sql_select": 3360,
+        "sql_insert": 720,
+        "sql_update": 240,
+        "sql_commit": 120,
+        "write_transactions": 120,
+        "write_changes": 2160
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 7750000000,
+      "page_faults": 10085,
+      "peak_rss": 97312768,
+      "min_available_ram": 9055571968,
+      "process_io": {
+        "read_ops": 78315,
+        "write_ops": 16386,
+        "other_ops": 19700,
+        "read_bytes": 304926480,
+        "write_bytes": 48335424,
+        "other_bytes": 105408
+      },
+      "statuses": {
+        "committed": 120
+      },
+      "reasons": {
+        "reserved": 120
+      },
+      "recovery": {
+        "replayed": 120
+      },
+      "shadow": {
+        "withheld": 120
+      },
+      "shadow_reasons": {
+        "original_effect_already_recorded": 120
+      },
+      "scoped": {},
+      "offer_digest_matches_baseline": 120
+    },
+    {
+      "cell": 44,
+      "file": "cell-0044-p77-attempt-001.jsonl",
+      "accounts": 10,
+      "portfolio": "shared",
+      "workload": "uncontended",
+      "arm": "grouped",
+      "cap": 10,
+      "offered": 120,
+      "eligible": 120,
+      "committed": 120,
+      "eligible_committed": 120,
+      "eligible_pct": 100.0,
+      "success_ms": {
+        "p50": 208.688,
+        "p95": 485.833,
+        "p99": 486.514,
+        "max": 486.662
+      },
+      "terminal_ms": {
+        "p50": 208.736,
+        "p95": 485.918,
+        "p99": 486.598,
+        "max": 486.746
+      },
+      "signal_commit_ms": {
+        "p50": 421.688,
+        "p95": 719.225,
+        "p99": 719.225,
+        "max": 719.225
+      },
+      "complete_ms": {
+        "p50": 421.688,
+        "p95": 719.225,
+        "p99": 719.225,
+        "max": 719.225
+      },
+      "waves": 12,
+      "complete": 12,
+      "protect_offered": 0,
+      "protect_outcomes": {},
+      "protect_reconciliation": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_deadline_misses": null,
+      "protect_over_500ms": 0,
+      "writer_hold_ms": {
+        "p50": 91.984,
+        "p95": 239.979,
+        "p99": 239.979,
+        "max": 239.979
+      },
+      "writer_acquire_ms": {
+        "p50": 0.088,
+        "p95": 0.312,
+        "p99": 0.312,
+        "max": 0.312
+      },
+      "counted_sql": {
+        "sql_pragma": 1296,
+        "sql_begin": 12,
+        "sql_select": 8016,
+        "sql_insert": 720,
+        "sql_update": 240,
+        "sql_commit": 12,
+        "write_transactions": 12,
+        "write_changes": 2160
+      },
+      "serialize_calls": null,
+      "digest_calls": null,
+      "cpu_ns": 5671875000,
+      "page_faults": 4503,
+      "peak_rss": 92725248,
+      "min_available_ram": 9039360000,
+      "process_io": {
+        "read_ops": 43950,
+        "write_ops": 1503,
+        "other_ops": 9837,
+        "read_bytes": 169555104,
+        "write_bytes": 3977352,
+        "other_bytes": 96
+      },
+      "statuses": {
+        "committed": 120
+      },
+      "reasons": {
+        "reserved": 120
+      },
+      "recovery": {
+        "replayed": 120
+      },
+      "shadow": {},
+      "shadow_reasons": {},
+      "scoped": {},
+      "offer_digest_matches_baseline": 120
+    }
+  ],
+  "host_range": {
+    "cpu_pct": [
+      10,
+      80
+    ],
+    "ram_mib": [
+      7760,
+      8704
+    ],
+    "pages_in": [
+      0,
+      421
+    ],
+    "pages_out": [
+      0,
+      0
+    ],
+    "disk_bps": [
+      0,
+      16846702
+    ],
+    "disk_queue": [
+      0,
+      1
+    ]
+  }
+}

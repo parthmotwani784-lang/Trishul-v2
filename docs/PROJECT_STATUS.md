@@ -1623,3 +1623,39 @@ The exact historical fixture worktree produced the 44-cell dry plan. All four
 arms passed one-offer functional and reopen checks against that fixture. Five
 matrix tests passed again after separating the fixture's lockfile provenance
 from the common P7.7 runtime lock.
+
+## 2026-12-20 Phase 7.7 focused benchmark evidence at `2e44fc6`
+
+**Scope and files.** The existing draft PR #28 harness ran all 44 focused
+cells on pinned CPython 3.14.11 and SQLite 3.55.0. This evidence commit adds
+`docs/research/phase-07-7-closure/controlled-2e44fc6/` with the report,
+per-cell metrics, hash manifest and raw archive. It updates this status and
+`HANDOFF.md`.
+
+**Execution.** The serial benchmark ran 03:11:43–03:21:41 IST. Elapsed wall
+time was 9m 57.9s, including two monitored pauses. The same manifest resumed
+twice. The contended attempts for cells 9 and 33 were preserved and rerun.
+There were 3,336 original offers, 2,886 eligible offers, 2,241 commits and
+241 complete durable waves. No concurrent cell met the 99% eligible target.
+Uncontended singleton p95 ranged from 31.5 to 50.6 ms. The fitting ten-shared
+grouped arm increased protective claim p95 from 143.5 to 323.7 ms. The
+read-only shadow recorded 46 same-effect comparisons without adding any
+authorized outcomes.
+
+**Checks and limitations.** All 44 cells passed exact liability and reopen
+checks. All 132 synthetic protective actions committed and reconciled. The
+65 focused regression tests passed after measurement, including injected
+lost acknowledgement, cache publication and clock checks, group controls,
+the shadow and simulated dispatch. Source, dependency and V11 paths were
+verified against the reviewed head. Original intent IDs and eligibility
+counts matched across paired cells. Later concurrent maintenance produced
+151 differing offer payload digests. The pinned harness traces writer-path
+SQL and omits matrix-wide serialization, digest and protective-deadline
+counters. These limitations and the adverse samples remain in the report.
+
+**Next gate.** Review a focused replay with matched maintenance evidence
+and exact offer payloads before selecting an optimization. The 99%, 20 ms,
+500 ms complete 100-account, protective starvation and promotion gates
+remain open.
+
+[Controlled comparison evidence](research/phase-07-7-closure/controlled-2e44fc6/REPORT.md)

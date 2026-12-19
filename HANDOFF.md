@@ -289,3 +289,21 @@ keeps the original prefix when a later group has an uncertain commit outcome.
 Controlled timing awaits explicit confirmation that competing workloads are
 paused. The acceptance targets remain open.
 [Reproducible command and test evidence](docs/research/phase-07-7-closure/scoped-revalidation/CONTROLLED_COMPARISON.md)
+
+## 2026-12-20 Focused comparison completed
+
+The serial 44-cell run at `2e44fc6` finished at 03:21:41 IST after 9m 57.9s
+wall time. It resumed twice after monitored host contention, retaining both
+diagnostic attempts and all valid checkpoints. There were 3,336 original
+offers. No concurrent arm reached 99% in any cohort. Every uncontended
+singleton exceeded 20 ms p95, and the 100-account signal gate remains untested.
+
+All exact liability and reopen assertions passed. The 132 protective actions
+committed and reconciled. Fitting ten-shared grouping increased protective
+claim p95 from 143.5 to 323.7 ms. Shadow comparisons carried no execution
+authority. In later concurrent waves 151 maintained-account offer payload
+digests differed from the corresponding baseline despite matching intent IDs
+and eligibility denominators. Replay identical maintenance evidence before
+selecting a performance treatment. Phase 7.7 remains open.
+
+[Report, per-cell metrics and raw archive](docs/research/phase-07-7-closure/controlled-2e44fc6/REPORT.md)
