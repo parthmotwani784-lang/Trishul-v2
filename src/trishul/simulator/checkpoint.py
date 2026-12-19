@@ -29,6 +29,8 @@ class CheckpointManager:
         max_checkpoints: int = 10,
         compress: bool = True,
     ) -> None:
+        if max_checkpoints < 1:
+            raise ValueError("At least one checkpoint must be retained")
         self.checkpoint_dir = checkpoint_dir
         self.max_checkpoints = max_checkpoints
         self.compress = compress
@@ -103,7 +105,7 @@ class CheckpointManager:
         """Remove old checkpoints beyond max_checkpoints."""
         checkpoints = self.list_checkpoints()
         if len(checkpoints) > self.max_checkpoints:
-            for old in checkpoints[self.max_checkpoints :]:
+            for old in checkpoints[: -self.max_checkpoints]:
                 try:
                     old.unlink()
                 except Exception:

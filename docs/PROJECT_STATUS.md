@@ -1544,3 +1544,8 @@ simulator receipt and settlement cursor. The independently audited
 HistData sample was unavailable. No archive access or Phase 7.7
 performance comparison was performed. Next gate is independent review
 of this draft and approval before broader account or execution coverage.
+
+
+## 2026-12-20 Simulator checkpoint retention correction
+
+CheckpointManager now retains the newest checkpoints when its retention limit is exceeded and rejects a zero capacity. The installed-wheel regression tests/test_simulator_checkpoint_retention.py passed 2 tests on CPython 3.14.11. Historical A24 admission still requires a reviewed sizing record matching each entry quote. Recovery from stores ahead of a checkpoint remains fail-closed. The next gate is full acceptance and independent review of the draft.
