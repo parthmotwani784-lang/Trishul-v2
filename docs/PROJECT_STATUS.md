@@ -1455,3 +1455,49 @@ a dedicated focused window and advancing scope.
 [Executed controls](research/phase-07-7-closure/ROOT_CAUSE_REPORT.md) ·
 [Raw performance](research/phase-07-7-closure/LATENCY_BREAKDOWN.md) ·
 [Owner decisions](research/phase-07-7-closure/IMPLEMENTATION_SEQUENCE.md)
+
+## 2026-12-19 Phase 7.7 fixture timing and preparation follow-up
+
+**Scope and source.** Draft PR #28 was recovered with clean local and remote
+head `3cc2389`. Runtime commit `754a7b5` changes
+`src/trishul/risk_authority/policy_ledger.py`, the synthetic benchmark drivers
+`scripts/benchmark_integrated_guardian.py`, `scripts/benchmark_p77_cell.py`,
+`scripts/benchmark_p77_protection.py`, `scripts/benchmark_risk_storage.py`,
+and `tests/integration/test_p77_benchmark.py`. Commit `1eb9a20` tightens the
+unpaced probe's harness only. This entry, `HANDOFF.md`, and the follow-up
+research directory record the evidence. The accepted source comparator is
+`eb60f493` and the canonical V11 source at `16150c3` is preserved.
+
+**Verification.** On locked CPython 3.14.11 the local focused Guardian,
+policy integration and benchmark suite passed 117 tests. After the unpaced
+feeder change, the local harness suite passed 9 tests. Ruff formatting
+and lint, strict mypy and import-boundary checks passed. An initial attempt
+with an older local virtual environment lacked required locked packages and
+was rerun with the consolidated pinned environment. The
+[hosted runtime run](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50487106660)
+passed 755 installed-wheel tests and 187 frozen V11 tests per platform, with
+two identical builds on each OS. The draft PR tracks the exact final evidence
+head's separate CI run.
+
+**Evidence and limits.** All 20 cells ran on the shared host under the same
+focused harness and preserved all 1,488 original offers. The optimized arm
+committed 0/12 singleton, 108/120 ten-account independent and 22/60 ten-account
+shared eligible offers. Zero complete waves and no 99% cohort qualified.
+Focused restart reconciliation found all 762 reported commits and observed
+no additional durable reservation for definitively denied requests. All 120
+protective effects applied and reconciled. Five successful profile trials per
+runtime retained writes and commit count. SELECTs fell from 91 to 82 and
+canonical serialization calls from 53 to 46. A separate probe demonstrated
+one repeated exposure read on a fresh preparation after unrelated maintenance,
+while the ready snapshot stayed current. These are diagnostic and logical
+reopen results. Physical durability and a continuous protective starvation
+bound remain open.
+
+**Next gate.** Agree an isolated focused window with the owner. Review the
+existing collective batch's ineffective `max_group_size` and the bounded
+grouping proposal before any activation. Keep the 1/5/10-account scope until
+the focused gate supports expansion. Maintain the current freshness, portfolio,
+protection and authoritative transaction checks. Phase acceptance and promotion
+remain open.
+
+[Report and reproducible raw evidence](research/phase-07-7-closure/follow-up/REPORT.md)

@@ -203,3 +203,27 @@ Review the [cause report](docs/research/phase-07-7-closure/ROOT_CAUSE_REPORT.md)
 and [implementation decisions](docs/research/phase-07-7-closure/IMPLEMENTATION_SEQUENCE.md).
 The next gate is owner review of coherent fixture timing and measured cache
 reuse, followed by a dedicated focused window. Phase 7.7 acceptance stays open.
+
+## 2026-12-19 Phase 7.7 fixture and cache follow-up
+
+Draft PR #28 continues from reviewed `3cc2389` on `feature/p77-performance-closure`.
+Runtime commit `754a7b5` reuses immutable evidence identities already read in the
+same SQLite snapshot. The synthetic coherent timing arm updates future offers
+only and preserves the original fixture as a control. Harness commit `1eb9a20`
+adds a regular admission feeder for the unpaced protective contention probe.
+
+The 20 matched diagnostic cells retained all 1,488 original offers. The coherent
+fixture removed all observed event-time skew, and the optimized arm committed
+0/12 singleton, 108/120 ten-account independent, and 22/60 ten-account shared
+eligible offers. There were zero complete waves. Five successful singleton
+profiles per runtime consistently reduced SELECTs from 91 to 82 and canonical
+serialization calls from 53 to 46. The focused stores passed exact liability and
+reopen checks. The initial hosted runtime run passed 755 installed-wheel tests
+and 187 frozen V11 tests per platform.
+
+The [follow-up report](docs/research/phase-07-7-closure/follow-up/REPORT.md)
+contains the raw evidence, unpaced contention results, the ineffective public
+group-size finding and the logical risk-domain probe. The next gate is owner
+coordination of an isolated focused window. Any activation of transaction
+grouping, scoped authorization or a new evidence freshness contract requires
+review. Phase 7.7 remains open.
