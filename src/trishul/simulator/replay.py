@@ -543,11 +543,9 @@ def _discover_partitions_for_config(
         try:
             # Read manifest file directly to get partition descriptor
             manifest_path = store.root / "manifests" / (checked_digest(version) + ".json")
-            if not manifest_path.exists():
-                continue
             record = json.loads(manifest_path.read_bytes())
             if record.get("schema_version") != 1:
-                continue
+                raise ValueError("unsupported dataset manifest")
 
             # Extract partition descriptor from manifest
             partition_data = record.get("partition", {})
@@ -556,8 +554,8 @@ def _discover_partitions_for_config(
             source_symbol = partition_data.get("source_symbol", "")
             day_str = partition_data.get("day", "")
 
-            if not all([source, instrument, source_symbol, day_str]):
-                continue
+            if not all((source, instrument, source_symbol, day_str)):
+                raise ValueError("incomplete dataset partition identity")
 
             # Filter by config before creating Partition (avoids validation error)
             if instrument not in config.instruments:
@@ -568,7 +566,7 @@ def _discover_partitions_for_config(
 
             # Verify source is valid
             if source not in {"dukascopy", "histdata", "mt5", "synthetic"}:
-                continue
+                raise ValueError("unsupported dataset source")
 
             partition = Partition(
                 source=source,

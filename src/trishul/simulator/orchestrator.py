@@ -75,7 +75,6 @@ class OpenPosition:
 
 class BarState(Contract):
     sequence: int
-    last: Bar | None
     pending: tuple[Tick, ...]
 
 
@@ -99,7 +98,6 @@ class BarStream:
 
     def __init__(self) -> None:
         self.sequence = 0
-        self.last: Bar | None = None
         self.pending: list[Tick] = []
 
     def push(self, tick: Tick) -> Bar | None:
@@ -130,16 +128,13 @@ class BarStream:
                 )
                 self.pending.clear()
                 self.sequence += 1
-                self.last = bar
         if len(self.pending) >= 4096:
             raise ValueError("M1 quote buffer capacity exceeded")
         self.pending.append(tick)
         return bar
 
     def state(self) -> BarState:
-        return BarState(
-            schema_version=1, sequence=self.sequence, last=self.last, pending=tuple(self.pending)
-        )
+        return BarState(schema_version=1, sequence=self.sequence, pending=tuple(self.pending))
 
 
 class SimulatorOrchestrator:
@@ -266,10 +261,20 @@ class SimulatorOrchestrator:
             if saved is not None:
                 authority.exposure_sequence = saved.exposure_sequences[alias]
                 authority.guardian_observation = saved.guardian_observations[alias]
-        self._refresh_positions()
+        closed = self._refresh_positions()
+        accounting = [
+            (event.related_trade_id, event.account_alias, event.amount)
+            for event in self._accountant.export_events()
+            if event.flow_type == CashFlowType.TRADING_PNL
+        ]
+        if sorted(accounting, key=lambda item: item[0] or "") != sorted(
+            (key, exit.alias, pnl) for key, (exit, pnl) in closed.items()
+        ):
+            raise ValueError("checkpoint accounting does not match reconciled protection")
 
-    def _refresh_positions(self) -> None:
+    def _refresh_positions(self) -> dict[str, tuple[Exit, Decimal]]:
         positions: dict[str, OpenPosition] = {}
+        closed: dict[str, tuple[Exit, Decimal]] = {}
         for item in history(self._runtime.ledger, self._runtime.accounts):
             if isinstance(item, Receipt):
                 report = item.evidence.report
@@ -292,8 +297,15 @@ class SimulatorOrchestrator:
             elif isinstance(item, Exit):
                 if item.remaining != 0 or item.price is None or item.alias not in positions:
                     raise ValueError("unsupported or incomplete fixture reduction")
-                del positions[item.alias]
+                position = positions.pop(item.alias)
+                if (
+                    item.intent != position.intent
+                    or item.resolution.receipt.reduced_by != position.quantity
+                ):
+                    raise ValueError("reconciled protection differs from the witnessed entry")
+                closed[item.intent.intent_id] = item, self._pnl(item.alias, position, item.price)
         self._positions = positions
+        return closed
 
     def _pnl(self, alias: str, position: OpenPosition, price: Decimal) -> Decimal:
         instrument = self._authorities[alias].source.admission.request.sizing.instrument
@@ -488,10 +500,11 @@ class SimulatorOrchestrator:
                 proposer,
             )
         )
-        self._refresh_positions()
-        if alias in self._positions:
+        closed = self._refresh_positions()
+        reconciled = closed.get(order.intent_id)
+        if alias in self._positions or reconciled is None or reconciled[0].resolution != resolution:
             raise ValueError("protected reduction did not close original position")
-        pnl = self._pnl(alias, position, price)
+        _, pnl = reconciled
         self._accountant.record_trading_pnl(
             alias,
             pnl,
@@ -538,8 +551,6 @@ class SimulatorOrchestrator:
         if bar is None:
             return
         event = BarEvent(tick.instrument, "M1", stream.sequence, bar)
-        if not self._brahma.ingest(event, at=at):
-            return
 
         accepted_ids: dict[str, str] = {}
 
@@ -707,9 +718,7 @@ class SimulatorOrchestrator:
             for tick in saved.pending:
                 if stream.push(tick) is not None:
                     raise ValueError("checkpoint contains multiple unfinished bars")
-            stream.sequence, stream.last = saved.sequence, saved.last
-            if saved.last is not None:
-                self._brahma.restore(BarEvent(instrument, "M1", saved.sequence, saved.last))
+            stream.sequence = saved.sequence
 
     def run(
         self, *, checkpoint: SimulatorCheckpoint | None = None, max_events: int | None = None
