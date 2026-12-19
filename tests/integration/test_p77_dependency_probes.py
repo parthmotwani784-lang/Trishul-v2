@@ -10,7 +10,7 @@ from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 from threading import Event
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -240,9 +240,11 @@ def test_timed_scoped_adapter_preserves_plan_proof_expiry_and_liability(tmp_path
     with ARMS["scoped_preflight"]() as counts:
         ready = scoped._prepare_account(account)
         assert ready == reference
-        assert scoped._prepare_from_account(offer, ready) == db._prepare_from_account(
-            offer, reference
-        )
+        reference_plan = db._prepare_from_account(offer, reference)
+        arm_globals = ARMS["scoped_preflight"].__wrapped__.__globals__
+        with patch.dict(arm_globals, {"versions": Mock(wraps=arm_globals["versions"])}):
+            assert scoped._prepare_from_account(offer, ready) == reference_plan
+            arm_globals["versions"].assert_called_once()
         assert counts["context_reused"] == 1
         for ledger in (db, scoped):
             assert ledger.reserve_policy(peer).status == "committed"
@@ -262,6 +264,35 @@ def test_timed_scoped_adapter_preserves_plan_proof_expiry_and_liability(tmp_path
         reopened = GuardianLedger(store, db._clock, db.trust)
         assert reopened.reconcile(offer.request).status == "replayed"
         STORAGE["check_liabilities"](reopened)
+
+
+def test_scoped_cache_records_half_open_expiry(tmp_path):
+    path = tmp_path / "cache-expiry.sqlite"
+    db, (item,), _, _, _ = BENCH["seed"](path, 1, 0, False, "manual", False)
+    scoped = ARMS["ScopedLedger"](path, db._clock, db.trust)
+    account = item.request.session.account
+    with ARMS["scoped_preflight"]():
+        ready = scoped._prepare_account(account)
+        assert ready is not None
+        evidence = policy_ledger._AccountEvidence(
+            ready.enrollment_digest,
+            ready.checkpoint_digest,
+            item.request.session.fencing_token,
+            ready.guardian_state,
+            None,
+        )
+        with scoped._connect() as connection:
+            assert scoped._exposure_context_cached(
+                connection,
+                _account_key(account),
+                ready.projection.enrollment,
+                ready.projection,
+                ready.checkpoint,
+                ready.budget,
+                ready.exposure.own.expires_at,
+                evidence,
+            ) == (None, "exposure_unreconciled")
+    assert scoped._benchmark_expiry_misses == 1
 
 
 def test_shadow_replays_a_successor_without_touching_the_original_store(tmp_path):

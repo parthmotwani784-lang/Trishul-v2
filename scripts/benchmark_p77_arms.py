@@ -25,6 +25,9 @@ from trishul.risk_authority.priority_writer import PriorityGuardianWriter, Queue
 
 _scope: ContextVar[object | None] = ContextVar("benchmark_exposure_scope", default=None)
 _ready: ContextVar[policy_ledger._ReadyAccount | None] = ContextVar("benchmark_ready", default=None)
+_read_witness: ContextVar[tuple[sqlite3.Connection, str, str, tuple[int, int, int]] | None] = (
+    ContextVar("benchmark_read_witness", default=None)
+)
 _cohort: ContextVar[tuple[tuple[tuple[str, str], ...], int] | None] = ContextVar(
     "benchmark_cohort", default=None
 )
@@ -52,6 +55,7 @@ class ScopedLedger(GuardianLedger):
     """Use the canonical builder with a scoped, time-checked cache key."""
 
     _benchmark_context_at: datetime | None = None
+    _benchmark_expiry_misses = 0
 
     def _exposure_context_cached(
         self,
@@ -68,12 +72,14 @@ class ScopedLedger(GuardianLedger):
         # Check the same constituent scope and half-open publication windows
         # before asking the canonical builder to reuse an immutable context.
         invalid = db.execute(
-            """SELECT 1 FROM accounts a LEFT JOIN verified_exposure e
+            """SELECT CASE WHEN e.state='ready' AND e.expires<=? THEN 1 ELSE 0 END AS expired
+               FROM accounts a LEFT JOIN verified_exposure e
                  ON e.account=a.id AND e.portfolio=a.portfolio_id
                WHERE a.portfolio_id=? AND
                  (e.account IS NULL OR e.state<>'ready' OR e.as_of<>? OR e.currency<>?
-                  OR e.starts>? OR e.expires<=?) LIMIT 1""",
+                  OR e.starts>? OR e.expires<=?) ORDER BY expired DESC LIMIT 1""",
             (
+                stamp(at),
                 portfolio,
                 stamp(checkpoint.latest.observation.event_at),
                 budget.currency,
@@ -82,6 +88,9 @@ class ScopedLedger(GuardianLedger):
             ),
         ).fetchone()
         if invalid is not None:
+            if invalid[0]:
+                with self._exposure_context_cache_lock:
+                    self._benchmark_expiry_misses += 1
             return (
                 None,
                 "reconciliation_pending"
@@ -122,9 +131,11 @@ class ScopedLedger(GuardianLedger):
         with self._exposure_context_cache_lock:
             latest = self._benchmark_context_at
         token = _ready.set(state if latest is not None and state.at >= latest else None)
+        witness = _read_witness.set(None)
         try:
             return super()._prepare_from_account(admission, state)
         finally:
+            _read_witness.reset(witness)
             _ready.reset(token)
 
 
@@ -136,6 +147,12 @@ def scoped_preflight() -> Iterator[Counter[str]]:
     def generation(db: sqlite3.Connection) -> Any:
         scope = _scope.get()
         return canonical_generation(db) if scope is None else scope
+
+    def read_versions(db: sqlite3.Connection, key: str, portfolio: str) -> tuple[int, int, int]:
+        current = versions(db, key, portfolio)
+        if _ready.get() is not None:
+            _read_witness.set((db, key, portfolio, current))
+        return current
 
     def evaluate(
         db: sqlite3.Connection,
@@ -157,10 +174,10 @@ def scoped_preflight() -> Iterator[Counter[str]]:
             # The ready state can only come from ScopedLedger's canonical
             # builder, which checked publication bounds at state.at. The
             # current preflight still checks the session, head and deadline.
-            current = versions(db, key, budget.portfolio_id)
+            witness = _read_witness.get()
             if (
                 state.at <= at < state.expires
-                and current == state.version
+                and witness == (db, key, budget.portfolio_id, state.version)
                 and account_used == state.account_used
                 and portfolio_used == state.portfolio_used
                 and budget == state.budget
@@ -188,6 +205,7 @@ def scoped_preflight() -> Iterator[Counter[str]]:
 
     with (
         patch.object(policy_ledger, "generation", generation),
+        patch.object(policy_ledger, "versions", read_versions),
         patch.object(policy_ledger, "authorize_integrated", evaluate),
     ):
         yield counts

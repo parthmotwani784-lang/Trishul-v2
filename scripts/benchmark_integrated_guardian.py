@@ -18,7 +18,7 @@ from functools import partial
 from pathlib import Path
 from threading import Barrier, Event, Lock, Thread
 from threading import local as thread_local
-from time import perf_counter_ns, process_time_ns
+from time import perf_counter_ns, process_time_ns, sleep
 from typing import Any
 
 from trishul.contracts.guardian import GuardianProtection, GuardianResolution
@@ -353,19 +353,16 @@ def maintain(
     return entries
 
 
-def complete_maintenance(
+def prepare_maintenance(
     ledger: Any,
     items: list[Any],
     books: list[Any],
     parts: list[Any],
     env: dict[str, Any],
-    writer: Any,
-    local: Any,
-) -> list[dict[str, Any]]:
+) -> list[tuple[Any, ...]]:
     # Generate identical evidence before either segmented or atomic publication.
     from trishul.risk_authority.checkpoints import advance
 
-    prepared_at = perf_counter_ns()
     at = ledger._clock.now_utc()
     evidence = []
     with ledger._connect() as db:
@@ -401,7 +398,24 @@ def complete_maintenance(
                 predecessor=record_digest(previous),
             ).model_copy(update={"event_at": at, "received_at": at})
             evidence.append((event, *feeds, observation))
+    return evidence
 
+
+def complete_maintenance(
+    ledger: Any,
+    items: list[Any],
+    books: list[Any],
+    parts: list[Any],
+    env: dict[str, Any],
+    writer: Any,
+    local: Any,
+    *,
+    prepared: list[tuple[Any, ...]] | None = None,
+) -> list[dict[str, Any]]:
+    prepared_at = perf_counter_ns()
+    evidence = (
+        prepare_maintenance(ledger, items, books, parts, env) if prepared is None else prepared
+    )
     preparation_ns = perf_counter_ns() - prepared_at
     rows = []
 
@@ -492,6 +506,7 @@ def exercise(
     writer_api: Any = None
     original_write: Callable[[Any], LedgerResult] = ledger._write
     claims: dict[tuple[str, str], int] = {}
+    claim_wall: dict[tuple[str, str], Any] = {}
     claims_lock = Lock()
     commit_times: dict[str, int] = {}
     batch_commit: list[int] = []
@@ -503,6 +518,7 @@ def exercise(
     writer_samples: list[dict[str, Any]] = []
     group_run = env.get("reserve_cohorts")
     shadow = env.get("shadow_replay")
+    matched_offset = env.get("matched_offset_ns")
     group_blocked = False
     original_batch = ledger._write_batch if group_run is not None else None
 
@@ -572,6 +588,7 @@ def exercise(
             if identity is not None:
                 with claims_lock:
                     claims[identity] = perf_counter_ns()
+                    claim_wall[identity] = ledger._clock.now_utc()
         return result
 
     ledger._write = claim_clock
@@ -596,8 +613,18 @@ def exercise(
             batch_metrics.clear()
             with claims_lock:
                 commit_times.clear()
+                claims.clear()
+                claim_wall.clear()
                 batch_commit.clear()
                 writer_samples.clear()
+            evidence = None
+            matched = None
+            if matched_offset is not None:
+                evidence = prepare_maintenance(ledger, ready[-1:], books[-1:], initial[-1:], env)
+                matched = {
+                    "maintenance_offset_ns": matched_offset,
+                    "maintenance_payloads": [[record_digest(value) for value in evidence[0]]],
+                }
             signal_started = perf_counter_ns()
             candidates = []
             cuts = []
@@ -625,6 +652,9 @@ def exercise(
                         }
                     )
             eligible = [offered_eligible(ledger, item) for item in candidates]
+            offer_preparation_ns = perf_counter_ns() - signal_started
+            if matched is not None:
+                matched["eligibility"] = eligible
             protection_sources = env.get("benchmark_auxiliary")
             if protection_sources is None:
                 protection_sources = tuple(zip(ready[:1], books[:1], initial[:1], strict=True))
@@ -633,6 +663,10 @@ def exercise(
                 for item, book, initial_state in protection_sources
                 if wave == 0 and book
             ]
+            if matched is not None:
+                matched["protective_payloads"] = [
+                    record_digest(action) for _, _, action, _ in protective
+                ]
             preparation: dict[str, Any] | None = None
             if prepared is not None:
                 warm_started = perf_counter_ns()
@@ -648,6 +682,17 @@ def exercise(
             cpu = process_time_ns()
             start = perf_counter_ns()
             launched = Event()
+            launch_at: list[int] = []
+
+            def launch(
+                gate: Event = launched,
+                arrivals: list[int] = launch_at,
+                offset: int | None = matched_offset,
+            ) -> None:
+                if offset is not None:
+                    arrivals.append(perf_counter_ns())
+                gate.set()
+
             signal_finished = Event()
             stop = Event()
             peaks = [0, 0, 0]
@@ -676,13 +721,41 @@ def exercise(
             try:
 
                 def upkeep(
-                    gate: Event = launched, completed: Event = signal_finished
+                    gate: Event = launched,
+                    completed: Event = signal_finished,
+                    arrivals: list[int] = launch_at,
+                    offset: int | None = matched_offset,
+                    fixed_evidence: list[tuple[Any, ...]] | None = evidence,
                 ) -> dict[str, Any]:
-                    gate.wait(20)
+                    if not gate.wait(20):
+                        raise TimeoutError("Benchmark offers never launched")
                     began = perf_counter_ns()
                     report = []
                     updates = 0
-                    while updates < 1000 and perf_counter_ns() - began < 60_000_000_000:
+                    scheduled = None
+                    if offset is not None:
+                        scheduled = arrivals[0] + offset
+                        while (remaining := scheduled - perf_counter_ns()) > 0:
+                            sleep(remaining / 1_000_000_000)
+                        began = perf_counter_ns()
+                        report.extend(
+                            complete_maintenance(
+                                ledger,
+                                ready[-1:],
+                                books[-1:],
+                                initial[-1:],
+                                env,
+                                writer_api,
+                                local,
+                                prepared=fixed_evidence,
+                            )
+                        )
+                        updates = 1
+                    while (
+                        scheduled is None
+                        and updates < 1000
+                        and perf_counter_ns() - began < 60_000_000_000
+                    ):
                         if env.get("portfolio_publication"):
                             report.extend(
                                 complete_maintenance(
@@ -709,7 +782,9 @@ def exercise(
                         "started_ns": began,
                         "ended_ns": perf_counter_ns(),
                         "updates": updates,
-                        "limit_reached": not env.get("portfolio_publication")
+                        "scheduled_ns": scheduled,
+                        "limit_reached": scheduled is None
+                        and not env.get("portfolio_publication")
                         and not completed.is_set(),
                         "stages": report,
                     }
@@ -724,7 +799,13 @@ def exercise(
                     if writer in {"prepared-priority", "coordinated"} and not batch_started.wait(
                         20
                     ):
-                        return {"status": "missing", "reason": "batch_never_started"}
+                        return {
+                            "status": "missing",
+                            "reason": "batch_never_started",
+                            "writer_deadline_missed": None,
+                            "fixture_deadline_missed": None,
+                            "protective_arrival_missed": True,
+                        }
                     effects: list[int] = []
                     apply = adapter.apply
 
@@ -753,12 +834,32 @@ def exercise(
                             "status": note.result.status,
                             "reason": note.result.reason,
                             "queue_ns": note.queue_ns,
+                            "operation_ns": note.operation_ns,
                             "elapsed_ns": perf_counter_ns() - begin,
                         }
                     else:
                         outcome = timed(protect_action, local)
                     with claims_lock:
                         claimed = claims.get(identity)
+                        claim_at = claim_wall.get(identity)
+                    outcome["fixture_expires_at"] = action.expires_at.isoformat()
+                    outcome["fixture_claim_at"] = claim_at.isoformat() if claim_at else None
+                    outcome["fixture_deadline_missed"] = (
+                        claim_at if claim_at is not None else ledger._clock.now_utc()
+                    ) >= action.expires_at
+                    if api is not None:
+                        writer_ns = (note.queue_ns or 0) + (note.operation_ns or 0)
+                        outcome["writer_deadline_missed"] = (
+                            outcome["reason"]
+                            in {
+                                "priority_queued_expired",
+                                "priority_started_result_unknown",
+                            }
+                            or writer_ns >= 5_000_000_000
+                        )
+                    else:
+                        outcome["writer_deadline_missed"] = None
+                    outcome["protective_arrival_missed"] = False
                     if claimed is not None:
                         outcome["durable_claim_ns"] = claimed - begin
                         if group_run is not None:
@@ -786,16 +887,18 @@ def exercise(
 
                         with ThreadPoolExecutor(max_workers=len(candidates)) as clients:
                             offered = list(clients.map(lambda _: arrive(), candidates))
-                        launched.set()
+                        launch()
                         events: list[Any] = []
                         event_ends: list[int | None] = []
                         event_queues: list[int | None] = []
+                        event_operations: list[int | None] = []
 
                         def batch(
                             candidates: tuple[Any, ...] = tuple(candidates),
                             events: list[Any] = events,
                             event_ends: list[int | None] = event_ends,
                             event_queues: list[int | None] = event_queues,
+                            event_operations: list[int | None] = event_operations,
                             preparation: dict[str, Any] | None = preparation,
                         ) -> LedgerResult:
                             nonlocal group_blocked
@@ -813,11 +916,13 @@ def exercise(
                                     group_blocked = any(item.status == "unknown" for item in group)
                                     event_ends.extend(item.completed_ns for item in notes)
                                     event_queues.extend(item.queue_ns for item in notes)
+                                    event_operations.extend(item.operation_ns for item in notes)
                             elif owner is not None:
                                 notes = writer_api.reserve_wave(owner, candidates, timeout=5)
                                 group = tuple(item.result for item in notes)
                                 event_ends.extend(item.completed_ns for item in notes)
                                 event_queues.extend(item.queue_ns for item in notes)
+                                event_operations.extend(item.operation_ns for item in notes)
                             elif prepared is not None:
                                 started = perf_counter_ns()
                                 handle = prepared.prepare(candidates)
@@ -844,6 +949,9 @@ def exercise(
                                 "status": result.status,
                                 "reason": result.reason,
                                 "queue_ns": event_queues[index] if event_queues else None,
+                                "writer_operation_ns": (
+                                    event_operations[index] if event_operations else None
+                                ),
                                 "offer": when,
                                 "end": event_ends[index] or batch_trace["end"]
                                 if event_ends
@@ -865,7 +973,7 @@ def exercise(
                         def dispatch(
                             pair: tuple[int, Any],
                             gate: Barrier = barrier,
-                            start_workers: Event = launched,
+                            start_workers: Callable[[], None] = launch,
                             cp: Any = trace_profile,
                             api: Any = writer_api,
                         ) -> dict[str, Any]:
@@ -873,7 +981,7 @@ def exercise(
                             offered_at = perf_counter_ns()
                             if traffic == "burst":
                                 gate.wait()
-                            start_workers.set()
+                            start_workers()
                             if api is not None:
                                 note = (
                                     api.reserve_wave(owner, (item,), timeout=5)[0]
@@ -885,6 +993,7 @@ def exercise(
                                     "status": note.result.status,
                                     "reason": note.result.reason,
                                     "queue_ns": note.queue_ns,
+                                    "writer_operation_ns": note.operation_ns,
                                     "offer": offered_at,
                                     "end": end,
                                     "elapsed_ns": end - offered_at,
@@ -933,6 +1042,8 @@ def exercise(
                         row["durable_commit_ns"] = committed_at
                         row["offer_to_commit_ns"] = committed_at - row["offer"]
                         row["signal_to_commit_ns"] = committed_at - signal_started
+            if matched is not None:
+                matched["offer_payloads"] = [row["admission_digest"] for row in rows]
             durable = [row["durable_commit_ns"] for row in rows if "durable_commit_ns" in row]
             complete_signal_commit_ns = (
                 max(durable) - signal_started if len(durable) == len(rows) else None
@@ -969,6 +1080,8 @@ def exercise(
                     "peaks": peaks,
                     "profile": trace_calls,
                     "preparation": preparation,
+                    "offer_preparation_ns": offer_preparation_ns,
+                    "matched_inputs": matched,
                 }
             )
             if shadow is not None:

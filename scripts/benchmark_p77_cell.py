@@ -15,12 +15,24 @@ import sys
 import sysconfig
 import tempfile
 import threading
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import closing, contextmanager, nullcontext
 from copy import copy
 from pathlib import Path
 from time import perf_counter_ns, process_time_ns
 from typing import Any
+
+
+class MeasuredCache(dict[Any, Any]):
+    def __init__(self, existing: dict[Any, Any]) -> None:
+        super().__init__(existing)
+        self.lookups: Counter[str] = Counter()
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        value = super().get(key, default)
+        self.lookups["misses" if value is None else "hits"] += 1
+        return value
 
 
 def process_io() -> dict[str, int]:
@@ -192,6 +204,8 @@ def main() -> None:
     )
     parser.add_argument("--group-cap", type=int, default=0)
     parser.add_argument("--isolation-confirmed", action="store_true")
+    parser.add_argument("--instrument", action="store_true")
+    parser.add_argument("--matched-offset-ms", type=int, choices=range(0, 101), metavar="0..100")
     parser.add_argument(
         "--uncontended",
         action="store_true",
@@ -208,8 +222,24 @@ def main() -> None:
         parser.error("Experimental arms require the focused P7.7 DELETE/EXTRA workload")
     if (args.arm == "grouped") != (args.group_cap > 0) or not 0 <= args.group_cap <= 10:
         parser.error("A group cap from 1 to 10 belongs to the grouped arm")
-    if args.arm != "baseline" and args.label == "controlled" and not args.isolation_confirmed:
+    if (
+        (args.arm != "baseline" or args.instrument or args.matched_offset_ms is not None)
+        and args.label == "controlled"
+        and not args.isolation_confirmed
+    ):
         parser.error("Controlled experimental timing requires explicit isolation confirmation")
+    if args.matched_offset_ms is not None and (
+        args.phase != "p77"
+        or args.sustained
+        or args.uncontended
+        or args.waves != 1
+        or args.portfolio_publication
+        or args.fixture_timing != "coherent"
+        or args.traffic != "burst"
+    ):
+        parser.error("Matched replay requires one coherent concurrent P7.7 burst per fresh copy")
+    if args.instrument and args.sustained:
+        parser.error("Matrix profiling is only supported for admission cells")
     if args.uncontended and (args.sustained or args.portfolio_publication):
         parser.error("Uncontended admission requires the matrix workload without publication")
     if args.unpaced and not (args.sustained and args.portfolio_publication == "segmented"):
@@ -384,6 +414,8 @@ def main() -> None:
                 "unpaced": args.unpaced,
                 "portfolio_publication": args.portfolio_publication,
                 "publication_accounts": args.publication_accounts,
+                "instrumented": args.instrument,
+                "matched_offset_ms": args.matched_offset_ms,
             }
         ),
         flush=True,
@@ -434,6 +466,11 @@ def main() -> None:
                 WalLedger if args.journal == "wal" else GuardianLedger,
             )
             ledger = ledger_type(path, parent._clock, parent.trust)
+            measured_cache = (
+                MeasuredCache(ledger._exposure_context_cache) if args.instrument else None
+            )
+            if measured_cache is not None:
+                ledger._exposure_context_cache = measured_cache
             writer = (
                 "coordinated"
                 if args.phase == "p77"
@@ -450,6 +487,8 @@ def main() -> None:
             recorded_offers: list[tuple[Any, dict[str, Any]]] = []
             repetition_env["recorded_offers"] = recorded_offers
             repetition_env["portfolio_publication"] = args.portfolio_publication
+            if args.matched_offset_ms is not None:
+                repetition_env["matched_offset_ns"] = args.matched_offset_ms * 1_000_000
             replay = arms["ShadowReplay"](path, shadow) if shadow is not None else None
             if replay is not None:
                 repetition_env["shadow_replay"] = replay
@@ -489,8 +528,13 @@ def main() -> None:
                     else None
                 )
                 with (
-                    arms["scoped_preflight"]() if args.arm == "scoped" else nullcontext({})
-                ) as counts:
+                    (
+                        arms["scoped_preflight"]() if args.arm == "scoped" else nullcontext({})
+                    ) as counts,
+                    (
+                        trace["matrix_profile"]() if args.instrument else nullcontext(None)
+                    ) as instrumentation,
+                ):
                     waves = (
                         []
                         if protection
@@ -577,6 +621,15 @@ def main() -> None:
                         "waves": waves,
                         "sustained": sustained,
                         "scoped_preflight": dict(counts),
+                        "instrumentation": instrumentation,
+                        "exposure_cache": {
+                            **measured_cache.lookups,
+                            "scoped_expiry_rejections": getattr(
+                                ledger, "_benchmark_expiry_misses", None
+                            ),
+                        }
+                        if measured_cache is not None
+                        else None,
                         "shadow_capture_ns": replay.capture_ns if replay is not None else None,
                         "shadow_replay_ns": replay_ns,
                     },

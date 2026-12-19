@@ -14,6 +14,85 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("portfolio", ["independent", "shared"])
+def test_matched_replay_fixes_inputs_and_retains_actual_outcomes(portfolio):
+    revision = subprocess.check_output(
+        ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
+    ).strip()
+    command = [
+        sys.executable,
+        "-I",
+        "-B",
+        str(ROOT / "scripts" / "benchmark_p77_cell.py"),
+        "--source-root",
+        str(ROOT),
+        "--fixture-root",
+        str(ROOT),
+        "--revision",
+        revision,
+        "--fixture-revision",
+        revision,
+        "--phase",
+        "p77",
+        "--accounts",
+        "5",
+        "--positions",
+        "0",
+        "--portfolio",
+        portfolio,
+        "--traffic",
+        "burst",
+        "--journal",
+        "delete",
+        "--waves",
+        "1",
+        "--repetitions",
+        "1",
+        "--fixture-timing",
+        "coherent",
+        "--matched-offset-ms",
+        "1",
+        "--instrument",
+        "--arm",
+    ]
+    pairs = []
+    for arm in ("baseline", "scoped"):
+        output = subprocess.check_output([*command, arm], text=True, timeout=90, cwd=ROOT)
+        meta, record = map(json.loads, output.splitlines())
+        assert meta["instrumented"] and record["exact_liability_checked_after_reopen"]
+        assert record["instrumentation"]["sql"]["outside_select_calls"] > 0
+        assert record["exposure_cache"]["misses"] > 0
+        profiles = record["instrumentation"]["threads"]
+        assert any(p["thread"] == "guardian-priority-fixture" for p in profiles)
+        for function in ("canonical_bytes", "record_digest"):
+            rows = [row for p in profiles for row in p["functions"] if row[1] == function]
+            assert rows and all(
+                0 <= exclusive <= inclusive for _, _, _, exclusive, inclusive in rows
+            )
+        (wave,) = record["waves"]
+        frozen = wave["matched_inputs"]
+        assert [c["admission_digest"] for c in wave["calls"]] == frozen["offer_payloads"]
+        assert [c["eligible_before_offer"] for c in wave["calls"]] == frozen["eligibility"]
+        assert len(frozen["maintenance_payloads"][0]) == 4
+        assert len(frozen["protective_payloads"]) == 2
+        assert wave["maintenance"]["updates"] == 1
+        assert wave["maintenance"]["started_ns"] >= wave["maintenance"]["scheduled_ns"]
+        assert [s["stage"] for s in wave["maintenance"]["stages"]] == [
+            "assemble",
+            "checkpoint",
+            "exposure",
+            "exposure",
+            "guardian",
+        ]
+        assert all(
+            c["restart_outcome"] == "replayed" for c in wave["calls"] if c["status"] == "committed"
+        )
+        assert all("writer_deadline_missed" in p for p in wave["protections"])
+        pairs.append(frozen)
+    assert pairs[0] == pairs[1]
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("coherent", [False, True])
 def test_maintenance_evidence_for_future_offers(tmp_path, coherent):
     bench = runpy.run_path(str(ROOT / "scripts" / "benchmark_integrated_guardian.py"))
