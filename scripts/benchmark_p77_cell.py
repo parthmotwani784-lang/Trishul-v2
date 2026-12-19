@@ -16,7 +16,7 @@ import sysconfig
 import tempfile
 import threading
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from copy import copy
 from pathlib import Path
 from time import perf_counter_ns, process_time_ns
@@ -188,11 +188,28 @@ def main() -> None:
     parser.add_argument("--fixture-timing", choices=("original", "coherent"), default="original")
     parser.add_argument("--unpaced", action="store_true")
     parser.add_argument(
+        "--arm", choices=("baseline", "scoped", "shadow", "grouped"), default="baseline"
+    )
+    parser.add_argument("--group-cap", type=int, default=0)
+    parser.add_argument("--isolation-confirmed", action="store_true")
+    parser.add_argument(
         "--uncontended",
         action="store_true",
         help="Run admissions without fixture maintenance or protection",
     )
     args = parser.parse_args()
+    if args.arm != "baseline" and (
+        args.phase != "p77"
+        or args.accounts not in (1, 5, 10)
+        or args.journal != "delete"
+        or args.sustained
+        or args.portfolio_publication
+    ):
+        parser.error("Experimental arms require the focused P7.7 DELETE/EXTRA workload")
+    if (args.arm == "grouped") != (args.group_cap > 0) or not 0 <= args.group_cap <= 10:
+        parser.error("A group cap from 1 to 10 belongs to the grouped arm")
+    if args.arm != "baseline" and args.label == "controlled" and not args.isolation_confirmed:
+        parser.error("Controlled experimental timing requires explicit isolation confirmation")
     if args.uncontended and (args.sustained or args.portfolio_publication):
         parser.error("Uncontended admission requires the matrix workload without publication")
     if args.unpaced and not (args.sustained and args.portfolio_publication == "segmented"):
@@ -296,6 +313,10 @@ def main() -> None:
 
     driver = Path(__file__).resolve().with_name("benchmark_integrated_guardian.py")
     bench = runpy.run_path(str(driver))
+    arm_driver = driver.with_name("benchmark_p77_arms.py")
+    shadow_driver = driver.with_name("p77_guardian_shadow.py")
+    arms = runpy.run_path(str(arm_driver)) if args.arm != "baseline" else {}
+    shadow = runpy.run_path(str(shadow_driver)) if args.arm == "shadow" else None
     bench["seed"].__globals__["ROOT"] = fixture
     trace = runpy.run_path(str(driver.with_name("benchmark_risk_storage.py")))
     protection = (
@@ -356,6 +377,10 @@ def main() -> None:
                 else "matrix",
                 "fixture_revision": fixture_revision,
                 "fixture_timing": args.fixture_timing,
+                "arm": args.arm,
+                "group_cap": args.group_cap,
+                "arms_sha256": hashlib.sha256(arm_driver.read_bytes()).hexdigest(),
+                "shadow_sha256": hashlib.sha256(shadow_driver.read_bytes()).hexdigest(),
                 "unpaced": args.unpaced,
                 "portfolio_publication": args.portfolio_publication,
                 "publication_accounts": args.publication_accounts,
@@ -404,11 +429,11 @@ def main() -> None:
                 with closing(sqlite3.connect(path, autocommit=True)) as setup:
                     if setup.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
                         raise RuntimeError("WAL mode was unavailable")
-            ledger = (
-                WalLedger(path, parent._clock, parent.trust)
-                if args.journal == "wal"
-                else GuardianLedger(path, parent._clock, parent.trust)
+            ledger_type = arms.get(
+                {"scoped": "ScopedLedger", "grouped": "GroupedLedger"}.get(args.arm, ""),
+                WalLedger if args.journal == "wal" else GuardianLedger,
             )
+            ledger = ledger_type(path, parent._clock, parent.trust)
             writer = (
                 "coordinated"
                 if args.phase == "p77"
@@ -425,6 +450,12 @@ def main() -> None:
             recorded_offers: list[tuple[Any, dict[str, Any]]] = []
             repetition_env["recorded_offers"] = recorded_offers
             repetition_env["portfolio_publication"] = args.portfolio_publication
+            replay = arms["ShadowReplay"](path, shadow) if shadow is not None else None
+            if replay is not None:
+                repetition_env["shadow_replay"] = replay
+            if args.arm == "grouped":
+                repetition_env["reserve_cohorts"] = arms["reserve_cohorts"]
+                repetition_env["group_cap"] = args.group_cap
             if args.publication_accounts:
                 cohort, cohort_books, cohort_parts = env["benchmark_publication"]
                 repetition_env["benchmark_publication"] = (
@@ -457,24 +488,27 @@ def main() -> None:
                     if protection
                     else None
                 )
-                waves = (
-                    []
-                    if protection
-                    else bench["exercise"](
-                        ledger,
-                        [copy(item) for item in items],
-                        books,
-                        list(initial),
-                        repetition_env,
-                        trace,
-                        waves=args.waves,
-                        path=path,
-                        writer=writer,
-                        traffic=args.traffic,
-                        maintenance=not args.uncontended,
-                        profile=False,
+                with (
+                    arms["scoped_preflight"]() if args.arm == "scoped" else nullcontext({})
+                ) as counts:
+                    waves = (
+                        []
+                        if protection
+                        else bench["exercise"](
+                            ledger,
+                            [copy(item) for item in items],
+                            books,
+                            list(initial),
+                            repetition_env,
+                            trace,
+                            waves=args.waves,
+                            path=path,
+                            writer=writer,
+                            traffic=args.traffic,
+                            maintenance=not args.uncontended,
+                            profile=False,
+                        )
                     )
-                )
             finally:
                 stop.set()
                 sampler.join()
@@ -483,6 +517,7 @@ def main() -> None:
                 process_time_ns() - cpu_start,
                 process_io(),
             )
+            replay_ns = replay.replay() if replay is not None else None
             trace["check_liabilities"](ledger)
             begin_reopen = perf_counter_ns()
             reopened = (
@@ -541,7 +576,11 @@ def main() -> None:
                         "checkpoint_ns": checkpoint_ns,
                         "waves": waves,
                         "sustained": sustained,
-                    }
+                        "scoped_preflight": dict(counts),
+                        "shadow_capture_ns": replay.capture_ns if replay is not None else None,
+                        "shadow_replay_ns": replay_ns,
+                    },
+                    default=str,
                 ),
                 flush=True,
             )

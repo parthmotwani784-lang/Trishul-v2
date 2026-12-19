@@ -269,3 +269,23 @@ harness before running the focused matrix. The acceptance targets stay open.
 
 [Dependency and grouping evidence](docs/research/phase-07-7-closure/scoped-revalidation/DEPENDENCY_AND_GROUPING.md) ·
 [Controlled comparison plan](docs/research/phase-07-7-closure/scoped-revalidation/CONTROLLED_COMPARISON.md)
+
+## 2026-12-20 Four-arm focused harness ready
+
+Draft PR #28 now wires the baseline, benchmark-only scoped cache and
+validated-context reuse, isolated Guardian shadow replay, and bounded
+whole-cohort batches. The focused command plans 44 cells for 1, 5 and 10
+accounts with maintenance/protection and uncontended modes. It checks the
+reviewed runtime tree, preserves the original offer identities, and emits
+raw records, resumable checksums and a summary.
+
+The scoped adapter checks publication bounds before cache lookup and rebuilds
+on a backwards clock inside a valid interval. Paired fixtures match exact
+plans, proofs, deadlines and durable liabilities. The mixed collective
+portfolio-peer recheck was reproduced. The grouped arm uses existing priority
+writer jobs, checks the submitted membership inside each transaction, and
+keeps the original prefix when a later group has an uncertain commit outcome.
+
+Controlled timing awaits explicit confirmation that competing workloads are
+paused. The acceptance targets remain open.
+[Reproducible command and test evidence](docs/research/phase-07-7-closure/scoped-revalidation/CONTROLLED_COMPARISON.md)

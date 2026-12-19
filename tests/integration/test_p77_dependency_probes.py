@@ -6,6 +6,7 @@ import runpy
 import sqlite3
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 from threading import Event
@@ -19,7 +20,7 @@ from trishul.risk_authority import ledger as ledger_storage
 from trishul.risk_authority import policy_ledger
 from trishul.risk_authority.exposure_index import generation, versions
 from trishul.risk_authority.guardian import GuardianLedger
-from trishul.risk_authority.ledger import LedgerResult, _account_key
+from trishul.risk_authority.ledger import _account_key
 from trishul.risk_authority.prepared_accounts import PreparedAccounts
 from trishul.risk_authority.priority_writer import PriorityGuardianWriter
 
@@ -33,22 +34,8 @@ def evidence(case, **results):
     print("P77_EVIDENCE " + json.dumps({"case": case, **results}, sort_keys=True))
 
 
-def scoped_witness(connection, key, portfolio, *, needs_members):
-    own = versions(connection, key, portfolio)
-    if not needs_members:
-        return own, ()
-    # Conservative research oracle. Using every member covers optional policy
-    # rules that read peer internal reservations even with the same feed refs.
-    members = tuple(
-        tuple(row)
-        for row in connection.execute(
-            """SELECT a.id,COALESCE(v.value,0) FROM accounts a
-               LEFT JOIN admission_versions v ON v.scope='account' AND v.key=a.id
-               WHERE a.portfolio_id=? ORDER BY a.id""",
-            (portfolio,),
-        )
-    )
-    return own, members
+ARMS = runpy.run_path(str(ROOT / "scripts/benchmark_p77_arms.py"))
+scoped_witness = ARMS["scoped_witness"]
 
 
 @pytest.mark.parametrize("shared", [False, True], ids=["independent", "shared"])
@@ -59,7 +46,7 @@ def test_exposure_cache_scoped_witness(tmp_path, shared):
     key = _account_key(account)
     scope = ledger._account_portfolios((key,))[0]
     assert scope is not None
-    reader = GuardianLedger(path, ledger._clock, ledger.trust)
+    reader = ARMS["ScopedLedger"](path, ledger._clock, ledger.trust)
 
     before = ledger._prepare_account(account)
     assert before is not None
@@ -67,7 +54,7 @@ def test_exposure_cache_scoped_witness(tmp_path, shared):
     def stamp(db):
         return scoped_witness(db, key, scope, needs_members=before.exposure.needs_members)
 
-    with patch.object(policy_ledger, "generation", stamp):
+    with ARMS["scoped_preflight"]():
         assert reader._prepare_account(account) == before
     # Publishing one peer feed is a real invalidation. A shared domain now
     # has a half-published pair and an independent domain still has its cut.
@@ -87,11 +74,11 @@ def test_exposure_cache_scoped_witness(tmp_path, shared):
     ) as read:
         reference = ledger._prepare_account(account)
         reference_reads = read.call_count
-        with patch.object(policy_ledger, "generation", stamp):
+        with ARMS["scoped_preflight"]():
             candidate = reader._prepare_account(account)
         candidate_reads = read.call_count - reference_reads
     assert candidate == reference
-    assert reference_reads == 1 and candidate_reads == int(shared)
+    assert reference_reads == 1 and candidate_reads == 0
     if shared:
         assert candidate is None
     else:
@@ -122,10 +109,15 @@ def test_warm_context_does_not_prove_publication_time_after_clock_regression(tmp
     offer = env["FIXTURE"]["admission"](item, successor)
     account = offer.request.session.account
     assert db._prepare_account(account) is not None
+    scoped = ARMS["ScopedLedger"](path, clock, db.trust)
+    with ARMS["scoped_preflight"]():
+        assert scoped._prepare_account(account) is not None
     clock.at -= timedelta(seconds=1)
     warmed = db._prepare_account(account)
     cold = GuardianLedger(path, clock, db.trust)._prepare_account(account)
     assert warmed is not None and cold is None
+    with ARMS["scoped_preflight"]():
+        assert scoped._prepare_account(account) is None
     assert db._prepare_from_account(offer, warmed) is None
     result = db.reserve_policy(offer)
     assert (result.status, result.reason) == ("denied", "guardian_stale_evidence")
@@ -137,6 +129,29 @@ def test_warm_context_does_not_prove_publication_time_after_clock_regression(tmp
         canonical_preflight=False,
         reservation=result.reason,
     )
+
+
+def test_scoped_regression_inside_publication_window_rebuilds_without_reuse(tmp_path):
+    path = tmp_path / "valid-clock.sqlite"
+    db, (item,), _, ((_, pair, _),), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    scoped = ARMS["ScopedLedger"](path, db._clock, db.trust)
+    original = env["FIXTURE"]["admission"](item, pair)
+    account = original.request.session.account
+    with ARMS["scoped_preflight"]() as counts:
+        db._clock.at += timedelta(seconds=2)
+        assert scoped._prepare_account(account) is not None
+        db._clock.at -= timedelta(seconds=1)
+        with patch.object(
+            policy_ledger, "account_exposure", wraps=policy_ledger.account_exposure
+        ) as read:
+            rebuilt = scoped._prepare_account(account)
+            assert read.call_count == 1
+        reference = db._prepare_account(account)
+        assert rebuilt == reference and rebuilt is not None
+        assert scoped._prepare_from_account(original, rebuilt) == db._prepare_from_account(
+            original, reference
+        )
+        assert counts["context_reused"] == 0
 
 
 def profile_prepare(ledger, offer, state, *, reuse):
@@ -209,47 +224,74 @@ def test_preflight_context_reuses_same_snapshot_only(tmp_path):
     evidence("preflight", reference=cold, reuse=reuse, peer_rebuilt=True, expired_withheld=True)
 
 
-def cohorts(ledger, offers, cap):
-    keys = tuple(_account_key(offer.request.session.account) for offer in offers)
-    mapping = ledger._account_portfolios(keys)
-    if mapping is None or None in mapping or len(set(keys)) != len(keys):
-        return None
-    domains = {}
-    for index, portfolio in enumerate(mapping):
-        domains.setdefault(portfolio, []).append(index)
-    if any(len(group) > cap for group in domains.values()):
-        return None
-    return tuple(tuple(group) for group in domains.values())
+def test_timed_scoped_adapter_preserves_plan_proof_expiry_and_liability(tmp_path):
+    path = tmp_path / "scope-parity.sqlite"
+    db, (left, right), _, parts, env = BENCH["seed"](path, 2, 0, True, "manual", False)
+    fork = tmp_path / "scope-benchmark.sqlite"
+    with db._connect() as source, closing(sqlite3.connect(fork)) as target:
+        source.backup(target)
+    scoped = ARMS["ScopedLedger"](fork, db._clock, db.trust)
+    offer, peer = [
+        env["FIXTURE"]["admission"](item, part[1])
+        for item, part in zip((left, right), parts, strict=True)
+    ]
+    account = offer.request.session.account
+    reference = db._prepare_account(account)
+    with ARMS["scoped_preflight"]() as counts:
+        ready = scoped._prepare_account(account)
+        assert ready == reference
+        assert scoped._prepare_from_account(offer, ready) == db._prepare_from_account(
+            offer, reference
+        )
+        assert counts["context_reused"] == 1
+        for ledger in (db, scoped):
+            assert ledger.reserve_policy(peer).status == "committed"
+        assert scoped._prepare_from_account(offer, ready) == db._prepare_from_account(
+            offer, reference
+        )
+        assert counts["canonical_fallback"] == 1
+        left_cache, right_cache = [PreparedAccounts(ledger) for ledger in (db, scoped)]
+        assert left_cache.refresh(account) and right_cache.refresh(account)
+        assert left_cache.reserve(offer) == right_cache.reserve(offer)
+    assert db.proof(left.enrollment.scope, offer.request.intent_id) == scoped.proof(
+        left.enrollment.scope, offer.request.intent_id
+    )
+    assert db.proof(left.enrollment.scope, offer.request.intent_id) is not None
+    assert db.balances(account) == scoped.balances(account)
+    for store in (path, fork):
+        reopened = GuardianLedger(store, db._clock, db.trust)
+        assert reopened.reconcile(offer.request).status == "replayed"
+        STORAGE["check_liabilities"](reopened)
 
 
-def reserve_cohorts(ledger, writer, offers, cap, *, before=lambda index: None):
-    """Test-only composition of existing batch jobs, one represented domain per job."""
-    groups = cohorts(ledger, offers, cap)
-    if groups is None:
-        return (LedgerResult("denied", "probe_cohort_outside_bound"),) * len(offers)
-    results = [LedgerResult("busy", "probe_unattempted") for _ in offers]
-    cache = PreparedAccounts(ledger)
-    for number, indices in enumerate(groups):
-        before(number)
-        members = tuple(offers[index] for index in indices)
-        for member in members:
-            cache.refresh(member.request.session.account)
-        outcome = writer.reserve_batch(cache.prepare(members)).results
-        if len(outcome) != len(indices):
-            if len(outcome) == 1 and outcome[0].reason in {
-                "policy_batch_expired",
-                "guardian_expired_at_commit",
-            }:
-                outcome = outcome * len(indices)
-            else:
-                outcome = (LedgerResult("unknown", "probe_group_cardinality_uncertain"),) * len(
-                    indices
-                )
-        for index, result in zip(indices, outcome, strict=True):
-            results[index] = result
-        if any(item.status == "unknown" for item in outcome):
-            break
-    return tuple(results)
+def test_shadow_replays_a_successor_without_touching_the_original_store(tmp_path):
+    path = tmp_path / "shadow-arm.sqlite"
+    db, items, books, parts, env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    shadow = runpy.run_path(str(ROOT / "scripts/p77_guardian_shadow.py"))
+    replay = ARMS["ShadowReplay"](path, shadow)
+    original = env["FIXTURE"]["admission"](items[0], parts[0][1])
+    before = replay.snapshot(db, "before")
+    db._clock.at += timedelta(seconds=2)
+    env["coherent_fixture"] = True
+    assert all(r["status"] == "committed" for r in BENCH["maintain"](db, items, books, parts, env))
+    successor = env["FIXTURE"]["admission"](items[0], parts[0][1])
+    refused = db.reserve_policy(original)
+    assert refused.reason == "guardian_evidence_changed"
+    after = replay.snapshot(db, "after")
+    row = {"status": refused.status, "reason": refused.reason}
+    replay.samples.append((before, after, original, successor, row))
+    assert replay.replay() >= 0
+    assert row["shadow"]["comparison"]["outcome"] == "same_effect"
+    assert row["shadow"]["original_admission"] == record_digest(original)
+    assert row["shadow"]["successor_admission"] == record_digest(successor)
+    assert row["status"] == "denied" and db.reconcile(original.request).status == "absent"
+    assert after.reconcile(original.request).status == "absent"
+
+
+def reserve_cohorts(ledger, writer, offers, cap, **kwargs):
+    return tuple(
+        note.result for note in ARMS["reserve_cohorts"](ledger, writer, offers, cap, **kwargs)
+    )
 
 
 def grouped_fixture(path, domains, *, shared_cap="10000", auxiliary=False, member_limit=None):
@@ -275,7 +317,7 @@ def grouped_fixture(path, domains, *, shared_cap="10000", auxiliary=False, membe
         for index in range(len(domains) + auxiliary)
     )
     initial, clock = fixture["open_ledger"](path, kits)
-    db = GuardianLedger(path, clock, initial.trust)
+    db = ARMS["GroupedLedger"](path, clock, initial.trust)
     assert db.enable_guardian().status == "committed"
     offers, ready = [], []
     for kit, domain in zip(kits[: len(domains)], domains, strict=True):
@@ -336,11 +378,12 @@ def test_bounded_groups_keep_shared_liability_and_original_result_order(tmp_path
     db, offers, _, _, _ = grouped_fixture(
         path, ("shared", "independent", "shared"), shared_cap="15"
     )
-    assert cohorts(db, offers, 2) == ((0, 2), (1,))
+    keys = tuple(_account_key(item.request.session.account) for item in offers)
+    assert ARMS["cohorts"](keys, db._account_portfolios(keys), 2) == ((0, 2), (1,))
     writer = PriorityGuardianWriter(db, regular=2, protective=2)
     try:
         refused = reserve_cohorts(db, writer, offers, 1)
-        assert [r.reason for r in refused] == ["probe_cohort_outside_bound"] * 3
+        assert [r.reason for r in refused] == ["benchmark_cohort_outside_bound"] * 3
         assert all(db.reconcile(item.request).status == "absent" for item in offers)
         outcomes = reserve_cohorts(db, writer, offers, 2)
     finally:
@@ -365,6 +408,50 @@ def test_bounded_groups_keep_shared_liability_and_original_result_order(tmp_path
         statuses=[r.status for r in outcomes],
         shared_exact=10,
     )
+
+
+def test_locked_group_checks_entire_original_mapping(tmp_path, monkeypatch):
+    db, offers, _, _, _ = grouped_fixture(tmp_path / "mapping.sqlite", ("first", "next"))
+    monkeypatch.setattr(db, "_account_portfolios", lambda keys: ("first", "old-next"))
+    writer = PriorityGuardianWriter(db, regular=2, protective=2)
+    try:
+        result = reserve_cohorts(db, writer, offers, 1)
+    finally:
+        assert writer.close()
+    assert [r.reason for r in result] == [
+        "benchmark_cohort_membership_changed",
+        "benchmark_unattempted",
+    ]
+    assert all(db.reconcile(offer.request).status == "absent" for offer in offers)
+
+
+def test_collective_peer_comparison_includes_an_unrelated_domain(tmp_path, monkeypatch):
+    db, offers, _, _, _ = grouped_fixture(tmp_path / "peer-compare.sqlite", ("one", "two"))
+    second = _account_key(offers[1].request.session.account)
+    reserve = db._reserve
+    read_versions = policy_ledger.versions
+    between = False
+    unrelated_reads = []
+
+    def observed(request, **kwargs):
+        nonlocal between
+        between = False
+        result = reserve(request, **kwargs)
+        between = request == offers[0].request and result.status == "committed"
+        return result
+
+    def versions_read(conn, key, portfolio):
+        if between and key == second:
+            unrelated_reads.append(portfolio)
+        return read_versions(conn, key, portfolio)
+
+    monkeypatch.setattr(db, "_reserve", observed)
+    monkeypatch.setattr(policy_ledger, "versions", versions_read)
+    outcomes = db.reserve_policy_batch(offers, preflight_workers=1)
+    assert [r.status for r in outcomes] == ["committed", "committed"]
+    assert unrelated_reads == ["two"]
+    assert [db.balances(offer.request.session.account)[1].total for offer in offers] == [10, 10]
+    STORAGE["check_liabilities"](db)
 
 
 @pytest.mark.parametrize("fault", ["kill", "expiry", "lost_ack"])
@@ -400,7 +487,7 @@ def test_group_boundaries_preserve_prefix_and_recovery(tmp_path, monkeypatch, fa
     recovered = [reopened.reconcile(item.request).status for item in offers]
     if fault == "lost_ack":
         assert [r.status for r in outcomes] == ["committed", "unknown", "unknown", "busy"]
-        assert outcomes[-1].reason == "probe_unattempted" and len(commits) == 2
+        assert outcomes[-1].reason == "benchmark_unattempted" and len(commits) == 2
         assert recovered == ["replayed", "replayed", "replayed", "absent"]
         assert reopened.balances(offers[1].request.session.account)[1].total == 20
     elif fault == "kill":

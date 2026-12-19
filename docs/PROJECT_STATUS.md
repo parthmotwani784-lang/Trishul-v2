@@ -1578,3 +1578,48 @@ confirmation of isolation. No heavy performance matrix was run. The 99%,
 20 ms and 500 ms acceptance targets and Phase 7.7 remain open.
 
 [Dependency evidence and controlled comparison protocol](research/phase-07-7-closure/scoped-revalidation/DEPENDENCY_AND_GROUPING.md)
+
+## 2026-12-20 Phase 7.7 four-arm harness ready
+
+**Scope and source.** Draft PR #28 continues from `dd23844`. The benchmark
+adapter in `scripts/benchmark_p77_arms.py` is wired through
+`benchmark_integrated_guardian.py`, `benchmark_p77_cell.py`,
+`run_p77_matrix.py`, and `summarize_p77_matrix.py`. Deterministic coverage is
+in `tests/integration/test_p77_benchmark.py` and
+`tests/integration/test_p77_dependency_probes.py`. This entry, `HANDOFF.md`
+and the controlled comparison plan record the command and evidence. Production
+source, the existing read-only shadow implementation, and frozen V11 at
+`16150c3` retain their pinned source.
+
+**Correctness evidence.** The scoped adapter uses the canonical exposure
+builder and validates the common cut and half-open publication windows. It
+rejects cached exposure before publication and rebuilds on a backwards clock
+read inside a valid window. Prepared-context reuse requires a valid time
+floor and matching scoped inputs. The tests compare exact plans, proofs,
+expiry, liability and original-request reopen outcomes. An unrelated-domain
+rebase was reproduced in the existing mixed collective batch. The opt-in
+grouped arm checks original membership under the existing SQLite write lock,
+keeps shared cohorts intact, and reuses the current priority writer. Protective
+priority was observed across real commits, and expiry and a lost acknowledgement
+were tested with original-key recovery. The shadow evaluates saved database
+cuts outside offer windows and contributes no admission result.
+
+The harness plans 44 focused cells, including the oversized cap controls, and
+writes a resumable manifest, raw per-offer records and a summary. The local
+focused suite passed 65 correctness tests on locked CPython 3.14.11, including
+one-cell functional checks and a stubbed full manifest and resume check. Ruff,
+strict mypy and import boundaries passed. Hosted Windows and Ubuntu checks are
+tracked on the final draft head.
+
+**Next gate.** The harness is ready. Controlled measurements were deferred
+pending explicit owner confirmation that competing workloads are paused.
+The harness-only treatments do not change collective semantics, Guardian
+authority or scheduling in production. The 99%, 20 ms and 500 ms acceptance
+targets and Phase 7.7 remain open.
+
+[Controlled command and harness evidence](research/phase-07-7-closure/scoped-revalidation/CONTROLLED_COMPARISON.md)
+
+The exact historical fixture worktree produced the 44-cell dry plan. All four
+arms passed one-offer functional and reopen checks against that fixture. Five
+matrix tests passed again after separating the fixture's lockfile provenance
+from the common P7.7 runtime lock.

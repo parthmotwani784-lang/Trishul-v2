@@ -501,6 +501,33 @@ def exercise(
     owner: Any = None
     batch_metrics: dict[str, int] = {}
     writer_samples: list[dict[str, Any]] = []
+    group_run = env.get("reserve_cohorts")
+    shadow = env.get("shadow_replay")
+    group_blocked = False
+    original_batch = ledger._write_batch if group_run is not None else None
+
+    def batch_clock(operation: Any) -> list[LedgerResult]:
+        assert original_batch is not None
+        metrics: Counter[str] = Counter()
+        local.metrics, local.lock_at, local.count_sql = metrics, None, True
+        try:
+            results: list[LedgerResult] = original_batch(operation)
+            committed = perf_counter_ns()
+        finally:
+            local.metrics, local.lock_at, local.count_sql = None, None, False
+        with claims_lock:
+            for result in results:
+                if result.status == "committed" and result.intent is not None:
+                    commit_times[result.intent.intent_id] = committed
+            writer_samples.append(
+                {
+                    "operation": "bounded_cohort",
+                    "returned_ns": committed,
+                    "outcomes": [(r.status, r.reason) for r in results],
+                    **metrics,
+                }
+            )
+        return results
 
     def claim_clock(operation: Any) -> LedgerResult:
         priority_batch = (
@@ -548,6 +575,8 @@ def exercise(
         return result
 
     ledger._write = claim_clock
+    if original_batch is not None:
+        ledger._write_batch = batch_clock
     if writer in {"priority", "prepared-priority", "coordinated"}:
         from trishul.risk_authority.priority_writer import PriorityGuardianWriter
 
@@ -562,6 +591,7 @@ def exercise(
         owner = ContinuousRisk(ledger)
     try:
         for wave in range(waves):
+            shadow_before = shadow.snapshot(ledger, f"before-{wave}") if shadow else None
             batch_started.clear()
             batch_metrics.clear()
             with claims_lock:
@@ -731,6 +761,8 @@ def exercise(
                         claimed = claims.get(identity)
                     if claimed is not None:
                         outcome["durable_claim_ns"] = claimed - begin
+                        if group_run is not None:
+                            outcome["durable_claim_at_ns"] = claimed
                     if effects:
                         outcome["fake_effect_ns"] = effects[-1] - begin
                     outcome["fake_effect_calls"] = len(effects)
@@ -741,8 +773,10 @@ def exercise(
                     protective_tasks = [
                         background.submit(protection_task, intended) for intended in protective
                     ]
-                    if writer in {"batch", "prepared-priority"} or (
-                        writer == "coordinated" and traffic == "burst"
+                    if (
+                        group_run is not None
+                        or writer in {"batch", "prepared-priority"}
+                        or (writer == "coordinated" and traffic == "burst")
                     ):
                         # Offer N actual callers together before one collective allocation.
                         def arrive(gate: Barrier = barrier) -> int:
@@ -764,7 +798,22 @@ def exercise(
                             event_queues: list[int | None] = event_queues,
                             preparation: dict[str, Any] | None = preparation,
                         ) -> LedgerResult:
-                            if owner is not None:
+                            nonlocal group_blocked
+                            if group_run is not None:
+                                batch_started.set()
+                                if group_blocked:
+                                    group = (
+                                        LedgerResult("busy", "benchmark_reconciliation_required"),
+                                    ) * len(candidates)
+                                else:
+                                    notes = group_run(
+                                        ledger, writer_api, candidates, env["group_cap"]
+                                    )
+                                    group = tuple(item.result for item in notes)
+                                    group_blocked = any(item.status == "unknown" for item in group)
+                                    event_ends.extend(item.completed_ns for item in notes)
+                                    event_queues.extend(item.queue_ns for item in notes)
+                            elif owner is not None:
                                 notes = writer_api.reserve_wave(owner, candidates, timeout=5)
                                 group = tuple(item.result for item in notes)
                                 event_ends.extend(item.completed_ns for item in notes)
@@ -872,6 +921,7 @@ def exercise(
                 if cuts:
                     row["evidence_cut"] = cuts[index]
                     row["intent_id"] = candidate.request.intent_id
+                    row["admission_digest"] = record_digest(candidate)
                 if "recorded_offers" in env:
                     env["recorded_offers"].append((candidate.request, row))
                 if row["status"] == "committed":
@@ -921,8 +971,23 @@ def exercise(
                     "preparation": preparation,
                 }
             )
+            if shadow is not None:
+                shadow_after = shadow.snapshot(ledger, f"after-{wave}")
+                for candidate, item, (_, pair, _), row in zip(
+                    candidates, ready, initial, rows, strict=True
+                ):
+                    successor = env["FIXTURE"]["admission"](item, pair).model_copy(
+                        update={
+                            "request": candidate.request.model_copy(
+                                update={"snapshot": item.request.snapshot}
+                            )
+                        }
+                    )
+                    shadow.samples.append((shadow_before, shadow_after, candidate, successor, row))
     finally:
         ledger._write = original_write
+        if original_batch is not None:
+            ledger._write_batch = original_batch
         if writer_api is not None:
             assert writer_api.close(timeout=5)
     return out

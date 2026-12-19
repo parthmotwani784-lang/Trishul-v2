@@ -43,15 +43,20 @@ def test_maintenance_evidence_for_future_offers(tmp_path, coherent):
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    ("traffic", "journal", "sustained", "uncontended"),
+    ("traffic", "journal", "sustained", "uncontended", "arm"),
     [
-        ("normal", "wal", False, False),
-        ("burst", "delete", False, False),
-        ("burst", "wal", True, False),
-        ("normal", "delete", False, True),
+        ("normal", "wal", False, False, "baseline"),
+        ("burst", "delete", False, False, "baseline"),
+        ("burst", "wal", True, False, "baseline"),
+        ("normal", "delete", False, True, "baseline"),
+        ("normal", "delete", False, True, "scoped"),
+        ("normal", "delete", False, True, "shadow"),
+        ("normal", "delete", False, True, "grouped"),
     ],
 )
-def test_cell_records_updates_protection_and_resources(traffic, journal, sustained, uncontended):
+def test_cell_records_updates_protection_and_resources(
+    traffic, journal, sustained, uncontended, arm
+):
     revision = subprocess.check_output(
         ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
     ).strip()
@@ -84,11 +89,15 @@ def test_cell_records_updates_protection_and_resources(traffic, journal, sustain
         "1",
         "--repetitions",
         "1",
+        "--arm",
+        arm,
     ]
     if sustained:
         command.append("--sustained")
     if uncontended:
         command.append("--uncontended")
+    if arm == "grouped":
+        command.extend(("--group-cap", "2"))
     output = subprocess.check_output(command, text=True, timeout=90, cwd=ROOT)
     metadata, observation = (json.loads(line) for line in output.splitlines())
     assert metadata["isolation"] == "non-isolated"
@@ -121,6 +130,23 @@ def test_cell_records_updates_protection_and_resources(traffic, journal, sustain
         assert call["eligible_before_offer"] and call["status"] == "committed"
         assert call["restart_outcome"] == "replayed"
         assert wave["complete_signal_commit_ns"] == call["signal_to_commit_ns"]
+        assert metadata["arm"] == arm
+        if arm == "scoped":
+            assert observation["scoped_preflight"]["context_reused"] == 1
+        elif arm == "shadow":
+            assert call["shadow"]["original_terminal"]["status"] == "committed"
+            assert call["shadow"]["comparison"]["outcome"] == "withheld"
+            assert call["shadow"]["comparison"]["reason"] == "original_effect_already_recorded"
+            assert observation["shadow_replay_ns"] > 0
+        elif arm == "grouped":
+            (batch,) = wave["writer_samples"]
+            assert batch["operation"] == "bounded_cohort" and batch["write_transactions"] == 1
+            assert batch["returned_ns"] == call["durable_commit_ns"]
+        summarize = runpy.run_path(str(ROOT / "scripts" / "summarize_p77_matrix.py"))["summarize"]
+        summary = summarize(Path("synthetic-cell.jsonl"), [metadata, observation])
+        assert summary["offered"] == summary["complete_durable_waves"] == 1
+        if arm == "shadow":
+            assert summary["shadow_outcomes"] == {"withheld": 1}
         return
     for call in wave["calls"]:
         if call["status"] == "committed":
@@ -208,6 +234,99 @@ def test_stages_partition_factorial_matrix_and_preserve_tail_cases():
     assert all(cell[-2:] == (3, 4) for stage in stages[:3] for cell in stage)
     assert sum(cell[-2:] == (5, 20) for cell in stages[3]) == 4
     assert [item[-3:] for item in select("D")] == [("delete", 3, 20), ("wal", 3, 20)]
+
+
+def test_focused_comparison_manifest_and_execute_gate(monkeypatch, capsys):
+    matrix = runpy.run_path(str(ROOT / "scripts" / "run_p77_matrix.py"))
+    args = [
+        "run_p77_matrix.py",
+        "--baseline-root",
+        str(ROOT),
+        "--candidate-root",
+        str(ROOT),
+        "--candidate-revision",
+        "synthetic",
+        "--focused-comparison",
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    matrix["main"]()
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["cells"] == len(plan["manifest"]) == 44
+    for count in (1, 5, 10):
+        rows = [r for r in plan["manifest"] if r["accounts"] == count]
+        assert {r["arm"] for r in rows} == {"baseline", "scoped", "shadow", "grouped"}
+        assert {r["workload"] for r in rows} == {"matrix", "uncontended"}
+        assert all(r["fixture_timing"] == "coherent" and r["repetitions"] == 3 for r in rows)
+    shared = [r for r in plan["manifest"] if r["portfolio"] == "shared" and r["arm"] == "grouped"]
+    assert {(r["accounts"], r["group_cap"]) for r in shared} == {(5, 2), (5, 5), (10, 2), (10, 10)}
+    monkeypatch.setattr(sys, "argv", [*args, "--execute"])
+    with pytest.raises(SystemExit, match="2"):
+        matrix["main"]()
+    assert "requires explicit isolation" in capsys.readouterr().err
+
+
+def test_focused_runner_routes_all_arms_and_reuses_verified_output(tmp_path, monkeypatch):
+    main = runpy.run_path(str(ROOT / "scripts" / "run_p77_matrix.py"))["main"]
+    scope = main.__globals__
+    fixture = tmp_path / "fixture"
+    fixture.mkdir()
+    (fixture / "uv.lock").write_text("fixture provenance only", encoding="utf8")
+    output = tmp_path / "focused"
+    calls = []
+
+    def git(command, **_):
+        if command[-1] == "HEAD":
+            return scope["BASELINE"] if Path(command[2]) == fixture else "candidate"
+        return "reviewed-src" if command[-1].endswith(":src") else ""
+
+    def fixture_worker(command, *, stdout, **_):
+        plan = json.loads((output / "plan.json").read_bytes())
+        expected = plan["manifest"][len(calls)]
+        calls.append(expected)
+        assert "--isolation-confirmed" in command
+        assert command[command.index("--source-root") + 1] == str(ROOT)
+        assert command[command.index("--arm") + 1] == expected["arm"]
+        assert ("--uncontended" in command) == (expected["workload"] == "uncontended")
+        assert ("--group-cap" in command) == bool(expected["group_cap"])
+        if expected["group_cap"]:
+            assert int(command[command.index("--group-cap") + 1]) == expected["group_cap"]
+        stdout.write(json.dumps(expected) + "\n")
+        for repetition in range(1, expected["repetitions"] + 1):
+            rows = [{"calls": [None] * expected["accounts"]}] * expected["waves"]
+            stdout.write(json.dumps({"repetition": repetition, "waves": rows}) + "\n")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setitem(scope, "subprocess", SimpleNamespace(check_output=git, run=fixture_worker))
+    monkeypatch.setitem(
+        scope,
+        "runpy",
+        SimpleNamespace(
+            run_path=lambda _: {"summarize": lambda path, rows: {"arm": rows[0]["arm"]}}
+        ),
+    )
+    args = [
+        "matrix",
+        "--baseline-root",
+        str(fixture),
+        "--candidate-root",
+        str(ROOT),
+        "--candidate-revision",
+        "candidate",
+        "--focused-comparison",
+        "--output",
+        str(output),
+        "--execute",
+        "--isolation-confirmed",
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    main()
+    assert len(calls) == len(list(output.glob("*.done.json"))) == 44
+    assert [row["arm"] for row in json.loads((output / "summary.json").read_bytes())["cells"]] == [
+        row["arm"] for row in calls
+    ]
+    monkeypatch.setattr(sys, "argv", [*args, "--resume"])
+    main()
+    assert len(calls) == 44
 
 
 @pytest.mark.integration
