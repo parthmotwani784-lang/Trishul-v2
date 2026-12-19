@@ -43,10 +43,15 @@ def test_maintenance_evidence_for_future_offers(tmp_path, coherent):
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    ("traffic", "journal", "sustained"),
-    [("normal", "wal", False), ("burst", "delete", False), ("burst", "wal", True)],
+    ("traffic", "journal", "sustained", "uncontended"),
+    [
+        ("normal", "wal", False, False),
+        ("burst", "delete", False, False),
+        ("burst", "wal", True, False),
+        ("normal", "delete", False, True),
+    ],
 )
-def test_cell_records_updates_protection_and_resources(traffic, journal, sustained):
+def test_cell_records_updates_protection_and_resources(traffic, journal, sustained, uncontended):
     revision = subprocess.check_output(
         ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
     ).strip()
@@ -82,11 +87,15 @@ def test_cell_records_updates_protection_and_resources(traffic, journal, sustain
     ]
     if sustained:
         command.append("--sustained")
+    if uncontended:
+        command.append("--uncontended")
     output = subprocess.check_output(command, text=True, timeout=90, cwd=ROOT)
     metadata, observation = (json.loads(line) for line in output.splitlines())
     assert metadata["isolation"] == "non-isolated"
     assert metadata["revision"] == revision
-    assert metadata["auxiliary_protection_accounts"] == (8 if sustained else 2)
+    assert metadata["auxiliary_protection_accounts"] == (
+        8 if sustained else 0 if uncontended else 2
+    )
     assert observation["pragmas"]["journal_mode"] == journal
     assert observation["pragmas"]["synchronous"] == (2 if journal == "wal" else 3)
     assert observation["process_cpu_ns"] > 0 and observation["sampled_peaks"]["rss"] > 0
@@ -105,6 +114,14 @@ def test_cell_records_updates_protection_and_resources(traffic, journal, sustain
         return
     wave = observation["waves"][0]
     assert len(wave["calls"]) == 1
+    if uncontended:
+        assert metadata["workload"] == "uncontended"
+        assert wave["maintenance"] is None and wave["protections"] == []
+        (call,) = wave["calls"]
+        assert call["eligible_before_offer"] and call["status"] == "committed"
+        assert call["restart_outcome"] == "replayed"
+        assert wave["complete_signal_commit_ns"] == call["signal_to_commit_ns"]
+        return
     for call in wave["calls"]:
         if call["status"] == "committed":
             assert call["offer"] <= call["durable_commit_ns"] <= call["end"]

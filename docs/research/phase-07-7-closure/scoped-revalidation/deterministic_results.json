@@ -1,0 +1,2007 @@
+{
+  "classification": "synthetic deterministic correctness evidence",
+  "runtime_anchor": "baa673119bcd19a94f5c4fab12ce80e7c4908263",
+  "python": "3.14.11",
+  "sqlite": "3.55.0",
+  "source_sha256_lf": {
+    "scripts/p77_guardian_shadow.py": "a5d34e3be67831dcb096a30ba7d3a1291489f59886d889056c13522f0efd6912",
+    "scripts/benchmark_integrated_guardian.py": "5045990a1c137ba7d776a5c57750e50d411683f0b6c4f0a6152f126902cc6387",
+    "tests/integration/test_p77_guardian_shadow.py": "77756e903e59f922f923585b5037016d6fe68f3d8f1d78dd4d589f5deb5541a8",
+    "tests/unit/test_guardian.py": "4d3f67ee95f26deec867d6734a09d6ba3b7fe194a26b6d5b56d142bcd82daa23",
+    "tests/unit/test_policy_integration.py": "2b3f968a9075624f876664ac35ef4d2fd7a64957b472f9b83bb5d9aa2a2d963b",
+    "docs/research/phase-07-7-closure/root_cause_experiments.py": "4b1cff49150916b197302735660c75489c4f5fb780fbfc663e2a56c404301ef0"
+  },
+  "shadow_cases": [
+    {
+      "scenario": "coherent_successor",
+      "original_cut": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "cb7e6244d710b592e26d3112a63595f4a38fe5b4dfcdeccf36d2f9e164abfac7",
+        "checkpoint": "2ae35f8beaabb02c246b9f6bda52c36d8337d2626bd38d7fcbfa485007dd65e2",
+        "registry": "c3584f7746ab521ecc65b978f1a303e1256e1e961f3c98c6686a033c6e76baaf",
+        "reconciliation": "7e41f2f616990534d1f98d8d91356ddea5bb728fd8aa2d2f0994e5ef6698fc1e",
+        "frame": "6889e598a8aecbfbf8c2d7cd20b3cb0ab7118d570d29277e33d1feee489a1024",
+        "snapshot_at": "2026-01-05 12:00:02+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_evidence_changed"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:02+00:00",
+        "original": {
+          "reason": "guardian_evidence_changed",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "outcome": "same_effect",
+        "reason": "same_effect_under_current_predicates",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation",
+          "frame"
+        ],
+        "expires": "2026-01-05 12:02:00+00:00",
+        "constraints": {
+          "revisions": [
+            21,
+            13,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:02+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:02.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "dc78aa7ae9c27086e3943977b00e0b698fe5c71c694f38664d2be05af386afc9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "shared_cut",
+      "original_cut": {
+        "admission": "3a606e4e31d7b07d5e928b52c3a136067dff6482ea6c24cb878c7abab3baad44",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "196f791a8aec83f95978be95c61f78050c93648f1adb9aa2a5dd55dabc8fb2c0"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            5,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              2
+            ]
+          ],
+          "guardian_head": "842fbd967cf04deb78b5ccf8cfdccc73f7ab5c8850aebe63f4b185e983965d07",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "3a606e4e31d7b07d5e928b52c3a136067dff6482ea6c24cb878c7abab3baad44",
+        "checkpoint": "f782d7d8ab54907e2ec00140ef53aba4d4b615817e733975cd31c7149bfa87bc",
+        "registry": "8588c91f42c6736ed6c85493f7de4745fddc16eb73390c2db8c92afa2b11257f",
+        "reconciliation": "7e0cfe9af91d81f569427914ac910c58d7df95237e76e90aa8750feb9de151b1",
+        "frame": "481401223ccd4be4d87ac270bae9b78762c61127031a4d6159af80dcbff5bc65",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "dc3289436f58ec52148a6da3008a31ff8f3e9263e3968345cd0a689958eff977",
+        "checkpoint": "69e65065e7ae7cd9cc026f7de02b4b80772f3cfb540f3bd03233f5c62855dc6a",
+        "registry": "5b0599c82c3e2d0f4e2c026708f539394a4b6b27aa5ec080688eb4dbb61d227e",
+        "reconciliation": "cfbc994692f89208c8e608cc9c59a87a82d4f14643753c96d1c570aeae3b479c",
+        "frame": "481401223ccd4be4d87ac270bae9b78762c61127031a4d6159af80dcbff5bc65",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_evidence_changed"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:00+00:00",
+        "original": {
+          "reason": "guardian_evidence_changed",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "196f791a8aec83f95978be95c61f78050c93648f1adb9aa2a5dd55dabc8fb2c0"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "outcome": "same_effect",
+        "reason": "same_effect_under_current_predicates",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation"
+        ],
+        "expires": "2026-01-05 12:02:00+00:00",
+        "constraints": {
+          "revisions": [
+            21,
+            25,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              2
+            ]
+          ],
+          "guardian_head": "b25549b59549b831ff6ce6de663b0f497e09ec40ac5d173ff442ffded72c6553",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "proposed_quantity",
+      "original_cut": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "969f61dbc942b02e88d97accc6ff6b0407ba766383febe89efa870af1108ce2d",
+        "checkpoint": "2ae35f8beaabb02c246b9f6bda52c36d8337d2626bd38d7fcbfa485007dd65e2",
+        "registry": "c3584f7746ab521ecc65b978f1a303e1256e1e961f3c98c6686a033c6e76baaf",
+        "reconciliation": "7e41f2f616990534d1f98d8d91356ddea5bb728fd8aa2d2f0994e5ef6698fc1e",
+        "frame": "6889e598a8aecbfbf8c2d7cd20b3cb0ab7118d570d29277e33d1feee489a1024",
+        "snapshot_at": "2026-01-05 12:00:02+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_evidence_changed"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:02+00:00",
+        "original": {
+          "reason": "guardian_evidence_changed",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "no_validated_profile_fits",
+          "effect": null,
+          "expires": null
+        },
+        "outcome": "withheld",
+        "reason": "proposal_or_policy_changed",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation",
+          "frame"
+        ],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            21,
+            13,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:02+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:02.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "dc78aa7ae9c27086e3943977b00e0b698fe5c71c694f38664d2be05af386afc9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "unknown_frame",
+      "original_cut": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "9667e7ac7242c906ebcc430652ce8e8ac5b70dd3186cd465fb4b1be67e7c5042",
+        "checkpoint": "2ae35f8beaabb02c246b9f6bda52c36d8337d2626bd38d7fcbfa485007dd65e2",
+        "registry": "c3584f7746ab521ecc65b978f1a303e1256e1e961f3c98c6686a033c6e76baaf",
+        "reconciliation": "7e41f2f616990534d1f98d8d91356ddea5bb728fd8aa2d2f0994e5ef6698fc1e",
+        "frame": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "snapshot_at": "2026-01-05 12:00:02+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_evidence_changed"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:02+00:00",
+        "original": {
+          "reason": "guardian_evidence_changed",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "unverified_operational_evidence",
+          "effect": null,
+          "expires": null
+        },
+        "outcome": "withheld",
+        "reason": "unverified_operational_evidence",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation",
+          "frame"
+        ],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            21,
+            13,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:02+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:02.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "dc78aa7ae9c27086e3943977b00e0b698fe5c71c694f38664d2be05af386afc9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "mixed_epoch",
+      "original_cut": {
+        "admission": "3a606e4e31d7b07d5e928b52c3a136067dff6482ea6c24cb878c7abab3baad44",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "196f791a8aec83f95978be95c61f78050c93648f1adb9aa2a5dd55dabc8fb2c0"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            5,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              2
+            ]
+          ],
+          "guardian_head": "842fbd967cf04deb78b5ccf8cfdccc73f7ab5c8850aebe63f4b185e983965d07",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "3a606e4e31d7b07d5e928b52c3a136067dff6482ea6c24cb878c7abab3baad44",
+        "checkpoint": "f782d7d8ab54907e2ec00140ef53aba4d4b615817e733975cd31c7149bfa87bc",
+        "registry": "8588c91f42c6736ed6c85493f7de4745fddc16eb73390c2db8c92afa2b11257f",
+        "reconciliation": "7e0cfe9af91d81f569427914ac910c58d7df95237e76e90aa8750feb9de151b1",
+        "frame": "481401223ccd4be4d87ac270bae9b78762c61127031a4d6159af80dcbff5bc65",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "b13956134f4a080bda8d92fa5889085b6af106aa4066f35cbe2d21d7fb791f59",
+        "checkpoint": "299cc41c18e368df3c75ed8aa2638672a920b74b2db10b06273b2d42247c7e35",
+        "registry": "33a38a2906d2017f040f420a18bfb5995e2fcc00d429354797a168213bb728f8",
+        "reconciliation": "069ee2e55f8fd0a7d8bedc1d04deb1bd27f44ce6f088b60544c2e8d787f39c2a",
+        "frame": "5b82d5830f91768d9eede630f8302ad538b9686473e168bc121f27f6726f99e8",
+        "snapshot_at": "2026-01-05 12:00:02+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_evidence_changed"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:02+00:00",
+        "original": {
+          "reason": "guardian_evidence_changed",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "exposure_unreconciled",
+          "effect": null,
+          "expires": null
+        },
+        "outcome": "withheld",
+        "reason": "exposure_unreconciled",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation",
+          "frame"
+        ],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            21,
+            15,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:02+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": null,
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ],
+            [
+              "ready",
+              "2026-01-05T12:00:02.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "19baa17f6ba5d3b8bafac061c4be20147cab1fffa5f56921e850077d984825d3",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "half_pair",
+      "original_cut": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_exposure_unavailable"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:02+00:00",
+        "original": {
+          "reason": "guardian_exposure_unavailable",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "guardian_exposure_unavailable",
+          "effect": null,
+          "expires": null
+        },
+        "outcome": "withheld",
+        "reason": "guardian_exposure_unavailable",
+        "changed_evidence": [],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            13,
+            7,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": null,
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "reconcile",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "other_session",
+      "original_cut": {
+        "admission": "c7358f3682a75429233af0740d5c88858a128be17b67fb3cb9e295118a8cc5fb",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "196f791a8aec83f95978be95c61f78050c93648f1adb9aa2a5dd55dabc8fb2c0"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "fbc7d8484dfd0d946bcacce28bd4b8195aac012df80c4eb0dd506676f5df74c0",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "c7358f3682a75429233af0740d5c88858a128be17b67fb3cb9e295118a8cc5fb",
+        "checkpoint": "1600237376d157b91f88a006311d0e12f7d9dba6ad646613baf3e0cf595c67aa",
+        "registry": "8588c91f42c6736ed6c85493f7de4745fddc16eb73390c2db8c92afa2b11257f",
+        "reconciliation": "7e0cfe9af91d81f569427914ac910c58d7df95237e76e90aa8750feb9de151b1",
+        "frame": "481401223ccd4be4d87ac270bae9b78762c61127031a4d6159af80dcbff5bc65",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_evidence_changed"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:02+00:00",
+        "original": {
+          "reason": "guardian_evidence_changed",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "successor_scope_unchecked",
+          "effect": null,
+          "expires": null
+        },
+        "outcome": "withheld",
+        "reason": "session_changed",
+        "changed_evidence": [],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            21,
+            13,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": null,
+          "exposure_at": "2026-01-05 12:00:02+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:02.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "bd1dd58faf40b4ba71e7a349fcf3ca5ac0e32dd801275327f393dc62781f6ea7",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "fence",
+      "original_cut": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "cb7e6244d710b592e26d3112a63595f4a38fe5b4dfcdeccf36d2f9e164abfac7",
+        "checkpoint": "2ae35f8beaabb02c246b9f6bda52c36d8337d2626bd38d7fcbfa485007dd65e2",
+        "registry": "c3584f7746ab521ecc65b978f1a303e1256e1e961f3c98c6686a033c6e76baaf",
+        "reconciliation": "7e41f2f616990534d1f98d8d91356ddea5bb728fd8aa2d2f0994e5ef6698fc1e",
+        "frame": "6889e598a8aecbfbf8c2d7cd20b3cb0ab7118d570d29277e33d1feee489a1024",
+        "snapshot_at": "2026-01-05 12:00:02+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "stale_fence"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:02+00:00",
+        "original": {
+          "reason": "stale_fence",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "stale_fence",
+          "effect": null,
+          "expires": null
+        },
+        "outcome": "withheld",
+        "reason": "stale_fence",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation",
+          "frame"
+        ],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            27,
+            17,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": null,
+          "exposure_at": "2026-01-05 12:00:02+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "scope",
+              "2026-01-05T12:00:02.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "dc78aa7ae9c27086e3943977b00e0b698fe5c71c694f38664d2be05af386afc9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "disconnect",
+      "original_cut": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "cb7e6244d710b592e26d3112a63595f4a38fe5b4dfcdeccf36d2f9e164abfac7",
+        "checkpoint": "2ae35f8beaabb02c246b9f6bda52c36d8337d2626bd38d7fcbfa485007dd65e2",
+        "registry": "c3584f7746ab521ecc65b978f1a303e1256e1e961f3c98c6686a033c6e76baaf",
+        "reconciliation": "7e41f2f616990534d1f98d8d91356ddea5bb728fd8aa2d2f0994e5ef6698fc1e",
+        "frame": "6889e598a8aecbfbf8c2d7cd20b3cb0ab7118d570d29277e33d1feee489a1024",
+        "snapshot_at": "2026-01-05 12:00:02+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_hold"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:02+00:00",
+        "original": {
+          "reason": "guardian_hold",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "guardian_hold",
+          "effect": null,
+          "expires": null
+        },
+        "outcome": "withheld",
+        "reason": "guardian_hold",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation",
+          "frame"
+        ],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            21,
+            13,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": null,
+          "exposure_at": "2026-01-05 12:00:02+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:02.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "ddd3b699ea84433709af511bae350173253cb4218550e59aae6b5de4dbfa8ef7",
+          "guardian_mode": "hold",
+          "guardian_reason": "connection_or_heartbeat_stale",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "kill_then_reset",
+      "original_cut": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "65fc45e6b51bd1657b61ad0d94f5fa99ccb1b87789f4aa0afc5f7dea9c7fd1fc",
+        "checkpoint": "57a3457a952202e3da38af5906b6923a75ffb28de185b26b6ee18906b21fd790",
+        "registry": "98c2f7b528f871c73f7f3024d337de54632ad878f32062ee56246ab7c054b275",
+        "reconciliation": "2e90766db2093c845b9ee210ce4e3fa4f7b2100d9a3e2540614a79f44a0b406a",
+        "frame": "8278ac668ff560d021a7b00b3d4443d2fd56024874f3bd144e986096edb51642",
+        "snapshot_at": "2026-01-05 12:00:03+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_evidence_changed"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:03+00:00",
+        "original": {
+          "reason": "guardian_evidence_changed",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "outcome": "withheld",
+        "reason": "guardian_material_history",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation",
+          "frame"
+        ],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            21,
+            13,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:03+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:03.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "b6dd42a1bfee7a2eced91a0fe5bea82079fe2fa51b4d6eaf093c62540dd14956",
+          "guardian_mode": "healthy",
+          "guardian_reason": "reviewed_reset",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "guardian_policy",
+      "original_cut": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "cb7e6244d710b592e26d3112a63595f4a38fe5b4dfcdeccf36d2f9e164abfac7",
+        "checkpoint": "2ae35f8beaabb02c246b9f6bda52c36d8337d2626bd38d7fcbfa485007dd65e2",
+        "registry": "c3584f7746ab521ecc65b978f1a303e1256e1e961f3c98c6686a033c6e76baaf",
+        "reconciliation": "7e41f2f616990534d1f98d8d91356ddea5bb728fd8aa2d2f0994e5ef6698fc1e",
+        "frame": "6889e598a8aecbfbf8c2d7cd20b3cb0ab7118d570d29277e33d1feee489a1024",
+        "snapshot_at": "2026-01-05 12:00:02+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_evidence_changed"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:03+00:00",
+        "original": {
+          "reason": "guardian_evidence_changed",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "outcome": "withheld",
+        "reason": "material_guardian_policy_changed",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation",
+          "frame"
+        ],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            21,
+            13,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:02+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:02.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "5e9cb7233e842a975ac8862fdaaba3e13cad8d0ef74ee40988a42e025aa22692",
+          "guardian_mode": "healthy",
+          "guardian_reason": "reviewed_reset",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "active_protection",
+      "original_cut": {
+        "admission": "20f011beb83f6b32e39685968e30c2676aec54cdc1d31672f4c1394f6e9fbf14",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0.001",
+          "portfolio_external": "0.001",
+          "margin": "1000",
+          "guardian_room": "899.999",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "3c4425527e95a5bc3728d24e295457af1578ffacf53e7218f1f266cafa46f4cd",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "20f011beb83f6b32e39685968e30c2676aec54cdc1d31672f4c1394f6e9fbf14",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "0e523f765e293c30cf4f8cbb81471ed9342c7f1d6d0298a75315c76bc37edb1d",
+        "reconciliation": "6aab78cce9070604df5ad045fc75b0f86eb6ec10f7b5006e69250befd10ceb56",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "5719b8011b1374b4701283ff341374e99fd6c4ac1ec348123c8e0f793cb46ca0",
+        "checkpoint": "2ae35f8beaabb02c246b9f6bda52c36d8337d2626bd38d7fcbfa485007dd65e2",
+        "registry": "2953cf57793da9115a4fbf2ef6a81bf937b4914a90028e87b08d147dd6fd597c",
+        "reconciliation": "d931e903aff5fef36acde646324c93dca3cc837e80d88d1c8270044e64cff5f4",
+        "frame": "6889e598a8aecbfbf8c2d7cd20b3cb0ab7118d570d29277e33d1feee489a1024",
+        "snapshot_at": "2026-01-05 12:00:02+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_evidence_changed"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:02+00:00",
+        "original": {
+          "reason": "guardian_evidence_changed",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "outcome": "withheld",
+        "reason": "active_protection",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation",
+          "frame"
+        ],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            21,
+            13,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0.001",
+          "portfolio_external": "0.001",
+          "margin": "1000",
+          "guardian_room": "899.999",
+          "exposure_at": "2026-01-05 12:00:02+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:02.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "48cfa016de9a25632a7058d612dd6ee1ffae1a4b85f43130f32cbbd324677e78",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": [
+            [
+              "queued",
+              1
+            ]
+          ]
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "expired",
+      "original_cut": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "cb7e6244d710b592e26d3112a63595f4a38fe5b4dfcdeccf36d2f9e164abfac7",
+        "checkpoint": "2ae35f8beaabb02c246b9f6bda52c36d8337d2626bd38d7fcbfa485007dd65e2",
+        "registry": "c3584f7746ab521ecc65b978f1a303e1256e1e961f3c98c6686a033c6e76baaf",
+        "reconciliation": "7e41f2f616990534d1f98d8d91356ddea5bb728fd8aa2d2f0994e5ef6698fc1e",
+        "frame": "6889e598a8aecbfbf8c2d7cd20b3cb0ab7118d570d29277e33d1feee489a1024",
+        "snapshot_at": "2026-01-05 12:00:02+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "stale_fence"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:02:00+00:00",
+        "original": {
+          "reason": "stale_fence",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "stale_fence",
+          "effect": null,
+          "expires": null
+        },
+        "outcome": "withheld",
+        "reason": "original_window_closed",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation",
+          "frame"
+        ],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            21,
+            13,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": null,
+          "exposure_at": "2026-01-05 12:00:02+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:02.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "dc78aa7ae9c27086e3943977b00e0b698fe5c71c694f38664d2be05af386afc9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    },
+    {
+      "scenario": "replayed",
+      "original_cut": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "replayed",
+        "reason": "same_request"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:00+00:00",
+        "original": {
+          "reason": "original_effect_already_recorded",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "original_effect_already_recorded",
+          "effect": null,
+          "expires": null
+        },
+        "outcome": "withheld",
+        "reason": "original_effect_already_recorded",
+        "changed_evidence": [],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            12,
+            7,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "10",
+          "portfolio_internal": "10",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "890",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "replayed"
+    },
+    {
+      "scenario": "liability",
+      "original_cut": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "captured_at": "2026-01-05 12:00:00+00:00",
+        "decision": {
+          "reason": "predicates_pass",
+          "effect": {
+            "quantity": "1",
+            "liability": "10",
+            "currency": "USD",
+            "order_type": "market",
+            "limit_price": null,
+            "profile": "7c8732842fb4ebd186da96ce3bd39b328dd3de1035758c80d282da5ba8fea5a1"
+          },
+          "expires": "2026-01-05 12:02:00+00:00"
+        },
+        "constraints": {
+          "revisions": [
+            9,
+            3,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "0",
+          "portfolio_external": "0",
+          "margin": "1000",
+          "guardian_room": "900",
+          "exposure_at": "2026-01-05 12:00:00+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:00.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "38c055e8d7d55a52872dca5b44f6db42fd6cffed7b4cd8ac7759d09a7f1a15e9",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "original_evidence": {
+        "admission": "b17a0efa634a44d7e8f88a077c608be46e751ef0b9c14a6a5349f79ad38e2028",
+        "checkpoint": "d77743e2d60de785aa26bed2cb822231f1432911bfceaab1531aec8de235b1c3",
+        "registry": "8f2fc005c0221674024346617a3930deb70c0a847d4a13cee348d5c5f127a9e9",
+        "reconciliation": "0351355eab1e86777c03d31b0188fdef823168b92edd8af32b02a7a861a9de73",
+        "frame": "9616235803e85ca7ec114a74b0388420109eecbf1b8ca14e92d8ae46fe31c9a7",
+        "snapshot_at": "2026-01-05 12:00:00+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "supplied_evidence": {
+        "admission": "3e4e6f822966290e375f639bce0babfe547a532e4083c3e0be2f83e3a56f6ba2",
+        "checkpoint": "2ae35f8beaabb02c246b9f6bda52c36d8337d2626bd38d7fcbfa485007dd65e2",
+        "registry": "182f2e6f0591b9b432ce55b8e5d44b77d60e9380cfe4209e04d0210cf7dcecef",
+        "reconciliation": "0e42fb1cfc4e297de1f4bede6eaf9337d2159da3593e2d222a5b02b1352d171a",
+        "frame": "6889e598a8aecbfbf8c2d7cd20b3cb0ab7118d570d29277e33d1feee489a1024",
+        "snapshot_at": "2026-01-05 12:00:02+00:00",
+        "snapshot_expires": "2026-01-05 12:02:00+00:00",
+        "request_expires": "2026-01-05 12:02:00+00:00",
+        "sizing_expires": "2026-01-05 12:02:00+00:00"
+      },
+      "original_terminal": {
+        "status": "denied",
+        "reason": "guardian_evidence_changed"
+      },
+      "comparison": {
+        "at": "2026-01-05 12:00:02+00:00",
+        "original": {
+          "reason": "guardian_evidence_changed",
+          "effect": null,
+          "expires": null
+        },
+        "current": {
+          "reason": "no_discrete_profile_satisfies_policy",
+          "effect": null,
+          "expires": null
+        },
+        "outcome": "withheld",
+        "reason": "no_discrete_profile_satisfies_policy",
+        "changed_evidence": [
+          "checkpoint",
+          "registry",
+          "reconciliation",
+          "frame"
+        ],
+        "expires": null,
+        "constraints": {
+          "revisions": [
+            21,
+            13,
+            0
+          ],
+          "account_limit": "1000",
+          "portfolio_limit": "10000",
+          "account_internal": "0",
+          "portfolio_internal": "0",
+          "account_external": "895",
+          "portfolio_external": "895",
+          "margin": "1000",
+          "guardian_room": "5",
+          "exposure_at": "2026-01-05 12:00:02+00:00",
+          "exposure_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_expires": "2026-01-05 12:02:00+00:00",
+          "portfolio_cuts": [
+            [
+              "ready",
+              "2026-01-05T12:00:02.000000+00:00",
+              1
+            ]
+          ],
+          "guardian_head": "d8e3f2594fa80598aa4f81c94c8cbc40bdeda438a4b8399725f5eec2d2259771",
+          "guardian_mode": "healthy",
+          "guardian_reason": "verified_observation",
+          "guardian_expires": "2026-01-05 12:02:00+00:00",
+          "protection": []
+        }
+      },
+      "reopen": "absent"
+    }
+  ],
+  "transaction_cases": [
+    {
+      "shared_accounts": 3,
+      "requested_max_group_size": 2,
+      "outcomes": [
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ]
+      ],
+      "write_transactions": 1,
+      "exact_liability_and_reopen_checked": true
+    },
+    {
+      "shared_accounts": 3,
+      "requested_max_group_size": null,
+      "outcomes": [
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ],
+        [
+          "committed",
+          "reserved"
+        ]
+      ],
+      "write_transactions": 3,
+      "exact_liability_and_reopen_checked": true
+    }
+  ]
+}

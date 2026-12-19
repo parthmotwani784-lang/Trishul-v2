@@ -1,0 +1,28 @@
+# Scoped Guardian revalidation safety contract for review
+
+Phase 7.7 offline research from `baa6731`. The proposed contract requires owner
+approval before it can affect admission, reservation or dispatch. The implemented
+shadow uses a separate read-only SQLite connection and a dedicated diagnostic
+ledger instance. A positive comparison is a statement about one read snapshot.
+It carries no reservation, execution, retry or protective authority.
+
+| Boundary | Required behavior for any future authorization | Offline comparison and failure evidence |
+| --- | --- | --- |
+| Original offer and economic effect | Preserve the original offer, allocation key, account fence, signal, strategy, instrument, side, order type and limit, sizing inputs and approved profile. Freeze the quantity and exact liability in the account currency. Any resize, repricing or change in protection geometry requires a new independently authorized offer. | The experiment requires a captured canonical original effect. An edited economic proposal is withheld. Output contains scalar diagnostics without intent, reservation, proof or outbox objects. |
+| Hard-material changes | Treat changed scope, enrollment, policy or approval, profile, watcher authority, portfolio membership, quote terms, unresolved effects, holds, manual kill or disconnect as invalidations. A later reset cannot revive an old offer that crossed a material event. | The initial predicate permits a new verified checkpoint, feed pair, reviewed frame timing and snapshot. It freezes sizing, keeps operational facts unchanged apart from cut times and checks the bounded durable Guardian history. Tests cover disconnect, reviewed policy change and kill followed by reset. |
+| Current numeric constraints | At the authoritative write boundary recompute verified equity and drawdown, margins, account and portfolio usage, exposure and reconcilable liabilities, fees, size and risk. Reuse exact Decimal and existing rounding. Recheck Guardian room and the specific original effect against every limit with the same boundary semantics. | The comparison calls managed eligibility, the canonical Guardian veto and integrated policy evaluator. It compares the selected profile, quantity and exact liability. An external exposure increase is withheld even with a coherent successor. Indexed diagnostics may show stale values when verification is withheld. |
+| Unknown or unsupported evidence | Missing, stale, ambiguous, unauthenticated or unsupported mandatory evidence blocks. Missing history, unchecked dependencies and incomplete reconciliation block. Equality of the resulting amount alone is insufficient. | An unverified frame, a half-published pair, a read-only failure and mixed portfolio cuts are withheld. The shadow uses reviewed successor evidence already present in SQLite and does not manufacture it. |
+| Portfolio coherence | Preserve the accepted common event-time rule, verified membership and one durable shared liability authority. Atomicity applies to the liability increment and its associated effects. An independent portfolio may proceed when its own and all global predicates pass. | Mixed event times continue to fail through the canonical evaluator. Both comparisons read the same snapshot. Concurrent publication can make a later attempt unsafe even after a positive snapshot comparison. |
+| Session and deadline | Bind original session and lease fence at observation, reservation and pre-dispatch. Revocation, rebinding, noncausal timestamps and expiration block. The effective deadline is no later than the minimum of the original offer's verified deadline and every applicable new deadline. | Scope mismatches receive no successor read. Revoked leases are withheld, and a new cut cannot extend the original deadline. |
+| Reservation and crash recovery | Re-evaluate inside the existing writer and atomically persist exact account and portfolio deltas, original offer identity, all binding and revalidation evidence, intent and outbox. Commit uncertainty stops dependent new risk. Reconcile the original durable key, preserve unresolved liability and avoid resubmission after an unknown external acknowledgement. | A positive shadow leaves an identical database and no recoverable original reservation. An already committed original is withheld and lookup-only reconciliation preserves its liability. Existing fault tests cover batch lost acknowledgement after commit and simulated execution lost acknowledgement. |
+| Pre-dispatch material invalidation | Recheck the persisted bindings, live fence, current authority, protection and deadline before an effect. An invalidated claim keeps conservative liability until the same original effect is resolved. Broker or terminal enforcement and the last-check-to-effect boundary require explicit review. | The simulated dispatcher cannot execute a positive shadow. Existing tests inject a kill before submission and between a durable claim and the simulated effect. The adapter receives no calls. |
+
+The shadow checks current authority identities and the target account's durable
+Guardian history, capped at 128 revisions. It withholds for active protection.
+Proving that no intervening material dependency changed across all approved
+policy, portfolio, protection and watcher histories remains a prerequisite to
+activation. A healthy latest view alone cannot establish that history. Before
+any rollout, review who can bind successor evidence and design a complete
+material-revision witness for both reservation and pre-dispatch. There is no
+changed admission denominator, freshness rule, scheduler, or enforcement path
+in this research.

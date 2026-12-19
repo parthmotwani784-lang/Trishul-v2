@@ -187,7 +187,14 @@ def main() -> None:
     parser.add_argument("--publication-accounts", type=int, choices=(1, 5, 10))
     parser.add_argument("--fixture-timing", choices=("original", "coherent"), default="original")
     parser.add_argument("--unpaced", action="store_true")
+    parser.add_argument(
+        "--uncontended",
+        action="store_true",
+        help="Run admissions without fixture maintenance or protection",
+    )
     args = parser.parse_args()
+    if args.uncontended and (args.sustained or args.portfolio_publication):
+        parser.error("Uncontended admission requires the matrix workload without publication")
     if args.unpaced and not (args.sustained and args.portfolio_publication == "segmented"):
         parser.error("Unpaced contention requires sustained protection and segmented maintenance")
     if args.fixture_timing == "coherent" and (
@@ -339,8 +346,14 @@ def main() -> None:
                 "free_thread_build": bool(sysconfig.get_config_var("Py_GIL_DISABLED")),
                 "auxiliary_protection_accounts": args.waves * protection["PROTECTIONS"]
                 if protection
+                else 0
+                if args.uncontended
                 else 2,
-                "workload": "sustained" if protection else "matrix",
+                "workload": "sustained"
+                if protection
+                else "uncontended"
+                if args.uncontended
+                else "matrix",
                 "fixture_revision": fixture_revision,
                 "fixture_timing": args.fixture_timing,
                 "unpaced": args.unpaced,
@@ -371,7 +384,7 @@ def main() -> None:
                 args.portfolio == "shared",
                 "manual" if args.policy == "news" else args.policy,
                 args.policy == "news",
-                auxiliary=protection is None,
+                auxiliary=protection is None and not args.uncontended,
                 publication_count=args.publication_accounts or 0,
             )
         finally:
@@ -421,7 +434,8 @@ def main() -> None:
                 )
             if not protection:
                 repetition_env["benchmark_auxiliary"] = tuple(
-                    (copy(item), book, state) for item, book, state in env["benchmark_auxiliary"]
+                    (copy(item), book, state)
+                    for item, book, state in env.get("benchmark_auxiliary", ())
                 )
             faults_start = process_memory()[1]
             io_start, cpu_start, elapsed = process_io(), process_time_ns(), perf_counter_ns()
@@ -457,7 +471,7 @@ def main() -> None:
                         path=path,
                         writer=writer,
                         traffic=args.traffic,
-                        maintenance=True,
+                        maintenance=not args.uncontended,
                         profile=False,
                     )
                 )

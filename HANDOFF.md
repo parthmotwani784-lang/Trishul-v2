@@ -227,3 +227,25 @@ group-size finding and the logical risk-domain probe. The next gate is owner
 coordination of an isolated focused window. Any activation of transaction
 grouping, scoped authorization or a new evidence freshness contract requires
 review. Phase 7.7 remains open.
+
+## 2026-12-20 Phase 7.7 current-state Guardian shadow
+
+Draft PR #28 continues from `baa6731`. A dedicated read-only comparison found
+that the exact original effect still fit two synthetic complete successor
+cuts, one independent and one shared. The strict original offers remained
+vetoed. Mixed epochs, partial feed updates, excess liability, a revoked lease,
+active protection and material Guardian history still caused shadow refusal.
+No shadow comparison wrote a reservation, outbox, claim or other evidence.
+
+The deterministic grouping replay again found that a requested bound of two
+held the writer for one transaction containing three shared accounts. The
+separate independent control made three transactions with the same exact
+liability and recovery checks. The bounded grouping proposal remains open.
+
+The owner deferred controlled qualification while HistData and simulator work
+are running. Wait for explicit isolation confirmation before executing the
+matched workload plan. The benchmark runner now supports a standalone
+uncontended admission cell. The 99%, 20 ms and 500 ms targets remain open.
+
+[Report and evidence](docs/research/phase-07-7-closure/scoped-revalidation/REPORT.md) ·
+[Isolated benchmark plan](docs/research/phase-07-7-closure/scoped-revalidation/ISOLATED_WINDOW.md)

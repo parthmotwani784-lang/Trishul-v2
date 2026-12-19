@@ -1501,3 +1501,40 @@ protection and authoritative transaction checks. Phase acceptance and promotion
 remain open.
 
 [Report and reproducible raw evidence](research/phase-07-7-closure/follow-up/REPORT.md)
+
+## 2026-12-20 Phase 7.7 current-state Guardian research
+
+**Scope and source.** This draft PR #28 follow-up starts from `baa6731`. It adds
+`scripts/p77_guardian_shadow.py`, the independent uncontended mode in
+`scripts/benchmark_p77_cell.py`, and deterministic integration cases in
+`tests/integration/test_p77_guardian_shadow.py` and
+`tests/integration/test_p77_benchmark.py`. This commit also updates
+`HANDOFF.md`, this status and the scoped-revalidation research directory with
+the emitted evidence, replay driver, safety contract, grouping proposal and
+isolated runbook. Production source and frozen V11 at `16150c3` are preserved.
+
+**Executed verification.** On locked CPython 3.14.11, 44 local focused tests
+passed across the shadow, benchmark, collective allocation/recovery and
+simulated dispatch suites. Ruff format and lint, strict mypy and import
+boundaries passed. The deterministic runner recorded 15 scenarios, including
+two positive same-effect comparisons and 13 withheld comparisons. All tests
+of read-only shadow evaluation preserved the original durable state. The
+current strict path still refused both complete-cut originals. The existing
+public group bound of two committed three shared offers in one transaction.
+The independent control used three transactions, with exact liabilities and
+reopening verified for both. Earlier shared-host occupancy remains
+diagnostic. Exact-head hosted Windows and Ubuntu acceptance is tracked on
+draft PR #28.
+
+**Limits and next gate.** The owner confirmed that HistData and simulator work
+prevented an isolated window. Controlled benchmarking remains deferred until
+explicit confirmation that competing workloads have stopped. This iteration
+ran deterministic tests and a one-offer harness check and did not run a heavy
+matrix. The new uncontended mode and the concurrent maintenance arm preserve
+their own original-offer denominators. The 99%, 20 ms and 500 ms targets stay
+open. The comparison confers no authority and does not establish a full
+material-history witness, performance qualification or physical durability.
+Grouping, domain-scoped cache invalidation and scoped authority remain
+research proposals for review. Phase 7.7 remains open.
+
+[Shadow report, deterministic evidence and proposed contracts](research/phase-07-7-closure/scoped-revalidation/REPORT.md)
