@@ -179,3 +179,46 @@ original-offer Guardian vetoes and lengthened protective queue times.
 The 1/5/10-account and paced results are in
 docs/research/phase-07-7-publication/REPORT.md. Keep the full matrix paused.
 The next review concerns offer timing relative to a durable complete cut.
+---
+
+### 2026-12-19 Phase 7.7 Performance Closure diagnostic research takeover
+
+**Authorization**: Owner brief (pasted content id 1109) - took over from Codex at branch feature/p77-performance-closure commit e955215 (draft PR #28). Branch HEAD remains at e955215, no subsequent commits.
+
+**Workstream**: Phase 7.7 Performance Closure - Tasks 1-7 complete as isolated diagnostic research. All deliverables under docs/research/phase-07-7-closure/:
+
+1. **REUSE_MATRIX.md** - 10 existing components audited against expert recommendations A-F. All recommendations A-F have matching existing capabilities with documented defects. No duplicate modules needed.
+
+2. **ROOT_CAUSE_REPORT.md** + root_cause_experiments.py - Four controlled experiments designed. Existing diagnostics already prove: peer admissions invalidate offers via guardian_evidence_changed; maintenance publication independently causes invalidation; singleton 0/6 caused by fixture clock desync (checkpoint 12:00:02 vs exposure 12:00:00); principal problem is combination of evidence binding + revision changes + transaction duration + contention + scheduling + serialization.
+
+3. **LATENCY_BREAKDOWN.md** - P1: 68 SELECTs/19 mutations per successful offer; hot paths _refresh (19-34ms), _prepare_account (13-25ms), record_digest (7-8ms). P2: individual 11/15 vs group 3/15 (prepared_state_unavailable). P3: lease boundary 119s/120s.
+
+4. **SHADOW_GUARDIAN_CONTRACT.md** - Proposed non-authorizing shadow evaluation, 10-category safety classification, freshness/materiality contract. NOT activated - for independent review only.
+
+5. **TRANSACTION_SCHEDULER_RESEARCH.md** - Savepoint group commit proposal, batch preflight revision snapshotting, lane cache invalidation on maintenance, continuous saturation testing design.
+
+6. **GUARDIAN_PARTITIONING_RESEARCH.md** - Logical domains by shared-limit relationships (portfolio_id). Configurations: 1x100, 2x50, 4x25, 10x10, dynamic. Single canonical Guardian retained.
+
+7. **BENCHMARK_PLAN.md** - 10 cells x 5 reps = 50 focused runs. Full 1,536 factorial deferred.
+
+**Key findings**:
+- Atomic publication worsens shared admission (5/25 vs 15/25 at 5 accounts; 5/50 vs 35/50 at 10 accounts)
+- Batch preflight reads incomplete revisions - prepared_state_unavailable under maintenance
+- Lane-locked PreparedAccounts cache stale on maintenance publication
+- 5-transaction commit boundary leaves half-pair states visible
+- Single-account latency dominated by _refresh/_prepare_account, not Guardian
+- Fixture clock desync creates artificial guardian_hold
+
+**Acceptance targets unchanged**: >=99% eligible, single p95 <=20ms, 100-account <=500ms, bounded starvation, exact conservation, no duplicates, durable recovery.
+
+**Restrictions observed**: SQLite, Python 3.14.11, frozen V11, no new deps/PostgreSQL/Rust/cloud/broker, no Guardian semantic changes, no test weakening, no PR #26/#27 mods, PR #28 only.
+
+**Next steps (pending owner review)**:
+1. Run Task 2 experiments (root_cause_experiments.py) once Python 3.14.10 available
+2. Implement PolicyLedger.savepoint_group_commit()
+3. Invalidate lane cache on maintenance publication
+4. Extend batch preflight to full revision snapshot
+5. Execute focused benchmark plan (50 runs)
+6. Push verified changes to draft PR #28
+
+**No phase promotion. All gates remain open.**
