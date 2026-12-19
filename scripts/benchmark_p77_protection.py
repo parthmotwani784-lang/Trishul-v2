@@ -128,24 +128,31 @@ def exercise(
         publication_items, publication_books, publication_parts = publication
     maintenance_rows = []
     maintenance_job = None
+    unpaced = env.get("unpaced", False)
     ledger._write = measure_write
     try:
-        with ThreadPoolExecutor(max_workers=48) as pool:
+        with (
+            ThreadPoolExecutor(max_workers=48) as pool,
+            ThreadPoolExecutor(max_workers=1) as maintenance_pool,
+        ):
             began = perf_counter_ns()
             regular_jobs = []
             protective_jobs: list[Future[dict[str, Any]]] = []
+            maintenance_jobs = []
             for i, (admission, batch) in enumerate(zip(admissions, actions, strict=True)):
-                scheduled = began + i * PERIOD_NS
-                sleep(max(0, (scheduled - perf_counter_ns()) / 1e9))
+                if not unpaced:
+                    scheduled = began + i * PERIOD_NS
+                    sleep(max(0, (scheduled - perf_counter_ns()) / 1e9))
                 offered = perf_counter_ns()
                 protective_jobs.extend(
                     pool.submit(protection, index, action, adapter, offered)
                     for index, action, adapter in batch
                 )
                 if publication is not None:
-                    if maintenance_job is not None:
+                    if maintenance_job is not None and not unpaced:
                         maintenance_rows.append(maintenance_job.result())
-                    maintenance_job = pool.submit(
+                    publisher = maintenance_pool if unpaced else pool
+                    maintenance_job = publisher.submit(
                         bench["complete_maintenance"],
                         ledger,
                         publication_items,
@@ -155,8 +162,12 @@ def exercise(
                         writer,
                         publication_trace,
                     )
+                    if unpaced:
+                        maintenance_jobs.append(maintenance_job)
                 regular_jobs.append(pool.submit(regular, admission, offered))
-            if maintenance_job is not None:
+            if unpaced:
+                maintenance_rows.extend(job.result() for job in maintenance_jobs)
+            elif maintenance_job is not None:
                 maintenance_rows.append(maintenance_job.result())
             regular_rows = [job.result() for job in regular_jobs]
             protections = [job.result() for job in protective_jobs]

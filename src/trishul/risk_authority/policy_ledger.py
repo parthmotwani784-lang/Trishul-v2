@@ -104,6 +104,15 @@ MAX_REBUILD_EVENTS = 50000
 
 
 @dataclass(frozen=True, slots=True)
+class _AccountEvidence:
+    enrollment: str
+    checkpoint: str | None
+    lease_fence: int | None
+    guardian_head: str | None
+    hold: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class _ReadyAccount:
     budget: BudgetConfig
     version: tuple[int, int, int]
@@ -318,6 +327,8 @@ class PolicyLedger(CandidateLedger):
         db: sqlite3.Connection,
         enrollment: Enrollment,
         at: datetime,
+        *,
+        evidence: _AccountEvidence | None = None,
     ) -> tuple[Projection, datetime] | None:
         scope = enrollment.scope
         found = self.policies._lookup(db, scope, at, at)
@@ -337,24 +348,22 @@ class PolicyLedger(CandidateLedger):
         # because projection structure (compiled policy rules) does not depend on
         # watcher health; watcher health affects exposure context validity instead.
         key = _account_key(scope.binding.account)
-        checkpoint = self._read_checkpoint(db, key)
-        lease = self._lease(db, key)
-        hold = self._held(db, key)
-        guardian_state_digest: str | None = None
-        if self._version(db)[1] == GUARDIAN_VERSION:
-            head = db.execute(
-                "SELECT digest FROM guardian_state WHERE account=?", (key,)
-            ).fetchone()
-            guardian_state_digest = head[0] if head is not None else None
+        if evidence is None:
+            checkpoint = self._read_checkpoint(db, key)
+            lease = self._lease(db, key)
+            hold = self._held(db, key)
+            head = (
+                self._guardian_head(db, key) if self._version(db)[1] == GUARDIAN_VERSION else None
+            )
+            evidence = _AccountEvidence(
+                record_digest(enrollment),
+                record_digest(checkpoint) if checkpoint else None,
+                lease[0].session.fencing_token if lease and not lease[1] else None,
+                head,
+                hold[0] if hold and hold[1] != "cleared" else None,
+            )
 
-        cache_key = (
-            policy_digest,
-            record_digest(enrollment),
-            record_digest(checkpoint) if checkpoint else None,
-            lease[0].session.fencing_token if lease and not lease[1] else None,
-            guardian_state_digest,
-            hold[0] if hold and hold[1] != "cleared" else None,
-        )
+        cache_key = (policy_digest, evidence)
 
         with self._projection_cache_lock:
             cached = self._projection_cache.get(cache_key)
@@ -376,11 +385,10 @@ class PolicyLedger(CandidateLedger):
                 )
                 if choice is not None
             )
-            account = _account_key(scope.binding.account)
             future = db.execute(
                 "SELECT MIN(effective) FROM policy_lineage WHERE account=? AND effective>? AND known<=?",
                 (
-                    account,
+                    key,
                     at.isoformat(timespec="microseconds"),
                     at.isoformat(timespec="microseconds"),
                 ),
@@ -432,10 +440,9 @@ class PolicyLedger(CandidateLedger):
             )
             if choice is not None
         )
-        account = _account_key(scope.binding.account)
         future = db.execute(
             "SELECT MIN(effective) FROM policy_lineage WHERE account=? AND effective>? AND known<=?",
-            (account, at.isoformat(timespec="microseconds"), at.isoformat(timespec="microseconds")),
+            (key, at.isoformat(timespec="microseconds"), at.isoformat(timespec="microseconds")),
         ).fetchone()
         if future[0] is not None:
             expiry = min(expiry, utc_datetime(future[0]))
@@ -479,9 +486,9 @@ class PolicyLedger(CandidateLedger):
         checkpoint: Checkpoint,
         budget: BudgetConfig,
         at: datetime,
+        evidence: _AccountEvidence,
     ) -> tuple[ExposureContext | None, str]:
         """Cached exposure context lookup by checkpoint+enrollment+budget session+portfolio."""
-        from ..contracts.rule_evidence import record_digest
         from ..contracts.rule_policy import MeasurementCheck
         from .exposure_index import (
             reconciliation_pending,
@@ -501,32 +508,18 @@ class PolicyLedger(CandidateLedger):
         # NOTE: watcher health versions are NOT included because exposure context
         # computation (account_exposure, portfolio_exposure) does not depend on
         # watcher health; watcher health affects evidence validation at a different layer.
-        checkpoint_digest = record_digest(checkpoint)
-        enrollment_digest = record_digest(enrollment)
         budget_session = budget.session
         budget_portfolio = budget.portfolio_id
         exposure_gen = generation(db)
-        lease = self._lease(db, key)
-        hold = self._held(db, key)
-        guardian_state_digest: str | None = None
-        if self._version(db)[1] == GUARDIAN_VERSION:
-            head = db.execute(
-                "SELECT digest FROM guardian_state WHERE account=?", (key,)
-            ).fetchone()
-            guardian_state_digest = head[0] if head is not None else None
 
         # Reconciliation state for this portfolio
         reconciling = reconciliation_pending(db, budget_portfolio, at)
 
         cache_key = (
-            checkpoint_digest,
-            enrollment_digest,
+            evidence,
             budget_session,
             budget_portfolio,
             exposure_gen,
-            lease[0].session.fencing_token if lease and not lease[1] else None,
-            guardian_state_digest,
-            hold[0] if hold and hold[1] != "cleared" else None,
             reconciling,
         )
 
@@ -540,11 +533,7 @@ class PolicyLedger(CandidateLedger):
 
         # Cache miss: compute exposure context
         indexed = account_exposure(db, key, enrollment, budget_session, at)
-        unavailable = (
-            "reconciliation_pending"
-            if reconciliation_pending(db, budget_portfolio, at)
-            else "exposure_unreconciled"
-        )
+        unavailable = "reconciliation_pending" if reconciling else "exposure_unreconciled"
         if indexed is None or indexed.source.as_of != checkpoint.latest.observation.event_at:
             return None, unavailable
         local = internal_members(db, key)
@@ -710,8 +699,18 @@ class PolicyLedger(CandidateLedger):
                     or not (lease.issued_at <= at < lease.claim.expires_at)
                 ):
                     return None
+                held = self._held(db, key)
                 enrollment_digest = record_digest(enrolled)
-                reviewed = self._projection(db, enrolled, at)
+                checkpoint_digest = record_digest(checkpoint)
+                # These evidence identities were read in this same SQLite snapshot.
+                evidence = _AccountEvidence(
+                    enrollment_digest,
+                    checkpoint_digest,
+                    lease.session.fencing_token,
+                    head,
+                    held[0] if held and held[1] != "cleared" else None,
+                )
+                reviewed = self._projection(db, enrolled, at, evidence=evidence)
                 if (
                     reviewed is None
                     or checkpoint.enrollment_digest != enrollment_digest
@@ -720,7 +719,6 @@ class PolicyLedger(CandidateLedger):
                     or checkpoint.known_at > at
                 ):
                     return None
-                held = self._held(db, key)
                 if held is not None and held[1] != "cleared":
                     return None
                 budget = decode_contract(BudgetConfig, rows[0]["config"]).model_copy(
@@ -728,7 +726,7 @@ class PolicyLedger(CandidateLedger):
                 )
                 projection, expires = reviewed
                 exposure, _ = self._exposure_context_cached(
-                    db, key, enrolled, projection, checkpoint, budget, at
+                    db, key, enrolled, projection, checkpoint, budget, at, evidence
                 )
                 if exposure is None:
                     return None
@@ -750,7 +748,7 @@ class PolicyLedger(CandidateLedger):
                     expires,
                     enrollment_digest,
                     checkpoint,
-                    record_digest(checkpoint),
+                    checkpoint_digest,
                     projection,
                     exposure,
                     _exposure(rows[0]).total,

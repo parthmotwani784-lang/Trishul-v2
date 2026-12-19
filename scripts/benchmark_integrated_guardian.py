@@ -295,6 +295,11 @@ def maintain(
             reports,
             sequence=previous.sequence + 1,
             predecessor=record_digest(previous),
+            **(
+                {"event_at": new_checkpoint_time, "received_at": ready.clock.at}
+                if env.get("coherent_fixture")
+                else {}
+            ),
         )
         start = perf_counter_ns()
         result = ledger.observe_guardian(obs)
@@ -309,6 +314,42 @@ def maintain(
                 "elapsed_ns": elapsed,
             }
         )
+        if result.status == "committed" and env.get("coherent_fixture"):
+            # Only future offers use this reviewed cut. Existing candidates are immutable.
+            if ready.frame.facts.observed_at != new_checkpoint_time:
+                frame = ready.frame.model_copy(
+                    update={
+                        "facts": ready.frame.facts.model_copy(
+                            update={"observed_at": new_checkpoint_time, "known_at": ready.clock.at}
+                        )
+                    }
+                )
+                approval = env["review"](
+                    ready,
+                    frame,
+                    f"benchmark-coherent-frame-{mark.observation.sequence}",
+                    at=ready.clock.at,
+                )
+                start = perf_counter_ns()
+                registration = ledger.register_frame(frame, approval, env["OWNER"])
+                entries.append(
+                    {
+                        "stage": "frame",
+                        "status": registration.status,
+                        "reason": registration.reason,
+                        "elapsed_ns": perf_counter_ns() - start,
+                    }
+                )
+                if registration.status not in {"committed", "replayed"}:
+                    return entries
+                ready.frame = frame
+            ready.request = ready.request.model_copy(
+                update={
+                    "snapshot": ready.request.snapshot.model_copy(
+                        update={"observed_at": new_checkpoint_time}
+                    )
+                }
+            )
     return entries
 
 
@@ -459,6 +500,7 @@ def exercise(
     prepared: Any = None
     owner: Any = None
     batch_metrics: dict[str, int] = {}
+    writer_samples: list[dict[str, Any]] = []
 
     def claim_clock(operation: Any) -> LedgerResult:
         priority_batch = (
@@ -477,7 +519,24 @@ def exercise(
             finally:
                 batch_metrics.update(metrics)
                 local.metrics, local.lock_at = None, None
-        result = original_write(operation)
+        if env.get("recorded_offers") is not None and getattr(local, "metrics", None) is None:
+            metrics = Counter()
+            local.metrics, local.lock_at, local.count_sql = metrics, None, True
+            try:
+                result = original_write(operation)
+            finally:
+                local.metrics, local.lock_at, local.count_sql = None, None, False
+            with claims_lock:
+                writer_samples.append(
+                    {
+                        "operation": operation.__qualname__,
+                        "status": result.status,
+                        "reason": result.reason,
+                        **metrics,
+                    }
+                )
+        else:
+            result = original_write(operation)
         if result.status == "committed" and result.intent is not None:
             with claims_lock:
                 commit_times[result.intent.intent_id] = perf_counter_ns()
@@ -508,7 +567,10 @@ def exercise(
             with claims_lock:
                 commit_times.clear()
                 batch_commit.clear()
+                writer_samples.clear()
+            signal_started = perf_counter_ns()
             candidates = []
+            cuts = []
             for i, (item, (_, pair, _)) in enumerate(zip(ready, initial, strict=True)):
                 signal = item.request.signal.model_copy(
                     update={"signal_id": f"offline-perf-{wave}-{i}"}
@@ -522,6 +584,16 @@ def exercise(
                 candidates.append(
                     env["FIXTURE"]["admission"](item, pair).model_copy(update={"request": req})
                 )
+                if env.get("coherent_fixture") is not None:
+                    cuts.append(
+                        {
+                            "checkpoint_at": item.checkpoint.latest.observation.event_at.isoformat(),
+                            "exposure_at": [feed.as_of.isoformat() for feed in pair],
+                            "snapshot_at": req.snapshot.observed_at.isoformat(),
+                            "frame_at": item.frame.facts.observed_at.isoformat(),
+                            "guardian_at": initial[i][2].event_at.isoformat(),
+                        }
+                    )
             eligible = [offered_eligible(ledger, item) for item in candidates]
             protection_sources = env.get("benchmark_auxiliary")
             if protection_sources is None:
@@ -683,17 +755,20 @@ def exercise(
                         launched.set()
                         events: list[Any] = []
                         event_ends: list[int | None] = []
+                        event_queues: list[int | None] = []
 
                         def batch(
                             candidates: tuple[Any, ...] = tuple(candidates),
                             events: list[Any] = events,
                             event_ends: list[int | None] = event_ends,
+                            event_queues: list[int | None] = event_queues,
                             preparation: dict[str, Any] | None = preparation,
                         ) -> LedgerResult:
                             if owner is not None:
                                 notes = writer_api.reserve_wave(owner, candidates, timeout=5)
                                 group = tuple(item.result for item in notes)
                                 event_ends.extend(item.completed_ns for item in notes)
+                                event_queues.extend(item.queue_ns for item in notes)
                             elif prepared is not None:
                                 started = perf_counter_ns()
                                 handle = prepared.prepare(candidates)
@@ -719,6 +794,7 @@ def exercise(
                             {
                                 "status": result.status,
                                 "reason": result.reason,
+                                "queue_ns": event_queues[index] if event_queues else None,
                                 "offer": when,
                                 "end": event_ends[index] or batch_trace["end"]
                                 if event_ends
@@ -789,8 +865,15 @@ def exercise(
             finally:
                 stop.set()
                 sampler.join()
-            for row, decision, candidate in zip(rows, eligible, candidates, strict=True):
+            for index, (row, decision, candidate) in enumerate(
+                zip(rows, eligible, candidates, strict=True)
+            ):
                 row["eligible_before_offer"] = decision
+                if cuts:
+                    row["evidence_cut"] = cuts[index]
+                    row["intent_id"] = candidate.request.intent_id
+                if "recorded_offers" in env:
+                    env["recorded_offers"].append((candidate.request, row))
                 if row["status"] == "committed":
                     with claims_lock:
                         committed_at = commit_times.get(candidate.request.intent_id)
@@ -799,6 +882,11 @@ def exercise(
                     if committed_at is not None:
                         row["durable_commit_ns"] = committed_at
                         row["offer_to_commit_ns"] = committed_at - row["offer"]
+                        row["signal_to_commit_ns"] = committed_at - signal_started
+            durable = [row["durable_commit_ns"] for row in rows if "durable_commit_ns" in row]
+            complete_signal_commit_ns = (
+                max(durable) - signal_started if len(durable) == len(rows) else None
+            )
             trace_calls = []
             if trace_profile is not None and trace_profile.getstats():
                 stats = vars(pstats.Stats(trace_profile))["stats"]
@@ -817,12 +905,15 @@ def exercise(
                     "calls": rows,
                     "batch_sql": batch_trace,
                     "priority_batch_sql": dict(batch_metrics),
+                    "writer_samples": list(writer_samples),
                     "protective": protected[0] if protected else None,
                     "protections": protected,
                     "protective_reconciliation": reconciled[0] if reconciled else None,
                     "protection_reconciliations": reconciled,
                     "maintenance": monitor,
                     "signal_ns": max(r["end"] for r in rows) - min(r["offer"] for r in rows),
+                    "signal_started_ns": signal_started,
+                    "complete_signal_commit_ns": complete_signal_commit_ns,
                     "window_ns": perf_counter_ns() - start,
                     "cpu_ns": process_time_ns() - cpu,
                     "peaks": peaks,

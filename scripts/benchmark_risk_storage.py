@@ -44,6 +44,8 @@ class TimedConnection(sqlite3.Connection):
             metrics = getattr(LOCAL, "metrics", None)
             if metrics is not None:
                 now = perf_counter_ns()
+                if getattr(LOCAL, "count_sql", False):
+                    metrics[f"sql_{sql.split(None, 1)[0].lower()}"] += 1
                 if sql == "BEGIN IMMEDIATE":
                     metrics["lock_ns"] += now - before
                     LOCAL.lock_at = now if self.in_transaction else None
@@ -55,6 +57,11 @@ class TimedConnection(sqlite3.Connection):
                         metrics["write_hold_ns"] += now - acquired
                         metrics["write_transactions"] += 1
                         metrics["write_changes"] += self.total_changes - LOCAL.changes_at
+                    LOCAL.lock_at = None
+                elif sql == "ROLLBACK":
+                    acquired = getattr(LOCAL, "lock_at", None)
+                    if acquired is not None:
+                        metrics["rollback_hold_ns"] += now - acquired
                     LOCAL.lock_at = None
 
 
