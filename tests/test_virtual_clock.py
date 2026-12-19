@@ -73,6 +73,7 @@ class TestVirtualClock:
         paused_time = self.clock.current_time
 
         time.sleep(0.01)  # Small real time delay
+        assert self.clock.current_time == paused_time
 
         self.clock.resume()
         assert self.clock.is_running

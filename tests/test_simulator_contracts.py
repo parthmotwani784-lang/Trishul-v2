@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 from trishul.simulator.contracts import (
-    AccountLifecycleStage,
     CashFlowEvent,
     CashFlowType,
     ChallengeConfig,
@@ -17,8 +16,6 @@ from trishul.simulator.contracts import (
     ExecutionScenario,
     ExecutionScenarioType,
     FeeSchedule,
-    FirmAccountBinding,
-    PayoutPolicy,
     SimulatorConfig,
     SimulatorFault,
     SimulatorFaultType,
@@ -99,8 +96,8 @@ class TestSimulatorFault:
 
 class TestSimulatorConfig:
     def test_minimal_config(self):
-        from trishul.simulator.multi_account import create_account_binding, STANDARD_PROFILES
         from trishul.contracts.types import Identifier
+        from trishul.simulator.multi_account import STANDARD_PROFILES, create_account_binding
 
         profile = STANDARD_PROFILES["one_step_10k"]
         binding = create_account_binding("test_001", profile, Identifier("acc_test"))
@@ -119,8 +116,8 @@ class TestSimulatorConfig:
         assert len(config.accounts) == 1
 
     def test_account_limit_validation(self):
-        from trishul.simulator.multi_account import create_account_binding, STANDARD_PROFILES
         from trishul.contracts.types import Identifier
+        from trishul.simulator.multi_account import STANDARD_PROFILES, create_account_binding
 
         profile = STANDARD_PROFILES["one_step_10k"]
         bindings = tuple(

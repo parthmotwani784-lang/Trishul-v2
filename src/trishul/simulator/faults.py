@@ -93,7 +93,9 @@ class FaultInjector:
         # Check scheduled faults
         remaining_faults = []
         for fault in self._scheduled_faults:
-            if self._should_trigger(fault, current_time, current_account, current_instrument, point):
+            if self._should_trigger(
+                fault, current_time, current_account, current_instrument, point
+            ):
                 # Execute fault
                 for handler in self._injection_points[point]:
                     try:
@@ -103,13 +105,15 @@ class FaultInjector:
                         if effect.success:
                             self._active_faults[fault.fault_type.value] = fault
                     except Exception as e:
-                        effects.append(FaultEffect(
-                            fault_id=fault.fault_type.value,
-                            injected_at=current_time,
-                            injection_point=point,
-                            success=False,
-                            message=f"Handler error: {e}",
-                        ))
+                        effects.append(
+                            FaultEffect(
+                                fault_id=fault.fault_type.value,
+                                injected_at=current_time,
+                                injection_point=point,
+                                success=False,
+                                message=f"Handler error: {e}",
+                            )
+                        )
             else:
                 remaining_faults.append(fault)
 
@@ -188,20 +192,26 @@ class FaultInjector:
                 effects.append(effect)
                 self._injection_history.append(effect)
             except Exception as e:
-                effects.append(FaultEffect(
-                    fault_id=fault_type.value,
-                    injected_at=datetime.now(UTC),
-                    injection_point=point,
-                    success=False,
-                    message=f"Handler error: {e}",
-                ))
+                effects.append(
+                    FaultEffect(
+                        fault_id=fault_type.value,
+                        injected_at=datetime.now(UTC),
+                        injection_point=point,
+                        success=False,
+                        message=f"Handler error: {e}",
+                    )
+                )
 
-        return effects[0] if effects else FaultEffect(
-            fault_id=fault_type.value,
-            injected_at=datetime.now(UTC),
-            injection_point=point,
-            success=False,
-            message="No handlers registered",
+        return (
+            effects[0]
+            if effects
+            else FaultEffect(
+                fault_id=fault_type.value,
+                injected_at=datetime.now(UTC),
+                injection_point=point,
+                success=False,
+                message="No handlers registered",
+            )
         )
 
     def clear_fault(self, fault_type: SimulatorFaultType) -> bool:
@@ -240,8 +250,10 @@ class FaultInjector:
 # Built-in Fault Handlers
 # =============================================================================
 
+
 def create_data_read_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
     """Handler for DATA_READ injection point."""
+
     def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
         params = fault.parameters
@@ -284,11 +296,13 @@ def create_data_read_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]
             success=False,
             message=f"No handler for {fault_type} at DATA_READ",
         )
+
     return handler
 
 
 def create_replay_merge_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
     """Handler for REPLAY_MERGE injection point."""
+
     def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
 
@@ -318,11 +332,13 @@ def create_replay_merge_fault_handler() -> Callable[[SimulatorFault, dict[str, A
             success=False,
             message=f"No handler for {fault_type} at REPLAY_MERGE",
         )
+
     return handler
 
 
 def create_virtual_clock_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
     """Handler for VIRTUAL_CLOCK injection point."""
+
     def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
         params = fault.parameters
@@ -353,11 +369,15 @@ def create_virtual_clock_fault_handler() -> Callable[[SimulatorFault, dict[str, 
             success=False,
             message=f"No handler for {fault_type} at VIRTUAL_CLOCK",
         )
+
     return handler
 
 
-def create_broker_process_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
+def create_broker_process_fault_handler() -> Callable[
+    [SimulatorFault, dict[str, Any]], FaultEffect
+]:
     """Handler for BROKER_PROCESS injection point."""
+
     def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
         params = fault.parameters
@@ -408,11 +428,13 @@ def create_broker_process_fault_handler() -> Callable[[SimulatorFault, dict[str,
             success=False,
             message=f"No handler for {fault_type} at BROKER_PROCESS",
         )
+
     return handler
 
 
 def create_checkpoint_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
     """Handler for CHECKPOINT_WRITE/READ injection points."""
+
     def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
         params = fault.parameters
@@ -452,11 +474,15 @@ def create_checkpoint_fault_handler() -> Callable[[SimulatorFault, dict[str, Any
             success=False,
             message=f"No handler for {fault_type} at CHECKPOINT",
         )
+
     return handler
 
 
-def create_drawdown_breach_fault_handler() -> Callable[[SimulatorFault, dict[str, Any]], FaultEffect]:
+def create_drawdown_breach_fault_handler() -> Callable[
+    [SimulatorFault, dict[str, Any]], FaultEffect
+]:
     """Handler for GUARDIAN_CHECK injection point."""
+
     def handler(fault: SimulatorFault, context: dict[str, Any]) -> FaultEffect:
         fault_type = fault.fault_type
 
@@ -477,26 +503,46 @@ def create_drawdown_breach_fault_handler() -> Callable[[SimulatorFault, dict[str
             success=False,
             message=f"No handler for {fault_type} at GUARDIAN_CHECK",
         )
+
     return handler
 
 
 def register_default_handlers(injector: FaultInjector) -> None:
     """Register all default fault handlers with the injector."""
-    injector.register_injection_point(FaultInjectionPoint.DATA_READ, create_data_read_fault_handler())
-    injector.register_injection_point(FaultInjectionPoint.DATA_NORMALIZE, create_data_read_fault_handler())
-    injector.register_injection_point(FaultInjectionPoint.REPLAY_MERGE, create_replay_merge_fault_handler())
-    injector.register_injection_point(FaultInjectionPoint.VIRTUAL_CLOCK, create_virtual_clock_fault_handler())
-    injector.register_injection_point(FaultInjectionPoint.BROKER_PROCESS, create_broker_process_fault_handler())
-    injector.register_injection_point(FaultInjectionPoint.BROKER_TRANSITION, create_broker_process_fault_handler())
-    injector.register_injection_point(FaultInjectionPoint.CHECKPOINT_WRITE, create_checkpoint_fault_handler())
-    injector.register_injection_point(FaultInjectionPoint.CHECKPOINT_READ, create_checkpoint_fault_handler())
-    injector.register_injection_point(FaultInjectionPoint.GUARDIAN_CHECK, create_drawdown_breach_fault_handler())
+    injector.register_injection_point(
+        FaultInjectionPoint.DATA_READ, create_data_read_fault_handler()
+    )
+    injector.register_injection_point(
+        FaultInjectionPoint.DATA_NORMALIZE, create_data_read_fault_handler()
+    )
+    injector.register_injection_point(
+        FaultInjectionPoint.REPLAY_MERGE, create_replay_merge_fault_handler()
+    )
+    injector.register_injection_point(
+        FaultInjectionPoint.VIRTUAL_CLOCK, create_virtual_clock_fault_handler()
+    )
+    injector.register_injection_point(
+        FaultInjectionPoint.BROKER_PROCESS, create_broker_process_fault_handler()
+    )
+    injector.register_injection_point(
+        FaultInjectionPoint.BROKER_TRANSITION, create_broker_process_fault_handler()
+    )
+    injector.register_injection_point(
+        FaultInjectionPoint.CHECKPOINT_WRITE, create_checkpoint_fault_handler()
+    )
+    injector.register_injection_point(
+        FaultInjectionPoint.CHECKPOINT_READ, create_checkpoint_fault_handler()
+    )
+    injector.register_injection_point(
+        FaultInjectionPoint.GUARDIAN_CHECK, create_drawdown_breach_fault_handler()
+    )
     # Additional points can be registered as needed
 
 
 # =============================================================================
 # Predefined Fault Scenarios
 # =============================================================================
+
 
 def create_stress_fault_suite(seed: int = 0) -> tuple[SimulatorFault, ...]:
     """Create a standard stress testing fault suite."""

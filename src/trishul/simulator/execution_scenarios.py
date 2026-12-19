@@ -157,7 +157,10 @@ class ScenarioBroker:
     def _check_connection_failure(self, at: datetime) -> bool:
         """Check if connection is failed."""
         if self._controls.connection_failed:
-            if self._controls.connection_recovery_at and at >= self._controls.connection_recovery_at:
+            if (
+                self._controls.connection_recovery_at
+                and at >= self._controls.connection_recovery_at
+            ):
                 self._controls.connection_failed = False
                 self._controls.connection_recovery_at = None
                 return False

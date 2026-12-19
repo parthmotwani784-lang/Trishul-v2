@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from datetime import UTC, datetime
 from pathlib import Path
 
-import pytest
-
+from trishul.contracts.types import Identifier
+from trishul.simulator.contracts import (
+    AccountLifecycleStage,
+    ChallengeType,
+    ExecutionScenarioType,
+)
 from trishul.simulator.multi_account import (
     STANDARD_PROFILES,
     AccountProfile,
@@ -16,15 +19,9 @@ from trishul.simulator.multi_account import (
     create_firm_rule_from_profile,
     create_simulator_config_from_scenario,
     create_standard_scenarios,
-    filter_accounts_by_stage,
     filter_accounts_by_firm,
+    filter_accounts_by_stage,
 )
-from trishul.simulator.contracts import (
-    AccountLifecycleStage,
-    ChallengeType,
-    ExecutionScenarioType,
-)
-from trishul.contracts.types import Identifier
 
 
 class TestAccountProfiles:

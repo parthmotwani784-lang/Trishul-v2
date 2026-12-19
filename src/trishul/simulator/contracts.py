@@ -36,6 +36,7 @@ from trishul.contracts.types import (
 # Enumerations
 # =============================================================================
 
+
 class AccountLifecycleStage(StrEnum):
     """Prop firm account lifecycle stages."""
 
@@ -134,6 +135,7 @@ class ScenarioOutcome(StrEnum):
 # Configuration Contracts
 # =============================================================================
 
+
 class FeeSchedule(Contract):
     """Prop firm fee schedule for a challenge or funded account."""
 
@@ -230,6 +232,7 @@ class FirmAccountBinding(Contract):
         import hashlib
 
         from trishul.contracts.types import canonical_bytes
+
         rule_digest = hashlib.sha256(canonical_bytes(current_rule)).hexdigest()
         return FirmBinding(
             schema_version=1,
@@ -256,11 +259,14 @@ class SimulatorConfig(Contract):
     accounts: tuple[FirmAccountBinding, ...]
     data_root: Path
     output_root: Path
+    authority_settings: Path | None = None
     checkpoint_interval: Annotated[int, Field(ge=1)] = 1000  # Events between checkpoints
     max_memory_mb: Annotated[int, Field(ge=100)] = 4096
     max_concurrent_accounts: Annotated[int, Field(ge=1, le=100)] = 100
     replay_batch_size: Annotated[int, Field(ge=1)] = 10000
-    virtual_time_acceleration: Annotated[Decimal, Field(gt=0)] = Decimal(1000)  # Simulated seconds per real second
+    virtual_time_acceleration: Annotated[Decimal, Field(gt=0)] = Decimal(
+        1000
+    )  # Simulated seconds per real second
     enabled_faults: tuple[SimulatorFaultType, ...] = ()
     execution_scenario: ExecutionScenarioType = ExecutionScenarioType.NOMINAL
     enable_dashboard_export: bool = True
@@ -286,6 +292,7 @@ class SimulatorConfig(Contract):
 # =============================================================================
 # Execution Scenario Contracts
 # =============================================================================
+
 
 class ExecutionScenario(Contract):
     """Configurable execution scenario for SHIVA simulated broker."""
@@ -349,6 +356,7 @@ class ExecutionScenario(Contract):
 # Fault Injection Contracts
 # =============================================================================
 
+
 class SimulatorFault(Contract):
     """Single fault injection specification."""
 
@@ -389,6 +397,7 @@ class FaultInjectionPoint(StrEnum):
 # Checkpoint Contracts
 # =============================================================================
 
+
 class SimulatorCheckpoint(Contract):
     """Simulator state checkpoint for pause/resume/recovery."""
 
@@ -404,7 +413,10 @@ class SimulatorCheckpoint(Contract):
     guardian_ledger_digest: Digest | None = None
     risk_ledger_digest: Digest | None = None
     shiva_broker_state: Digest | None = None
-    random_state: bytes  # Pickled random state
+    random_state: bytes = b""  # Legacy checkpoint field
+    dataset_versions: dict[str, Digest] = Field(default_factory=dict)
+    simulator_state: str | None = None
+    registry_digest: Digest | None = None
     config_digest: Digest
 
     @model_validator(mode="after")
@@ -417,6 +429,7 @@ class SimulatorCheckpoint(Contract):
 # =============================================================================
 # Reporting Contracts
 # =============================================================================
+
 
 class TradingPerformance(Contract):
     """Trading performance metrics."""
@@ -495,6 +508,10 @@ class SystemPerformance(Contract):
 class SimulatorReport(Contract):
     """Complete machine-readable simulation report."""
 
+    account_drawdown: dict[str, NonnegativeDecimal] = Field(default_factory=dict)
+    account_stages: dict[str, AccountLifecycleStage] = Field(default_factory=dict)
+    open_positions: dict[str, PositiveDecimal] = Field(default_factory=dict)
+    balances: dict[str, ExactDecimal] = Field(default_factory=dict)
     schema_version: Literal[1] = 1
     report_id: Digest
     simulator_id: Identifier
@@ -516,6 +533,7 @@ class SimulatorReport(Contract):
 # =============================================================================
 # Scenario Contracts
 # =============================================================================
+
 
 class ScenarioDefinition(Contract):
     """Statistical/system-level scenario definition."""
@@ -548,6 +566,7 @@ class ScenarioResult:
 # =============================================================================
 # Cash Flow Contracts
 # =============================================================================
+
 
 @dataclass(frozen=True, slots=True)
 class CashFlowEvent:
@@ -583,6 +602,7 @@ class PayoutEligibility(Contract):
 # =============================================================================
 # Helper Functions
 # =============================================================================
+
 
 def config_digest(config: SimulatorConfig) -> Digest:
     """Compute deterministic digest of simulator configuration."""

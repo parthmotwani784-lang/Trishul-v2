@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from json import dumps
 from typing import Any
 
 from trishul.contracts.firm import FirmObservation, FirmRule
@@ -253,7 +254,8 @@ class AccountLifecycle:
             **{
                 **self._binding.model_dump(),
                 "lifecycle_stage": to_stage,
-                "is_active": to_stage not in {
+                "is_active": to_stage
+                not in {
                     AccountLifecycleStage.ACCOUNT_TERMINATED,
                     AccountLifecycleStage.ACCOUNT_SUSPENDED,
                 },
@@ -288,7 +290,10 @@ class AccountLifecycle:
 
         if stage == AccountLifecycleStage.EVALUATION_ACTIVE:
             self._binding = FirmAccountBinding(
-                **{**self._binding.model_dump(), "phase_started_at": timestamp}
+                **{
+                    **self._binding.model_dump(),
+                    "phase_started_at": timestamp,
+                }
             )
             # Record challenge fee cash flow
             self._record_cash_flow(
@@ -300,7 +305,10 @@ class AccountLifecycle:
 
         elif stage == AccountLifecycleStage.VERIFICATION_PHASE:
             self._binding = FirmAccountBinding(
-                **{**self._binding.model_dump(), "verification_started_at": timestamp}
+                **{
+                    **self._binding.model_dump(),
+                    "verification_started_at": timestamp,
+                }
             )
 
         elif stage == AccountLifecycleStage.CHALLENGE_PASSED:
@@ -309,12 +317,18 @@ class AccountLifecycle:
 
         elif stage == AccountLifecycleStage.CHALLENGE_FAILED:
             self._binding = FirmAccountBinding(
-                **{**self._binding.model_dump(), "is_active": False}
+                **{
+                    **self._binding.model_dump(),
+                    "is_active": False,
+                }
             )
 
         elif stage == AccountLifecycleStage.FUNDED_ACTIVATED:
             self._binding = FirmAccountBinding(
-                **{**self._binding.model_dump(), "funded_activated_at": timestamp}
+                **{
+                    **self._binding.model_dump(),
+                    "funded_activated_at": timestamp,
+                }
             )
             # Record nominal capital and activation fee
             if self._accountant:
@@ -355,7 +369,10 @@ class AccountLifecycle:
                     related_payout_id=payout_id,
                 )
             self._binding = FirmAccountBinding(
-                **{**self._binding.model_dump(), "last_payout_at": timestamp}
+                **{
+                    **self._binding.model_dump(),
+                    "last_payout_at": timestamp,
+                }
             )
 
         elif stage == AccountLifecycleStage.ACCOUNT_RESET:
@@ -447,7 +464,9 @@ class AccountLifecycle:
                 min_profit_met=False,
                 min_days_met=False,
                 frequency_met=False,
-                profit_split_pct=policy.profit_split_tiers[0][1] if policy.profit_split_tiers else Decimal(80),
+                profit_split_pct=policy.profit_split_tiers[0][1]
+                if policy.profit_split_tiers
+                else Decimal(80),
                 estimated_payout=Decimal(0),
             )
 
@@ -553,7 +572,13 @@ class AccountLifecycle:
             {"denied_amount": str(self._pending_payout_amount), "reason": reason},
         )
 
-    def receive_payout(self, amount: Decimal, payout_id: str, timestamp: datetime, profit_split_pct: Decimal | None = None) -> bool:
+    def receive_payout(
+        self,
+        amount: Decimal,
+        payout_id: str,
+        timestamp: datetime,
+        profit_split_pct: Decimal | None = None,
+    ) -> bool:
         """Record payout receipt with profit split."""
         if self.current_stage != AccountLifecycleStage.PAYOUT_APPROVED:
             return False
@@ -563,7 +588,11 @@ class AccountLifecycle:
             LifecycleTransition.RECEIVE_PAYOUT,
             f"Payout received: {amount}",
             timestamp,
-            {"amount": str(amount), "payout_id": payout_id, "profit_split_pct": str(profit_split_pct) if profit_split_pct else None},
+            {
+                "amount": str(amount),
+                "payout_id": payout_id,
+                "profit_split_pct": str(profit_split_pct) if profit_split_pct else None,
+            },
         )
         self._pending_payout_amount = Decimal(0)
         return success
@@ -585,7 +614,9 @@ class AccountLifecycle:
 
     def check_expiry(self, as_of: datetime) -> bool:
         """Check if account has expired."""
-        expiry_date = self._binding.challenge_purchased_at + timedelta(days=self._binding.challenge_config.account_expiry_days)
+        expiry_date = self._binding.challenge_purchased_at + timedelta(
+            days=self._binding.challenge_config.account_expiry_days
+        )
         if as_of >= expiry_date and self.is_active:
             self.transition(
                 AccountLifecycleStage.ACCOUNT_TERMINATED,
@@ -614,25 +645,33 @@ class AccountLifecycle:
     def get_state_dict(self) -> dict[str, Any]:
         """Get serializable state for checkpointing."""
         return {
-            "binding": self._binding.model_dump(),
-            "payout_policy": self._payout_policy.model_dump(),
+            "binding": self._binding.model_dump(mode="json"),
+            "payout_policy": self._payout_policy.model_dump(mode="json"),
             "history": [self._event_to_dict(e) for e in self._history],
             "last_activity": self._last_activity.isoformat(),
-            "payout_requested_at": self._payout_requested_at.isoformat() if self._payout_requested_at else None,
+            "payout_requested_at": self._payout_requested_at.isoformat()
+            if self._payout_requested_at
+            else None,
             "pending_payout_amount": str(self._pending_payout_amount),
             "consecutive_profitable_days": self._consecutive_profitable_days,
             "consecutive_losing_days": self._consecutive_losing_days,
         }
 
     @classmethod
-    def from_state_dict(cls, state: dict[str, Any], accountant: PayoutAccountant | None = None) -> AccountLifecycle:
+    def from_state_dict(
+        cls, state: dict[str, Any], accountant: PayoutAccountant | None = None
+    ) -> AccountLifecycle:
         """Restore from checkpoint state."""
-        binding = FirmAccountBinding.model_validate(state["binding"])
-        payout_policy = PayoutPolicy.model_validate(state["payout_policy"])
+        binding = FirmAccountBinding.model_validate_json(dumps(state["binding"]))
+        payout_policy = PayoutPolicy.model_validate_json(dumps(state["payout_policy"]))
         lifecycle = cls(binding, payout_policy, accountant=accountant)
         lifecycle._history = [cls._dict_to_event(e) for e in state["history"]]
         lifecycle._last_activity = datetime.fromisoformat(state["last_activity"])
-        lifecycle._payout_requested_at = datetime.fromisoformat(state["payout_requested_at"]) if state["payout_requested_at"] else None
+        lifecycle._payout_requested_at = (
+            datetime.fromisoformat(state["payout_requested_at"])
+            if state["payout_requested_at"]
+            else None
+        )
         lifecycle._pending_payout_amount = Decimal(state["pending_payout_amount"])
         lifecycle._consecutive_profitable_days = state["consecutive_profitable_days"]
         lifecycle._consecutive_losing_days = state["consecutive_losing_days"]

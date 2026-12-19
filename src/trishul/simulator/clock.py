@@ -27,6 +27,7 @@ class _RealTimeClock:
         # Use time.monotonic_ns if available, otherwise fallback
         try:
             import time
+
             return time.monotonic_ns()
         except AttributeError:
             return int(datetime.now(UTC).timestamp() * 1_000_000_000)
@@ -277,8 +278,12 @@ class VirtualClock(Clock):
             real_elapsed = real_now - (self._state.real_start_time or real_now)
             real_elapsed -= self._state.total_paused_duration
 
-            virtual_elapsed = timedelta(seconds=real_elapsed.total_seconds() * self._config.acceleration)
-            target = (self._state.virtual_at_real_start or self._config.start_time) + virtual_elapsed
+            virtual_elapsed = timedelta(
+                seconds=real_elapsed.total_seconds() * self._config.acceleration
+            )
+            target = (
+                self._state.virtual_at_real_start or self._config.start_time
+            ) + virtual_elapsed
 
             if target >= self._config.end_time:
                 target = self._config.end_time
@@ -297,14 +302,20 @@ class VirtualClock(Clock):
                 "current_time": self._state.current_time.isoformat(),
                 "is_running": self._state.is_running,
                 "is_paused": self._state.is_paused,
-                "real_start_time": self._state.real_start_time.isoformat() if self._state.real_start_time else None,
-                "virtual_at_real_start": self._state.virtual_at_real_start.isoformat() if self._state.virtual_at_real_start else None,
+                "real_start_time": self._state.real_start_time.isoformat()
+                if self._state.real_start_time
+                else None,
+                "virtual_at_real_start": self._state.virtual_at_real_start.isoformat()
+                if self._state.virtual_at_real_start
+                else None,
                 "total_paused_seconds": self._state.total_paused_duration.total_seconds(),
                 "config": {
                     "start_time": self._config.start_time.isoformat(),
                     "end_time": self._config.end_time.isoformat(),
                     "acceleration": self._config.acceleration,
-                    "initial_time": self._config.initial_time.isoformat() if self._config.initial_time else None,
+                    "initial_time": self._config.initial_time.isoformat()
+                    if self._config.initial_time
+                    else None,
                 },
             }
 
@@ -315,15 +326,25 @@ class VirtualClock(Clock):
             start_time=datetime.fromisoformat(state["config"]["start_time"]),
             end_time=datetime.fromisoformat(state["config"]["end_time"]),
             acceleration=state["config"]["acceleration"],
-            initial_time=datetime.fromisoformat(state["config"]["initial_time"]) if state["config"]["initial_time"] else None,
+            initial_time=datetime.fromisoformat(state["config"]["initial_time"])
+            if state["config"]["initial_time"]
+            else None,
         )
         clock = cls(config)
         with clock._lock:
             clock._state.current_time = datetime.fromisoformat(state["current_time"])
             clock._state.is_running = state["is_running"]
             clock._state.is_paused = state["is_paused"]
-            clock._state.real_start_time = datetime.fromisoformat(state["real_start_time"]) if state["real_start_time"] else None
-            clock._state.virtual_at_real_start = datetime.fromisoformat(state["virtual_at_real_start"]) if state["virtual_at_real_start"] else None
+            clock._state.real_start_time = (
+                datetime.fromisoformat(state["real_start_time"])
+                if state["real_start_time"]
+                else None
+            )
+            clock._state.virtual_at_real_start = (
+                datetime.fromisoformat(state["virtual_at_real_start"])
+                if state["virtual_at_real_start"]
+                else None
+            )
             clock._state.total_paused_duration = timedelta(seconds=state["total_paused_seconds"])
         return clock
 

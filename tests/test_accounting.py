@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from datetime import UTC, datetime
-
-import pytest
+from decimal import Decimal
 
 from trishul.simulator.accounting import PayoutAccountant
 from trishul.simulator.contracts import (
-    CashFlowEvent,
     CashFlowType,
-    FeeSchedule,
     PayoutPolicy,
 )
 

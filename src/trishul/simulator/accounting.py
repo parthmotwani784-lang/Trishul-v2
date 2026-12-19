@@ -54,14 +54,22 @@ class AccountCashFlow:
     @property
     def total_commissions(self) -> Decimal:
         return sum(
-            (abs(e.amount) for e in self.events if e.flow_type == CashFlowType.COMMISSION and e.amount < 0),
+            (
+                abs(e.amount)
+                for e in self.events
+                if e.flow_type == CashFlowType.COMMISSION and e.amount < 0
+            ),
             Decimal(0),
         )
 
     @property
     def total_swaps(self) -> Decimal:
         return sum(
-            (abs(e.amount) for e in self.events if e.flow_type == CashFlowType.SWAP and e.amount < 0),
+            (
+                abs(e.amount)
+                for e in self.events
+                if e.flow_type == CashFlowType.SWAP and e.amount < 0
+            ),
             Decimal(0),
         )
 
@@ -90,7 +98,11 @@ class AccountCashFlow:
     def profit_shares_paid(self) -> Decimal:
         """Profit shares paid to firm (negative from trader perspective)."""
         return sum(
-            (abs(e.amount) for e in self.events if e.flow_type == CashFlowType.PROFIT_SHARE and e.amount < 0),
+            (
+                abs(e.amount)
+                for e in self.events
+                if e.flow_type == CashFlowType.PROFIT_SHARE and e.amount < 0
+            ),
             Decimal(0),
         )
 
@@ -98,7 +110,11 @@ class AccountCashFlow:
     def profit_shares_received(self) -> Decimal:
         """Profit shares received from firm (positive, rare)."""
         return sum(
-            (e.amount for e in self.events if e.flow_type == CashFlowType.PROFIT_SHARE and e.amount > 0),
+            (
+                e.amount
+                for e in self.events
+                if e.flow_type == CashFlowType.PROFIT_SHARE and e.amount > 0
+            ),
             Decimal(0),
         )
 
@@ -113,7 +129,11 @@ class AccountCashFlow:
     @property
     def withdrawals(self) -> Decimal:
         return sum(
-            (abs(e.amount) for e in self.events if e.flow_type == CashFlowType.WITHDRAWAL and e.amount < 0),
+            (
+                abs(e.amount)
+                for e in self.events
+                if e.flow_type == CashFlowType.WITHDRAWAL and e.amount < 0
+            ),
             Decimal(0),
         )
 
@@ -488,7 +508,11 @@ class PayoutAccountant:
         min_days_met = days_since_last_payout >= payout_policy.min_days_since_last_payout
 
         # Determine profit split tier
-        profit_split = payout_policy.profit_split_tiers[0][1] if payout_policy.profit_split_tiers else Decimal(80)
+        profit_split = (
+            payout_policy.profit_split_tiers[0][1]
+            if payout_policy.profit_split_tiers
+            else Decimal(80)
+        )
         for threshold, split in payout_policy.profit_split_tiers:
             if available_profit >= threshold:
                 profit_split = split
@@ -523,7 +547,9 @@ class PayoutAccountant:
                 "total_fees_spent": str(performance.total_fees_spent),
                 "total_payouts_received": str(performance.total_payouts_received),
                 "net_cash_flow": str(performance.net_cash_flow),
-                "return_on_fees_pct": str(performance.return_on_fees) if performance.return_on_fees else "N/A",
+                "return_on_fees_pct": str(performance.return_on_fees)
+                if performance.return_on_fees
+                else "N/A",
                 "accounts_tracked": len(account_flows),
                 "nominal_funded_capital": str(performance.nominal_funded_capital),
                 "realized_trading_profits": str(performance.realized_trading_profits),

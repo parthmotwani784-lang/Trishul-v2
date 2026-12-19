@@ -37,9 +37,10 @@ class Exit:
     resolution: GuardianResolution
     kind: ExitKind
     remaining: Decimal
+    price: Decimal | None
 
 
-def _trigger(protection: StrategyProtection, price: Decimal | None) -> ExitKind | None:
+def trigger_kind(protection: StrategyProtection, price: Decimal | None) -> ExitKind | None:
     if price is None:
         return "external_position_closure"
     if not price.is_finite() or price <= 0:
@@ -121,7 +122,7 @@ def read_exits(
         action = record(db, row["guardian_intent"], GuardianProtectiveIntent)
         resolution = record(db, row["resolution"], GuardianResolution)
         price = None if row["price"] is None else exact_decimal(row["price"])
-        kind = _trigger(protection, price)
+        kind = trigger_kind(protection, price)
         if (
             resolution.intent != row["guardian_intent"]
             or action.request.request_id != row["request"]
@@ -137,7 +138,9 @@ def read_exits(
         ):
             raise ValueError("protective exit scope or amount changed")
         remaining -= resolution.receipt.reduced_by
-        exits.append(Exit(row["boundary"], intent, protection, alias, resolution, kind, remaining))
+        exits.append(
+            Exit(row["boundary"], intent, protection, alias, resolution, kind, remaining, price)
+        )
     return tuple(exits)
 
 
@@ -163,7 +166,7 @@ def queue_exit(
         intent, protection, report = owned
         if strategy is not None and intent.strategy.strategy_id != strategy:
             return LedgerResult("denied", "strategy_close_owner_mismatch")
-        kind = _trigger(protection, price)
+        kind = trigger_kind(protection, price)
         if kind is None:
             return LedgerResult("denied", "protective_price_not_triggered")
         if report.cumulative_quantity is None or report.cumulative_quantity <= 0:

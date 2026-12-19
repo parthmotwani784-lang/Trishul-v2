@@ -80,6 +80,8 @@ class ReplayPartition:
         self._sequence = 0
         self._total_rows = manifest.rows
         self._pf = pq.ParquetFile(parquet_path)
+        if self._pf.metadata.num_rows != self._total_rows:
+            raise ValueError("manifest row count differs from Parquet data")
         self._row_group = 0
         self._rows_in_group = 0
         self._group_offset = 0
@@ -113,17 +115,17 @@ class ReplayPartition:
     def peek_next_time(self) -> datetime | None:
         """Peek at the next event's timestamp without consuming.
 
-        Returns event_at of next tick, or None if exhausted.
+        Returns available_at of next tick, or None if exhausted.
 
         Raises:
             RuntimeError: If data read fails (does not silently return None)
         """
         if self.is_exhausted:
             return None
-        if self._current_batch is None or self._group_offset >= self._rows_in_group:
-            return None
         try:
-            return self._current_batch.column("event_at")[self._group_offset].as_py()  # type: ignore[no-any-return]
+            self._ensure_row()
+            assert self._current_batch is not None
+            return self._current_batch.column("available_at")[self._group_offset].as_py()  # type: ignore[no-any-return]
         except Exception as e:
             # Do not silently convert read failures to None (which looks like end-of-data)
             raise RuntimeError(f"Failed to peek next time in partition {self.key}: {e}") from e
@@ -140,6 +142,11 @@ class ReplayPartition:
         self._rows_in_group = self._current_batch.num_rows
         return True
 
+    def _ensure_row(self) -> None:
+        while self._current_batch is None or self._group_offset >= self._rows_in_group:
+            if not self._advance_row_group():
+                raise ValueError("manifest row count exceeds Parquet data")
+
     def next_event(self) -> ReplayEvent | None:
         """Get next event and advance sequence.
 
@@ -149,11 +156,7 @@ class ReplayPartition:
             return None
 
         try:
-            # Load next row group if needed
-            if self._current_batch is None or self._group_offset >= self._rows_in_group:
-                if not self._advance_row_group():
-                    return None
-
+            self._ensure_row()
             assert self._current_batch is not None
             row_idx = self._group_offset
             self._group_offset += 1
@@ -173,11 +176,13 @@ class ReplayPartition:
                 ask=Decimal(str(self._current_batch.column("ask")[row_idx].as_py())),
                 bid_size=(
                     Decimal(str(self._current_batch.column("bid_size")[row_idx].as_py()))
-                    if self._current_batch.column("bid_size")[row_idx].as_py() else None
+                    if self._current_batch.column("bid_size")[row_idx].as_py()
+                    else None
                 ),
                 ask_size=(
                     Decimal(str(self._current_batch.column("ask_size")[row_idx].as_py()))
-                    if self._current_batch.column("ask_size")[row_idx].as_py() else None
+                    if self._current_batch.column("ask_size")[row_idx].as_py()
+                    else None
                 ),
                 size_basis=self._current_batch.column("size_basis")[row_idx].as_py(),
             )
@@ -237,8 +242,7 @@ class ReplayController:
         self.clock = clock
         self.store = store or DatasetStore(config.data_root)
         self._partitions: dict[str, ReplayPartition] = {}
-        self._heap: list[tuple[datetime, int, str]] = []  # (event_time, tiebreaker, partition_key)
-        self._tiebreaker = 0
+        self._heap: list[tuple[datetime, str]] = []  # (event_time, tiebreaker, partition_key)
         self._batch_id = 0
         self._total_events_processed = 0
         self._initialized = False
@@ -279,19 +283,19 @@ class ReplayController:
     def _build_initial_heap(self) -> None:
         """Build initial merge heap from all partition first events."""
         self._heap.clear()
-        self._tiebreaker = 0
 
         for key, partition in self._partitions.items():
             next_time = partition.peek_next_time()
             if next_time is not None:
-                heapq.heappush(self._heap, (next_time, self._tiebreaker, key))
-                self._tiebreaker += 1
+                heapq.heappush(self._heap, (next_time, key))
 
     def _on_clock_tick(self, virtual_time: datetime) -> None:
         """Clock callback - can be used to drive batch formation."""
         pass
 
-    def next_batch(self, batch_size: int | None = None) -> ReplayBatch | None:
+    def next_batch(
+        self, batch_size: int | None = None, *, advance_clock: bool = True
+    ) -> ReplayBatch | None:
         """Get next chronologically ordered batch of events.
 
         Args:
@@ -314,12 +318,13 @@ class ReplayController:
             if not self._heap:
                 break
 
-            event_time, _, partition_key = heapq.heappop(self._heap)
+            event_time, partition_key = heapq.heappop(self._heap)
             partition = self._partitions[partition_key]
 
             # Advance virtual clock to event time if needed
             if event_time > virtual_time:
-                self.clock.advance_to(event_time)
+                if advance_clock:
+                    self.clock.advance_to(event_time)
                 virtual_time = event_time
 
             replay_event = partition.next_event()
@@ -330,8 +335,9 @@ class ReplayController:
                 # Push next event from same partition
                 next_time = partition.peek_next_time()
                 if next_time is not None:
-                    heapq.heappush(self._heap, (next_time, self._tiebreaker, partition_key))
-                    self._tiebreaker += 1
+                    if next_time < event_time:
+                        raise ValueError("partition receipts are out of order")
+                    heapq.heappush(self._heap, (next_time, partition_key))
 
         if not events:
             return None
@@ -400,12 +406,7 @@ class ReplayController:
 
     def get_checkpoint(self) -> SimulatorCheckpoint:
         """Create a checkpoint of current replay state."""
-        import random
-
-        replay_positions = {
-            key: partition.sequence
-            for key, partition in self._partitions.items()
-        }
+        replay_positions = {key: partition.sequence for key, partition in self._partitions.items()}
 
         # Use valid placeholder digest to satisfy pattern validation; digest computed over content excluding checkpoint_id
         placeholder_digest = "0" * 64
@@ -418,12 +419,15 @@ class ReplayController:
             accounts=(),  # Filled by simulator
             replay_positions=replay_positions,
             config_digest=config_digest(self.config),
-            random_state=bytes(json.dumps(random.getstate()), "utf-8"),  # JSON-serialized, not pickle
+            dataset_versions={key: item.version for key, item in self._partitions.items()},
         )
         # Compute digest over checkpoint content (excluding checkpoint_id)
         real_digest = checkpoint_digest(checkpoint)
         checkpoint = SimulatorCheckpoint(
-            **{**checkpoint.model_dump(), "checkpoint_id": real_digest}
+            **{
+                **checkpoint.model_dump(),
+                "checkpoint_id": real_digest,
+            }
         )
         return checkpoint
 
@@ -441,28 +445,21 @@ class ReplayController:
         if checkpoint.config_digest != config_digest(self.config):
             raise ValueError("Checkpoint config mismatch - dataset identity changed")
 
-        # Restore random state (deterministic RNG) - JSON deserialized
-        import random
-
-        random.setstate(json.loads(checkpoint.random_state.decode("utf-8")))
-
-        # Restore virtual clock
-        self.clock = VirtualClock.from_state_dict({
-            "current_time": checkpoint.virtual_time.isoformat(),
-            "is_running": False,
-            "is_paused": False,
-            "config": {
-                "start_time": self.config.start_date.isoformat() + "T00:00:00+00:00",
-                "end_time": self.config.end_date.isoformat() + "T23:59:59+00:00",
-                "acceleration": float(self.config.virtual_time_acceleration),
-            },
-        })
-
-        # Restore partition positions
+        versions = {key: item.version for key, item in self._partitions.items()}
+        if checkpoint.dataset_versions != versions or set(checkpoint.replay_positions) != set(
+            versions
+        ):
+            raise ValueError("checkpoint dataset versions changed")
+        if self._total_events_processed or any(item.sequence for item in self._partitions.values()):
+            raise ValueError("restore requires fresh replay cursors")
         for key, sequence in checkpoint.replay_positions.items():
-            if key in self._partitions:
-                self._partitions[key].skip(sequence)
-
+            if sequence < 0 or self._partitions[key].skip(sequence) != sequence:
+                raise ValueError("invalid checkpoint replay cursor")
+        if sum(checkpoint.replay_positions.values()) != checkpoint.event_sequence:
+            raise ValueError("checkpoint replay count mismatch")
+        if not self.clock.start_time <= checkpoint.virtual_time <= self.clock.end_time:
+            raise ValueError("checkpoint clock outside replay window")
+        self.clock.advance_to(checkpoint.virtual_time)
         self._build_initial_heap()
         self._total_events_processed = checkpoint.event_sequence
         self._batch_id = 0
@@ -505,11 +502,13 @@ def create_replay_controller_from_config(
 ) -> ReplayController:
     """Factory function to create ReplayController with proper initialization."""
     if clock is None:
-        clock = VirtualClock(VirtualClockConfig(
-            start_time=datetime.combine(config.start_date, datetime.min.time(), UTC),
-            end_time=datetime.combine(config.end_date, datetime.max.time(), UTC),
-            acceleration=float(config.virtual_time_acceleration),
-        ))
+        clock = VirtualClock(
+            VirtualClockConfig(
+                start_time=datetime.combine(config.start_date, datetime.min.time(), UTC),
+                end_time=datetime.combine(config.end_date, datetime.max.time(), UTC),
+                acceleration=float(config.virtual_time_acceleration),
+            )
+        )
 
     controller = ReplayController(config, clock)
 
@@ -531,7 +530,6 @@ def _discover_partitions_for_config(
     - Date range (start_date to end_date)
     - Valid manifest schema and checksum
     """
-    import json
 
     result: list[tuple[Partition, str]] = []
     heads_dir = config.data_root / "heads"

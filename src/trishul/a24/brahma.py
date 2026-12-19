@@ -1,6 +1,6 @@
 """Bounded completed-bar coordination with explicit sequence and freshness checks."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from research_factory import Bar
@@ -62,6 +62,14 @@ class Brahma:
             raise ValueError("stale, noncausal, or discontinuous feed")
         self._last[scope] = event
         return True
+
+    def restore(self, event: BarEvent) -> None:
+        """Seed a fresh scope with its last verified completed bar."""
+        scope = (event.instrument, event.timeframe)
+        if scope in self._last or event.sequence < 1:
+            raise ValueError("invalid feed recovery predecessor")
+        self.ingest(replace(event, sequence=1), at=event.bar.available_at)
+        self._last[scope] = event
 
     def current(self, instrument: str, timeframe: str, *, at: datetime) -> BarEvent | None:
         at = utc_datetime(at)

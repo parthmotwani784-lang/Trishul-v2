@@ -78,7 +78,11 @@ STANDARD_PROFILES = {
         profit_target_pct=Decimal(0),  # No challenge
         max_daily_drawdown_pct=Decimal(3),
         max_overall_drawdown_pct=Decimal(6),
-        fee_schedule=FeeSchedule(challenge_fee=Decimal(500), monthly_subscription=Decimal(100), profit_share_pct=Decimal(90)),
+        fee_schedule=FeeSchedule(
+            challenge_fee=Decimal(500),
+            monthly_subscription=Decimal(100),
+            profit_share_pct=Decimal(90),
+        ),
     ),
     "aggressive_100k": AccountProfile(
         name="Aggressive 100K",
@@ -137,7 +141,7 @@ def create_firm_rule_from_profile(profile: AccountProfile, phase: int = 0) -> Fi
     rule = FirmRule(
         schema_version=1,
         scope=scope,
-        revision=Identifier(f"v{phase+1}"),
+        revision=Identifier(f"v{phase + 1}"),
         source=RuleSource(
             schema_version=1,
             reference=f"{profile.name} phase {phase}",
@@ -172,7 +176,8 @@ def create_challenge_config(profile: AccountProfile) -> ChallengeConfig:
         account_size=profile.account_size,
         currency=profile.currency,
         phases=phases,
-        fee_schedule=profile.fee_schedule or FeeSchedule(schema_version=1, challenge_fee=Decimal(100)),
+        fee_schedule=profile.fee_schedule
+        or FeeSchedule(schema_version=1, challenge_fee=Decimal(100)),
         profit_target_pct=profile.profit_target_pct,
         max_daily_drawdown_pct=profile.max_daily_drawdown_pct,
         max_overall_drawdown_pct=profile.max_overall_drawdown_pct,
@@ -212,11 +217,15 @@ def create_account_binding(
         account=account,
         account_alias=alias,
         challenge_config=challenge_config,
-        firm_rule=challenge_config.phases[0] if challenge_config.phases else create_firm_rule_from_profile(profile),
+        firm_rule=challenge_config.phases[0]
+        if challenge_config.phases
+        else create_firm_rule_from_profile(profile),
         lifecycle_stage=initial_stage,
         opened_at=started,
         current_phase=current_phase,
-        phase_started_at=started if initial_stage == AccountLifecycleStage.EVALUATION_ACTIVE else None,
+        phase_started_at=started
+        if initial_stage == AccountLifecycleStage.EVALUATION_ACTIVE
+        else None,
         challenge_purchased_at=started,
         is_active=True,
     )
@@ -244,7 +253,9 @@ def create_standard_scenarios() -> dict[str, MultiAccountScenario]:
 
     # Single account scenarios (baseline)
     for profile_key, profile in STANDARD_PROFILES.items():
-        binding = create_account_binding(f"{profile_key}_001", profile, Identifier(f"acc_{profile_key}_001"))
+        binding = create_account_binding(
+            f"{profile_key}_001", profile, Identifier(f"acc_{profile_key}_001")
+        )
         scenarios[f"single_{profile_key}"] = MultiAccountScenario(
             scenario_id=Identifier(f"single_{profile_key}"),
             name=f"Single Account: {profile.name}",
@@ -257,11 +268,21 @@ def create_standard_scenarios() -> dict[str, MultiAccountScenario]:
 
     # 5 accounts - mixed profiles
     bindings_5 = [
-        create_account_binding("conservative_001", STANDARD_PROFILES["one_step_10k"], Identifier("acc_c_001")),
-        create_account_binding("moderate_001", STANDARD_PROFILES["two_step_25k"], Identifier("acc_m_001")),
-        create_account_binding("aggressive_001", STANDARD_PROFILES["aggressive_100k"], Identifier("acc_a_001")),
-        create_account_binding("instant_001", STANDARD_PROFILES["instant_50k"], Identifier("acc_i_001")),
-        create_account_binding("conservative_002", STANDARD_PROFILES["one_step_10k"], Identifier("acc_c_002")),
+        create_account_binding(
+            "conservative_001", STANDARD_PROFILES["one_step_10k"], Identifier("acc_c_001")
+        ),
+        create_account_binding(
+            "moderate_001", STANDARD_PROFILES["two_step_25k"], Identifier("acc_m_001")
+        ),
+        create_account_binding(
+            "aggressive_001", STANDARD_PROFILES["aggressive_100k"], Identifier("acc_a_001")
+        ),
+        create_account_binding(
+            "instant_001", STANDARD_PROFILES["instant_50k"], Identifier("acc_i_001")
+        ),
+        create_account_binding(
+            "conservative_002", STANDARD_PROFILES["one_step_10k"], Identifier("acc_c_002")
+        ),
     ]
     scenarios["mixed_5"] = MultiAccountScenario(
         scenario_id=Identifier("mixed_5"),
@@ -277,8 +298,10 @@ def create_standard_scenarios() -> dict[str, MultiAccountScenario]:
     bindings_10 = []
     for _i, (profile_key, profile) in enumerate(STANDARD_PROFILES.items()):
         for j in range(2):
-            alias = f"{profile_key}_{j+1:03d}"
-            bindings_10.append(create_account_binding(alias, profile, Identifier(f"acc_{profile_key}_{j+1}")))
+            alias = f"{profile_key}_{j + 1:03d}"
+            bindings_10.append(
+                create_account_binding(alias, profile, Identifier(f"acc_{profile_key}_{j + 1}"))
+            )
     scenarios["mixed_10"] = MultiAccountScenario(
         scenario_id=Identifier("mixed_10"),
         name="Mixed 10 Accounts",
@@ -294,8 +317,10 @@ def create_standard_scenarios() -> dict[str, MultiAccountScenario]:
     for i in range(25):
         profile_key = list(STANDARD_PROFILES.keys())[i % len(STANDARD_PROFILES)]
         profile = STANDARD_PROFILES[profile_key]
-        alias = f"{profile_key}_{i+1:03d}"
-        bindings_25.append(create_account_binding(alias, profile, Identifier(f"acc_{profile_key}_{i+1}")))
+        alias = f"{profile_key}_{i + 1:03d}"
+        bindings_25.append(
+            create_account_binding(alias, profile, Identifier(f"acc_{profile_key}_{i + 1}"))
+        )
     scenarios["mixed_25"] = MultiAccountScenario(
         scenario_id=Identifier("mixed_25"),
         name="Mixed 25 Accounts",
@@ -311,8 +336,10 @@ def create_standard_scenarios() -> dict[str, MultiAccountScenario]:
     for i in range(50):
         profile_key = list(STANDARD_PROFILES.keys())[i % len(STANDARD_PROFILES)]
         profile = STANDARD_PROFILES[profile_key]
-        alias = f"{profile_key}_{i+1:03d}"
-        bindings_50.append(create_account_binding(alias, profile, Identifier(f"acc_{profile_key}_{i+1}")))
+        alias = f"{profile_key}_{i + 1:03d}"
+        bindings_50.append(
+            create_account_binding(alias, profile, Identifier(f"acc_{profile_key}_{i + 1}"))
+        )
     scenarios["mixed_50"] = MultiAccountScenario(
         scenario_id=Identifier("mixed_50"),
         name="Mixed 50 Accounts",
@@ -328,14 +355,25 @@ def create_standard_scenarios() -> dict[str, MultiAccountScenario]:
     for i in range(100):
         profile_key = list(STANDARD_PROFILES.keys())[i % len(STANDARD_PROFILES)]
         profile = STANDARD_PROFILES[profile_key]
-        alias = f"{profile_key}_{i+1:03d}"
-        bindings_100.append(create_account_binding(alias, profile, Identifier(f"acc_{profile_key}_{i+1}")))
+        alias = f"{profile_key}_{i + 1:03d}"
+        bindings_100.append(
+            create_account_binding(alias, profile, Identifier(f"acc_{profile_key}_{i + 1}"))
+        )
     scenarios["mixed_100"] = MultiAccountScenario(
         scenario_id=Identifier("mixed_100"),
         name="Mixed 100 Accounts",
         description="100 accounts for maximum scale testing",
         accounts=tuple(bindings_100),
-        instruments=("XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "NZDUSD", "EURJPY"),
+        instruments=(
+            "XAUUSD",
+            "EURUSD",
+            "GBPUSD",
+            "USDJPY",
+            "AUDUSD",
+            "USDCAD",
+            "NZDUSD",
+            "EURJPY",
+        ),
         start_date=datetime(2024, 1, 1, tzinfo=UTC),
         end_date=datetime(2024, 12, 31, tzinfo=UTC),
     )
@@ -386,6 +424,7 @@ def filter_accounts_by_firm(
     firm_id: Identifier,
 ) -> tuple[FirmAccountBinding, ...]:
     """Filter accounts by firm."""
+
     def get_firm_id(binding: FirmAccountBinding) -> Identifier | None:
         if binding.challenge_config.phases:
             return binding.challenge_config.phases[0].scope.firm_id

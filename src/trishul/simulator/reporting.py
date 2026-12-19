@@ -22,6 +22,7 @@ from trishul.dashboard.models import (
     PerformanceView,
 )
 from trishul.simulator.contracts import (
+    AccountLifecycleStage,
     BusinessPerformance,
     PropFirmPerformance,
     SimulatorConfig,
@@ -52,6 +53,7 @@ class EquityCurvePoint:
     equity: Decimal
     balance: Decimal
     drawdown: Decimal
+    account_alias: str = ""
 
 
 @dataclass(slots=True)
@@ -61,7 +63,7 @@ class SimulationMetrics:
     # Trading metrics
     trades: list[dict[str, Any]] = field(default_factory=list)
     equity_curve: list[EquityCurvePoint] = field(default_factory=list)
-    peak_equity: Decimal = Decimal(0)
+    account_peaks: dict[str, Decimal] = field(default_factory=dict)
 
     # Prop firm metrics
     challenge_starts: int = 0
@@ -108,6 +110,10 @@ class SimulationReporter:
         self._config_digest = config_digest
         self._metrics = metrics or SimulationMetrics()
         self._warnings: list[str] = []
+        self.account_drawdown: dict[str, Decimal] = {}
+        self.account_stages: dict[str, AccountLifecycleStage] = {}
+        self.open_positions: dict[str, Decimal] = {}
+        self.balances: dict[str, Decimal] = {}
 
     @property
     def metrics(self) -> SimulationMetrics:
@@ -123,34 +129,39 @@ class SimulationReporter:
         is_win: bool,
     ) -> None:
         """Record a completed trade."""
-        self._metrics.trades.append({
-            "account": account_alias,
-            "pnl": pnl,
-            "commission": commission,
-            "swap": swap,
-            "timestamp": timestamp.isoformat(),
-            "is_win": is_win,
-        })
+        self._metrics.trades.append(
+            {
+                "account": account_alias,
+                "pnl": pnl,
+                "commission": commission,
+                "swap": swap,
+                "timestamp": timestamp.isoformat(),
+                "is_win": is_win,
+            }
+        )
 
     def record_equity_point(
         self,
         timestamp: datetime,
         equity: Decimal,
         balance: Decimal,
+        *,
+        account_alias: str = "",
     ) -> None:
         """Record an equity curve point."""
-        drawdown = Decimal(0)
-        if self._metrics.peak_equity > 0:
-            drawdown = (self._metrics.peak_equity - equity) / self._metrics.peak_equity
-        if equity > self._metrics.peak_equity:
-            self._metrics.peak_equity = equity
+        peak = max(self._metrics.account_peaks.get(account_alias, equity), equity)
+        self._metrics.account_peaks[account_alias] = peak
+        drawdown = (peak - equity) / peak if peak > 0 else Decimal(0)
 
-        self._metrics.equity_curve.append(EquityCurvePoint(
-            timestamp=timestamp,
-            equity=equity,
-            balance=balance,
-            drawdown=drawdown,
-        ))
+        self._metrics.equity_curve.append(
+            EquityCurvePoint(
+                timestamp=timestamp,
+                equity=equity,
+                balance=balance,
+                drawdown=drawdown,
+                account_alias=account_alias,
+            )
+        )
 
     def record_challenge_start(self) -> None:
         self._metrics.challenge_starts += 1
@@ -251,12 +262,14 @@ class SimulationReporter:
             business=business,
             system=system,
             warnings=tuple(self._warnings),
+            account_drawdown=self.account_drawdown,
+            account_stages=self.account_stages,
+            open_positions=self.open_positions,
+            balances=self.balances,
         )
 
         # Compute and set report_id
-        report = SimulatorReport(
-            **{**report.model_dump(), "report_id": report_digest(report)}
-        )
+        report = SimulatorReport(**{**report.model_dump(), "report_id": report_digest(report)})
 
         return report
 
@@ -268,7 +281,9 @@ class SimulationReporter:
                 net_pnl=Decimal(0),
                 gross_pnl=Decimal(0),
                 win_rate=Decimal(0),
-                max_drawdown=Decimal(0),
+                max_drawdown=max(
+                    (p.drawdown for p in self._metrics.equity_curve), default=Decimal(0)
+                ),
                 expectancy=Decimal(0),
                 total_trades=0,
                 winning_trades=0,
@@ -277,7 +292,7 @@ class SimulationReporter:
                 avg_loss=Decimal(0),
                 largest_win=Decimal(0),
                 largest_loss=Decimal(0),
-                equity_curve_digest="0" * 64,
+                equity_curve_digest=self._compute_equity_digest(),
             )
 
         winning = [t for t in trades if t["is_win"]]
@@ -298,7 +313,9 @@ class SimulationReporter:
         # Profit factor
         gross_profit: Decimal = sum(wins, Decimal(0)) if wins else Decimal(0)
         gross_loss_val: Decimal = abs(sum(losses, Decimal(0))) if losses else Decimal(1)
-        profit_factor: Decimal | None = (gross_profit / gross_loss_val) if gross_loss_val > 0 else None
+        profit_factor: Decimal | None = (
+            (gross_profit / gross_loss_val) if gross_loss_val > 0 else None
+        )
 
         # Expectancy
         expectancy = (avg_win * win_rate) + (avg_loss * (Decimal(1) - win_rate))
@@ -326,7 +343,11 @@ class SimulationReporter:
     def _calculate_prop_firm_performance(self) -> PropFirmPerformance:
         """Calculate prop firm specific metrics."""
         total_challenges = self._metrics.challenge_starts
-        pass_rate = Decimal(self._metrics.challenge_passes) / Decimal(total_challenges) if total_challenges > 0 else Decimal(0)
+        pass_rate = (
+            Decimal(self._metrics.challenge_passes) / Decimal(total_challenges)
+            if total_challenges > 0
+            else Decimal(0)
+        )
 
         # Average time to pass (simplified)
         avg_time_to_pass = None  # Would need timestamp tracking
@@ -366,7 +387,13 @@ class SimulationReporter:
             flow_type = event.get("flow_type", "")
             amount = Decimal(str(event.get("amount", 0)))
 
-            if flow_type in ("challenge_fee", "reset_fee", "activation_fee", "subscription_cost", "scaling_fee"):
+            if flow_type in (
+                "challenge_fee",
+                "reset_fee",
+                "activation_fee",
+                "subscription_cost",
+                "scaling_fee",
+            ):
                 total_fees += abs(amount)
                 if flow_type == "challenge_fee":
                     challenge_fees += abs(amount)
@@ -410,7 +437,11 @@ class SimulationReporter:
         duration = (end - start).total_seconds()
         throughput = Decimal(self._metrics.event_count) / Decimal(max(duration, 1))
 
-        cpu_avg = sum(self._metrics.cpu_samples) / len(self._metrics.cpu_samples) if self._metrics.cpu_samples else 0
+        cpu_avg = (
+            sum(self._metrics.cpu_samples) / len(self._metrics.cpu_samples)
+            if self._metrics.cpu_samples
+            else 0
+        )
         memory_max = max(self._metrics.memory_samples) if self._metrics.memory_samples else 0
 
         def percentile(samples: list[int], p: float) -> int:
@@ -424,7 +455,11 @@ class SimulationReporter:
         latency_p95 = percentile(self._metrics.latency_samples, 0.95)
         latency_p99 = percentile(self._metrics.latency_samples, 0.99)
 
-        skew_p99 = percentile(self._metrics.account_skew_samples, 0.99) if self._metrics.account_skew_samples else 0
+        skew_p99 = (
+            percentile(self._metrics.account_skew_samples, 0.99)
+            if self._metrics.account_skew_samples
+            else 0
+        )
 
         return SystemPerformance(
             replay_throughput_events_per_sec=throughput,
@@ -443,10 +478,19 @@ class SimulationReporter:
 
     def _compute_equity_digest(self) -> str:
         """Compute digest of equity curve for verification."""
-        data = json.dumps([
-            {"t": p.timestamp.isoformat(), "e": str(p.equity), "b": str(p.balance), "d": str(p.drawdown)}
-            for p in self._metrics.equity_curve
-        ], sort_keys=True)
+        data = json.dumps(
+            [
+                {
+                    "account": p.account_alias,
+                    "t": p.timestamp.isoformat(),
+                    "e": str(p.equity),
+                    "b": str(p.balance),
+                    "d": str(p.drawdown),
+                }
+                for p in self._metrics.equity_curve
+            ],
+            sort_keys=True,
+        )
         return hashlib.sha256(data.encode()).hexdigest()
 
     def generate_dashboard_snapshot(self) -> DashboardSnapshot:
@@ -528,6 +572,7 @@ class SimulationReporter:
 def create_reporter_from_config(config: SimulatorConfig) -> SimulationReporter:
     """Factory to create reporter from simulator config."""
     from trishul.simulator.contracts import config_digest
+
     return SimulationReporter(
         simulator_id=config.simulator_id,
         config_digest=config_digest(config),

@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from datetime import UTC, datetime, timedelta
-
-import pytest
+from decimal import Decimal
 
 from trishul.simulator.contracts import (
     FaultInjectionPoint,
@@ -38,6 +36,7 @@ class TestFaultInjector:
     def test_register_handler(self):
         def dummy_handler(fault, context):
             from trishul.simulator.faults import FaultEffect
+
             return FaultEffect(
                 fault_id=fault.fault_type.value,
                 injected_at=datetime.now(UTC),
@@ -164,7 +163,9 @@ class TestFaultInjector:
         assert history[0].fault_id == SimulatorFaultType.STALE_MARKET_DATA.value
 
     def test_reset(self):
-        self.injector.schedule_fault(SimulatorFault(fault_type=SimulatorFaultType.STALE_MARKET_DATA))
+        self.injector.schedule_fault(
+            SimulatorFault(fault_type=SimulatorFaultType.STALE_MARKET_DATA)
+        )
         self.injector.reset()
         assert len(self.injector.get_scheduled_faults()) == 0
         assert len(self.injector.get_active_faults()) == 0

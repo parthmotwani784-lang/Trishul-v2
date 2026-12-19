@@ -80,9 +80,11 @@ class ScenarioRunner:
             List of ScenarioResult for each run
         """
         if seeds is None:
-            seeds = list(scenario.random_seeds) if scenario.random_seeds else [
-                base_config.seed + i * 1000 for i in range(scenario.num_runs)
-            ]
+            seeds = (
+                list(scenario.random_seeds)
+                if scenario.random_seeds
+                else [base_config.seed + i * 1000 for i in range(scenario.num_runs)]
+            )
 
         if len(seeds) < scenario.num_runs:
             # Extend with generated seeds
@@ -93,7 +95,7 @@ class ScenarioRunner:
         output_root.mkdir(parents=True, exist_ok=True)
 
         # Run sequentially for determinism (parallel would need careful isolation)
-        for i, seed in enumerate(seeds[:scenario.num_runs]):
+        for i, seed in enumerate(seeds[: scenario.num_runs]):
             run_start = time.time()
             run_output = output_root / f"run_{i:04d}_seed_{seed}"
             run_output.mkdir(parents=True, exist_ok=True)
@@ -337,7 +339,9 @@ class ScenarioRunner:
 
         with ThreadPoolExecutor(max_workers=self._max_workers) as executor:
             futures = {
-                executor.submit(self.run_scenario, scenario, base_config, output_root / scenario.scenario_id): scenario.scenario_id
+                executor.submit(
+                    self.run_scenario, scenario, base_config, output_root / scenario.scenario_id
+                ): scenario.scenario_id
                 for scenario in scenarios
             }
 
@@ -346,13 +350,15 @@ class ScenarioRunner:
                 try:
                     results[scenario_id] = future.result(timeout=self._timeout)
                 except Exception as e:
-                    results[scenario_id] = [ScenarioResult(
-                        scenario_id=scenario_id,
-                        run_id=-1,
-                        seed=0,
-                        outcome=ScenarioOutcome.ERROR,
-                        error=str(e),
-                    )]
+                    results[scenario_id] = [
+                        ScenarioResult(
+                            scenario_id=scenario_id,
+                            run_id=-1,
+                            seed=0,
+                            outcome=ScenarioOutcome.ERROR,
+                            error=str(e),
+                        )
+                    ]
 
         return results
 
@@ -386,6 +392,7 @@ class ScenarioRunner:
 # Predefined Scenario Definitions
 # =============================================================================
 
+
 def create_challenge_pass_rate_scenario(
     scenario_id: str = "challenge_pass_rate",
     num_runs: int = 100,
@@ -415,7 +422,9 @@ def create_funded_survival_scenario(
         num_runs=num_runs,
         random_seeds=tuple(range(2000, 2000 + num_runs)),
         fault_injections=(
-            SimulatorFault(fault_type=SimulatorFaultType.SPREAD_EXPANSION, parameters={"multiplier": 3}),
+            SimulatorFault(
+                fault_type=SimulatorFaultType.SPREAD_EXPANSION, parameters={"multiplier": 3}
+            ),
             SimulatorFault(fault_type=SimulatorFaultType.MARKET_GAP, parameters={"gap_ticks": 50}),
         ),
         execution_scenario=ExecutionScenario(
@@ -474,15 +483,17 @@ def create_multi_account_scenario(
     """Create scenarios for different account counts."""
     scenarios = []
     for count in account_counts:
-        scenarios.append(ScenarioDefinition(
-            scenario_id=f"{scenario_id}_{count}",
-            name=f"Multi-Account ({count} accounts)",
-            description=f"Test system with {count} concurrent accounts",
-            num_runs=num_runs,
-            random_seeds=tuple(range(5000 + count * 100, 5000 + count * 100 + num_runs)),
-            config_overrides={"max_concurrent_accounts": count},
-            success_criteria={
-                "max_account_skew_us": 10000,  # Max 10ms skew
-            },
-        ))
+        scenarios.append(
+            ScenarioDefinition(
+                scenario_id=f"{scenario_id}_{count}",
+                name=f"Multi-Account ({count} accounts)",
+                description=f"Test system with {count} concurrent accounts",
+                num_runs=num_runs,
+                random_seeds=tuple(range(5000 + count * 100, 5000 + count * 100 + num_runs)),
+                config_overrides={"max_concurrent_accounts": count},
+                success_criteria={
+                    "max_account_skew_us": 10000,  # Max 10ms skew
+                },
+            )
+        )
     return scenarios

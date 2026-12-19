@@ -52,16 +52,6 @@ class SimulatedBroker:
                 return None
             return self._events.get(key)
 
-    def lookup_by_id(self, account_key: str, intent_id: str) -> ExecutionReport | None:
-        """Look up execution report by account key and intent ID.
-
-        Useful when the full OrderIntent is not available but the account
-        identity and intent ID are known (e.g., from SHIVA execution outcomes).
-        """
-        key = (account_key, intent_id)
-        with self._lock:
-            return self._events.get(key)
-
     def transition(
         self,
         intent: OrderIntent,

@@ -2,46 +2,58 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
-import pytest
-
+from trishul.contracts.types import Identifier
 from trishul.simulator.contracts import (
     AccountLifecycleStage,
-    ChallengeConfig,
-    ChallengeType,
-    FeeSchedule,
-    PayoutPolicy,
 )
-from trishul.simulator.lifecycle import AccountLifecycle, LifecycleTransition, VALID_TRANSITIONS
-from trishul.simulator.multi_account import create_account_binding, STANDARD_PROFILES
-from trishul.contracts.types import Identifier
+from trishul.simulator.lifecycle import VALID_TRANSITIONS, AccountLifecycle, LifecycleTransition
+from trishul.simulator.multi_account import STANDARD_PROFILES, create_account_binding
 
 
 class TestLifecycleTransitions:
     def test_valid_transitions(self):
         # Challenge purchased -> evaluation active
-        assert AccountLifecycleStage.EVALUATION_ACTIVE in VALID_TRANSITIONS[AccountLifecycleStage.CHALLENGE_PURCHASED]
+        assert (
+            AccountLifecycleStage.EVALUATION_ACTIVE
+            in VALID_TRANSITIONS[AccountLifecycleStage.CHALLENGE_PURCHASED]
+        )
 
         # Evaluation active -> verification
-        assert AccountLifecycleStage.VERIFICATION_PHASE in VALID_TRANSITIONS[AccountLifecycleStage.EVALUATION_ACTIVE]
+        assert (
+            AccountLifecycleStage.VERIFICATION_PHASE
+            in VALID_TRANSITIONS[AccountLifecycleStage.EVALUATION_ACTIVE]
+        )
 
         # Verification -> passed
-        assert AccountLifecycleStage.CHALLENGE_PASSED in VALID_TRANSITIONS[AccountLifecycleStage.VERIFICATION_PHASE]
+        assert (
+            AccountLifecycleStage.CHALLENGE_PASSED
+            in VALID_TRANSITIONS[AccountLifecycleStage.VERIFICATION_PHASE]
+        )
 
         # Passed -> funded
-        assert AccountLifecycleStage.FUNDED_ACTIVATED in VALID_TRANSITIONS[AccountLifecycleStage.CHALLENGE_PASSED]
+        assert (
+            AccountLifecycleStage.FUNDED_ACTIVATED
+            in VALID_TRANSITIONS[AccountLifecycleStage.CHALLENGE_PASSED]
+        )
 
         # Funded -> payout eligible
-        assert AccountLifecycleStage.PAYOUT_ELIGIBLE in VALID_TRANSITIONS[AccountLifecycleStage.FUNDED_ACTIVATED]
+        assert (
+            AccountLifecycleStage.PAYOUT_ELIGIBLE
+            in VALID_TRANSITIONS[AccountLifecycleStage.FUNDED_ACTIVATED]
+        )
 
         # Terminal state has no transitions
         assert len(VALID_TRANSITIONS[AccountLifecycleStage.ACCOUNT_TERMINATED]) == 0
 
     def test_invalid_transition(self):
         # Cannot go from challenge purchased directly to funded
-        assert AccountLifecycleStage.FUNDED_ACTIVATED not in VALID_TRANSITIONS[AccountLifecycleStage.CHALLENGE_PURCHASED]
+        assert (
+            AccountLifecycleStage.FUNDED_ACTIVATED
+            not in VALID_TRANSITIONS[AccountLifecycleStage.CHALLENGE_PURCHASED]
+        )
 
 
 class TestAccountLifecycle:
@@ -125,9 +137,11 @@ class TestAccountLifecycle:
 
     def test_payout_flow(self):
         # Set up funded account
-        self.lifecycle._binding = self.binding.model_copy(update={
-            "lifecycle_stage": AccountLifecycleStage.FUNDED_ACTIVATED,
-        })
+        self.lifecycle._binding = self.binding.model_copy(
+            update={
+                "lifecycle_stage": AccountLifecycleStage.FUNDED_ACTIVATED,
+            }
+        )
         lifecycle = AccountLifecycle(self.lifecycle._binding)
 
         # Become payout eligible
@@ -151,9 +165,11 @@ class TestAccountLifecycle:
         assert lifecycle.current_stage == AccountLifecycleStage.PAYOUT_RECEIVED
 
     def test_payout_denial(self):
-        self.lifecycle._binding = self.binding.model_copy(update={
-            "lifecycle_stage": AccountLifecycleStage.PAYOUT_ELIGIBLE,
-        })
+        self.lifecycle._binding = self.binding.model_copy(
+            update={
+                "lifecycle_stage": AccountLifecycleStage.PAYOUT_ELIGIBLE,
+            }
+        )
         lifecycle = AccountLifecycle(self.lifecycle._binding)
 
         lifecycle.request_payout(Decimal(1000), datetime.now(UTC))
@@ -225,9 +241,11 @@ class TestAccountLifecycle:
         assert result is False
 
     def test_check_payout_eligibility(self):
-        self.lifecycle._binding = self.binding.model_copy(update={
-            "lifecycle_stage": AccountLifecycleStage.FUNDED_ACTIVATED,
-        })
+        self.lifecycle._binding = self.binding.model_copy(
+            update={
+                "lifecycle_stage": AccountLifecycleStage.FUNDED_ACTIVATED,
+            }
+        )
         lifecycle = AccountLifecycle(self.lifecycle._binding)
 
         eligibility = lifecycle.check_payout_eligibility(
@@ -243,9 +261,11 @@ class TestAccountLifecycle:
     def test_inactivity_check(self):
         # Account purchased 40 days ago, inactivity limit is 30 days
         old_date = datetime.now(UTC) - timedelta(days=40)
-        self.lifecycle._binding = self.binding.model_copy(update={
-            "challenge_purchased_at": old_date,
-        })
+        self.lifecycle._binding = self.binding.model_copy(
+            update={
+                "challenge_purchased_at": old_date,
+            }
+        )
         lifecycle = AccountLifecycle(self.lifecycle._binding)
         lifecycle._last_activity = old_date
 
@@ -256,9 +276,11 @@ class TestAccountLifecycle:
     def test_expiry_check(self):
         # Account purchased 400 days ago, expiry is 365 days
         old_date = datetime.now(UTC) - timedelta(days=400)
-        self.lifecycle._binding = self.binding.model_copy(update={
-            "challenge_purchased_at": old_date,
-        })
+        self.lifecycle._binding = self.binding.model_copy(
+            update={
+                "challenge_purchased_at": old_date,
+            }
+        )
         lifecycle = AccountLifecycle(self.lifecycle._binding)
 
         result = lifecycle.check_expiry(datetime.now(UTC))
