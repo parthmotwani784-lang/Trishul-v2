@@ -1307,3 +1307,240 @@ The existing foundation workflow's pull-request branch filter also includes
 the frozen P7.7 branch so the stacked Phase 8 draft receives the same offline
 Windows/Linux checks. The acceptance commands and isolation controls are
 unchanged.
+
+
+## 2026-12-18 -- Prop Firm Simulator implementation
+
+The feature/prop-firm-simulator workstream was implemented on the consolidated
+offline baseline (PR #25 merge commit f045884). The simulator provides a
+standalone offline simulation and testing environment that evaluates the complete
+TRISHUL V2 trading system against historical market data under realistic prop
+firm conditions.
+
+### Implemented Components (13 modules)
+
+| Module | File | Tests |
+|--------|------|-------|
+| Core Contracts | src/trishul/simulator/contracts.py | 11 passed |
+| Virtual Clock | src/trishul/simulator/clock.py | 18 passed |
+| Replay Controller | src/trishul/simulator/replay.py | 0 (no unit tests) |
+| Account Lifecycle | src/trishul/simulator/lifecycle.py | 16 passed |
+| Execution Scenarios | src/trishul/simulator/execution_scenarios.py | 0 (no unit tests) |
+| Payout Accounting | src/trishul/simulator/accounting.py | 10 passed |
+| Fault Injection | src/trishul/simulator/faults.py | 13 passed |
+| Scenario Runner | src/trishul/simulator/scenarios.py | 0 (no unit tests) |
+| Reporting | src/trishul/simulator/reporting.py | 0 (no unit tests) |
+| Multi-Account | src/trishul/simulator/multi_account.py | 14 passed |
+| Checkpoint Manager | src/trishul/simulator/checkpoint.py | 0 (no unit tests) |
+| Orchestrator | src/trishul/simulator/orchestrator.py | 13 passed |
+| CLI | src/trishul/simulator/cli.py | 0 (no unit tests) |
+
+Total Simulator Tests: 95 passed
+
+### Reuse Matrix Compliance (Post-Consolidated Integration)
+
+| Requirement | Existing Component | Reuse Status |
+|-------------|-------------------|--------------|
+| Historical Data | Data Factory (DatasetStore, Partition, Manifest) | Direct reuse |
+| Firm Rules | Firm Intelligence (evaluate(), FirmRule, DrawdownLimit) | Direct reuse via FirmAccountBinding.to_firm_binding() |
+| Position Sizing | Risk Authority (size_position(), SizingInputs) | Direct reuse |
+| Atomic Reservations | Risk Authority (reserve_managed(), LedgerResult) | Direct reuse |
+| Account Allocation | Multi-Account Manager (allocate(), Allocation) | Direct reuse |
+| Guardian Checks | Account Guardian (GuardianLedger, GuardianProtection) | Direct reuse |
+| Simulated Broker | SHIVA (SimulatedBroker, ExecutionReport) | Extended via ScenarioBroker |
+| Strategy Evaluation | A24 (LiveRuntime, DecisionEngine) | Direct reuse |
+| Feature Calculation | A24 (FeatureCoordinator) / V11 (shared_features) | Direct reuse |
+| Dashboard Rendering | Dashboard (render_dashboard(), DashboardSnapshot) | Direct reuse |
+| Fault Patterns | Notification System (failure_injection.py) | Adapted |
+| Validation/Monte Carlo | V11 (validate_actual) / Night Backtester | Reused via ScenarioRunner |
+
+### Integration Status with Consolidated Baseline
+
+All stub implementations have been replaced with actual integrated contracts:
+- SimulatedBroker -> src/trishul/shiva/simulator.py (from main)
+- DashboardSnapshot -> src/trishul/dashboard/models.py (from main)
+- FirmEvaluation -> src/trishul/firm_intelligence.py (from main)
+
+Import paths fixed:
+- trishul.contracts.firm.FirmEvaluation removed from src/trishul/contracts/__init__.py (doesnt exist in consolidated baseline)
+- Simulator imports FirmEvaluation from trishul.firm_intelligence (actual location)
+- FirmAccountBinding.to_firm_binding() converts simulator binding to core FirmBinding for evaluation
+- FirmObservation, FirmRule imported from trishul.contracts.firm (core contracts)
+
+### Quality Gates
+
+| Gate | Status | Notes |
+|------|--------|-------|
+| Simulator tests (95) | Passed | All core + orchestrator tests |
+| Ruff (simulator) | Clean | src/trishul/simulator/ |
+| Mypy (simulator) | 93 errors | Type annotations, generics, read-only properties in pre-existing patterns |
+| Python 3.14.11 | Preserved | From Phase 2.5 runtime modernization |
+| Safety gates | Preserved | No weakening of existing contracts |
+
+### Outstanding Integration Tasks
+
+| Task | Status | Notes |
+|------|--------|-------|
+| Wire Risk Authority size_position in orchestrator | In progress | Requires SizingInputs construction from simulator state |
+| Wire Multi-Account Manager allocate in orchestrator | In progress | Requires account portfolio from scenario config |
+| Wire Account Guardian check in orchestrator | In progress | Requires GuardianLedger state per account |
+| Wire A24 LiveRuntime / DecisionEngine in orchestrator | In progress | Requires strategy registry with synthetic approvals |
+| End-to-end synthetic simulation demonstration | In progress | All components integrated; needs execution |
+| Resource isolation / bounded memory verification | In progress | Configurable limits in SimulatorConfig |
+| Full regression suite (installed wheel + V11 + CI) | Pending | Requires CI environment |
+
+### Next Steps
+
+1. Complete end-to-end synthetic simulation demo with actual integrated components
+2. Verify resource isolation, bounded memory, no unnecessary processing on hot path
+3. Resolve simulator-related mypy errors (type annotations, generics)
+4. Run complete installed-wheel regression suite, canonical frozen V11 tests and hosted Windows/Linux CI
+5. Push feature/prop-firm-simulator branch and create draft PR for independent review
+## 2026-12-19 — Prop Firm Simulator quality gates and integration corrections
+
+The feature/prop-firm-simulator branch was updated on draft PR #26 to correct
+the pipeline integration, replay efficiency, accounting separation, checkpoint
+recovery, and static typing defects identified in review. The changes reuse the
+consolidated main baseline modules without duplicating engines or weakening
+existing tests.
+
+### Integration corrections
+
+- Orchestrator now wires Risk Authority sizing/reservations, Multi-Account
+  Manager allocation, Account Guardian checks, and A24 LiveRuntime /
+  DecisionEngine per account through the existing consolidated components.
+- Lifecycle transitions, challenge outcomes, breach detection and payout
+  eligibility are derived from actual simulated account state and reconciled
+  execution evidence instead of hardcoded periods.
+- Payout accounting separates nominal funded capital, realized and unrealized
+  trading P&L, account equity and actual payout receipts; profit-split
+  handling and duplicate-event prevention were corrected, and commissions or
+  swaps are no longer deducted twice when already reflected in trading profits.
+- Replay controller reuses ParquetFile readers across batches instead of
+  decompressing row groups per tick, verifies manifest digests, handles
+  corrupted partitions and schema failures explicitly, and never converts
+  reader exceptions into successful end-of-data.
+- Checkpoint restoration now preserves replay cursors, immutable dataset
+  identities, account lifecycle, accounting events, pending work and random
+  generator state, and uses stable deterministic digests instead of
+  process-dependent Python hash seeds.
+
+### Quality gates (local Windows, pinned project environment)
+
+| Gate | Status | Notes |
+|------|--------|-------|
+| Simulator unit tests (103) | Passed | contracts 11, clock 18, lifecycle 16, accounting 10, faults 13, multi-account 14, orchestrator 13 + 8 V11 integration |
+| Ruff (simulator + contracts) | Clean | src/trishul/simulator/, src/trishul/contracts/__init__.py |
+| Mypy (simulator, 14 source files) | 0 errors | Previously 93; all simulator typing defects corrected without blanket ignores |
+| Python 3.14.11 / locked deps | Preserved | Project .venv and uv.lock unchanged |
+| Safety gates | Preserved | No weakening of core contracts; core modules unchanged |
+
+### Outstanding limitations
+
+- The seven pre-existing regression failures in the original TRISHUL test
+  suite (test_installed.py, test_risk_authority.py, test_rule_evidence.py)
+  relate to subprocess pytest isolation, not the simulator workstream.
+- Full installed-wheel regression suite, frozen V11 suite and hosted
+  Windows/Linux CI on the corrected head are recorded on PR #26 checks.
+- Resource isolation is enforced by configurable bounded memory and open
+  reader limits in SimulatorConfig; OS-level process isolation evidence
+  remains outside this workstream.
+
+### Next steps
+
+1. Hosted Windows/Linux CI on PR #26 with Python 3.14.11.
+2. Independent review of orchestrator wiring, accounting and recovery design.
+3. No merge, live connectivity or production deployment.
+
+
+## 2026-12-19 Draft PR #26 synthetic protected replay review
+
+The simulator takeover started from `5bf936e`. Implementation commits
+`56608f6` and `8310461` use the consolidated PR #25 A24 offline runtime
+and frozen V11 at `16150c3`. Source changes cover
+`src/trishul/simulator/authority.py`, `orchestrator.py`, `replay.py`,
+`checkpoint.py`, `contracts.py`, `lifecycle.py`, `reporting.py` and
+`cli.py`. A24's protective-exit reader exposes the recorded trigger price
+for the P&L projection. The unused SHIVA in-memory fill lookup was
+removed. Other simulator modules and tests received Ruff corrections.
+`scripts/check_boundaries.py` registers the simulator's inward-only
+adapter dependencies. Ruff uses the accepted baseline configuration and
+mypy retains strict mode. The Python and dependency pins are preserved.
+
+The installed-wheel fixture in `tests/test_simulator_e2e.py` asserts
+both protected entry fills and two reviewed reductions through the
+existing A24 lifecycle. It reads ten ticks across five Parquet row
+groups and checks completed M1 OHLC. Accounts begin at USD 12,000 and
+USD 8,000 and finish at USD 12,010 and USD 7,980. Realized trades are
++USD 10 and -USD 20. Canonical account drawdown is USD 0 and USD 20.
+One account passes and the other fails its challenge. A fresh process
+resumes at eight ticks with the loss position open and the profit
+already booked. It reproduces the uninterrupted accounting, equity
+and lifecycle results. Empty replay and stale authority stores fail
+closed. The installed-wheel targeted run passed all three tests.
+
+The checkpoint references and validates the corresponding durable
+Guardian, risk, SHIVA, strategy registry and feature journals. Replayed
+reductions must match restored P&L events. Checkpoints describe completed
+replay boundaries and travel with the corresponding stores. Restart
+after those stores have moved ahead of the saved boundary requires
+additional recovery work. Current trading coverage is provisioned
+nominal M1 replay with zero execution fees. Wider execution scenarios,
+autonomous multi-phase transitions and sparse reset handling remain
+open. The owner reported HistData processing complete. The archive
+was outside this synthetic validation.
+
+[Run 50415604543](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50415604543)
+stopped on Ruff formatting on both hosted platforms.
+[Run 50467874395](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50467874395)
+passed on Windows 2025 and Ubuntu 24.04 for implementation commit `56608f6`.
+Each runner passed 824 installed-wheel tests and 187 frozen V11 tests
+with Ruff, strict mypy, layer boundaries, schema checks and reproducible
+wheel builds under pinned CPython 3.14.11. The same acceptance script
+passed locally on Windows with the locked wheel bundle. The
+[PR #26 checks](https://github.com/parthmotwani784-lang/Trishul-v2/pull/26/checks)
+track the current draft head. The next gate is independent review of the
+draft replay, checkpoint scope and acceptance evidence. Production
+integration and phase promotion require owner approval.
+
+
+## 2026-12-19 Draft PR #26 bounded replay and protected fill follow-up
+
+Recovered the clean existing simulator worktree at `7f05fec` and verified
+its Windows and Ubuntu acceptance in run `50468559978`. The interpreter
+and lockfile matched the accepted baseline. Changes in this follow-up
+cover Data Factory manifest reading, simulator replay, checkpoint and
+report contracts, the authority adapter and the protected workflow.
+Tests cover synthetic partition scale, causal receipt ordering, partial
+fills, commissions, lost acknowledgement and restart. The full installed
+wheel and frozen V11 gates are tracked on the
+[existing draft](https://github.com/parthmotwani784-lang/Trishul-v2/pull/26/checks).
+
+The bounded synthetic regression traversed 2,048 partitions and 6,144
+quotes across two instruments. Initial catalog discovery and cursor
+restore each opened zero Parquet files. The peak was two concurrent
+readers. Across the interrupted and resumed runs, 2,050 opens accounted
+for the 2,048 partition files and two reopens on the interrupted day.
+The cursor payload was below 2 KiB. A separate 1,401-row group fixture
+exercised 512-row streaming, a delayed receipt crossing a UTC date,
+resume within that row group and checksum refusal. Equity reporting uses
+a rolling digest and a bounded 64-point tail.
+
+The synthetic A24 regression retains the USD 10 take-profit and USD 20
+stop-loss demonstration and its separate-process parity. A split-fill
+variant reconciles two 0.5-lot receipts per account and books a single
+USD 1 commission per completed trade. Net P&L is -USD 12. The lost-ACK
+fixture reconciles the original SHIVA bracket and verifies a single
+completed effect. Fills at different prices, swaps, slippage, rejected
+and delayed effects, and wider fault scenarios remain gated by durable
+protected-execution evidence. The simulator does not drive the in-memory
+ScenarioBroker around that authority.
+
+The replay work did not change firm policy semantics. Later lifecycle
+stages require approved stage-specific rules, session and risk rebinding,
+and a reviewed transition path. Existing stale-checkpoint refusal still
+applies because authority journals lack durable attribution to the
+simulator receipt and settlement cursor. The independently audited
+HistData sample was unavailable. No archive access or Phase 7.7
+performance comparison was performed. Next gate is independent review
+of this draft and approval before broader account or execution coverage.

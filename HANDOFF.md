@@ -148,3 +148,79 @@ and the [project status](docs/PROJECT_STATUS.md) for executed checks and remaini
 gates. Roll back the baseline as a wheel plus a compatible fixture
 store copy and reconcile outstanding original effects before resuming. The
 frozen branches remain reproducible review anchors.
+
+---
+
+## Draft PR #26 synthetic offline replay
+
+[PR #26](https://github.com/parthmotwani784-lang/Trishul-v2/pull/26) builds on
+the accepted PR #25 offline baseline. The simulator consumes immutable
+Data Factory quote partitions by receipt time. The canonical Data Factory
+aggregator builds completed bid-side M1 bars for BRAHMA and A24. The
+installed frozen V11 strategy runs through LiveRuntime, the shared feature
+cache and Decision Engine. Risk Authority, Multi-Account Manager and
+Guardian retain entry authority. SHIVA records the protected entry fill.
+Guardian reviews a triggered reduction and reconciles its durable effect
+before the simulator books realized P&L.
+
+### Run and resume an offline fixture
+
+Provision `risk.sqlite` and `registry.sqlite` in the run output directory
+using the existing A24 synthetic authorities. The fixture needs an
+approved frozen strategy per account, a managed session and opening
+equity checkpoint, reviewed instrument and sizing evidence, a compatible
+strategy risk profile and a Guardian policy. Set `authority_settings` in
+the simulator JSON to the file containing the matching
+`ReplayAuthoritySettings`. The installed-wheel fixture in
+`tests/test_simulator_e2e.py` demonstrates provisioning with the canonical
+A24 test helpers. `generate-config` emits a scenario configuration for
+editing. Run against the CPython 3.14.11 wheel and a locked environment.
+
+```text
+python -I -m trishul.simulator.cli run --config CONFIG.json
+python -I -m trishul.simulator.cli run --config CONFIG.json --max-events 8
+python -I -m trishul.simulator.cli run --config CONFIG.json --resume CHECKPOINT.json.gz
+```
+
+Use a fresh output directory for a new run. For resume, retain the
+checkpoint and its matching `risk.sqlite`, `registry.sqlite` and
+`features.sqlite` together. The risk store contains Guardian, risk
+reservations, SHIVA brackets and reviewed reconciliation. The checkpoint
+validates these stores and the dataset versions before resuming and
+preserves the cursor, unfinished bars, accounting, lifecycle and report
+state. A24 rebuilds open position ownership from the original journal.
+Use `--max-events` to stop at a completed replay boundary and explicitly
+choose the emitted checkpoint to resume. A checkpoint paired with stores
+that have advanced is refused.
+
+### Verified fixture and review gate
+
+The installed-wheel test uses five Parquet row groups, known take-profit
+of USD 10, known stop-loss of USD 20, two distinct opening balances and
+account-specific firm drawdown of USD 0 and USD 20. The profitable
+account passes its one-step challenge and the other fails after its
+drawdown breach. A separate process resumes with the loss position open
+and reproduces the uninterrupted run's accounting, equity and lifecycle
+history. The suite also checks empty input and stale checkpoint refusal.
+
+The draft runs provisioned M1 replay with one approved strategy per
+account and one reporting currency. Entry requires the exact reviewed
+sizing and matching replay quote. Split same-price fills and single-account
+lost acknowledgements use the canonical SHIVA reconciliation path.
+Approved round-trip commission settles once per reconciled close.
+Protected rejection, slippage, swaps, delayed acknowledgement, wider
+fault scenarios, automated multi-phase progression, sparse reset-boundary
+recovery and recovery with stores ahead of the checkpoint remain open. Historical
+HistData processing was reported complete by the owner. This work used
+synthetic data and did not exercise the archive. The next gate is
+independent review of the draft and its
+[hosted Windows and Ubuntu checks](https://github.com/parthmotwani784-lang/Trishul-v2/pull/26/checks).
+
+
+The bounded replay fixture spans 2,048 synthetic partitions and two
+instruments. It checks every expected quote and receipt across partition
+and row-group boundaries, measures readers and Python allocations, and
+restores the cursor without reopening completed files. The replay adapter
+caps the catalog at 100,000 entries, live readers at 32, a decoded batch
+at 512 rows per reader and the returned event batch at 10,000.
+Excess overlapping receipt windows fail closed at the reader cap.

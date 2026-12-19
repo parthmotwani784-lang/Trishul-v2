@@ -15,6 +15,10 @@ ADAPTER_IMPORTS = {
     "trishul.offline.observer": {"asyncio", "sqlite3"},
     "trishul.offline.research": {"asyncio", "os"},
     "trishul.offline.settings": {"pydantic"},
+    "trishul.simulator.contracts": {"pydantic"},
+    "trishul.simulator.checkpoint": {"sqlite3"},
+    "trishul.simulator.orchestrator": {"research_factory", "shared_features", "sqlite3"},
+    "trishul.simulator.replay": {"pyarrow"},
     "trishul.notification_system.providers.local_durable": {"aiofiles", "asyncio"},
     "trishul.notification_system.providers.control_plane": {"asyncio"},
     "trishul.notification_system.providers.in_memory": {"asyncio"},
@@ -65,6 +69,18 @@ LAYERS = {
         "offline",
     },
     "a24": {"contracts", "a24", "risk_authority", "shiva", "account_management"},
+    "simulator": {
+        "a24",
+        "contracts",
+        "dashboard",
+        "data_factory",
+        "firm_intelligence",
+        "offline",
+        "ports",
+        "risk_authority",
+        "shiva",
+        "simulator",
+    },
 }
 
 

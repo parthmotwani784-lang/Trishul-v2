@@ -87,7 +87,7 @@ def policy_scope(request_):
                 program=scope.program_id,
                 stage=scope.phase_id,
                 tier="fixture-tier",
-                nominal_size="10000",
+                nominal_size=request_.snapshot.balance,
                 vendor="fixture-vendor",
                 region="fixture-region",
                 currency=legacy.currency,
@@ -135,8 +135,19 @@ def prepare(
     mode="manual",
     extra=(),
     symbol="EURUSD",
+    initial_balance="10000",
 ):
     raw = fixture(account, currency=currency)
+    raw = raw.model_copy(
+        update={
+            "snapshot": raw.snapshot.model_copy(
+                update={
+                    "balance": Decimal(initial_balance),
+                    "equity": Decimal(initial_balance),
+                }
+            )
+        }
+    )
     valuation = raw.sizing.instrument.model_copy(
         update={
             "canonical_symbol": symbol,
@@ -421,8 +432,8 @@ def install(
     assert db.policies.save_draft(proposed).status == "committed"
     publish = request(kit.scope, proposed=proposed, key=f"publish-{key}")
     assert db.policies.change(publish, review(publish)).status == "committed"
-    first = equity(kit.scope, lease.session, 1, OPEN, boundary=True)
-    second = equity(kit.scope, lease.session, 2, NOW, prior=first)
+    first = equity(kit.scope, lease.session, 1, OPEN, gross=raw.snapshot.balance, boundary=True)
+    second = equity(kit.scope, lease.session, 2, NOW, gross=raw.snapshot.balance, prior=first)
     assert db.append_equity(first).reason == "checkpoint_updated"
     assert db.append_equity(second).reason == "checkpoint_updated"
     checkpoint = db.checkpoint(kit.scope)
@@ -469,9 +480,9 @@ def install(
             stress_drawdown_cash="0.5",
             historical_drawdowns_cash=("0.25",),
             confidence="0.95",
-            per_order_loss_bound="10",
+            per_order_loss_bound=req.risk_ceiling,
             margin_required="5",
-            fee_per_unit_bound="0",
+            fee_per_unit_bound=req.sizing.round_trip_fee_per_lot,
             slippage_bound="0",
             valid=Interval(**V, start=NOW, end=END),
             provenance="synthetic_validated_fixture",
