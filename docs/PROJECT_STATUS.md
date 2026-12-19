@@ -1659,3 +1659,37 @@ and exact offer payloads before selecting an optimization. The 99%, 20 ms,
 remain open.
 
 [Controlled comparison evidence](research/phase-07-7-closure/controlled-2e44fc6/REPORT.md)
+
+## 2026-12-20 Phase 7.7 matched replay and singleton diagnosis
+
+**Scope and files.** Draft PR #28 follow-up df6ce4c updates the integrated
+Guardian driver, focused cell, benchmark arms and SQLite probe. The two
+integration test files cover fixed replay and scoped preflight parity. The
+scoped-revalidation report and diagnostic archive record the results.
+Production source, the dependency lock and frozen V11 remain unchanged.
+
+**Evidence.** The 44 completed-cell hashes verified. Across 2,592 original
+offer pairs, all 151 payload differences appeared on the maintained account
+in later concurrent waves with differing preceding maintenance histories.
+The fixed replay uses one frozen maintenance arrival per fresh fixture
+copy. Closed-loop offers continue to follow actual durable outcomes.
+
+**Measurements and limitations.** All 48 non-isolated singleton diagnostic
+offers committed with exact liability and restart reconciliation. Baseline
+unprofiled offer-to-commit p95 was 47.10 ms. The p95 remainder after removing
+write acquisition and hold was 35.09 ms. Scoped reuse reduced SELECTs from
+164 to 159 per profiled repetition. Scoped timing showed no improvement on
+this host. The opt-in profiler materially increased latency. Its attribution
+and the original controlled results are available in the report.
+
+**Checks.** 68 focused tests passed. The two matched replay scenario tests
+passed again after the final benchmark-only adjustment. Ruff lint and format,
+mypy, import boundaries, diagnostic archive integrity and PowerShell runbook
+parsing passed.
+
+**Next gate.** Run the eight-cell matched comparison in a newly confirmed
+isolated window. Preserve all original denominators and 99%, 20 ms and
+500 ms targets, protective safety and starvation, exact liability and durable
+recovery. The full 100-account gate and Phase 7.7 promotion remain open.
+
+[Matched replay and diagnostic evidence](research/phase-07-7-closure/scoped-revalidation/MATCHED_REPLAY_AND_PROFILE.md)

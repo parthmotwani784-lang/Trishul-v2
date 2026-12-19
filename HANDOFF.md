@@ -307,3 +307,26 @@ and eligibility denominators. Replay identical maintenance evidence before
 selecting a performance treatment. Phase 7.7 remains open.
 
 [Report, per-cell metrics and raw archive](docs/research/phase-07-7-closure/controlled-2e44fc6/REPORT.md)
+
+## 2026-12-20 Matched replay and singleton diagnosis
+
+Draft PR #28 follow-up `df6ce4c` adds a benchmark-only fixed-arrival
+maintenance replay and retains the closed-loop workload. All 151 archived
+payload mismatches occurred on the maintained account in later waves with
+different preceding maintenance histories despite matching visible timestamps.
+The replay uses a fresh fixture for every trial and verifies original offers,
+maintenance and protection inputs, and eligibility across arms.
+
+In 48 non-isolated singleton diagnostic trials, all offers committed and
+reconciled on reopen. The measured baseline spent most of its offer-to-commit
+time outside SQLite write acquisition and hold. Scoped reuse removed five
+SELECT calls per profiled trial and showed no latency improvement on this host.
+The opt-in profiler measures preparation, serialization, digests, cache
+behavior, SQL and protective deadlines. Its cost was large enough to use
+profiling-off runs for latency. The 68 focused tests passed and both matched
+scenarios passed again after the final harness adjustment.
+
+An eight-cell comparison is ready for a newly confirmed isolated window.
+Phase 7.7 remains open with the original admission, latency, protection and
+recovery gates. All experimental paths remain confined to the benchmark.
+[Matched replay, results and run command](docs/research/phase-07-7-closure/scoped-revalidation/MATCHED_REPLAY_AND_PROFILE.md)
