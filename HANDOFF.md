@@ -249,3 +249,23 @@ uncontended admission cell. The 99%, 20 ms and 500 ms targets remain open.
 
 [Report and evidence](docs/research/phase-07-7-closure/scoped-revalidation/REPORT.md) ·
 [Isolated benchmark plan](docs/research/phase-07-7-closure/scoped-revalidation/ISOLATED_WINDOW.md)
+
+## 2026-12-20 Phase 7.7 dependency and grouping probes
+
+Starting at draft PR #28 head `a3de50f`, the bounded tests demonstrated that
+an unrelated portfolio's maintenance need not invalidate a validated exposure
+context. Shared half-pair exposure still blocked preparation. Same-snapshot
+context reuse reduced traced SELECTs from 21 to 15 with an identical plan.
+After clock regression, a warm derived context outlived its evidence's valid
+publication time. The existing canonical preflight and Guardian withheld the
+offer. Time-bound validation is required before activating reuse.
+
+The test-only grouped composition kept each shared cohort with one ledger and
+writer. Protection ran between actual group commits, expiry rolled back a
+provisional group write, and lost acknowledgement required lookup-only recovery.
+The comparison plan covers the baseline, scoped cache, read-only shadow, and
+bounded grouping. Wait for explicit isolation confirmation and pin the timed
+harness before running the focused matrix. The acceptance targets stay open.
+
+[Dependency and grouping evidence](docs/research/phase-07-7-closure/scoped-revalidation/DEPENDENCY_AND_GROUPING.md) ·
+[Controlled comparison plan](docs/research/phase-07-7-closure/scoped-revalidation/CONTROLLED_COMPARISON.md)

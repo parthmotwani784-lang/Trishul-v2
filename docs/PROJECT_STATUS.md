@@ -1538,3 +1538,43 @@ Grouping, domain-scoped cache invalidation and scoped authority remain
 research proposals for review. Phase 7.7 remains open.
 
 [Shadow report, deterministic evidence and proposed contracts](research/phase-07-7-closure/scoped-revalidation/REPORT.md)
+
+## 2026-12-20 Phase 7.7 scoped-cache and bounded-group probes
+
+**Scope and source.** Draft PR #28 research starts at `a3de50f`. This commit
+adds `tests/integration/test_p77_dependency_probes.py` and the scoped-revalidation
+dependency report, four-arm controlled comparison protocol and raw JSONL.
+It also updates `HANDOFF.md` and this entry. The probes compose the existing
+risk authority, SQLite transactions and priority writer. The Guardian shadow
+continues to carry no authorization. The source tree and frozen V11 remain
+at their accepted implementations.
+
+**Executed evidence.** The locked CPython 3.14.11 focused suite passed 45 tests
+covering dependency probes, shadow cases, collective recovery, and simulated
+execution. Eleven probe records were archived. A scoped witness skipped the
+single exposure reload after unrelated maintenance and preserved refusal
+after a shared peer published a half pair. Same-snapshot context reuse
+matched the canonical prepared plan while reducing SELECTs from 21 to 15,
+canonical serialization calls from 16 to 13, and record digest calls from 11
+to eight. Both paths ran the canonical evaluator once. After a shared member
+reserved, the exact member-policy limit still blocked new risk. The warm
+context/cold reader disagreed following a clock regression, and both canonical
+preflight and transactional Guardian still withheld the effect.
+
+The bounded composition kept whole represented shared cohorts, preserved
+original outcome order, and exercised protective priority, group expiry with
+rollback, a material kill, post-commit acknowledgement loss, and exact
+liabilities after reopening. The group with an uncertain outcome stopped the
+later group. Ruff format and lint, strict mypy, import boundaries, and frozen
+source diff checks passed. Hosted Windows and Ubuntu acceptance is tracked on
+the exact draft PR head.
+
+**Limits and next gate.** The counts cover deterministic work and outcomes,
+without qualifying latency or capacity. The existing runtime scheduling and
+collective APIs are the reference. Cache activation requires dependency,
+publication-time and storage provenance coverage. Timing the proposed
+treatments requires a pinned benchmark-only integration and explicit owner
+confirmation of isolation. No heavy performance matrix was run. The 99%,
+20 ms and 500 ms acceptance targets and Phase 7.7 remain open.
+
+[Dependency evidence and controlled comparison protocol](research/phase-07-7-closure/scoped-revalidation/DEPENDENCY_AND_GROUPING.md)
