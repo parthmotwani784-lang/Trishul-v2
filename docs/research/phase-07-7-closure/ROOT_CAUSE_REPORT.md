@@ -1,152 +1,32 @@
-# Phase 7.7 Closure — Root-Cause Verification Report
+# Phase 7.7 root-cause verification
 
-**Status**: Source analysis complete; controlled experiments pending (awaiting Python 3.14.10 runtime)
+Source review used draft PR #28 at `6dfdb8c`. The probes ran with standard CPython 3.14.11 and SQLite 3.55.0 using temporary synthetic stores. Diagnostic timings reflect a non-isolated host. [Raw controlled results](diagnostic-root-causes.json) and [reproduction driver](root_cause_experiments.py).
 
-**Sources**: 
-- `src/trishul/risk_authority/guardian_store.py:admission_guard()` — authoritative veto logic
-- `src/trishul/risk_authority/exposure_index.py` — evidence invalidation triggers
-- `src/trishul/risk_authority/continuous_state.py:ContinuousRisk.reserve()` — sequential commit path
-- `src/trishul/risk_authority/prepared_accounts.py:PreparedAccounts.reserve_independent()` — group mode path
-- `src/trishul/risk_authority/priority_writer.py:PriorityGuardianWriter.reserve_wave()` — priority scheduling
-- `docs/research/phase-07-7-diagnostics/REPORT.md` — P0/P1/P2/P3 experimental evidence
-- `docs/research/phase-07-7-maintenance/REPORT.md` — concurrent maintenance results
-- `docs/research/phase-07-7-publication/REPORT.md` — atomic publication results
+## Controlled observations
 
----
+| Probe | Observed outcome | Scope |
+| --- | --- | --- |
+| Peer admissions without maintenance | Both peer admissions committed with independent portfolios and with one shared portfolio. Shared peers lost cache currency after the first reservation. Their Guardian heads and ready exposure remained unchanged, and the original peer offers still cleared Guardian. | Reservation INSERT advances shared admission revisions without marking verified exposure for reconciliation. Peer reservation alone did not cause the hypothesized Guardian evidence conflict. |
+| Maintenance without peer admissions | A checkpoint, two exposure feeds and a Guardian observation committed. The maintained account's old offer returned `guardian_evidence_changed` even after cache refresh. A fresh evidence-bound read cleared. The other four independent accounts retained their cache and revisions. In the shared fixture, preparation became stale for all five. | Cache freshness and original-offer authority are different checks. The revision dependency is real. A broad independent-portfolio cache invalidation defect was not reproduced. |
+| Overlap | The probe paused maintenance after its checkpoint became visible and before the first exposure feed, then submitted a peer offer. That peer and the second peer both committed in each layout. The maintained account's old offer was refused in both layouts. | One deterministic interleaving permits unrelated progress. The regular burst replay retains additional interleavings and reports shared exposure and reconciliation refusals. |
+| Stable snapshot reuse | Across ten unchanged-state pairs, the checked cached snapshot equaled the rebuilt and checked snapshot. Median read-check time was 10.08 ms and median rebuild-plus-check time was 36.26 ms. The peer and maintenance arms show where reuse is unsafe. | Single diagnostic fixture. Measure conditional reuse at specific call sites and preserve the pre-reserve refresh after portfolio mutation. |
+| Group transactions | Five independent commits used five write transactions. The prepared group used one and committed all five in each clean layout. A stale maintained offer was refused while the other four committed. The public batch API used one transaction and committed five shared accounts with `max_group_size=2`. | Existing group commit is real. The public size parameter has no effect in this revision. The tested group returns per-offer outcomes while its committed effects share a transaction. |
+| Restart and exact accounting | Every transaction probe checked exact liabilities on a reopened ledger and reconciled each original request as `replayed` if committed or `absent` if refused. | Synthetic durable state checks. Process interruption, device power loss and production recovery remain open. |
 
-## Experiment 1: Peer Admission Without Maintenance
+## Historical singleton and residual fixture skew
 
-**Question**: Does successful peer admission invalidate other offers in a shared portfolio WITHOUT maintenance?
+The [historical replay](diagnostic-historical-singleton.jsonl) used source and harness `6581aa8`, fixture `e3514c7`, and the archived Stage A cell 0002 configuration. It reproduced **0/6 prospectively eligible** admissions. Three eligible offers returned `guardian_evidence_changed` and three returned `guardian_hold`. All six ineligible offers also returned `guardian_hold`. The historical maintenance emitted 18 `checkpoint_or_policy_unverified` observations. The fixture records original offers before maintenance starts. The existence of a clock defect does not account for every original-offer refusal.
 
-**Source Analysis**: 
-- `admission_guard()` (lines 90-176) checks evidence revisions at commit time:
-  - `observation.checkpoint == admission.checkpoint`
-  - `observation.registry == admission.registry`  
-  - `observation.reconciliation == admission.reconciliation`
-- `reserve_policy()` commits a reservation → inserts into `reservations` table
-- `exposure_index.py` triggers (lines 56-62, 75-76): `reservations` INSERT → `risk_generation++` AND `verified_exposure.state='reconcile'` for that account
-- `portfolio_exposure()` (lines 223-226): **ALL accounts must have state='ready'** — one account's invalidation blocks entire portfolio
+The [current normal-traffic singleton](diagnostic-current-singleton-normal.jsonl) also recorded **0/6**. The six eligible offers returned four `admission_predecessor_changed` and two `guardian_evidence_changed`. Its 16 maintenance observations all verified. All 20 Guardian observations in the current burst singleton also verified.
 
-**Prediction**: YES. Successful peer admission increments `risk_generation` and sets the admitted account's exposure to `'reconcile'`. Subsequent peers in same portfolio will fail `portfolio_exposure()` check (returns `None` → `guardian_exposure_unavailable`).
+The paired clock probe ran both the historical maintenance function and the current function on the current runtime. It reused each at zero elapsed fixture seconds and after two seconds, three times per condition.
 
-**Diagnostics Evidence**: P1 profiling shows 91 SELECTs / 10 INSERTs / 15 UPDATEs / 5 BEGINs / 1 COMMIT per successful admission — each admission is a separate transaction with full evidence re-check.
+- At zero seconds both maintenance variants produced aligned exposure and a fresh offer committed.
+- At two seconds the historical function published a 12:00:02 checkpoint with 12:00:00 exposure and put Guardian on hold. The current function published exposure at the checkpoint time and Guardian verified it. The original evidence still failed its exact binding.
+- A new offer with the refreshed evidence digests but the old 12:00:00 request snapshot cleared the read-only Guardian check and was denied `checkpoint_not_current` by reservation. Changing only the timestamp on the synthetic snapshot yielded `unverified_operational_evidence` because the operational frame remained at the old time. A separate copy with a reviewed matching frame and aligned snapshot committed. This isolates a residual fixture skew that can affect current eligibility. It does not reclassify observed original-offer refusals as clock failures.
 
----
+## Source corrections
 
-## Experiment 2: Maintenance Publication Independent Invalidation
+The earlier handoff attributed peer invalidation to exposure-state changes, described the existing batch as per-account writes, and called the intentional pre-reserve refresh a cache defect. The corrected [reuse audit](REUSE_MATRIX.md) identifies the actual triggers, grouped write and revision checks. The earlier experiment script pointed at the docs tree, mixed the fixture namespaces, passed a `PolicyAdmission` where account identity was required and left its group experiment incomplete. It now reuses canonical seed, maintenance, eligibility, contention instrumentation and liability checks, with assertions for the controlled results.
 
-**Question**: Does maintenance publication independently cause Guardian evidence invalidation?
-
-**Source Analysis**:
-- `maintain()` in `benchmark_integrated_guardian.py` (lines 233-312):
-  1. `append_equity()` → commits checkpoint
-  2. `observe_exposure()` → commits exposure feeds (registry + reconciliation)
-  3. `observe_guardian()` → commits Guardian observation with NEW sequence, predecessor
-- Each `observe_guardian()` commit:
-  - Increments `integration_feeds` sequence
-  - Creates new `guardian_observation` record
-  - Updates `guardian_state.observation` to new digest
-  - Triggers `risk_generation++` (via `integration_feeds` in INPUTS)
-  - Invalidates `verified_exposure.state='reconcile'` for ALL accounts in portfolio
-- `admission_guard()` line 117-118: exact equality check on `(checkpoint, registry, reconciliation)` — ANY maintenance commit changes these
-
-**Prediction**: YES. Maintenance publication independently invalidates ALL in-flight offers' Guardian evidence. This is the `guardian_evidence_changed` refusal seen in P0 (137/288 Wave 1 refusals).
-
-**Diagnostics Evidence**: 
-- Maintenance report: "publication/maintenance uses separate BEGIN IMMEDIATE transactions causing half-pair states"
-- P0: After maintenance, Wave 2 refusals: 111 `guardian_hold`, 103 `checkpoint_not_current`, 54 `exposure_unavailable`
-
----
-
-## Experiment 3: Singleton Maintenance 0/6 Failure Root Cause
-
-**Question**: Why did singleton maintenance trial result in 0/6 successful admissions?
-
-**Source Analysis**:
-- P0 lifecycle experiment (`diagnose.py:p0()`): 576 single-account offers, **ZERO commits**
-- Fixture clock desync identified:
-  - `auxiliary receipt clock advances 1s/receipt` (line 166 in `reconcile_fixture()`)
-  - Checkpoint time: `12:00:02` (after 2 aux receipts)
-  - Exposure/snapshot time: `12:00:00` 
-  - Guardian requires equal event times → `checkpoint_or_policy_unverified` hold
-- `admission_guard()` line 117: `(observation.checkpoint, observation.registry, observation.reconciliation) != (admission.checkpoint, admission.registry, admission.reconciliation)`
-- Fixture `reconcile_fixture()` (line 166): `ready.clock.at = max(ready.clock.at, receipt.at) + timedelta(seconds=1)` — advances clock per receipt
-- But `maintain()` uses `new_checkpoint_time = ready.checkpoint.latest.observation.event_at` for exposure `as_of` (line 260)
-- Checkpoint advances by 2 seconds (2 receipts), exposure uses checkpoint time, but snapshot stays at original time
-
-**Root Cause**: **Test fixture clock desynchronization**, not production logic defect.
-- Auxiliary receipt processing advances clock by 1s per receipt
-- Checkpoint observation event_at advances accordingly  
-- Exposure feed uses checkpoint's `event_at` for `as_of`
-- But admission snapshot `observed_at` remains at original fixture time
-- Guardian requires all evidence times to match → persistent `guardian_hold` / `checkpoint_not_current`
-
-**Diagnostics Evidence**: 
-- P3: Lease expiry boundary — 119s reconciled, 120/121s denied (half-open interval)
-- P0 events show progression: `guardian_evidence_changed` → `guardian_hold` → `checkpoint_not_current`
-
----
-
-## Experiment 4: Principal Problem Decomposition
-
-**Question**: Which factor is the principal problem?
-
-| Factor | Evidence | Contribution |
-|--------|----------|--------------|
-| **Evidence binding** (equality check) | `admission_guard()` lines 114-118: exact digest equality on checkpoint/registry/reconciliation | **PRIMARY** — any evidence change vetoes all in-flight offers |
-| **Shared portfolio revision changes** | `exposure_index.py`: one account's `reconcile` state blocks `portfolio_exposure()` for all | **PRIMARY** — couples independent accounts |
-| **Transaction duration** | P1: `_refresh` 19-34ms, `_prepare_account` 13-25ms, 5 BEGINs per admission | **SECONDARY** — amplifies contention window |
-| **Database contention** | DELETE journal + EXTRA sync; serialized writer; 5 transactions per admission | **SECONDARY** — serialization prevents parallelism |
-| **Scheduling** | Priority writer 8:1 streak; no group commit; protective can starve regular | **SECONDARY** — exacerbates under load |
-| **Serialization/validation** | Pydantic validation at boundaries; 52 PRAGMAs per admission (P1) | **MINOR** — overhead but not root cause |
-| **Actual risk computation** | Sizing, authorization, drawdown all fast (<2ms each per P1) | **NOT A FACTOR** — computation is fast |
-
-**Conclusion**: **Evidence binding + shared portfolio coupling** are the principal problems. The evidence-version equality semantics (A12-A23 approved) combined with portfolio-wide exposure invalidation create a cascade where any single evidence update blocks all peers.
-
----
-
-## Experiment 5: Shared vs Independent Under Maintenance
-
-**Diagnostics Evidence** (P2 from maintenance REPORT.md):
-- 5 shared accounts + maintenance: Individual 11/15 vs Group 3/15 (nine `prepared_state_unavailable`)
-- Quiet control (no maintenance): Both 5/5 (group 213ms faster)
-
-**Source Analysis**:
-- `PreparedAccounts.reserve_independent()` (line 116): `self.refresh(account)` **BEFORE** each reserve
-- `ContinuousRisk.reserve()` (line 205): `self._refresh(account)` **AFTER** each commit
-- Under maintenance: first commit invalidates evidence → `refresh()` sees invalidated state → next account gets `prepared_state_unavailable`
-- Individual mode: cache may still be valid from wave start (no pre-refresh)
-
----
-
-## Verified Root-Cause Summary
-
-| # | Question | Answer | Evidence |
-|---|----------|--------|----------|
-| 1 | Peer admission invalidates peers without maintenance? | **YES** | `reservations` INSERT → `risk_generation++` + `verified_exposure.state='reconcile'` → `portfolio_exposure()` fails for all |
-| 2 | Maintenance publication independently invalidates evidence? | **YES** | `observe_guardian()` updates `guardian_state.observation` digest → all in-flight offers fail equality check |
-| 3 | Singleton 0/6 root cause? | **Fixture clock desync** | Checkpoint 12:00:02 vs exposure 12:00:00 → Guardian time equality check fails |
-| 4 | Principal problem? | **Evidence binding + portfolio coupling** | Equality check + portfolio-wide exposure invalidation cascade |
-
----
-
-## Required Corrections (from Reuse Matrix)
-
-1. **Scoped evidence revision checks**: Only re-validate accounts with actual evidence changes (not full portfolio)
-2. **Current-state predicate revalidation** (Consultation A): Shadow evaluator for non-material changes
-3. **True group commit**: Single transaction with savepoints per account (Task 5)
-4. **Per-account exposure invalidation**: Not portfolio-wide (Task 5)
-5. **Incremental PreparedAccounts refresh**: Only affected accounts (Task 1)
-6. **Fix fixture clock**: Single logical time source for tests (test-only fix)
-
----
-
-## Next Steps
-
-- **Task 3**: Detailed latency decomposition (queue, lock, SQL, validation, digest, etc.)
-- **Task 4**: Shadow Guardian non-authorizing evaluator + safety classification + freshness contract
-- **Task 5**: Savepoint group commit + priority integration + bounded transaction sizes
-- **Task 6**: Logical Guardian partitioning by risk domain
-- **Task 7**: Matched benchmarks (1/5/10 independent/shared)
-
-All experimental verification pending Python 3.14.10 runtime availability.
+The evidence supports investigating repeated cache work and coherent fixture preparation before scheduling or partition changes. No timing sample identifies one exclusive system-wide cause. The [review sequence](IMPLEMENTATION_SEQUENCE.md) records the owner decisions.

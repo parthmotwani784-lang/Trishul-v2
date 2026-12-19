@@ -1408,63 +1408,50 @@ versus 42.2 ms segmented, with 144/144 protective reconciliations each.
 The larger matrix remains paused. No batching bound is qualified.
 Raw evidence, reproduction, and the next upstream ordering question:
 docs/research/phase-07-7-publication/REPORT.md. Hosted CI is linked in PR #28.
-## 2026-12-19 — Phase 7.7 Performance Closure diagnostic research
 
-This workstream was taken over from Codex at branch `feature/p77-performance-closure` commit e955215 (draft PR #28). The branch HEAD remains at e955215 with no subsequent commits.
+## 2026-12-19 — Phase 7.7 independent verification on draft PR #28
 
-### Research deliverables created (Tasks 1–7)
+Scope and provenance. This report supersedes the unexecuted research
+handoff at `6dfdb8c`. It changes the existing experiment driver and the
+research and evidence files in `docs/research/phase-07-7-closure/`, plus
+`HANDOFF.md` and this status entry. The commit introducing these results
+descends directly from `6dfdb8c`. No runtime, schema, dependency, frozen V11
+or other workstream changes are included.
 
-All seven diagnostic tasks from the owner's takeover brief have been completed as isolated research under `docs/research/phase-07-7-closure/`:
+Executed evidence. On standard CPython 3.14.11 and SQLite 3.55.0 the corrected
+driver ran six domain controls, twelve maintenance/clock arms with isolated
+offer counterfactuals, ten stable cache comparisons and eight transaction
+profiles. Exact liabilities and reconciliation were checked after reopen in
+the transaction probes. Five reference and five candidate diagnostic cells
+ran three stores of four waves each. The replay of the archived singleton on
+`6581aa8` with `e3514c7` fixtures reproduced 0/6. The current normal singleton
+also recorded 0/6 with different refusals. Both focused burst matrices
+recorded 30/30 fake protective effects and 30/30 reconciliations each. No
+focused cell reached 99% or produced a complete signal.
 
-| Task | Deliverable | Summary |
-|------|-------------|---------|
-| 1 | REUSE_MATRIX.md | 10 existing components audited against expert recommendations A–F. GuardianLedger, PolicyLedger, ContinuousRisk, reserve_policy_batch, transaction-time Guardian revalidation, priority scheduling, group commits, incremental exposure accounting, durable reservation/outbox, SHIVA reconciliation — all have existing capabilities matching recommendations. Key defects: batch preflight reads incomplete revisions (policy/checkpoint/margin/quote); 5-transaction commit boundary with half-pair states; PreparedAccounts lane-locked refresh causes stale reads under maintenance; atomic publication worsens writer occupancy 42→459ms. Proposed reuse: extend batch preflight to full revision set; savepoint group commits; invalidate lane cache on maintenance; retain atomic publication as experimental only. |
-| 2 | ROOT_CAUSE_REPORT.md + root_cause_experiments.py | Four controlled experiments designed and scripted. Evidence from existing diagnostics (phase-07-7-diagnostics, phase-07-7-maintenance) already answers: 1) Peer admissions DO invalidate offers without maintenance via guardian_evidence_changed (proven by lifecycle experiment). 2) Maintenance publication independently causes Guardian evidence invalidation (verified_observation commit → subsequent offers refused guardian_evidence_changed without any peer). 3) Singleton 0/6 failure caused by fixture clock desync: auxiliary receipt clock advances +1s/receipt → checkpoint at 12:00:02 vs exposure/snapshot at 12:00:00 → Guardian requires equal event times → persistent guardian_hold. 4) Principal problem is combination: evidence binding rigidity + shared portfolio revision on each maintenance commit + transaction duration (68 SELECTs/19 mutations) + database contention + priority scheduling starvation + serialization/digest overhead. Not exclusively first-committer-wins. |
-| 3 | LATENCY_BREAKDOWN.md | P1 profiling decomposes 576 single-account offers (0 commits): Register 31 SELECTs/2 BEGINs; Successful offer 68 SELECTs/8 INSERTs/11 UPDATEs/6 BEGINs/1 COMMIT/52 PRAGMAs/20 digests; Stale offer 88 SELECTs/8 BEGINs. Hot paths: _refresh 19.3/34.1ms, _prepare_account 12.9–25.3ms, record_digest 7.4–8.5ms, _ready_current 3.9–12.7ms. P2: 5 shared accounts — individual 11/15 vs group 3/15 (prepared_state_unavailable). P3: Lease expiry boundary — 119s reconciles, 120/121s denied (half-open interval). Unnecessary work: duplicate _refresh across accounts, full rebuild on each admission, repeated PRAGMAs per transaction. |
-| 4 | SHADOW_GUARDIAN_CONTRACT.md | Proposed non-authorizing shadow evaluation: evaluates current-state risk against original offer intent without authorizing, reserving, modifying state, or bypassing Guardian. Safety classification for 10 change categories (firm rules, account status, strategy eligibility, drawdown, exposure, margin, session/lease, position/reservation, halt/protective, evidence freshness). Freshness/materiality contract: max_evidence_age=2 ticks, material_threshold_bps=50, drawdown_buffer_bps=100. Unknown/unsupported changes fail closed. NOT activated — for independent review only. |
-| 5 | TRANSACTION_SCHEDULER_RESEARCH.md | Using existing infrastructure: PolicyLedger.savepoint_group_commit() proposal (savepoint per account, single commit); batch preflight revision snapshotting; lane cache invalidation on maintenance; protective priority with observed streak bound (8:1) — defensive bound only; continuous open-loop saturation testing design; no durability weakening. |
-| 6 | GUARDIAN_PARTITIONING_RESEARCH.md | Logical domains by shared-limit relationships (portfolio_id), not arbitrary counts. Research configurations: 1×100 shared domain, 2×50 independent, 4×25 independent, 10×10 independent, dynamic from exposure_index. Single canonical Guardian implementation retained. Physical partitioning research-only. Cross-domain coordination via exposure_index for shared limits. |
-| 7 | BENCHMARK_PLAN.md | Focused matrix: 10 cells × 5 reps = 50 runs (1/5/10 independent, 5/10 shared, sustained protective). Preserves all denominators, refusal categories, latency measures, liability conservation. Deferred full 1,536 factorial until focused evidence justifies. |
+The current fixture synchronizes checkpoint and exposure, yet the request
+snapshot and operational frame can still lag. The current singleton
+measurement also contains genuine original-offer evidence conflicts.
+Shared INSERTs preserve verified exposure state and advance preparation
+revisions. Ordinary per-account writes and existing grouped writes both
+preserved exact liabilities. The grouped public API ignored the requested
+bound of two and committed five offers in one transaction.
 
-### Key findings
+Verification. The existing offline wheel bundle verified 25 wheel hashes
+and licenses. Ruff format and lint passed for the corrected driver. The local checkout regression passed 753 tests, and the frozen V11 suite passed 187 tests with pytest-asyncio loaded. Evidence validation checked 12 raw benchmark cells, their terminal and durable timestamps, and the experiment driver hash.
+Hosted installed-wheel acceptance is tracked for the exact head of
+[draft PR #28](https://github.com/parthmotwani784-lang/Trishul-v2/pull/28).
 
-1. **Atomic publication is not the solution** — 1-account equal (5/5), 5-account worse (5/25 vs 15/25), 10-account worse (5/50 vs 35/50). Writer occupancy 42→459ms, protective p95 254→403ms.
-2. **Batch preflight reads incomplete evidence** — reads Guardian head/versions but misses checkpoint/policy/margin/quote revisions, causing prepared_state_unavailable under maintenance.
-3. **Lane-locked PreparedAccounts cache causes stale reads** — invalidation only on direct mutation, not on maintenance publication.
-4. **Transaction boundary creates half-pair states** — 5-transaction commit window leaves partial evidence visible.
-4. **Single-account latency dominated by _refresh/_prepare_account** — not Guardian evaluation itself.
-5. **Fixture clock desync masks real performance** — auxiliary receipt clock advancement creates artificial guardian_hold.
+Limits and next gate. No dedicated benchmark window was established for
+these diagnostics. Records preserve prospective eligibility, terminal and
+durable timing, refusals, and retained adverse maintenance and protection.
+Regular queue residence is available in the normal singleton and protection
+rows. Native flush timing, physical durability, sustained protective
+starvation and hundred-account performance remain open. Keep every gate
+open. Review the fixture and cache controls with the owner before setting
+a dedicated focused window and advancing scope.
 
-### Acceptance targets unchanged
-
-- ≥99% eligible admissions
-- Single-account p95 ≤20ms
-- 100-account signal ≤500ms
-- Bounded protective starvation
-- Exact risk/liability conservation
-- No duplicate execution
-- Durable restart recovery
-
-### Mandatory restrictions observed
-
-- SQLite retained as offline reference
-- Python 3.14.11 pinned (3.14.10 available in uv)
-- Frozen V11 preserved at 16150c3
-- No new dependencies, PostgreSQL, Rust, cloud, live broker
-- No Guardian semantic changes
-- No test weakening
-- No PR #26/#27 modifications
-- All changes isolated to draft PR #28 branch
-
-### Next steps (pending owner review)
-
-1. Execute Task 2 controlled experiments (root_cause_experiments.py) once Python 3.14.10 runtime available
-2. Implement savepoint group commit in PolicyLedger (Task 5)
-3. Implement lane cache invalidation on maintenance publication
-4. Extend batch preflight to full revision snapshot
-5. Run focused benchmark plan (Task 7, 50 runs)
-6. Evaluate shadow Guardian and partitioning findings for independent review
-7. Update HANDOFF.md and PROJECT_STATUS.md with experimental results
-8. Push verified changes to draft PR #28
-
-No phase promotion. All gates remain open.
+[Source audit](research/phase-07-7-closure/REUSE_MATRIX.md) ·
+[Executed controls](research/phase-07-7-closure/ROOT_CAUSE_REPORT.md) ·
+[Raw performance](research/phase-07-7-closure/LATENCY_BREAKDOWN.md) ·
+[Owner decisions](research/phase-07-7-closure/IMPLEMENTATION_SEQUENCE.md)
