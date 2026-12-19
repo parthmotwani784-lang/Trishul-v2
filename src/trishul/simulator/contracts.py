@@ -7,6 +7,7 @@ the core contracts from trishul.contracts.*.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -589,8 +590,14 @@ def config_digest(config: SimulatorConfig) -> Digest:
 
 
 def checkpoint_digest(checkpoint: SimulatorCheckpoint) -> Digest:
-    """Compute deterministic digest of checkpoint."""
-    return Digest(sha256(canonical_bytes(checkpoint)).hexdigest())
+    """Compute deterministic digest of checkpoint (excluding checkpoint_id itself to avoid circularity)."""
+    data = checkpoint.model_dump(mode="json")
+    data.pop("checkpoint_id", None)
+    return Digest(
+        sha256(
+            json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+        ).hexdigest()
+    )
 
 
 def report_digest(report: SimulatorReport) -> Digest:

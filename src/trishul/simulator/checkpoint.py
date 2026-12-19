@@ -290,8 +290,10 @@ def create_full_checkpoint(
     from trishul.simulator.contracts import config_digest
 
     # Create checkpoint with full state - random_state as JSON-serializable list
+    # Use valid placeholder digest to satisfy pattern validation; digest computed over content excluding checkpoint_id
+    placeholder_digest = "0" * 64
     checkpoint = SimulatorCheckpoint(
-        checkpoint_id="",  # Will be computed
+        checkpoint_id=placeholder_digest,
         simulator_id=config.simulator_id,
         created_at=datetime.now(UTC),
         virtual_time=orchestrator._clock.current_time if orchestrator._clock else datetime.now(UTC),
@@ -306,9 +308,10 @@ def create_full_checkpoint(
         config_digest=config_digest(config),
     )
 
-    # Compute digest
+    # Compute digest over checkpoint content (excluding checkpoint_id)
+    real_digest = checkpoint_digest(checkpoint)
     checkpoint = SimulatorCheckpoint(
-        **{**checkpoint.model_dump(), "checkpoint_id": checkpoint_digest(checkpoint)}
+        **{**checkpoint.model_dump(), "checkpoint_id": real_digest}
     )
     return checkpoint
 

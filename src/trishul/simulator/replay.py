@@ -14,7 +14,7 @@ Optimizations:
 from __future__ import annotations
 
 import heapq
-import pickle
+import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -400,13 +400,17 @@ class ReplayController:
 
     def get_checkpoint(self) -> SimulatorCheckpoint:
         """Create a checkpoint of current replay state."""
+        import random
+
         replay_positions = {
             key: partition.sequence
             for key, partition in self._partitions.items()
         }
 
+        # Use valid placeholder digest to satisfy pattern validation; digest computed over content excluding checkpoint_id
+        placeholder_digest = "0" * 64
         checkpoint = SimulatorCheckpoint(
-            checkpoint_id="",  # Will be computed
+            checkpoint_id=placeholder_digest,
             simulator_id=self.config.simulator_id,
             created_at=utc_datetime(self.clock.utc_now()),
             virtual_time=utc_datetime(self.clock.current_time),
@@ -414,11 +418,12 @@ class ReplayController:
             accounts=(),  # Filled by simulator
             replay_positions=replay_positions,
             config_digest=config_digest(self.config),
-            random_state=pickle.dumps(__import__("random").getstate()),
+            random_state=bytes(json.dumps(random.getstate()), "utf-8"),  # JSON-serialized, not pickle
         )
-        # Compute digest
+        # Compute digest over checkpoint content (excluding checkpoint_id)
+        real_digest = checkpoint_digest(checkpoint)
         checkpoint = SimulatorCheckpoint(
-            **{**checkpoint.model_dump(), "checkpoint_id": checkpoint_digest(checkpoint)}
+            **{**checkpoint.model_dump(), "checkpoint_id": real_digest}
         )
         return checkpoint
 
@@ -436,8 +441,10 @@ class ReplayController:
         if checkpoint.config_digest != config_digest(self.config):
             raise ValueError("Checkpoint config mismatch - dataset identity changed")
 
-        # Restore random state (deterministic RNG)
-        __import__("random").setstate(pickle.loads(checkpoint.random_state))
+        # Restore random state (deterministic RNG) - JSON deserialized
+        import random
+
+        random.setstate(json.loads(checkpoint.random_state.decode("utf-8")))
 
         # Restore virtual clock
         self.clock = VirtualClock.from_state_dict({

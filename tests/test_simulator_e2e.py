@@ -54,6 +54,7 @@ from trishul.simulator.contracts import (
     AccountLifecycleStage,
     CashFlowType,
     ChallengeConfig,
+    ChallengeType,
     ExecutionScenario,
     ExecutionScenarioType,
     FeeSchedule,
@@ -62,7 +63,90 @@ from trishul.simulator.contracts import (
     SimulatorConfig,
 )
 from trishul.simulator.orchestrator import SimulatorOrchestrator, run_simulation_from_config
-from trishul.contracts.types import Identifier
+from trishul.contracts.types import Identifier, utc_datetime, UtcTime
+from trishul.contracts.firm import (
+    FirmScope,
+    RuleSource,
+    DrawdownLimit,
+    ResetSchedule,
+    FirmRule,
+)
+from trishul.contracts.rule_evidence import ProductScope
+
+
+def create_valid_firm_rule(firm_name: str, program_name: str, currency: str = "USD") -> FirmRule:
+    """Create a valid FirmRule with all required fields for testing."""
+    now = datetime.now(UTC)
+    product_scope = ProductScope(
+        schema_version=1,
+        firm=Identifier(firm_name),
+        program=Identifier(program_name),
+        stage=Identifier("funded"),
+        tier=Identifier("standard"),
+        nominal_size=Decimal("10000"),
+        vendor=Identifier("test_vendor"),
+        region=Identifier("global"),
+        currency=Identifier(currency),
+        addons=(),
+    )
+
+    firm_scope = FirmScope(
+        schema_version=1,
+        firm_id=Identifier(firm_name),
+        program_id=Identifier(program_name),
+        phase_id=Identifier("funded"),
+    )
+
+    rule_source = RuleSource(
+        schema_version=1,
+        reference=f"test_rule_{firm_name}",
+        digest=Identifier("a" * 64),
+        verification="synthetic",
+    )
+
+    daily_limit = DrawdownLimit(
+        schema_version=1,
+        basis="equity",
+        high_water="intraday_trailing",
+        unit="amount",
+        threshold=Decimal("500"),
+        equality="breach_on_equal",
+    )
+
+    overall_limit = DrawdownLimit(
+        schema_version=1,
+        basis="equity",
+        high_water="static",
+        unit="amount",
+        threshold=Decimal("1000"),
+        equality="breach_on_equal",
+    )
+
+    reset_schedule = ResetSchedule(
+        schema_version=1,
+        zone="UTC",
+        tzdata_version=Identifier("2024a"),
+        hour=0,
+        minute=0,
+        fold="first",
+        gap="reject",
+    )
+
+    return FirmRule(
+        schema_version=1,
+        scope=firm_scope,
+        revision=Identifier("v1"),
+        source=rule_source,
+        effective_from=utc_datetime(now),
+        effective_until=None,
+        currency=Identifier(currency),
+        daily=daily_limit,
+        overall=overall_limit,
+        reset=reset_schedule,
+        cash_flows="include",
+        fees="net",
+        max_age_seconds=86400,
+    )
 
 
 def create_synthetic_dataset(
@@ -101,7 +185,8 @@ def create_synthetic_dataset(
                     event_at = datetime.combine(day, datetime.min.time(), UTC) + timedelta(
                         hours=hour, minutes=minute
                     )
-                    available_at = event_at + timedelta(milliseconds=100)  # Small latency
+                    # For event_time_proxy, available_at MUST equal event_at
+                    available_at = event_at
 
                     tick = Tick(
                         source="synthetic",
@@ -114,8 +199,8 @@ def create_synthetic_dataset(
                         availability="event_time_proxy",
                         bid=price,
                         ask=price + Decimal("0.0001"),  # 1 pip spread
-                        bid_size=Decimal("100000"),
-                        ask_size=Decimal("100000"),
+                        bid_size=None,
+                        ask_size=None,
                         size_basis="unavailable",
                     )
                     ticks.append(tick)
@@ -243,7 +328,7 @@ class TestEndToEndDeterministicSimulation:
         account_id = Identifier("e2e_account_001")
         profile = {
             "name": "E2E Test 10K",
-            "challenge_type": "instant_funded",
+            "challenge_type": ChallengeType.INSTANT_FUNDED.value,
             "account_size": Decimal(10000),
             "currency": "USD",
             "profit_target_pct": Decimal(10),
@@ -260,7 +345,7 @@ class TestEndToEndDeterministicSimulation:
         )
 
         challenge_config = ChallengeConfig(
-            challenge_type="instant_funded",
+            challenge_type=ChallengeType.INSTANT_FUNDED,
             account_size=Decimal(10000),
             currency="USD",
             phases=(),
@@ -273,13 +358,12 @@ class TestEndToEndDeterministicSimulation:
         )
 
         # Create firm rule for instant funded
-        from trishul.contracts.firm import FirmRule, DrawdownLimit, ResetSchedule, ProductScope
 
         product_scope = ProductScope(
             schema_version=1,
             firm="e2e_firm",
             program="e2e_program",
-            phase="funded",
+            stage=Identifier("funded"),
             tier="standard",
             nominal_size="10000",
             vendor="e2e_vendor",
@@ -288,26 +372,14 @@ class TestEndToEndDeterministicSimulation:
             addons=(),
         )
 
-        firm_rule = FirmRule(
-            schema_version=1,
-            scope=product_scope,
-            daily=DrawdownLimit(
-                threshold=Decimal(500),  # 5% of 10k
-                high_water="intraday_trailing",
-            ),
-            overall=DrawdownLimit(
-                threshold=Decimal(1000),  # 10% of 10k
-                high_water="peak",
-            ),
-            reset=ResetSchedule(frequency="daily", time_utc="00:00"),
-            min_trading_days=0,
-            max_position_pct=Decimal(100),
-        )
+        firm_rule = create_valid_firm_rule("e2e_firm", "e2e_program")
 
         binding = FirmAccountBinding(
             account=AccountIdentity(
                 schema_version=1,
                 account_id=account_id,
+                broker_id=Identifier("simulator_broker"),
+                server_id=Identifier("simulator_server"),
                 environment="offline",
             ),
             account_alias="e2e_account",
@@ -315,6 +387,7 @@ class TestEndToEndDeterministicSimulation:
             firm_rule=firm_rule,
             lifecycle_stage=AccountLifecycleStage.FUNDED_ACTIVATED,
             opened_at=datetime.now(UTC),
+            challenge_purchased_at=datetime.now(UTC),
             current_phase=-1,
             funded_activated_at=datetime.now(UTC),
             is_active=True,
@@ -384,7 +457,7 @@ class TestEndToEndDeterministicSimulation:
         )
 
         challenge_config = ChallengeConfig(
-            challenge_type="instant_funded",
+            challenge_type=ChallengeType.INSTANT_FUNDED,
             account_size=Decimal(10000),
             currency="USD",
             phases=(),
@@ -394,13 +467,12 @@ class TestEndToEndDeterministicSimulation:
             max_overall_drawdown_pct=Decimal(10),
         )
 
-        from trishul.contracts.firm import FirmRule, DrawdownLimit, ResetSchedule, ProductScope
 
         product_scope = ProductScope(
             schema_version=1,
             firm="recovery_firm",
             program="recovery_program",
-            phase="funded",
+            stage=Identifier("funded"),
             tier="standard",
             nominal_size="10000",
             vendor="recovery_vendor",
@@ -409,26 +481,14 @@ class TestEndToEndDeterministicSimulation:
             addons=(),
         )
 
-        firm_rule = FirmRule(
-            schema_version=1,
-            scope=product_scope,
-            daily=DrawdownLimit(
-                threshold=Decimal(500),
-                high_water="intraday_trailing",
-            ),
-            overall=DrawdownLimit(
-                threshold=Decimal(1000),
-                high_water="peak",
-            ),
-            reset=ResetSchedule(frequency="daily", time_utc="00:00"),
-            min_trading_days=0,
-            max_position_pct=Decimal(100),
-        )
+        firm_rule = create_valid_firm_rule("recovery_firm", "recovery_program")
 
         binding = FirmAccountBinding(
             account=AccountIdentity(
                 schema_version=1,
                 account_id=account_id,
+                broker_id=Identifier("simulator_broker"),
+                server_id=Identifier("simulator_server"),
                 environment="offline",
             ),
             account_alias="recovery_account",
@@ -436,34 +496,59 @@ class TestEndToEndDeterministicSimulation:
             firm_rule=firm_rule,
             lifecycle_stage=AccountLifecycleStage.FUNDED_ACTIVATED,
             opened_at=datetime.now(UTC),
+            challenge_purchased_at=datetime.now(UTC),
             current_phase=-1,
             funded_activated_at=datetime.now(UTC),
             is_active=True,
         )
 
         # Config 1: Uninterrupted
-        config1 = create_simulator_config(
+        config1 = SimulatorConfig(
+            simulator_id=Identifier("e2e_test"),
+            name="End-to-End Deterministic Simulation",
+            description="Full A24 pipeline integration test",
+            seed=42,
+            start_date=start_date,
+            end_date=end_date,
+            instruments=tuple(instruments),
+            timeframes=tuple(timeframes),
+            accounts=(binding,),
             data_root=data_root,
             output_root=output_root1,
-            instruments=instruments,
-            timeframes=timeframes,
-            start_date=start_date,
-            end_date=end_date,
-            account_binding=binding,
+            checkpoint_interval=50,
+            max_memory_mb=1024,
+            max_concurrent_accounts=1,
+            replay_batch_size=1000,
+            virtual_time_acceleration=Decimal(1000),
+            enabled_faults=(),
+            execution_scenario=ExecutionScenarioType.NOMINAL,
+            enable_dashboard_export=False,
+            enable_detailed_logging=True,
         )
-        config1.checkpoint_interval = 50  # Frequent checkpoints
 
         # Config 2: Interrupted (same config, different output)
-        config2 = create_simulator_config(
-            data_root=data_root,
-            output_root=output_root2,
-            instruments=instruments,
-            timeframes=timeframes,
+        config2 = SimulatorConfig(
+            simulator_id=Identifier("e2e_test"),
+            name="End-to-End Deterministic Simulation",
+            description="Full A24 pipeline integration test",
+            seed=42,
             start_date=start_date,
             end_date=end_date,
-            account_binding=binding,
+            instruments=tuple(instruments),
+            timeframes=tuple(timeframes),
+            accounts=(binding,),
+            data_root=data_root,
+            output_root=output_root2,
+            checkpoint_interval=50,
+            max_memory_mb=1024,
+            max_concurrent_accounts=1,
+            replay_batch_size=1000,
+            virtual_time_acceleration=Decimal(1000),
+            enabled_faults=(),
+            execution_scenario=ExecutionScenarioType.NOMINAL,
+            enable_dashboard_export=False,
+            enable_detailed_logging=True,
         )
-        config2.checkpoint_interval = 50
 
         # Run uninterrupted simulation
         result1 = run_simulation_from_config(config1)
@@ -547,7 +632,7 @@ class TestEndToEndDeterministicSimulation:
         )
 
         challenge_config = ChallengeConfig(
-            challenge_type="instant_funded",
+            challenge_type=ChallengeType.INSTANT_FUNDED,
             account_size=Decimal(10000),
             currency="USD",
             phases=(),
@@ -557,13 +642,12 @@ class TestEndToEndDeterministicSimulation:
             max_overall_drawdown_pct=Decimal(10),
         )
 
-        from trishul.contracts.firm import FirmRule, DrawdownLimit, ResetSchedule, ProductScope
 
         product_scope = ProductScope(
             schema_version=1,
             firm="signal_firm",
             program="signal_program",
-            phase="funded",
+            stage=Identifier("funded"),
             tier="standard",
             nominal_size="10000",
             vendor="signal_vendor",
@@ -572,35 +656,24 @@ class TestEndToEndDeterministicSimulation:
             addons=(),
         )
 
-        firm_rule = FirmRule(
-            schema_version=1,
-            scope=product_scope,
-            daily=DrawdownLimit(
-                threshold=Decimal(500),
-                high_water="intraday_trailing",
-            ),
-            overall=DrawdownLimit(
-                threshold=Decimal(1000),
-                high_water="peak",
-            ),
-            reset=ResetSchedule(frequency="daily", time_utc="00:00"),
-            min_trading_days=0,
-            max_position_pct=Decimal(100),
-        )
+        firm_rule = create_valid_firm_rule("signal_firm", "signal_program")
 
         binding = FirmAccountBinding(
             account=AccountIdentity(
                 schema_version=1,
                 account_id=account_id,
+                broker_id=Identifier("simulator_broker"),
+                server_id=Identifier("simulator_server"),
                 environment="offline",
             ),
             account_alias="signal_account",
             challenge_config=challenge_config,
             firm_rule=firm_rule,
             lifecycle_stage=AccountLifecycleStage.FUNDED_ACTIVATED,
-            opened_at=datetime.now(UTC),
+            opened_at=utc_datetime(datetime.now(UTC)),
+            challenge_purchased_at=utc_datetime(datetime.now(UTC)),
             current_phase=-1,
-            funded_activated_at=datetime.now(UTC),
+            funded_activated_at=utc_datetime(datetime.now(UTC)),
             is_active=True,
         )
 
@@ -674,20 +747,19 @@ class TestEndToEndDeterministicSimulation:
         )
 
         challenge_config = ChallengeConfig(
-            challenge_type="instant_funded",
+            challenge_type=ChallengeType.INSTANT_FUNDED,
             account_size=Decimal(10000),
             currency="USD",
             phases=(),
             fee_schedule=fee_schedule,
         )
 
-        from trishul.contracts.firm import FirmRule, DrawdownLimit, ResetSchedule, ProductScope
 
         product_scope = ProductScope(
             schema_version=1,
             firm="empty_firm",
             program="empty_program",
-            phase="funded",
+            stage=Identifier("funded"),
             tier="standard",
             nominal_size="10000",
             vendor="empty_vendor",
@@ -696,29 +768,24 @@ class TestEndToEndDeterministicSimulation:
             addons=(),
         )
 
-        firm_rule = FirmRule(
-            schema_version=1,
-            scope=product_scope,
-            daily=DrawdownLimit(threshold=Decimal(500), high_water="intraday_trailing"),
-            overall=DrawdownLimit(threshold=Decimal(1000), high_water="peak"),
-            reset=ResetSchedule(frequency="daily", time_utc="00:00"),
-            min_trading_days=0,
-            max_position_pct=Decimal(100),
-        )
+        firm_rule = create_valid_firm_rule("empty_firm", "empty_program")
 
         binding = FirmAccountBinding(
             account=AccountIdentity(
                 schema_version=1,
                 account_id=account_id,
+                broker_id=Identifier("simulator_broker"),
+                server_id=Identifier("simulator_server"),
                 environment="offline",
             ),
             account_alias="empty_account",
             challenge_config=challenge_config,
             firm_rule=firm_rule,
             lifecycle_stage=AccountLifecycleStage.FUNDED_ACTIVATED,
-            opened_at=datetime.now(UTC),
+            opened_at=utc_datetime(datetime.now(UTC)),
+            challenge_purchased_at=utc_datetime(datetime.now(UTC)),
             current_phase=-1,
-            funded_activated_at=datetime.now(UTC),
+            funded_activated_at=utc_datetime(datetime.now(UTC)),
             is_active=True,
         )
 

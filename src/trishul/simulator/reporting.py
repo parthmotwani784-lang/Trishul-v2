@@ -238,7 +238,7 @@ class SimulationReporter:
         system = self._calculate_system_performance(start, end)
 
         report = SimulatorReport(
-            report_id="",  # Will be computed
+            report_id="0" * 64,  # Placeholder, will be recomputed
             simulator_id=self._simulator_id,
             config_digest=self._config_digest,
             generated_at=now,
@@ -277,7 +277,7 @@ class SimulationReporter:
                 avg_loss=Decimal(0),
                 largest_win=Decimal(0),
                 largest_loss=Decimal(0),
-                equity_curve_digest="",
+                equity_curve_digest="0" * 64,
             )
 
         winning = [t for t in trades if t["is_win"]]
