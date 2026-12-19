@@ -175,10 +175,12 @@ class ContinuousRisk:
         try:
             if self._uncertain_mutation or self._uncertain_request is not None:
                 return (LedgerResult("busy", "risk_reconciliation_required"),) * count
-            portfolios = self._ledger._account_portfolios(keys)
-            if portfolios is None:
-                return (LedgerResult("busy", "independent_order_unavailable"),) * count
-            order = sorted(range(count), key=lambda i: (portfolios[i] or "", keys[i]))
+            order = list(range(count))
+            if count > 1:
+                portfolios = self._ledger._account_portfolios(keys)
+                if portfolios is None:
+                    return (LedgerResult("busy", "independent_order_unavailable"),) * count
+                order.sort(key=lambda i: (portfolios[i] or "", keys[i]))
             outcomes: dict[int, LedgerResult] = {}
             uncertain = False
             for index in order:

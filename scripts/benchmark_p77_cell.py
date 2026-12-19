@@ -183,7 +183,17 @@ def main() -> None:
     parser.add_argument("--waves", type=int, choices=range(1, 21), default=4)
     parser.add_argument("--repetitions", type=int, choices=range(1, 11), default=3)
     parser.add_argument("--label", choices=("non-isolated", "controlled"), default="non-isolated")
+    parser.add_argument("--portfolio-publication", choices=("segmented", "atomic"))
+    parser.add_argument("--publication-accounts", type=int, choices=(1, 5, 10))
+    parser.add_argument("--fixture-timing", choices=("original", "coherent"), default="original")
+    parser.add_argument("--unpaced", action="store_true")
     args = parser.parse_args()
+    if args.unpaced and not (args.sustained and args.portfolio_publication == "segmented"):
+        parser.error("Unpaced contention requires sustained protection and segmented maintenance")
+    if args.fixture_timing == "coherent" and (
+        args.phase != "p77" or args.sustained or args.portfolio_publication
+    ):
+        parser.error("Coherent request timing requires the P7.7 maintenance workload")
     if args.sustained and (
         args.accounts,
         args.positions,
@@ -194,6 +204,14 @@ def main() -> None:
         parser.error("Invalid sustained protection fixture")
     if not args.sustained and args.positions == 1:
         parser.error("One-position fixtures are reserved for sustained protection")
+    if args.portfolio_publication and (
+        args.phase != "p77"
+        or args.accounts not in {1, 5, 10}
+        or (args.accounts > 1 and args.portfolio != "shared")
+    ):
+        parser.error("Portfolio publication requires a focused P7.7 cohort")
+    if bool(args.publication_accounts) != bool(args.sustained and args.portfolio_publication):
+        parser.error("Paced publication requires a separate cohort size")
     source = args.source_root.resolve(strict=True)
     fixture = args.fixture_root.resolve(strict=True)
     actual = subprocess.check_output(
@@ -302,6 +320,9 @@ def main() -> None:
                 "harness_revision": harness_revision,
                 "driver_sha256": hashlib.sha256(driver.read_bytes()).hexdigest(),
                 "cell_runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                "sqlite_probe_sha256": hashlib.sha256(
+                    driver.with_name("benchmark_risk_storage.py").read_bytes()
+                ).hexdigest(),
                 "processor": platform.processor(),
                 "logical_cpus": os.cpu_count(),
                 "power_plan": power_plan,
@@ -321,6 +342,10 @@ def main() -> None:
                 else 2,
                 "workload": "sustained" if protection else "matrix",
                 "fixture_revision": fixture_revision,
+                "fixture_timing": args.fixture_timing,
+                "unpaced": args.unpaced,
+                "portfolio_publication": args.portfolio_publication,
+                "publication_accounts": args.publication_accounts,
             }
         ),
         flush=True,
@@ -347,6 +372,7 @@ def main() -> None:
                 "manual" if args.policy == "news" else args.policy,
                 args.policy == "news",
                 auxiliary=protection is None,
+                publication_count=args.publication_accounts or 0,
             )
         finally:
             seed_stop.set()
@@ -381,6 +407,18 @@ def main() -> None:
             peaks = empty_peaks()
 
             repetition_env = dict(env)
+            repetition_env["coherent_fixture"] = args.fixture_timing == "coherent"
+            repetition_env["unpaced"] = args.unpaced
+            recorded_offers: list[tuple[Any, dict[str, Any]]] = []
+            repetition_env["recorded_offers"] = recorded_offers
+            repetition_env["portfolio_publication"] = args.portfolio_publication
+            if args.publication_accounts:
+                cohort, cohort_books, cohort_parts = env["benchmark_publication"]
+                repetition_env["benchmark_publication"] = (
+                    [copy(item) for item in cohort],
+                    cohort_books,
+                    list(cohort_parts),
+                )
             if not protection:
                 repetition_env["benchmark_auxiliary"] = tuple(
                     (copy(item), book, state) for item, book, state in env["benchmark_auxiliary"]
@@ -400,6 +438,7 @@ def main() -> None:
                         bench,
                         phase=args.phase,
                         rounds=args.waves,
+                        publication_trace=trace["LOCAL"],
                     )
                     if protection
                     else None
@@ -442,6 +481,14 @@ def main() -> None:
                 == ledger.guardian_state(item.request.session)
                 for item in items
             )
+            trace["check_liabilities"](reopened)
+            for request, row in recorded_offers:
+                recovered = reopened.reconcile(request)
+                row["restart_outcome"] = recovered.status
+                if row["status"] == "committed":
+                    assert recovered.status == "replayed", (row, recovered)
+                elif row["status"] in {"denied", "expired"}:
+                    assert recovered.status == "absent", (row, recovered)
             reopen_ns = perf_counter_ns() - begin_reopen
             with ledger._connect() as connection:
                 pragmas = {
@@ -474,6 +521,7 @@ def main() -> None:
                         "process_io": {k: io_end[k] - io_start[k] for k in io_start},
                         "sampled_peaks": peaks,
                         "reopen_ns": reopen_ns,
+                        "exact_liability_checked_after_reopen": True,
                         "pragmas": pragmas,
                         "checkpoint": checkpoint,
                         "checkpoint_ns": checkpoint_ns,

@@ -4,12 +4,41 @@ import json
 import runpy
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("coherent", [False, True])
+def test_maintenance_evidence_for_future_offers(tmp_path, coherent):
+    bench = runpy.run_path(str(ROOT / "scripts" / "benchmark_integrated_guardian.py"))
+    ledger, items, books, parts, env = bench["seed"](
+        tmp_path / "timing.sqlite", 1, 0, False, "manual", False
+    )
+    item = items[0]
+    admission = env["FIXTURE"]["admission"]
+    old = admission(item, parts[0][1])
+    assert bench["offered_eligible"](ledger, old)
+
+    env["coherent_fixture"] = coherent
+    item.clock.at += timedelta(seconds=2)
+    stages = bench["maintain"](ledger, items, books, parts, env)
+    assert all(stage["status"] == "committed" for stage in stages)
+    fresh = admission(item, parts[0][1])
+    latest = item.checkpoint.latest.observation.event_at
+    assert tuple(feed.as_of for feed in parts[0][1]) == (latest, latest)
+    assert parts[0][2].event_at == latest
+    assert (fresh.request.snapshot.observed_at == latest) is coherent
+    assert (item.frame.facts.observed_at == latest) is coherent
+    assert old.checkpoint != fresh.checkpoint
+    assert (old.frame != fresh.frame) is coherent
+    assert ledger.reserve_policy(old).reason == "guardian_evidence_changed"
+    assert ledger.reserve_policy(fresh).status == ("committed" if coherent else "denied")
 
 
 @pytest.mark.integration

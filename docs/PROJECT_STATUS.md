@@ -1307,3 +1307,197 @@ The existing foundation workflow's pull-request branch filter also includes
 the frozen P7.7 branch so the stacked Phase 8 draft receives the same offline
 Windows/Linux checks. The acceptance commands and isolation controls are
 unchanged.
+
+## P7.7 performance closure, focused experiment
+
+Based on eb60f493. The archived diagnostic costs probe on the consolidated manual
+one-account fixture committed the offer and refused its stale successor with
+guardian_evidence_changed before and after the runtime change. The liability
+check passed. Instrumented successful reserve fell from 104 to 93 SELECTs and
+six to five BEGINs, with ten INSERTs, fifteen UPDATEs and one COMMIT both times.
+See docs/research/phase-07-7-closure for the raw profiles. The runner subsequently
+passed the same cost probe with the pinned P7.6 fixture after repairing the
+checkpoint keyword incompatibility and duplicate maintenance feed writes.
+These are shared-host operation counts. Latency, eligible admission, protection,
+storage selection and the complete qualification matrix remain open.
+
+## Matched non-isolated cells, candidate c6ce238
+
+Six raw JSONL files under docs/research/phase-07-7-closure retain every outcome.
+Both source revisions ran sequentially with the c6ce238 harness, clean P7.6
+fixtures, CPython 3.14.11, manual policy and DELETE/EXTRA. Each file records
+its environment, hashes, resource counters, queue times and reopen checks.
+Use scripts/benchmark_p77_cell.py with the source and fixture pins in the header,
+--phase p77 --repetitions 1 --label non-isolated and its recorded cell settings
+(--sustained for the protect files). Each run used one fresh copied store.
+
+| Workload | eb60f493 | c6ce238 |
+| --- | --- | --- |
+| 1 account, 4 normal waves, eligible commits | 0/2 | 0/2 |
+| 5 accounts, 2 shared bursts, eligible commits | 4/10 | 3/10 |
+| Complete five-account wave times, ms | 1170, 1095 | 1140, 647 |
+| 2 paced bursts, protective claims applied and reconciled | 16/16 | 16/16 |
+| Longest protective claim, ms | 210.3 | 362.3 |
+| Regular commits during paced bursts | 2/2 | 2/2 |
+
+All six runs passed their liability and reopen assertions. The 85 focused
+Guardian, A24 and benchmark tests passed locally with the source tree on the
+import path. The older profiling environment lacks the repository asyncio
+pytest configuration, so the focused run used -c NUL (four marker warnings).
+In the one-account candidate cell sampled peak RSS was 89,112,576 bytes.
+These samples cannot size the 100-account service or establish sustained
+starvation bounds. Historical PostgreSQL trials are summarized in
+docs/specifications/PHASE_07_5_INTEGRATED_PERFORMANCE.md. Retain SQLite as
+the offline reference. A backend change cannot resolve the measured stale
+Guardian predecessor. Full matrix remains gated on a representative admission
+improvement. No eligible successful single-account latency sample was obtained.
+
+Follow-up to c6ce238: policy_ledger reuses the versions, Guardian head and
+watcher revisions read within one preflight read transaction and the digest
+of its immutable checkpoint. The matched manual cost probe now uses 91 SELECTs
+and five BEGINs; writes and both terminal reasons match the baseline.
+Profile: docs/research/phase-07-7-closure/after-snapshot-reuse.json. The paired
+wave and protective JSONL files above identify the earlier candidate explicitly.
+Hosted Windows and Linux passed the first implementation commit in run 50327464223.
+
+Final focused measurements on b520d62 are in the three JSONL files bearing
+that revision. One-account maintenance admitted 0/2 eligible; shared five
+admitted 4/10 versus baseline 4/10. Two paced protective bursts reconciled
+16/16, committed 2/2 regular offers and reached 414.898 ms maximum claim.
+Reopen assertions passed. Candidate peak RSS for the one-account cell
+was 88,416,256 bytes. Refused offers retain their original predecessor.
+The 99% gate failed in the focused workload; successful single-account p95,
+100-account completion, sustained bounds and isolated capacity remain open.
+Keep SQLite for offline use. Hardware sizing is unqualified.
+
+Reproduce the SQL comparison with the pinned interpreter, using the extended
+docs/research/phase-07-7-diagnostics/diagnose.py --cost-revision <full-commit>
+--candidate <clean-source-at-commit> --fixture <clean-eb60f493-worktree>
+--archive docs/research/phase-07-7-interim-6581aa8/raw-evidence.tar.gz
+--out <external-json>. This mode uses the original costs() probe and verifies
+both source pins and the historical archive. Baseline is eb60f493, final
+runtime is b520d62. Focused timings include profiler and trace overhead.
+
+### P7.7 concurrent maintenance focused follow-up
+
+Runtime correction 554bdff on draft PR #28. Revalidate once under the write
+lock for independent prepared admissions, with the original offer and
+current Guardian clearance. Preserve committed evidence and distinguish
+obsolete offers from current risk holds. Added seven forced-race cases.
+Local targeted validation passed 14 selected tests on the corrected head.
+The initial broad fallback failed two hosted regressions and was narrowed.
+The matched synthetic cells and protective probes passed exact liability
+and reopen assertions. Eligible commits at 1/5/10 accounts were 0/6, 11/30,
+and 27/60 on the candidate. Current contract rejects mixed portfolio event
+times. No capacity gate passed. See docs/research/phase-07-7-maintenance
+for raw outcomes, timings, and the decision required for coherent
+portfolio publication. Final hosted results are linked in PR #28.
+
+### P7.7 complete portfolio publication experiment
+
+Runtime and benchmark commits 0e5a5d0 and 66cde41 on draft PR #28.
+Reused equity, exposure and Guardian validation in one bounded SQLite
+write for a complete same-time portfolio. The opt-in path preserves
+immediate individual ingestion, original admission evidence and
+protection. Seven deterministic publication cases cover cohort visibility,
+material drawdown, missing/mismatched inputs, invalid feed, interruption,
+lost acknowledgement and duplicate handling. Focused comparison against
+d31626e admitted 5/5, 5/25 and 5/50 on the candidate versus 5/5, 15/25 and
+35/50 segmented. The paced ten-account writer held the lock up to 459.3 ms
+versus 42.2 ms segmented, with 144/144 protective reconciliations each.
+The larger matrix remains paused. No batching bound is qualified.
+Raw evidence, reproduction, and the next upstream ordering question:
+docs/research/phase-07-7-publication/REPORT.md. Hosted CI is linked in PR #28.
+
+## 2026-12-19 — Phase 7.7 independent verification on draft PR #28
+
+Scope and provenance. This report supersedes the unexecuted research
+handoff at `6dfdb8c`. It changes the existing experiment driver and the
+research and evidence files in `docs/research/phase-07-7-closure/`, plus
+`HANDOFF.md` and this status entry. The commit introducing these results
+descends directly from `6dfdb8c`. No runtime, schema, dependency, frozen V11
+or other workstream changes are included.
+
+Executed evidence. On standard CPython 3.14.11 and SQLite 3.55.0 the corrected
+driver ran six domain controls, twelve maintenance/clock arms with isolated
+offer counterfactuals, ten stable cache comparisons and eight transaction
+profiles. Exact liabilities and reconciliation were checked after reopen in
+the transaction probes. Five reference and five candidate diagnostic cells
+ran three stores of four waves each. The replay of the archived singleton on
+`6581aa8` with `e3514c7` fixtures reproduced 0/6. The current normal singleton
+also recorded 0/6 with different refusals. Both focused burst matrices
+recorded 30/30 fake protective effects and 30/30 reconciliations each. No
+focused cell reached 99% or produced a complete signal.
+
+The current fixture synchronizes checkpoint and exposure, yet the request
+snapshot and operational frame can still lag. The current singleton
+measurement also contains genuine original-offer evidence conflicts.
+Shared INSERTs preserve verified exposure state and advance preparation
+revisions. Ordinary per-account writes and existing grouped writes both
+preserved exact liabilities. The grouped public API ignored the requested
+bound of two and committed five offers in one transaction.
+
+Verification. The existing offline wheel bundle verified 25 wheel hashes
+and licenses. Ruff format and lint passed for the corrected driver. The local checkout regression passed 753 tests, and the frozen V11 suite passed 187 tests with pytest-asyncio loaded. Evidence validation checked 12 raw benchmark cells, their terminal and durable timestamps, and the experiment driver hash.
+Hosted installed-wheel acceptance is tracked for the exact head of
+[draft PR #28](https://github.com/parthmotwani784-lang/Trishul-v2/pull/28).
+
+Limits and next gate. No dedicated benchmark window was established for
+these diagnostics. Records preserve prospective eligibility, terminal and
+durable timing, refusals, and retained adverse maintenance and protection.
+Regular queue residence is available in the normal singleton and protection
+rows. Native flush timing, physical durability, sustained protective
+starvation and hundred-account performance remain open. Keep every gate
+open. Review the fixture and cache controls with the owner before setting
+a dedicated focused window and advancing scope.
+
+[Source audit](research/phase-07-7-closure/REUSE_MATRIX.md) ·
+[Executed controls](research/phase-07-7-closure/ROOT_CAUSE_REPORT.md) ·
+[Raw performance](research/phase-07-7-closure/LATENCY_BREAKDOWN.md) ·
+[Owner decisions](research/phase-07-7-closure/IMPLEMENTATION_SEQUENCE.md)
+
+## 2026-12-19 Phase 7.7 fixture timing and preparation follow-up
+
+**Scope and source.** Draft PR #28 was recovered with clean local and remote
+head `3cc2389`. Runtime commit `754a7b5` changes
+`src/trishul/risk_authority/policy_ledger.py`, the synthetic benchmark drivers
+`scripts/benchmark_integrated_guardian.py`, `scripts/benchmark_p77_cell.py`,
+`scripts/benchmark_p77_protection.py`, `scripts/benchmark_risk_storage.py`,
+and `tests/integration/test_p77_benchmark.py`. Commit `1eb9a20` tightens the
+unpaced probe's harness only. This entry, `HANDOFF.md`, and the follow-up
+research directory record the evidence. The accepted source comparator is
+`eb60f493` and the canonical V11 source at `16150c3` is preserved.
+
+**Verification.** On locked CPython 3.14.11 the local focused Guardian,
+policy integration and benchmark suite passed 117 tests. After the unpaced
+feeder change, the local harness suite passed 9 tests. Ruff formatting
+and lint, strict mypy and import-boundary checks passed. An initial attempt
+with an older local virtual environment lacked required locked packages and
+was rerun with the consolidated pinned environment. The
+[hosted runtime run](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50487106660)
+passed 755 installed-wheel tests and 187 frozen V11 tests per platform, with
+two identical builds on each OS. The draft PR tracks the exact final evidence
+head's separate CI run.
+
+**Evidence and limits.** All 20 cells ran on the shared host under the same
+focused harness and preserved all 1,488 original offers. The optimized arm
+committed 0/12 singleton, 108/120 ten-account independent and 22/60 ten-account
+shared eligible offers. Zero complete waves and no 99% cohort qualified.
+Focused restart reconciliation found all 762 reported commits and observed
+no additional durable reservation for definitively denied requests. All 120
+protective effects applied and reconciled. Five successful profile trials per
+runtime retained writes and commit count. SELECTs fell from 91 to 82 and
+canonical serialization calls from 53 to 46. A separate probe demonstrated
+one repeated exposure read on a fresh preparation after unrelated maintenance,
+while the ready snapshot stayed current. These are diagnostic and logical
+reopen results. Physical durability and a continuous protective starvation
+bound remain open.
+
+**Next gate.** Agree an isolated focused window with the owner. Review the
+existing collective batch's ineffective `max_group_size` and the bounded
+grouping proposal before any activation. Keep the 1/5/10-account scope until
+the focused gate supports expansion. Maintain the current freshness, portfolio,
+protection and authoritative transaction checks. Phase acceptance and promotion
+remain open.
+
+[Report and reproducible raw evidence](research/phase-07-7-closure/follow-up/REPORT.md)

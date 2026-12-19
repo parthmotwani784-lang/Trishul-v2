@@ -148,3 +148,82 @@ and the [project status](docs/PROJECT_STATUS.md) for executed checks and remaini
 gates. Roll back the baseline as a wheel plus a compatible fixture
 store copy and reconcile outstanding original effects before resuming. The
 frozen branches remain reproducible review anchors.
+
+P7.7 performance branch starts at eb60f493. The first focused comparison removes
+one redundant eligibility read in the same transaction and skips ordering a
+single account. The benchmark now writes each maintenance feed once with the
+checkpoint event time. See PROJECT_STATUS.md and docs/research/phase-07-7-closure.
+The next gate is matched qualification including protective and restart workloads.
+
+At c6ce238, matched one-account maintenance admitted 0/2 eligible offers on
+each revision; five-account shared burst admitted 4/10 before and 3/10 after.
+Keep qualification paused at the focused gate. Any proposal to rebind an
+in-flight offer to successor Guardian evidence requires a reviewed authority
+contract. Test scheduling alternatives against original offers and retain
+maintenance arrival, completion and protective waits in any comparison.
+
+The final runtime candidate b520d62 reduced successful focused admission to
+91 SELECTs, with unchanged writes, and committed 4/10 eligible shared offers.
+The raw cells, runnable cost probe and remaining gates are in PROJECT_STATUS.md.
+
+Maintenance follow-up at runtime commit 554bdff. Harmless Guardian refreshes
+now allow one locked reevaluation of the unchanged independent offer.
+Material updates and incomplete exposure still veto. The 1/5/10-account
+evidence did not qualify the admission gate. The next decision is how to
+publish a complete portfolio evidence cut while bounding writer hold time.
+See docs/research/phase-07-7-maintenance/REPORT.md and draft PR #28.
+
+The opt-in complete portfolio publication experiment is on draft PR #28.
+On the matched workload it traded intermediate-state refusals for more
+original-offer Guardian vetoes and lengthened protective queue times.
+The 1/5/10-account and paced results are in
+docs/research/phase-07-7-publication/REPORT.md. Keep the full matrix paused.
+The next review concerns offer timing relative to a durable complete cut.
+---
+
+## 2026-12-19 Phase 7.7 independent diagnostics
+
+Draft PR #28 continues from the reviewed `6dfdb8c` handoff. The existing
+CPython 3.14.11 environment ran the corrected offline root-cause driver,
+the historical singleton replay and matched 1/5/10-account candidate and
+reference cells. The historical and current singleton each returned 0/6
+eligible admissions with different reasons. The candidate reached 108/114
+with ten independent accounts and 24/60 with ten shared accounts. These
+runs were diagnostic.
+
+The existing grouped write works, and its public size parameter currently
+has no effect. Shared reservations advance peer cache revisions while
+preserving Guardian heads and ready exposure in the peer-only control.
+Unrelated independent portfolios kept their cached state through maintenance.
+The clock replay separates historical feed skew, residual request/frame skew
+and conflicts with unchanged in-flight offers.
+
+Review the [cause report](docs/research/phase-07-7-closure/ROOT_CAUSE_REPORT.md),
+[raw measurements and profile](docs/research/phase-07-7-closure/LATENCY_BREAKDOWN.md)
+and [implementation decisions](docs/research/phase-07-7-closure/IMPLEMENTATION_SEQUENCE.md).
+The next gate is owner review of coherent fixture timing and measured cache
+reuse, followed by a dedicated focused window. Phase 7.7 acceptance stays open.
+
+## 2026-12-19 Phase 7.7 fixture and cache follow-up
+
+Draft PR #28 continues from reviewed `3cc2389` on `feature/p77-performance-closure`.
+Runtime commit `754a7b5` reuses immutable evidence identities already read in the
+same SQLite snapshot. The synthetic coherent timing arm updates future offers
+only and preserves the original fixture as a control. Harness commit `1eb9a20`
+adds a regular admission feeder for the unpaced protective contention probe.
+
+The 20 matched diagnostic cells retained all 1,488 original offers. The coherent
+fixture removed all observed event-time skew, and the optimized arm committed
+0/12 singleton, 108/120 ten-account independent, and 22/60 ten-account shared
+eligible offers. There were zero complete waves. Five successful singleton
+profiles per runtime consistently reduced SELECTs from 91 to 82 and canonical
+serialization calls from 53 to 46. The focused stores passed exact liability and
+reopen checks. The initial hosted runtime run passed 755 installed-wheel tests
+and 187 frozen V11 tests per platform.
+
+The [follow-up report](docs/research/phase-07-7-closure/follow-up/REPORT.md)
+contains the raw evidence, unpaced contention results, the ineffective public
+group-size finding and the logical risk-domain probe. The next gate is owner
+coordination of an isolated focused window. Any activation of transaction
+grouping, scoped authorization or a new evidence freshness contract requires
+review. Phase 7.7 remains open.
