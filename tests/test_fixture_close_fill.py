@@ -465,8 +465,12 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
             previous_hold_digest=hold[0],
             reason="fixture-settlement-reconciled",
         )
-        if exit_price == Decimal("101.5") and lose_ack:
-            assert GUARD["control"](db, ready, "kill", "independent-kill").status == "committed"
+        if exit_price == Decimal("101.5"):
+            if lose_ack:
+                assert GUARD["control"](db, ready, "kill", "independent-kill").status == "committed"
+            else:
+                with db._connect() as connection:
+                    connection.execute("UPDATE accounts SET reserved=reserved")
             blocked = db.review_reset(
                 ready.enrollment.scope,
                 reset,
@@ -477,7 +481,8 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
             assert (
                 db.hold(ready.enrollment.scope)[1] == "fixture_settlement_reconciliation_required"
             )
-            assert db.guardian_state(ready.request.session).mode == "kill"
+            if lose_ack:
+                assert db.guardian_state(ready.request.session).mode == "kill"
             return
         result = db.review_reset(
             ready.enrollment.scope,

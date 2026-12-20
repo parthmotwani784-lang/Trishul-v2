@@ -1631,3 +1631,5 @@ Changed tests/experimental_settlement_fixture.py, tests/test_fixture_close_fill.
 A test-only FixtureSettlementRuntime now coordinates exposure refresh, equity publication, clearance and reviewed risk reset after a lost acknowledgement; replay is checked. Guardian reset and the next-signal scenario remain separate. This is not connected to the simulator runtime.
 
 Local locked-bundle Python 3.14.11 acceptance passed 866 installed-wheel tests and 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schema checks and reproducible builds. The later coordinator passed 16 targeted installed-wheel cases. Commits 0cf589d and 4850ef0 remain subject to hosted CI and independent review; qualification limitations above remain open.
+
+A state-version change after fixture clearance is tested to block reset. The publisher permits one settlement event per fixture account and uses separate exposure-check and equity-append transactions; the hold remains, but concurrent changes between those steps remain unqualified.
