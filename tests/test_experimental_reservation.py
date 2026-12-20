@@ -153,6 +153,8 @@ def test_reviewed_policy_fences_protected_execution_and_recovery(tmp_path, monke
     assert outcome.status == "committed", outcome
     assert engine.runtime.position("primary", strategy) == 0
     assert recover(strategy).runtime.position("primary", strategy) == 0
+    # Protective reconciliation does not settle the original risk reservation.
+    assert db.balances(ready.request.session.account)[0].committed == Decimal(10)
     # The existing simulator treats the recorded trigger quote as its synthetic
     # settlement price; the Guardian receipt itself does not attest a fill price.
     replay = object.__new__(SimulatorOrchestrator)

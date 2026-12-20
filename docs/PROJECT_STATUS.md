@@ -1600,3 +1600,5 @@ Remaining gates: reconciled cash accounting for both filled orders, independent 
 Local verification: CPython 3.14.11 locked-bundle acceptance passed 848 installed-wheel tests, 187 frozen V11 tests, reproducible builds, schemas, Ruff, strict mypy and import boundaries. The subsequently expanded fixture passed 13 installed-wheel tests separately. Hosted acceptance remains to be checked on the pushed head. Next gate: independent review of the test-only transaction hook and a reviewed solution for execution-price evidence and accounting; no promotion.
 
 Supplement: lifecycle replay through the existing simulator reconstruction and an explicit test-driven accountant call record -10 USD for the first trade, assuming its 99 trigger quote is the synthetic settlement price. The protective receipt does not attest that price; end-to-end accounting remains open.
+
+The protected reduction leaves the original reservation at 10 USD committed risk despite a flat recovered runtime position. No liability-release contract was invoked or bypassed; settlement requires independent contract review.
