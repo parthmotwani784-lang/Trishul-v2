@@ -1613,3 +1613,10 @@ No liability settlement or automated cash/drawdown accounting is implemented. A 
 The simulator refuses to reconstruct accounting from an opted-in close-fill while settlement is unavailable, instead of silently treating the trigger quote as a fill. The full acceptance was restarted after this fail-closed change; results pending.
 
 Code commit 2feb7ff: local pinned locked-bundle acceptance passed 858 installed-wheel tests and 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schema checks and reproducible wheel builds. Hosted Windows and Ubuntu passed run 50634893015. Earlier attempts failed the import boundary and formatting checks and were corrected; an intermediate run was deliberately stopped after a further code change. These checks do not pass the outstanding settlement gate.
+
+
+### PR 26 isolated settlement transaction
+
+Changed tests/experimental_settlement_fixture.py, tests/test_fixture_close_fill.py, HANDOFF.md and the proposed sizing policy ADR. A test-only transaction verifies a single terminal witnessed entry and reconciled close, applies the existing rounded residual-liability calculation, updates account and portfolio totals, records durable net P&L evidence and holds every account in the portfolio. Generic hold reset is blocked in the disposable fixture ledger because equity and exposure reconciliation are not implemented. Full and partial profitable and losing cases, lost acknowledgement, wrong scope, duplicate settlement, injected rollback, accounting reconstruction and process-independent evidence reads are covered. Pinned full acceptance is running.
+
+The experimental code is not wired to the simulator; multiple entry fills, ordinary exits, concurrent shared capacity, actual process-restart reconciliation, drawdown charging and safe subsequent admission remain unimplemented. No canonical settlement semantics or exact-digest authorization changed. Next gate: implement and test atomic equity and exposure reconciliation before permitting new risk.

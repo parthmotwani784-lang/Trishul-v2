@@ -1,6 +1,7 @@
 """Synthetic protective effects can retain a distinct executed price."""
 
 import runpy
+import sqlite3
 import subprocess
 import sys
 from datetime import timedelta
@@ -26,12 +27,14 @@ from trishul.simulator.orchestrator import SimulatorOrchestrator
 LIFECYCLE = runpy.run_path(str(Path(__file__).parent / "unit/test_a24_lifecycle.py"))
 GUARD = LIFECYCLE["GUARD"]
 EXPERIMENT = runpy.run_path(str(Path(__file__).parent / "test_experimental_reservation.py"))
+SETTLEMENT = runpy.run_path(str(Path(__file__).parent / "experimental_settlement_fixture.py"))
 
 
 @pytest.mark.parametrize("lose_ack", [False, True])
 @pytest.mark.parametrize("quantity", [Decimal(1), Decimal("0.4")])
+@pytest.mark.parametrize("exit_price", [Decimal("98.5"), Decimal("101.5")])
 def test_guardian_effect_durably_records_actual_synthetic_close_price(
-    tmp_path, monkeypatch, lose_ack, quantity
+    tmp_path, monkeypatch, lose_ack, quantity, exit_price
 ):
     import trishul.a24.decision as decision
 
@@ -101,7 +104,7 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
     protective = db.protective_intent(action.session, action.request_id)
     adapter = FakeProtectiveAdapter(
         (FixtureTarget(action.session, action.target_id, "reduce", action.side, member.quantity),),
-        execution_price=Decimal("98.5"),
+        execution_price=exit_price,
         commission=Decimal("0.5"),
         lose_ack=lose_ack,
         maximum_reduction=quantity,
@@ -117,7 +120,7 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
     assert row[0] == record_digest(fill)
     assert fill == adapter.lookup_fill(record_digest(protective))
     assert (fill.price, fill.quantity, fill.commission) == (
-        Decimal("98.5"),
+        exit_price,
         quantity,
         Decimal("0.5"),
     )
@@ -173,6 +176,81 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
     with pytest.raises(ValueError, match="requires reconciled settlement"):
         replay._refresh_positions()
     assert db.balances(ready.request.session.account)[0].committed == Decimal(10)
+    with db._connect() as connection:
+        portfolio = connection.execute("SELECT portfolio_id FROM accounts").fetchone()[0]
+    result = SETTLEMENT["settle"](
+        db, ready.request.session.account, "wrong-portfolio", intent_id, record_digest(protective)
+    )
+    assert result.status == "denied"
+    other_account = ready.request.session.account.model_copy(update={"account_id": "other-fixture"})
+    assert (
+        SETTLEMENT["settle"](
+            db, other_account, portfolio, intent_id, record_digest(protective)
+        ).status
+        == "denied"
+    )
+    assert (
+        SETTLEMENT["settle"](
+            db, ready.request.session.account, portfolio, intent_id, "f" * 64
+        ).status
+        == "denied"
+    )
+    with monkeypatch.context() as failure:
+
+        def interrupt(*_args):
+            raise ValueError("injected before settlement commit")
+
+        failure.setattr(db, "_adjust_totals", interrupt)
+        result = SETTLEMENT["settle"](
+            db, ready.request.session.account, portfolio, intent_id, record_digest(protective)
+        )
+        assert result.status == "unknown"
+    assert db.balances(ready.request.session.account)[0].committed == Decimal(10)
+    result = SETTLEMENT["settle"](
+        db, ready.request.session.account, portfolio, intent_id, record_digest(protective)
+    )
+    assert result.status == "committed", result
+    expected = Decimal(10) * (Decimal(1) - quantity)
+    account_balance, portfolio_balance = db.balances(ready.request.session.account)
+    assert account_balance.committed == portfolio_balance.committed == expected
+    assert (
+        SETTLEMENT["settle"](
+            reopened, ready.request.session.account, portfolio, intent_id, record_digest(protective)
+        ).status
+        == "replayed"
+    )
+    with db._connect() as connection:
+        stored = connection.execute("SELECT payload FROM fixture_settlement_events").fetchone()
+    event = decode_contract(SETTLEMENT["FixtureSettlement"], stored[0])
+    assert event.realized_pnl == (exit_price - 100) * 10 * quantity - Decimal("0.5")
+    assert event.remaining_quantity == 1 - quantity
+    if quantity == 1 and not lose_ack:
+        verify = (
+            "import hashlib,sqlite3,sys; "
+            "c=sqlite3.connect(sys.argv[1]); "
+            "d,p=c.execute('SELECT digest,payload FROM fixture_settlement_events').fetchone(); "
+            "assert hashlib.sha256(p).hexdigest()==d; print(d)"
+        )
+        actual = subprocess.check_output(
+            [sys.executable, "-I", "-c", verify, str(tmp_path / "risk.sqlite")], text=True
+        ).strip()
+        assert actual == record_digest(event)
+    accounting = SETTLEMENT["recover_accounting"](db, ready.request.session.account, "primary")
+    assert accounting.get_account_flow("primary").trading_pnl_realized == event.realized_pnl
+    reopened_accounting = SETTLEMENT["recover_accounting"](
+        reopened, ready.request.session.account, "primary"
+    )
+    assert (
+        reopened_accounting.get_account_flow("primary").events
+        == accounting.get_account_flow("primary").events
+    )
+    assert db.hold(ready.enrollment.scope)[1] == "fixture_settlement_reconciliation_required"
+    with db._connect() as connection, pytest.raises(sqlite3.IntegrityError):
+        key = record_digest(ready.request.session.account)
+        connection.execute(
+            "INSERT INTO integration_holds(account,token,reason,at,evidence) VALUES(?,?,?,?,?)",
+            (key, "forged-reset", "cleared", clock.at.isoformat(), None),
+        )
 
 
 @pytest.mark.parametrize(
