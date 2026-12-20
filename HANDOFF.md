@@ -387,3 +387,17 @@ Two non-isolated trials per arm showed independent admission of 8/10 with
 readiness and 10/10 with streaming. Both shared arms admitted 10/10. The
 sample does not qualify timing or Phase 7.7.
 [Evidence and controlled candidates](docs/research/phase-07-7-closure/scoped-revalidation/STREAMING_READINESS.md)
+
+## 2026-12-20 Controlled streaming comparison
+
+All 15 cells ran at source `2a54f9c` after owner confirmation. Streaming
+admitted 299/300 eligible concurrent offers, compared with 240/300 per
+baseline and scoped arm. Its singleton p95 was 42.31 ms and protective claim
+p95 rose in each concurrent cohort. All 240 protective actions reconciled.
+The 100-account, sustained-protection and physical durability gates remain open.
+
+The host was lightly loaded overall, while a resident Hermes process consumed
+5.67 CPU seconds during the 145-second run. The measured host activity and
+all raw records are retained. No process-crash or lost-ack injection occurred
+in this comparison. The prototype remains benchmark-only.
+[Controlled report and evidence](docs/research/phase-07-7-closure/controlled-streaming-2a54f9c/REPORT.md)

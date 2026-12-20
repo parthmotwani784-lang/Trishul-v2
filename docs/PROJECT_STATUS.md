@@ -1777,3 +1777,26 @@ performance and SHIVA suite passed 116 tests. Seven additional streaming,
 Guardian veto and protective-priority cases passed after the parameter update.
 Ruff, mypy and import-boundary checks passed. The diagnostic run predates the
 final test-only changes. No controlled timing was performed.
+
+## 2026-12-20 Controlled streaming comparison at 2a54f9c
+
+The owner confirmed an isolated window. The 15 serial cells compared baseline,
+scoped and streaming across singleton and five/ten account independent/shared
+cohorts. Streaming admitted 299/300 concurrent eligible offers, versus 240/300
+for each reference arm. Streaming singleton p95 was 42.31 ms and protective
+claim p95 increased in each concurrent cohort. All 240 protective actions
+committed and reconciled. All 809 committed originals replayed after reopen
+and all 121 noncommitted originals were absent.
+
+A resident Hermes process accumulated 5.67 CPU seconds over the 145-second run.
+Host activity, matching inputs, raw cell outputs and checksums are retained in
+the controlled report. The 20 ms singleton, 100-account, sustained protection,
+physical durability and Phase 7.7 acceptance gates remain open. The benchmark
+did not inject a process crash or lost acknowledgement.
+
+Post-comparison Guardian, dependency and risk-storage regression checks passed
+147 tests. Ruff lint and format, mypy, import-boundary checks and evidence
+archive integrity passed. The retained raw archive includes a preliminary
+report with incorrect aggregate arithmetic; the checked summary and current
+report contain the corrected totals. Further streaming-specific process-crash
+and sustained-starvation qualification remain open.
