@@ -1885,3 +1885,23 @@ checks. Hermes accumulated 8.91 CPU seconds during the window. The host and
 raw evidence are retained. No lost acknowledgement or process crash was
 injected. The 100-account, sustained protection, physical durability and
 Phase 7.7 acceptance gates remain open.
+
+## 2026-12-21 Operational architecture feasibility
+
+The study compares existing incremental SQLite, WAL/FULL, independent
+constraint-domain stores, scoped PostgreSQL transactions and account lanes.
+It records transaction and recovery contracts, earlier P6.6B/P7.5/P7.6/P7.7
+evidence, migration and rollback requirements and operational costs. No
+equivalent current PostgreSQL environment was verified in PATH or the checked
+foundation directories. The existing disposable full-Guardian trial is a
+prototype, but not a matched implementation of the latest workload.
+
+Ten selected offline protective, capacity and crash cases passed. Two Guardian
+priority and sustained-protection tests separately passed; their finite scope
+does not establish an indefinite starvation bound. No timing qualification,
+production backend choice, membership migration or phase promotion is established.
+
+Local validation: 10 selected recovery, contention and protection cases and
+two additional Guardian priority tests passed. Ruff format and lint, mypy,
+import boundaries and git diff whitespace checks passed. No canonical runtime
+files or dependency locks changed. Commit and hosted acceptance: see PR #28.

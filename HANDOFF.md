@@ -459,6 +459,22 @@ and protection. The 100-account, sustained protection and physical durability
 gates remain open.
 [Report and raw evidence](docs/research/phase-07-7-closure/controlled-five-arm-f779a32/REPORT.md)
 
+## 2026-12-21 Operational architecture feasibility
+
+The feasibility study compares the current SQLite and WAL paths, independent
+risk-domain stores, PostgreSQL and account-scoped preparation lanes. It
+specifies ownership, fencing, exact reservation, protection and recovery
+requirements, and separates measured timings from untested architecture
+assumptions. The existing PostgreSQL Guardian trial is not equivalent to the
+latest matched workload. No PostgreSQL binaries were found in the checked
+project foundation directories or on PATH.
+
+Ten selected offline recovery and protection tests passed, followed by two
+separately selected Guardian priority and sustained-protection tests. These
+finite tests do not prove an indefinite starvation bound. Controlled timing
+and backend selection await their respective owner approvals.
+[Feasibility study](docs/research/phase-07-7-closure/OPERATIONAL_ARCHITECTURE_FEASIBILITY.md)
+
 Ubuntu CI at `537ae06` exposed a blocking shared-refresh case. The streaming
 coordinator now returns the refresh to its existing bounded worker pool.
 A deterministic held-refresh test verified that an unrelated portfolio
