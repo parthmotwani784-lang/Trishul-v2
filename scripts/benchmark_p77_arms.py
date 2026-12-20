@@ -3,7 +3,7 @@
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
@@ -41,6 +41,7 @@ def readiness_wave(
     *,
     wait_seconds: float,
     started_ns: int | None = None,
+    streaming: bool = False,
 ) -> tuple[tuple[QueuedOutcome, ...], list[dict[str, Any]]]:
     """Prepare outside the writer and submit each unchanged request once."""
     cache = PreparedAccounts(ledger, capacity=100, lanes=8)
@@ -87,26 +88,52 @@ def readiness_wave(
         }
         return None
 
-    with ThreadPoolExecutor(max_workers=min(len(offers), 8)) as workers:
-        prepared = list(workers.map(prepare, range(len(offers))))
-    outcomes = []
+    keys = tuple(_account_key(offer.request.session.account) for offer in offers)
+    mapping = ledger._account_portfolios(keys)
+    if mapping is None or any(portfolio is None for portfolio in mapping):
+        result = QueuedOutcome(LedgerResult("busy", "independent_order_unavailable"), None, None)
+        return (result,) * len(offers), records
+    outcomes: list[QueuedOutcome | None] = [None] * len(offers)
     uncertain = False
-    for index, item in enumerate(prepared):
+
+    def submit(index: int, item: tuple[PolicyAdmission, Any] | None) -> None:
+        nonlocal uncertain
         if uncertain or item is None:
             reason = "prior_commit_uncertain" if uncertain else "benchmark_readiness_expired"
-            outcomes.append(QueuedOutcome(LedgerResult("busy", reason), None, None))
-            continue
+            outcomes[index] = QueuedOutcome(LedgerResult("busy", reason), None, None)
+            return
         candidate, plan = item
         original = offers[index]
+        records[index]["submission_delay_ns"] = (
+            perf_counter_ns() - original_started - records[index]["elapsed_ns"]
+        )
+        if streaming:
+            state = cache.current(original.request.session.account)
+            if state is None or state.version != plan.versions:
+                first_elapsed = records[index]["elapsed_ns"]
+                item = prepare(index)
+                records[index]["initial_preparation_ns"] = first_elapsed
+                records[index]["invalidated_before_submit"] = True
+                if item is None:
+                    outcomes[index] = QueuedOutcome(
+                        LedgerResult("busy", "benchmark_readiness_expired"), None, None
+                    )
+                    return
+                candidate, plan = item
+        if ledger._account_portfolios((keys[index],)) != (mapping[index],):
+            outcomes[index] = QueuedOutcome(
+                LedgerResult("denied", "benchmark_portfolio_changed"), None, None
+            )
+            return
         remaining = min(
             (original_started + int(wait_seconds * 1_000_000_000) - perf_counter_ns()) / 1e9,
             (original.request.expires_at - ledger._clock.now_utc()).total_seconds(),
         )
         if remaining <= 0:
-            outcomes.append(
-                QueuedOutcome(LedgerResult("denied", "benchmark_readiness_expired"), None, None)
+            outcomes[index] = QueuedOutcome(
+                LedgerResult("denied", "benchmark_readiness_expired"), None, None
             )
-            continue
+            return
 
         def commit(
             candidate: PolicyAdmission = candidate, plan: Any = plan, index: int = index
@@ -143,9 +170,40 @@ def readiness_wave(
         records[index]["submitted"] = True
         records[index]["plan_supplied"] = True
         records[index]["invalidated"] = note.result.reason == "preflight_invalidated"
-        outcomes.append(note)
+        outcomes[index] = note
         uncertain = note.result.status == "unknown"
-    return tuple(outcomes), records
+
+    with ThreadPoolExecutor(max_workers=min(len(offers), 8)) as workers:
+        futures = {workers.submit(prepare, index): index for index in range(len(offers))}
+        if not streaming:
+            prepared = {index: future.result() for future, index in futures.items()}
+            for index in range(len(offers)):
+                submit(index, prepared[index])
+        else:
+            pending = set(futures)
+            ready: dict[int, tuple[PolicyAdmission, Any] | None] = {}
+            while pending or ready:
+                if pending:
+                    completed, pending = wait(pending, return_when=FIRST_COMPLETED)
+                    for future in completed:
+                        ready[futures[future]] = future.result()
+                while True:
+                    eligible = [
+                        index
+                        for index in ready
+                        if not any(
+                            earlier < index
+                            and mapping[earlier] == mapping[index]
+                            and outcomes[earlier] is None
+                            for earlier in range(index)
+                        )
+                    ]
+                    if not eligible:
+                        break
+                    index = min(eligible)
+                    submit(index, ready.pop(index))
+    assert all(outcome is not None for outcome in outcomes)
+    return tuple(outcome for outcome in outcomes if outcome is not None), records
 
 
 def scoped_witness(

@@ -376,3 +376,14 @@ entered canonical evaluation or were refused by Guardian. These samples do not
 qualify performance or show an admission improvement. Controlled comparisons
 and wider recovery and protection gates remain open.
 [Prototype, evidence and runbook](docs/research/phase-07-7-closure/scoped-revalidation/READINESS_PROTOTYPE.md)
+
+## 2026-12-20 Streaming readiness experiment
+
+The opt-in streaming arm submits independently ready accounts while preserving
+original order within shared portfolios. It refreshes changed prepared
+projections before first submission and retains the canonical Guardian and
+ledger checks. The delayed-account and lost-acknowledgement tests passed.
+Two non-isolated trials per arm showed independent admission of 8/10 with
+readiness and 10/10 with streaming. Both shared arms admitted 10/10. The
+sample does not qualify timing or Phase 7.7.
+[Evidence and controlled candidates](docs/research/phase-07-7-closure/scoped-revalidation/STREAMING_READINESS.md)

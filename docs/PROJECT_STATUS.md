@@ -1757,3 +1757,23 @@ performance and SHIVA regression suite passed 112 tests. Later readiness
 boundary and duplicate tests passed separately. Ruff, mypy and import-boundary
 checks passed. The runbook parsed successfully. The evidence remains
 synthetic and non-isolated.
+
+## 2026-12-20 Streaming readiness experiment
+
+The benchmark-only streaming arm removes the all-account preparation barrier,
+retains input order within each portfolio and refreshes changed projections
+before first submission. It uses the existing priority writer, Guardian and
+ledger. Unknown outcomes fence subsequent submissions. The delayed independent
+account, shared order and injected lost acknowledgement cases passed.
+
+Two non-isolated five-account trials per arm recorded 8/10 versus 10/10
+independent admissions for readiness and streaming, and 10/10 for both shared
+arms. The raw records and limitations are in STREAMING_READINESS.md. Baseline,
+scoped and streaming are the proposed controlled comparison candidates.
+Original Phase 7.7 gates remain open.
+
+The focused benchmark, dependency, Guardian shadow, risk storage, integrated
+performance and SHIVA suite passed 116 tests. Seven additional streaming,
+Guardian veto and protective-priority cases passed after the parameter update.
+Ruff, mypy and import-boundary checks passed. The diagnostic run predates the
+final test-only changes. No controlled timing was performed.
