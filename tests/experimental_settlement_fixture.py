@@ -8,8 +8,10 @@ from hashlib import sha256
 from trishul.a24.protective_exit import read_exits
 from trishul.contracts.execution import ExecutionReport, OrderIntent, RiskReservation
 from trishul.contracts.identity import AccountIdentity
+from trishul.contracts.policy_integration import Checkpoint, EquityEvent
 from trishul.contracts.risk import RiskRequest
 from trishul.contracts.rule_evidence import record_digest
+from trishul.contracts.rule_policy import EquityPoint
 from trishul.contracts.strategy_protection import StrategyProtection
 from trishul.contracts.types import (
     Contract,
@@ -26,9 +28,12 @@ from trishul.contracts.types import (
     utc_datetime,
     verified_contract,
 )
+from trishul.risk_authority.exposure_index import versions
 from trishul.risk_authority.guardian import GuardianLedger
 from trishul.risk_authority.guardian_adapter import FixtureCloseFill
+from trishul.risk_authority.integration_store import get
 from trishul.risk_authority.ledger import LedgerResult, _account_key, _filled_liability, _wire
+from trishul.risk_authority.policy_checks import paired_exposure
 from trishul.shiva import protected_fixture
 from trishul.simulator.accounting import PayoutAccountant
 from trishul.simulator.contracts import CashFlowEvent, CashFlowType
@@ -39,6 +44,7 @@ class FixtureSettlement(Contract):
     portfolio: Identifier
     intent: Identifier
     reservation: Digest
+    baseline_checkpoint: Digest
     close_fill: Digest
     resolution: Digest
     entry_fill: Digest
@@ -72,6 +78,13 @@ def settle(
             execution_id TEXT NOT NULL UNIQUE, digest TEXT NOT NULL, payload BLOB NOT NULL,
             PRIMARY KEY(account,intent,guardian_intent)
         ) STRICT""")
+        db.execute("""CREATE TABLE IF NOT EXISTS fixture_settlement_clearance (
+            account TEXT PRIMARY KEY, settlement TEXT NOT NULL, checkpoint TEXT NOT NULL,
+            registry TEXT NOT NULL, reconciliation TEXT NOT NULL, guardian TEXT NOT NULL,
+            account_reserved TEXT NOT NULL, account_committed TEXT NOT NULL,
+            portfolio TEXT NOT NULL, portfolio_reserved TEXT NOT NULL, portfolio_committed TEXT NOT NULL,
+            account_version INTEGER NOT NULL, portfolio_version INTEGER NOT NULL, baseline_version INTEGER NOT NULL
+        ) STRICT""")
         # Experimental accounting is not yet folded into the authoritative equity
         # checkpoint. Generic hold reset must not reopen any affected portfolio.
         db.execute("""CREATE TRIGGER IF NOT EXISTS fixture_settlement_reset_block
@@ -81,6 +94,22 @@ def settle(
                 JOIN accounts owner ON owner.id=e.account
                 JOIN accounts candidate ON candidate.portfolio_id=owner.portfolio_id
                 WHERE candidate.id=NEW.account
+                AND NOT EXISTS (
+                    SELECT 1 FROM fixture_settlement_clearance c
+                    JOIN integration_checkpoints cp ON cp.account=c.account AND cp.digest=c.checkpoint
+                    JOIN verified_exposure x ON x.account=c.account AND x.state='ready'
+                        AND x.registry=c.registry AND x.reconciliation=c.reconciliation
+                    JOIN guardian_state g ON g.account=c.account AND g.digest=c.guardian
+                    JOIN accounts a ON a.id=c.account AND a.portfolio_id=c.portfolio
+                        AND a.reserved=c.account_reserved AND a.committed=c.account_committed
+                    JOIN portfolios p ON p.id=c.portfolio AND p.reserved=c.portfolio_reserved
+                        AND p.committed=c.portfolio_committed
+                    WHERE c.account=NEW.account AND c.settlement=e.digest
+                        AND (SELECT count(*) FROM accounts WHERE portfolio_id=c.portfolio)=1
+                        AND c.account_version=COALESCE((SELECT value FROM admission_versions WHERE scope='account' AND key=c.account),0)
+                        AND c.portfolio_version=COALESCE((SELECT value FROM admission_versions WHERE scope='portfolio' AND key=c.portfolio),0)
+                        AND c.baseline_version=COALESCE((SELECT value FROM admission_versions WHERE scope='baseline' AND key='approved'),0)
+                )
             ) BEGIN SELECT RAISE(ABORT,'fixture settlement reconciliation pending'); END""")
         rows = ledger._budget_rows(db, key)
         if rows is None or rows[0]["portfolio_id"] != portfolio:
@@ -120,6 +149,9 @@ def settle(
         )
         reservation = decode_contract(RiskReservation, state["reservation"])
         request = decode_contract(RiskRequest, state["request"])
+        checkpoint = ledger._read_checkpoint(db, key)
+        if checkpoint is None or checkpoint.latched:
+            return LedgerResult("denied", "fixture_checkpoint_unavailable")
         if intent.session.account != account or reservation.portfolio_id != portfolio:
             return LedgerResult("denied", "fixture_settlement_scope_or_terminal")
         linked = protected_fixture.binding(db, intent)
@@ -200,6 +232,7 @@ def settle(
             portfolio=portfolio,
             intent=intent_id,
             reservation=record_digest(reservation),
+            baseline_checkpoint=record_digest(checkpoint),
             close_fill=record_digest(fill),
             resolution=record_digest(exit_record.resolution),
             entry_fill=record_digest(fills[0]),
@@ -221,13 +254,18 @@ def settle(
         for peer in db.execute(
             "SELECT id FROM accounts WHERE portfolio_id=?", (portfolio,)
         ).fetchall():
-            ledger._hold(
-                db,
-                peer[0],
+            current = ledger._held(db, peer[0])
+            if current is None or current[1] in {
+                "cleared",
                 "fixture_settlement_reconciliation_required",
-                evidence.at,
-                record_digest(evidence),
-            )
+            }:
+                ledger._hold(
+                    db,
+                    peer[0],
+                    "fixture_settlement_reconciliation_required",
+                    evidence.at,
+                    record_digest(evidence),
+                )
         db.execute(
             "INSERT INTO fixture_settlement_events VALUES(?,?,?,?,?,?)",
             (
@@ -242,6 +280,122 @@ def settle(
         return LedgerResult("committed", "fixture_settlement_accounting_pending")
 
     return ledger._write(write)
+
+
+def publish_equity(
+    ledger: GuardianLedger, account: AccountIdentity, event_digest: str
+) -> LedgerResult:
+    """Publish one flat-account settlement via the canonical checkpoint authority.
+
+    The settlement fence remains in place after this operation. Unsupported
+    portfolios, intervening checkpoints and partial positions fail closed.
+    """
+    if account.environment != "offline":
+        return LedgerResult("denied", "fixture_only")
+    with ledger._connect() as db:
+        db.execute("BEGIN")
+        key = _account_key(account)
+        row = db.execute(
+            "SELECT payload FROM fixture_settlement_events WHERE account=? AND digest=?",
+            (key, event_digest),
+        ).fetchone()
+        if row is None:
+            return LedgerResult("denied", "fixture_settlement_missing")
+        settlement = verified_contract(FixtureSettlement, row[0], event_digest)
+        checkpoint = ledger._read_checkpoint(db, key)
+        if checkpoint is None:
+            return LedgerResult("denied", "fixture_checkpoint_unavailable")
+        existing = db.execute(
+            "SELECT digest FROM integration_events WHERE account=? AND event_id=?",
+            (key, settlement.event_id),
+        ).fetchone()
+        if existing:
+            baseline = get(db, settlement.baseline_checkpoint, Checkpoint)
+            mark = checkpoint.latest.observation
+            old = baseline.latest.observation if baseline is not None else None
+            verified = (
+                old is not None
+                and old.gross_balance is not None
+                and old.fees is not None
+                and checkpoint.event_digest == existing[0]
+                and checkpoint.latest.event_id == settlement.event_id
+                and checkpoint.latest.predecessor == record_digest(baseline.latest)
+                and mark.sequence == old.sequence + 1
+                and mark.scope == old.scope
+                and mark.currency == old.currency
+                and mark.gross_balance
+                == old.gross_balance + settlement.realized_pnl + settlement.commission
+                and mark.fees == old.fees + settlement.commission
+                and mark.floating_pnl == 0
+                and mark.cash_flow == 0
+            )
+            return LedgerResult(
+                "replayed" if verified else "denied",
+                "fixture_equity_already_published"
+                if verified
+                else "fixture_equity_successor_unverified",
+            )
+        previous = checkpoint.latest.observation
+        now = utc_datetime(ledger._clock.now_utc())
+        enrollment = ledger._enrollment(db, key, now)
+        exposure = (
+            paired_exposure(db, key, enrollment, checkpoint.latest.session, now)
+            if enrollment is not None
+            else None
+        )
+        if (
+            settlement.remaining_quantity != 0
+            or checkpoint.latched
+            or record_digest(checkpoint) != settlement.baseline_checkpoint
+            or previous.gross_balance is None
+            or previous.fees is None
+            or previous.floating_pnl != 0
+            or previous.cash_flow is None
+            or exposure is None
+            or exposure.members
+            or not settlement.at <= exposure.as_of <= now
+            or db.execute(
+                "SELECT count(*) FROM accounts WHERE portfolio_id=?", (settlement.portfolio,)
+            ).fetchone()[0]
+            != 1
+            or db.execute(
+                "SELECT count(*) FROM reservations WHERE account=? AND (reserved<>'0' OR committed<>'0')",
+                (key,),
+            ).fetchone()[0]
+            != 0
+            or db.execute(
+                "SELECT count(*) FROM fixture_settlement_events WHERE account=?", (key,)
+            ).fetchone()[0]
+            != 1
+        ):
+            return LedgerResult("denied", "fixture_equity_scope_or_baseline")
+        if now < settlement.at:
+            return LedgerResult("denied", "fixture_equity_time")
+        mark = EquityEvent(
+            schema_version=1,
+            feed=ledger.trust.checkpoint_actor,
+            session=checkpoint.latest.session,
+            event_id=settlement.event_id,
+            observation=EquityPoint(
+                schema_version=1,
+                sequence=previous.sequence + 1,
+                scope=previous.scope,
+                currency=previous.currency,
+                event_at=now,
+                received_at=now,
+                gross_balance=previous.gross_balance
+                + settlement.realized_pnl
+                + settlement.commission,
+                fees=previous.fees + settlement.commission,
+                floating_pnl=Decimal(0),
+                cash_flow=Decimal(0),
+            ),
+            predecessor=record_digest(checkpoint.latest),
+            boundary_at=None,
+            boundary_id=None,
+        )
+    # The existing authority rechecks sequence, enrollment and policy transactionally.
+    return ledger.append_equity(mark)
 
 
 def recover_accounting(
@@ -271,3 +425,101 @@ def recover_accounting(
             )
         )
     return accountant
+
+
+def prepare_clearance(
+    ledger: GuardianLedger, account: AccountIdentity, settlement_digest: str
+) -> LedgerResult:
+    """Fence a single flat fixture account to exact verified settlement state."""
+    if type(ledger) is not GuardianLedger or account.environment != "offline":
+        return LedgerResult("denied", "fixture_only")
+
+    def write(db: sqlite3.Connection) -> LedgerResult:
+        ledger._guard(db)
+        key = _account_key(account)
+        now = utc_datetime(ledger._clock.now_utc())
+        row = db.execute(
+            "SELECT payload FROM fixture_settlement_events WHERE account=? AND digest=?",
+            (key, settlement_digest),
+        ).fetchone()
+        if row is None:
+            return LedgerResult("denied", "fixture_settlement_missing")
+        settlement = verified_contract(FixtureSettlement, row[0], settlement_digest)
+        checkpoint = ledger._read_checkpoint(db, key)
+        baseline = get(db, settlement.baseline_checkpoint, Checkpoint)
+        rows = ledger._budget_rows(db, key)
+        enrollment = ledger._enrollment(db, key, now)
+        hold = ledger._held(db, key)
+        guardian = ledger._get_guardian_state(db, key)
+        if (
+            checkpoint is None
+            or baseline is None
+            or rows is None
+            or enrollment is None
+            or hold is None
+            or hold[1] != "fixture_settlement_reconciliation_required"
+            or guardian is None
+            or guardian.mode in {"kill", "breach"}
+            or checkpoint.latched
+            or settlement.remaining_quantity != 0
+            or rows[0]["portfolio_id"] != settlement.portfolio
+            or any(
+                exact_decimal(row[name]) != 0 for row in rows for name in ("reserved", "committed")
+            )
+            or db.execute(
+                "SELECT count(*) FROM accounts WHERE portfolio_id=?", (settlement.portfolio,)
+            ).fetchone()[0]
+            != 1
+            or db.execute(
+                "SELECT count(*) FROM fixture_settlement_events WHERE account=?", (key,)
+            ).fetchone()[0]
+            != 1
+        ):
+            return LedgerResult("denied", "fixture_clearance_state_unavailable")
+        previous, mark = baseline.latest.observation, checkpoint.latest.observation
+        if (
+            previous.gross_balance is None
+            or previous.fees is None
+            or checkpoint.latest.event_id != settlement.event_id
+            or checkpoint.latest.predecessor != record_digest(baseline.latest)
+            or mark.gross_balance
+            != previous.gross_balance + settlement.realized_pnl + settlement.commission
+            or mark.fees != previous.fees + settlement.commission
+            or mark.floating_pnl != 0
+            or mark.cash_flow != 0
+        ):
+            return LedgerResult("denied", "fixture_clearance_equity_mismatch")
+        exposure = paired_exposure(db, key, enrollment, checkpoint.latest.session, now)
+        if exposure is None or exposure.as_of != mark.event_at or exposure.members:
+            return LedgerResult("denied", "fixture_clearance_exposure_unavailable")
+        if db.execute(
+            "SELECT 1 FROM guardian_protective WHERE account=? AND status NOT IN ('reconciled','expired') LIMIT 1",
+            (key,),
+        ).fetchone():
+            return LedgerResult("denied", "fixture_protective_effect_pending")
+        values = (
+            key,
+            settlement_digest,
+            record_digest(checkpoint),
+            *exposure.digests,
+            record_digest(guardian),
+            rows[0]["reserved"],
+            rows[0]["committed"],
+            settlement.portfolio,
+            rows[1]["reserved"],
+            rows[1]["committed"],
+            *versions(db, key, settlement.portfolio),
+        )
+        prior = db.execute(
+            "SELECT * FROM fixture_settlement_clearance WHERE account=?", (key,)
+        ).fetchone()
+        if prior is not None:
+            return LedgerResult(
+                "replayed" if tuple(prior) == values else "conflict", "fixture_clearance_exists"
+            )
+        db.execute(
+            "INSERT INTO fixture_settlement_clearance VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values
+        )
+        return LedgerResult("committed", "fixture_clearance_prepared")
+
+    return ledger._write(write)

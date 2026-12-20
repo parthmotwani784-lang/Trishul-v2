@@ -16,6 +16,7 @@ from trishul.a24.lifecycle import history
 from trishul.a24.protective_exit import Exit
 from trishul.contracts.execution import ExecutionReport
 from trishul.contracts.guardian import GuardianResolution
+from trishul.contracts.policy_integration import HoldReset
 from trishul.contracts.rule_evidence import record_digest
 from trishul.contracts.types import decode_contract
 from trishul.risk_authority.guardian_adapter import (
@@ -23,6 +24,7 @@ from trishul.risk_authority.guardian_adapter import (
     FixtureCloseFill,
     FixtureTarget,
 )
+from trishul.risk_authority.ledger import LedgerResult, _account_key
 from trishul.shiva.protected_fixture import position_id
 from trishul.simulator.orchestrator import SimulatorOrchestrator
 
@@ -34,7 +36,7 @@ SETTLEMENT = runpy.run_path(str(Path(__file__).parent / "experimental_settlement
 
 @pytest.mark.parametrize("lose_ack", [False, True])
 @pytest.mark.parametrize("quantity", [Decimal(1), Decimal("0.4")])
-@pytest.mark.parametrize("exit_price", [Decimal("98.5"), Decimal("101.5")])
+@pytest.mark.parametrize("exit_price", [Decimal("1"), Decimal("98.5"), Decimal("101.5")])
 def test_guardian_effect_durably_records_actual_synthetic_close_price(
     tmp_path, monkeypatch, lose_ack, quantity, exit_price
 ):
@@ -180,6 +182,20 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
     assert db.balances(ready.request.session.account)[0].committed == Decimal(10)
     with db._connect() as connection:
         portfolio = connection.execute("SELECT portfolio_id FROM accounts").fetchone()[0]
+    other_hold = quantity != 1 and exit_price == Decimal("101.5") and lose_ack
+    if other_hold:
+
+        def set_other_hold(connection):
+            db._hold(
+                connection,
+                _account_key(ready.request.session.account),
+                "other_policy_hold",
+                clock.at,
+                None,
+            )
+            return LedgerResult("committed", "test_hold_installed")
+
+        assert db._write(set_other_hold).status == "committed"
     result = SETTLEMENT["settle"](
         db, ready.request.session.account, "wrong-portfolio", intent_id, record_digest(protective)
     )
@@ -256,6 +272,44 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
     event = decode_contract(SETTLEMENT["FixtureSettlement"], stored[0])
     assert event.realized_pnl == (exit_price - 100) * 10 * quantity - Decimal("0.5")
     assert event.remaining_quantity == 1 - quantity
+    published = SETTLEMENT["publish_equity"](
+        db, ready.request.session.account, record_digest(event)
+    )
+    assert published.status == "denied"
+    if quantity == 1:
+        GUARD["FIXTURE"]["observations"](db, ready, members=(), seq=4)
+        clock.at += timedelta(seconds=1)
+        if not lose_ack and exit_price == Decimal("98.5"):
+            with monkeypatch.context() as interrupted:
+
+                def crash(*_args):
+                    raise OSError("interrupted before equity publication")
+
+                interrupted.setattr(db, "append_equity", crash)
+                with pytest.raises(OSError, match="before equity publication"):
+                    SETTLEMENT["publish_equity"](
+                        db, ready.request.session.account, record_digest(event)
+                    )
+            assert (
+                db.hold(ready.enrollment.scope)[1] == "fixture_settlement_reconciliation_required"
+            )
+        published = SETTLEMENT["publish_equity"](
+            db, ready.request.session.account, record_digest(event)
+        )
+        assert published.reason == "checkpoint_updated", published
+        checkpoint = db.checkpoint(ready.enrollment.scope)
+        assert checkpoint.latest.observation.gross_balance - checkpoint.latest.observation.fees == (
+            Decimal(10000) + event.realized_pnl
+        )
+        assert checkpoint.latest.observation.floating_pnl == 0
+        assert (
+            SETTLEMENT["publish_equity"](
+                reopened, ready.request.session.account, record_digest(event)
+            ).status
+            == "replayed"
+        )
+        assert checkpoint.legacy_overall.loss == max(Decimal(0), -event.realized_pnl)
+        assert checkpoint.legacy_daily is None  # This synthetic rule has no daily limit.
     if quantity == 1 and not lose_ack:
         verify = (
             "import hashlib,sqlite3,sys; "
@@ -276,13 +330,229 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
         reopened_accounting.get_account_flow("primary").events
         == accounting.get_account_flow("primary").events
     )
-    assert db.hold(ready.enrollment.scope)[1] == "fixture_settlement_reconciliation_required"
+    hold_reason = db.hold(ready.enrollment.scope)[1]
+    expected_hold = (
+        "other_policy_hold"
+        if other_hold
+        else (
+            "drawdown_latched"
+            if quantity == 1 and exit_price == 1
+            else "fixture_settlement_reconciliation_required"
+        )
+    )
+    assert hold_reason == expected_hold
     with db._connect() as connection, pytest.raises(sqlite3.IntegrityError):
         key = record_digest(ready.request.session.account)
         connection.execute(
             "INSERT INTO integration_holds(account,token,reason,at,evidence) VALUES(?,?,?,?,?)",
             (key, "forged-reset", "cleared", clock.at.isoformat(), None),
         )
+    if quantity == 1:
+        if exit_price == 1:
+            checkpoint = db.checkpoint(ready.enrollment.scope)
+            assert checkpoint.latched
+            assert (
+                SETTLEMENT["prepare_clearance"](
+                    db, ready.request.session.account, record_digest(event)
+                ).status
+                == "denied"
+            )
+            clock.at = clock.at.replace(second=0, microsecond=0) + timedelta(minutes=1)
+            mark = GUARD["FIXTURE"]["equity"](
+                ready.enrollment.scope,
+                ready.request.session,
+                checkpoint.latest.observation.sequence + 1,
+                clock.at,
+                gross=str(Decimal(10000) + event.realized_pnl + event.commission),
+                fees=str(event.commission),
+                prior=checkpoint.latest,
+            )
+            assert db.append_equity(mark).reason == "checkpoint_updated"
+            ready.checkpoint = db.checkpoint(ready.enrollment.scope)
+            price = Decimal("100.1")
+            sizing = ready.request.sizing.model_copy(
+                update={
+                    "entry": price,
+                    "stop": price - 1,
+                    "observed_at": clock.at,
+                }
+            )
+            balance = Decimal(10000) + event.realized_pnl
+            ready.request = ready.request.model_copy(
+                update={
+                    "sizing": sizing,
+                    "snapshot": ready.request.snapshot.model_copy(
+                        update={
+                            "observed_at": clock.at,
+                            "balance": balance,
+                            "equity": balance,
+                            "available_margin": Decimal(1000) + event.realized_pnl,
+                        }
+                    ),
+                    "requested_at": clock.at,
+                }
+            )
+            pair = GUARD["FIXTURE"]["observations"](db, ready, members=(), seq=5)
+            with db._connect() as connection:
+                guardian_row = connection.execute(
+                    "SELECT digest FROM guardian_observations ORDER BY sequence DESC LIMIT 1"
+                ).fetchone()
+            observed = GUARD["observation"](ready, pair, sequence=2, predecessor=guardian_row[0])
+            assert db.observe_guardian(observed).reason == "provider_drawdown_breach"
+            emissions = engine.runtime.ingest(
+                LIFECYCLE["bar"](strategy, clock.at, 4, price), at=clock.at
+            )
+            signal = emissions[0].signal
+            admission = GUARD["FIXTURE"]["admission"](ready, pair)
+            admission = admission.model_copy(
+                update={
+                    "request": admission.request.model_copy(update={"signal": signal}),
+                }
+            )
+            next_candidate = decision.Candidate("primary", strategy, signal, admission)
+            refused = engine.route((next_candidate,), at=clock.at)[0]
+            assert refused.status == "denied", refused
+            assert refused.reason == "guardian_breach", refused
+            assert db.balances(ready.request.session.account)[0].total == 0
+            return
+        # A matching checkpoint alone cannot authorize release: feeds still
+        # represent the pre-settlement reservation and must be republished.
+        assert (
+            SETTLEMENT["prepare_clearance"](
+                db, ready.request.session.account, record_digest(event)
+            ).status
+            == "denied"
+        )
+        ready.checkpoint = db.checkpoint(ready.enrollment.scope)
+        GUARD["FIXTURE"]["observations"](db, ready, members=(), seq=5)
+        clearance = SETTLEMENT["prepare_clearance"](
+            db, ready.request.session.account, record_digest(event)
+        )
+        assert clearance.status == "committed", clearance
+        assert (
+            SETTLEMENT["prepare_clearance"](
+                reopened, ready.request.session.account, record_digest(event)
+            ).status
+            == "replayed"
+        )
+        hold = db.hold(ready.enrollment.scope)
+        reset = HoldReset(
+            schema_version=1,
+            enrollment_digest=record_digest(ready.enrollment),
+            checkpoint_digest=record_digest(ready.checkpoint),
+            previous_hold_digest=hold[0],
+            reason="fixture-settlement-reconciled",
+        )
+        if exit_price == Decimal("101.5") and lose_ack:
+            assert GUARD["control"](db, ready, "kill", "independent-kill").status == "committed"
+            blocked = db.review_reset(
+                ready.enrollment.scope,
+                reset,
+                GUARD["review"](ready, reset, "stale-reset"),
+                GUARD["OWNER"],
+            )
+            assert blocked.status != "committed"
+            assert (
+                db.hold(ready.enrollment.scope)[1] == "fixture_settlement_reconciliation_required"
+            )
+            assert db.guardian_state(ready.request.session).mode == "kill"
+            return
+        result = db.review_reset(
+            ready.enrollment.scope,
+            reset,
+            GUARD["review"](ready, reset, "fixture-reset"),
+            GUARD["OWNER"],
+        )
+        assert result.status == "committed", result
+        assert db.hold(ready.enrollment.scope)[1] == "cleared"
+        if exit_price == Decimal("98.5") and not lose_ack:
+            # Produce the next signal through the existing frozen strategy runtime.
+            clock.at = clock.at.replace(second=0, microsecond=0) + timedelta(minutes=1)
+            checkpoint = db.checkpoint(ready.enrollment.scope)
+            mark = GUARD["FIXTURE"]["equity"](
+                ready.enrollment.scope,
+                ready.request.session,
+                checkpoint.latest.observation.sequence + 1,
+                clock.at,
+                gross=str(Decimal(10000) + event.realized_pnl + event.commission),
+                fees=str(event.commission),
+                prior=checkpoint.latest,
+            )
+            assert db.append_equity(mark).reason == "checkpoint_updated"
+            ready.checkpoint = db.checkpoint(ready.enrollment.scope)
+            price = Decimal("100.1")
+            sizing = ready.request.sizing.model_copy(
+                update={
+                    "entry": price,
+                    "stop": price - 1,
+                    "observed_at": clock.at,
+                }
+            )
+            balance = Decimal(10000) + event.realized_pnl
+            snapshot = ready.request.snapshot.model_copy(
+                update={
+                    "observed_at": clock.at,
+                    "balance": balance,
+                    "equity": balance,
+                    "available_margin": Decimal(1000) + event.realized_pnl,
+                }
+            )
+            ready.request = ready.request.model_copy(
+                update={
+                    "sizing": sizing,
+                    "snapshot": snapshot,
+                    "requested_at": clock.at,
+                }
+            )
+            profile = ready.profiles[0].model_copy(update={"config_digest": record_digest(sizing)})
+            assert (
+                db.register_strategy(
+                    profile,
+                    GUARD["review"](ready, profile, "post-settlement-profile"),
+                    GUARD["OWNER"],
+                ).status
+                == "committed"
+            )
+            ready.profiles = (profile,)
+            frame = ready.frame.model_copy(
+                update={
+                    "facts": ready.frame.facts.model_copy(
+                        update={"observed_at": clock.at, "known_at": clock.at}
+                    ),
+                }
+            )
+            assert (
+                db.register_frame(
+                    frame, GUARD["review"](ready, frame, "post-settlement-frame"), GUARD["OWNER"]
+                ).status
+                == "committed"
+            )
+            ready.frame = frame
+            pair = GUARD["FIXTURE"]["observations"](db, ready, members=(), seq=6)
+            with db._connect() as connection:
+                guardian_row = connection.execute(
+                    "SELECT digest FROM guardian_observations ORDER BY sequence DESC LIMIT 1"
+                ).fetchone()
+            observed = GUARD["observation"](ready, pair, sequence=2, predecessor=guardian_row[0])
+            assert db.observe_guardian(observed).reason == "guardian_reviewed_reset_required"
+            assert (
+                GUARD["control"](db, ready, "reset", "post-settlement-guardian").status
+                == "committed"
+            )
+            emissions = engine.runtime.ingest(
+                LIFECYCLE["bar"](strategy, clock.at, 4, price), at=clock.at
+            )
+            signal = emissions[0].signal
+            admission = GUARD["FIXTURE"]["admission"](ready, pair)
+            admission = admission.model_copy(
+                update={
+                    "request": admission.request.model_copy(update={"signal": signal}),
+                }
+            )
+            next_candidate = decision.Candidate("primary", strategy, signal, admission)
+            decision_outcome = engine.route((next_candidate,), at=clock.at)[0]
+            assert decision_outcome.status == "committed", decision_outcome
+            assert db.balances(ready.request.session.account)[0].reserved > 0
 
 
 @pytest.mark.parametrize(
