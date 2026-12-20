@@ -1819,3 +1819,26 @@ performance and SHIVA regression suite passed 119 tests. Three subsequent
 notification and refresh-telemetry cases passed. Ruff, mypy and import
 boundaries passed. The notification diagnostics predate the final counter
 accumulation correction, as recorded in the research report.
+
+## 2026-12-20 Scoped wakeups and incremental preparation
+
+The benchmark-only notification uses account and portfolio generations and
+committed fixture publication signals. The incremental arm reuses prior account
+state only through canonical account preparation and final locked checks.
+The two-trial non-isolated shared diagnostic admitted 10/10 streaming and 9/10
+each notified and incremental. Raw adverse results and earlier attempts are
+retained in SCOPED_WAKEUP_INCREMENTAL.md.
+
+Separate-process pre-commit and post-commit crashes passed for streaming and
+notified arms. A ten-action protective queue test passed for both. A shared
+capacity test admitted one of two competitors and verified exact liabilities.
+The finite protection test does not prove a sustained starvation bound. No
+canonical writer optimization was justified by the overlapping diagnostic
+profile. Controlled qualification and original Phase 7.7 gates remain open.
+
+The focused regression suite passed 132 tests during implementation. The
+latest dependency-probe file passed 52 tests, and the subsequently added
+mixed-portfolio capacity case passed separately. These include four actual
+child-process crashes and finite ten-action protective queues in streaming
+and notified modes. Ruff, mypy and import-boundary checks passed. The final
+diagnostics were non-isolated and overlapped regression tests.

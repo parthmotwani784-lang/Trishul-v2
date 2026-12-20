@@ -415,3 +415,18 @@ Separate-process crash and sustained protective-starvation checks for the new
 arm remain open, as do incremental shared refresh and writer-cost attribution.
 No controlled qualification or production change was performed.
 [Evidence](docs/research/phase-07-7-closure/scoped-revalidation/NOTIFIED_READINESS.md)
+
+## 2026-12-20 Scoped notification and incremental refresh
+
+The benchmark-only notification tracks account and portfolio generations,
+signals after committed fixture publications and retains the 50 ms fallback.
+The incremental arm invokes the existing canonical account preparation on a
+prior account projection to refresh changed portfolio dependencies.
+
+Four separate-process crash cases passed for streaming and notified before
+and after commit. A finite ten-action protective queue test passed for both
+arms, and a shared-capacity fixture admitted only one of two competing offers.
+The non-isolated two-trial shared comparison admitted 10/10 with streaming
+and 9/10 with each notified and incremental arm. These are diagnostic results.
+The full sustained starvation bound and original performance gates remain open.
+[Results and next comparison](docs/research/phase-07-7-closure/scoped-revalidation/SCOPED_WAKEUP_INCREMENTAL.md)

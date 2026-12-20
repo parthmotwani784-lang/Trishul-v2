@@ -2,8 +2,11 @@
 
 import cProfile
 import json
+import os
 import runpy
 import sqlite3
+import subprocess
+import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -38,8 +41,161 @@ ARMS = runpy.run_path(str(ROOT / "scripts/benchmark_p77_arms.py"))
 scoped_witness = ARMS["scoped_witness"]
 
 
+def test_scoped_notification_tracks_only_account_or_portfolio_dependencies():
+    signal = ARMS["ReadinessSignal"]()
+    initial = signal.snapshot("a", "p")
+    signal.notify("b", "other")
+    assert signal.snapshot("a", "p") == initial
+    signal.wait("a", "p", initial, 0)
+    signal.notify("b", "p")
+    changed = signal.snapshot("a", "p")
+    assert changed != initial
+    signal.wait("a", "p", initial, 0)
+    with signal.condition:
+        signal.condition.notify_all()
+    assert signal.snapshot("a", "p") == changed
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        list(workers.map(lambda _: signal.notify("a", "p"), range(40)))
+    final = signal.snapshot("a", "p")
+    assert final == (changed[0] + 40, changed[1] + 40)
+
+
+@pytest.mark.parametrize("notified", [False, True])
+def test_notified_sustained_protective_actions_during_admission(tmp_path, notified):
+    from trishul.risk_authority.ledger import LedgerResult
+
+    path = tmp_path / "notified-protection.sqlite"
+    ledger, items, books, parts, env = BENCH["seed"](path, 11, 1, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](items[0], parts[0][1])
+    actions = [
+        (item, book, *BENCH["protect_once"](ledger, item, part, book[0], env))
+        for item, book, part in zip(items[1:], books[1:], parts[1:], strict=True)
+    ]
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=16)
+    entered, release = Event(), Event()
+
+    def block():
+        entered.set()
+        assert release.wait(5)
+        return LedgerResult("committed", "fixture_block_released")
+
+    def protect(item):
+        action, adapter = item[2], item[3]
+        return writer._submit(
+            lambda: ledger.step_protection(action.session, action.request_id, adapter),
+            protective=True,
+            timeout=5,
+        )
+
+    try:
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            blocker = pool.submit(writer._submit, block, protective=False, timeout=5)
+            assert entered.wait(3)
+            actions_futures = [pool.submit(protect, item) for item in actions]
+            admission = pool.submit(
+                ARMS["readiness_wave"],
+                ledger,
+                writer,
+                (offer,),
+                wait_seconds=5,
+                streaming=True,
+                signal=ARMS["ReadinessSignal"]() if notified else None,
+            )
+            with writer._monitor:
+                assert writer._monitor.wait_for(lambda: len(writer._work[1]) == 10, timeout=3)
+            release.set()
+            assert blocker.result(timeout=5).result.status == "committed"
+            outcomes = [future.result(timeout=5).result for future in actions_futures]
+            admitted, _ = admission.result(timeout=5)
+    finally:
+        release.set()
+        assert writer.close()
+    assert all(result.status == "committed" for result in outcomes), outcomes
+    assert admitted[0].result.status == "committed"
+    assert ledger.reconcile(offer.request).status == "replayed"
+    for item, book, action, adapter in actions:
+        intent = ledger.protective_intent(action.session, action.request_id)
+        assert intent is not None
+        assert len(adapter._receipts) == 1
+        assert adapter.lookup(record_digest(intent)) is not None
+        assert BENCH["reconcile_fixture"](ledger, item, action, adapter, book, env)["status"] == (
+            "committed"
+        )
+    STORAGE["check_liabilities"](ledger)
+
+
+@pytest.mark.parametrize("after_commit", [False, True])
+@pytest.mark.parametrize("notified", [False, True])
+def test_readiness_separate_process_crash_reconciles(tmp_path, after_commit, notified):
+    path = tmp_path / "crash.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    fixture = tmp_path / "fixture.json"
+    fixture.write_text(
+        json.dumps(
+            {
+                "trust": ledger.trust.model_dump(mode="json"),
+                "offer": offer.model_dump(mode="json"),
+                "at": ledger._clock.now_utc().isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    child = r"""
+import json, os, runpy, sys
+from datetime import datetime
+from pathlib import Path
+from trishul.contracts.policy_integration import IntegrationTrust, PolicyAdmission
+from trishul.risk_authority import ledger as storage
+from trishul.risk_authority.priority_writer import PriorityGuardianWriter
+root, path, fixture, after, notified = sys.argv[1:]
+data = json.loads(Path(fixture).read_text(encoding="utf-8"))
+arms = runpy.run_path(str(Path(root) / "scripts/benchmark_p77_arms.py"))
+clock = arms["ReplayClock"](datetime.fromisoformat(data["at"]))
+ledger = arms["ScopedLedger"](Path(path), clock, IntegrationTrust.model_validate_json(json.dumps(data["trust"])))
+offer = PolicyAdmission.model_validate_json(json.dumps(data["offer"]))
+commit = storage._commit
+def crash(connection):
+    if after == "1":
+        commit(connection)
+    os._exit(71)
+storage._commit = crash
+writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
+signal = arms["ReadinessSignal"]() if notified == "1" else None
+with arms["scoped_preflight"]():
+    arms["readiness_wave"](ledger, writer, (offer,), wait_seconds=5, streaming=True, signal=signal)
+raise RuntimeError("commit hook was not reached")
+"""
+    process_env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+    child_result = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            "-c",
+            child,
+            str(ROOT),
+            str(path),
+            str(fixture),
+            str(int(after_commit)),
+            str(int(notified)),
+        ],
+        env=process_env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert child_result.returncode == 71, child_result.stderr
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert reopened.reconcile(offer.request).status == ("replayed" if after_commit else "absent")
+    STORAGE["check_liabilities"](reopened)
+
+
 @pytest.mark.parametrize("shared", [False, True])
-def test_streaming_waits_only_for_earlier_shared_account(tmp_path, monkeypatch, shared):
+@pytest.mark.parametrize("incremental", [False, True])
+def test_streaming_waits_only_for_earlier_shared_account(
+    tmp_path, monkeypatch, shared, incremental
+):
     path = tmp_path / "stream-order.sqlite"
     base, items, _, parts, env = BENCH["seed"](path, 2, 0, shared, "manual", False)
     ledger = ARMS["ScopedLedger"](path, base._clock, base.trust)
@@ -70,7 +226,13 @@ def test_streaming_waits_only_for_earlier_shared_account(tmp_path, monkeypatch, 
     try:
         with ARMS["scoped_preflight"](), ThreadPoolExecutor(max_workers=1) as executor:
             future = executor.submit(
-                ARMS["readiness_wave"], ledger, writer, offers, wait_seconds=3, streaming=True
+                ARMS["readiness_wave"],
+                ledger,
+                writer,
+                offers,
+                wait_seconds=3,
+                streaming=True,
+                incremental=incremental,
             )
             assert entered.wait(2)
             if not shared:
@@ -86,10 +248,13 @@ def test_streaming_waits_only_for_earlier_shared_account(tmp_path, monkeypatch, 
     assert outcomes[0].result.status == "committed"
     assert all(d["plan_supplied"] for d in details)
     if shared:
-        assert details[1]["invalidated_before_submit"]
+        if incremental:
+            assert details[1]["incremental_refresh"]
+        else:
+            assert details[1]["invalidated_before_submit"]
+            assert details[1]["initial_preparation_ns"] <= details[1]["elapsed_ns"]
+            assert details[1]["attempts"] >= 2
         assert details[1]["initial_submission_delay_ns"] >= 0
-        assert details[1]["initial_preparation_ns"] <= details[1]["elapsed_ns"]
-        assert details[1]["attempts"] >= 2
     reopened = GuardianLedger(path, base._clock, base.trust)
     for offer, outcome in zip(offers, outcomes, strict=True):
         assert reopened.reconcile(offer.request).status == (
@@ -129,7 +294,8 @@ def test_streaming_unknown_stops_other_prepared_offer(tmp_path, monkeypatch):
     STORAGE["check_liabilities"](reopened)
 
 
-def test_notification_wakes_readiness_after_incomplete_exposure(tmp_path, monkeypatch):
+@pytest.mark.parametrize("emit", [False, True])
+def test_notification_wakes_readiness_after_incomplete_exposure(tmp_path, monkeypatch, emit):
     path = tmp_path / "notified.sqlite"
     base, (left, right), _, parts, env = BENCH["seed"](path, 2, 0, True, "manual", False)
     ledger = ARMS["ScopedLedger"](path, base._clock, base.trust)
@@ -163,15 +329,65 @@ def test_notification_wakes_readiness_after_incomplete_exposure(tmp_path, monkey
             )
             assert entered.wait(2)
             assert ledger.observe_exposure(second).status == "committed"
-            signal.notify()
+            key = _account_key(right.request.session.account)
+            portfolio = ledger._account_portfolios((key,))[0]
+            assert portfolio is not None
+            if emit:
+                signal.notify(key, portfolio)
             outcomes, details = future.result(timeout=3)
     finally:
         assert writer.close()
     assert outcomes[0].result.status == "committed", outcomes[0].result
     assert details[0]["attempts"] >= 2
     assert details[0]["waiting_ns"] > 0 and details[0]["preparation_ns"] > 0
+    if emit:
+        assert details[0]["notification_to_ready_ns"] >= 0
     assert ledger.reconcile(offer.request).status == "replayed"
     STORAGE["check_liabilities"](ledger)
+
+
+def test_notification_after_guardian_revocation_remains_fail_closed(tmp_path, monkeypatch):
+    path = tmp_path / "notified-revocation.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    signal = ARMS["ReadinessSignal"]()
+    entered, proceed = Event(), Event()
+    prepare = ledger._prepare_account
+
+    def delayed(account):
+        entered.set()
+        assert proceed.wait(3)
+        return prepare(account)
+
+    monkeypatch.setattr(ledger, "_prepare_account", delayed)
+    writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
+    before = ledger.balances(offer.request.session.account)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(
+                ARMS["readiness_wave"],
+                ledger,
+                writer,
+                (offer,),
+                wait_seconds=0.5,
+                streaming=True,
+                signal=signal,
+            )
+            assert entered.wait(2)
+            result = env["control"](ledger, item, "kill", "notification-revoked")
+            assert result.status == "committed"
+            key = _account_key(offer.request.session.account)
+            portfolio = ledger._account_portfolios((key,))[0]
+            assert portfolio is not None
+            signal.notify(key, portfolio)
+            proceed.set()
+            outcomes, _ = future.result(timeout=3)
+    finally:
+        proceed.set()
+        assert writer.close()
+    assert outcomes[0].result.status != "committed"
+    assert ledger.balances(offer.request.session.account) == before
+    assert ledger.reconcile(offer.request).status == "absent"
 
 
 @pytest.mark.parametrize("shared", [False, True])
@@ -294,8 +510,10 @@ def test_readiness_uncertain_commit_preserves_original_identity(tmp_path, monkey
     STORAGE["check_liabilities"](reopened)
 
 
-@pytest.mark.parametrize("streaming", [False, True])
-def test_readiness_guardian_veto_after_preparation(tmp_path, monkeypatch, streaming):
+@pytest.mark.parametrize(
+    ("streaming", "incremental"), [(False, False), (True, False), (True, True)]
+)
+def test_readiness_guardian_veto_after_preparation(tmp_path, monkeypatch, streaming, incremental):
     path = tmp_path / "readiness-kill.sqlite"
     base, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
     ledger = ARMS["ScopedLedger"](path, base._clock, base.trust)
@@ -313,7 +531,12 @@ def test_readiness_guardian_veto_after_preparation(tmp_path, monkeypatch, stream
     try:
         with ARMS["scoped_preflight"]():
             outcomes, details = ARMS["readiness_wave"](
-                ledger, writer, (offer,), wait_seconds=3, streaming=streaming
+                ledger,
+                writer,
+                (offer,),
+                wait_seconds=3,
+                streaming=streaming,
+                incremental=incremental,
             )
     finally:
         assert writer.close()
@@ -849,6 +1072,66 @@ def grouped_fixture(path, domains, *, shared_cap="10000", auxiliary=False, membe
         state = env["healthy"](db, item, members=(position,))
         protection = BENCH["protect_once"](db, item, state, position, env)
     return db, tuple(offers), ready, env, protection
+
+
+def test_incremental_shared_capacity_competition(tmp_path):
+    path = tmp_path / "incremental-capacity.sqlite"
+    original, offers, _, _, _ = grouped_fixture(path, ("shared", "shared"), shared_cap="15")
+    ledger = ARMS["ScopedLedger"](path, original._clock, original.trust)
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    try:
+        with ARMS["scoped_preflight"]():
+            outcomes, _ = ARMS["readiness_wave"](
+                ledger,
+                writer,
+                offers,
+                wait_seconds=3,
+                streaming=True,
+                signal=ARMS["ReadinessSignal"](),
+                incremental=True,
+            )
+    finally:
+        assert writer.close()
+    assert sum(note.result.status == "committed" for note in outcomes) == 1, outcomes
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert sorted(reopened.reconcile(offer.request).status for offer in offers) == [
+        "absent",
+        "replayed",
+    ]
+    for offer in offers:
+        assert reopened.balances(offer.request.session.account)[1].total <= 15
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_incremental_shared_contention_does_not_block_other_portfolio(tmp_path):
+    path = tmp_path / "incremental-domains.sqlite"
+    original, offers, _, _, _ = grouped_fixture(
+        path, ("shared", "shared", "other"), shared_cap="15"
+    )
+    ledger = ARMS["ScopedLedger"](path, original._clock, original.trust)
+    writer = PriorityGuardianWriter(ledger, regular=5, protective=2)
+    try:
+        with ARMS["scoped_preflight"]():
+            outcomes, _ = ARMS["readiness_wave"](
+                ledger,
+                writer,
+                offers,
+                wait_seconds=3,
+                streaming=True,
+                signal=ARMS["ReadinessSignal"](),
+                incremental=True,
+            )
+    finally:
+        assert writer.close()
+    assert sum(note.result.status == "committed" for note in outcomes[:2]) == 1, outcomes
+    assert outcomes[2].result.status == "committed", outcomes
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    for offer, outcome in zip(offers, outcomes, strict=True):
+        assert reopened.reconcile(offer.request).status == (
+            "replayed" if outcome.result.status == "committed" else "absent"
+        )
+        assert reopened.balances(offer.request.session.account)[1].total <= 15
+    STORAGE["check_liabilities"](reopened)
 
 
 def test_reuse_rebuilds_member_context_when_peer_reserves(tmp_path):

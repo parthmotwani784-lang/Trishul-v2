@@ -33,7 +33,7 @@ from trishul.risk_authority.eligibility import allocation_intent_id
 from trishul.risk_authority.guardian import GuardianLedger
 from trishul.risk_authority.guardian_adapter import FakeProtectiveAdapter, FixtureTarget
 from trishul.risk_authority.guardian_store import admission_guard, record
-from trishul.risk_authority.ledger import LedgerResult
+from trishul.risk_authority.ledger import LedgerResult, _account_key
 
 ROOT = Path(__file__).resolve().parents[1]
 COUNTS = (1, 5, 8, 10, 25, 32, 50, 100)
@@ -463,7 +463,9 @@ def complete_maintenance(
     preparation_ns = perf_counter_ns() - prepared_at
     rows = []
 
-    def submit(label: str, action: Callable[[], LedgerResult], records: int) -> LedgerResult:
+    def submit(
+        label: str, action: Callable[[], LedgerResult], records: int, accounts: tuple[Any, ...]
+    ) -> LedgerResult:
         metrics: Counter[str] = Counter()
 
         def measured() -> LedgerResult:
@@ -486,8 +488,12 @@ def complete_maintenance(
             }
         )
         result: LedgerResult = note.result
-        if env.get("readiness_signal") is not None:
-            env["readiness_signal"].notify()
+        if result.status == "committed" and env.get("readiness_signal") is not None:
+            for account in accounts:
+                key = _account_key(account)
+                mapping = ledger._account_portfolios((key,))
+                if mapping is not None and mapping[0] is not None:
+                    env["readiness_signal"].notify(key, mapping[0])
         return result
 
     if env["portfolio_publication"] == "atomic":
@@ -495,13 +501,15 @@ def complete_maintenance(
             "portfolio",
             lambda: ledger.publish_complete_portfolio(tuple(evidence)),
             4 * len(evidence),
+            tuple(event.session.account for event, *_ in evidence),
         )
     else:
         for event, registry, reconciliation, observation in evidence:
-            submit("checkpoint", partial(ledger.append_equity, event), 1)
+            accounts = (event.session.account,)
+            submit("checkpoint", partial(ledger.append_equity, event), 1, accounts)
             for feed in (registry, reconciliation):
-                submit("exposure", partial(ledger.observe_exposure, feed), 1)
-            submit("guardian", partial(ledger.observe_guardian, observation), 1)
+                submit("exposure", partial(ledger.observe_exposure, feed), 1, accounts)
+            submit("guardian", partial(ledger.observe_guardian, observation), 1, accounts)
 
     if all(row["status"] in {"committed", "replayed"} for row in rows):
         for i, (ready, (_, registry, reconciliation, observation)) in enumerate(
@@ -811,9 +819,15 @@ def exercise(
                             )
                             updates += 1
                             break
-                        report.extend(maintain(ledger, ready, books, initial, env))
-                        if env.get("readiness_signal") is not None:
-                            env["readiness_signal"].notify()
+                        update = maintain(ledger, ready, books, initial, env)
+                        report.extend(update)
+                        if env.get("readiness_signal") is not None and any(
+                            stage["status"] == "committed" for stage in update
+                        ):
+                            key = _account_key(ready[-1].request.session.account)
+                            mapping = ledger._account_portfolios((key,))
+                            if mapping is not None and mapping[0] is not None:
+                                env["readiness_signal"].notify(key, mapping[0])
                         updates += 1
                         if completed.is_set():
                             break

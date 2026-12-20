@@ -40,20 +40,44 @@ class ReadinessSignal:
 
     def __init__(self) -> None:
         self.condition = Condition()
-        self.generation = 0
+        self.generations: Counter[tuple[str, str]] = Counter()
+        self.published_at: dict[tuple[str, str], int] = {}
 
-    def notify(self) -> None:
+    def notify(self, account: str, portfolio: str) -> None:
         with self.condition:
-            self.generation += 1
+            self.generations[("account", account)] += 1
+            self.generations[("portfolio", portfolio)] += 1
+            self.published_at[("account", account)] = perf_counter_ns()
+            self.published_at[("portfolio", portfolio)] = perf_counter_ns()
             self.condition.notify_all()
 
-    def snapshot(self) -> int:
+    def snapshot(self, account: str, portfolio: str) -> tuple[int, int]:
         with self.condition:
-            return self.generation
+            return (
+                self.generations[("account", account)],
+                self.generations[("portfolio", portfolio)],
+            )
 
-    def wait(self, generation: int, timeout: float) -> None:
+    def wait(
+        self, account: str, portfolio: str, generation: tuple[int, int], timeout: float
+    ) -> int | None:
         with self.condition:
-            self.condition.wait_for(lambda: self.generation != generation, timeout=timeout)
+            changed = self.condition.wait_for(
+                lambda: (
+                    (
+                        self.generations[("account", account)],
+                        self.generations[("portfolio", portfolio)],
+                    )
+                    != generation
+                ),
+                timeout=timeout,
+            )
+            if not changed:
+                return None
+            return perf_counter_ns() - max(
+                self.published_at.get(("account", account), 0),
+                self.published_at.get(("portfolio", portfolio), 0),
+            )
 
 
 def readiness_wave(
@@ -65,11 +89,13 @@ def readiness_wave(
     started_ns: int | None = None,
     streaming: bool = False,
     signal: ReadinessSignal | None = None,
+    incremental: bool = False,
 ) -> tuple[tuple[QueuedOutcome, ...], list[dict[str, Any]]]:
     """Prepare outside the writer and submit each unchanged request once."""
     cache = PreparedAccounts(ledger, capacity=100, lanes=8)
     original_started = perf_counter_ns() if started_ns is None else started_ns
     records: list[dict[str, Any]] = [{} for _ in offers]
+    prepared_states: list[Any] = [None for _ in offers]
 
     def prepare(index: int) -> tuple[PolicyAdmission, Any] | None:
         offer = offers[index]
@@ -84,8 +110,14 @@ def readiness_wave(
         attempts = 0
         preparation_ns = 0
         waiting_ns = 0
+        wake_delays: list[int] = []
+        last_notification_ns: int | None = None
         while perf_counter_ns() < deadline and ledger._clock.now_utc() < offer.request.expires_at:
-            generation = signal.snapshot() if signal is not None else 0
+            account_key = keys[index]
+            assert mapping is not None
+            portfolio = mapping[index]
+            assert portfolio is not None
+            generation = signal.snapshot(account_key, portfolio) if signal is not None else (0, 0)
             attempts += 1
             before = perf_counter_ns()
             if cache.refresh(account):
@@ -101,14 +133,22 @@ def readiness_wave(
                     )
                     plan = ledger._prepare_from_account(candidate, state)
                     if plan is not None:
+                        prepared_states[index] = state
                         preparation_ns += perf_counter_ns() - before
+                        ready_at = perf_counter_ns()
                         records[index].update(
                             {
                                 "attempts": attempts,
                                 "prepared": True,
-                                "elapsed_ns": perf_counter_ns() - original_started,
+                                "elapsed_ns": ready_at - original_started,
                                 "preparation_ns": preparation_ns,
                                 "waiting_ns": waiting_ns,
+                                "notification_wake_delay_ns": wake_delays,
+                                "notification_to_ready_ns": (
+                                    ready_at - last_notification_ns
+                                    if last_notification_ns is not None
+                                    else None
+                                ),
                             }
                         )
                         return candidate, plan
@@ -117,7 +157,15 @@ def readiness_wave(
             if signal is None:
                 sleep(0.001)
             else:
-                signal.wait(generation, min(0.05, max(0, (deadline - before) / 1e9)))
+                delay = signal.wait(
+                    account_key,
+                    portfolio,
+                    generation,
+                    min(0.05, max(0, (deadline - before) / 1e9)),
+                )
+                if delay is not None:
+                    wake_delays.append(delay)
+                    last_notification_ns = perf_counter_ns() - delay
             waiting_ns += perf_counter_ns() - before
         records[index].update(
             {
@@ -126,6 +174,7 @@ def readiness_wave(
                 "elapsed_ns": perf_counter_ns() - original_started,
                 "preparation_ns": preparation_ns,
                 "waiting_ns": waiting_ns,
+                "notification_wake_delay_ns": wake_delays,
             }
         )
         return None
@@ -153,22 +202,40 @@ def readiness_wave(
         if streaming:
             state = cache.current(original.request.session.account)
             if state is None or state.version != plan.versions:
-                first_elapsed = records[index]["elapsed_ns"]
-                first_attempts = records[index]["attempts"]
-                first_preparation = records[index]["preparation_ns"]
-                first_waiting = records[index]["waiting_ns"]
-                item = prepare(index)
-                records[index]["initial_preparation_ns"] = first_elapsed
-                records[index]["invalidated_before_submit"] = True
-                records[index]["attempts"] += first_attempts
-                records[index]["preparation_ns"] += first_preparation
-                records[index]["waiting_ns"] += first_waiting
-                if item is None:
-                    outcomes[index] = QueuedOutcome(
-                        LedgerResult("busy", "benchmark_readiness_expired"), None, None
+                incremental_started = perf_counter_ns()
+                updated = (
+                    ledger._prepare_from_account(candidate, prepared_states[index])
+                    if incremental and prepared_states[index] is not None
+                    else None
+                )
+                if incremental:
+                    records[index]["incremental_refresh_ns"] = (
+                        perf_counter_ns() - incremental_started
                     )
-                    return
-                candidate, plan = item
+                if updated is not None:
+                    plan = updated
+                    records[index]["incremental_refresh"] = True
+                else:
+                    first_elapsed = records[index]["elapsed_ns"]
+                    first_attempts = records[index]["attempts"]
+                    first_preparation = records[index]["preparation_ns"]
+                    first_waiting = records[index]["waiting_ns"]
+                    first_wakes = records[index]["notification_wake_delay_ns"]
+                    item = prepare(index)
+                    records[index]["initial_preparation_ns"] = first_elapsed
+                    records[index]["invalidated_before_submit"] = True
+                    records[index]["attempts"] += first_attempts
+                    records[index]["preparation_ns"] += first_preparation
+                    records[index]["waiting_ns"] += first_waiting
+                    records[index]["notification_wake_delay_ns"] = (
+                        first_wakes + records[index]["notification_wake_delay_ns"]
+                    )
+                    if item is None:
+                        outcomes[index] = QueuedOutcome(
+                            LedgerResult("busy", "benchmark_readiness_expired"), None, None
+                        )
+                        return
+                    candidate, plan = item
         records[index]["ready_to_submit_ns"] = perf_counter_ns() - original_started
         if ledger._account_portfolios((keys[index],)) != (mapping[index],):
             outcomes[index] = QueuedOutcome(
