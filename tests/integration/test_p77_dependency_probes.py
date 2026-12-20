@@ -1134,6 +1134,63 @@ def test_incremental_shared_contention_does_not_block_other_portfolio(tmp_path):
     STORAGE["check_liabilities"](reopened)
 
 
+def test_incremental_slow_shared_refresh_does_not_block_other_portfolio(tmp_path, monkeypatch):
+    path = tmp_path / "incremental-refresh-isolation.sqlite"
+    original, offers, _, _, _ = grouped_fixture(
+        path, ("shared", "shared", "other"), shared_cap="15"
+    )
+    ledger = ARMS["ScopedLedger"](path, original._clock, original.trust)
+    writer = PriorityGuardianWriter(ledger, regular=5, protective=2)
+    shared_committed, refresh_blocked, release = Event(), Event(), Event()
+    prepare = ledger._prepare_account
+    submit = writer._submit
+
+    def delayed(account):
+        if account == offers[1].request.session.account and shared_committed.is_set():
+            refresh_blocked.set()
+            assert release.wait(4)
+        return prepare(account)
+
+    def observed(action, **kwargs):
+        result = submit(action, **kwargs)
+        if result.result.status == "committed":
+            intent = result.result.intent
+            if intent is not None and intent.intent_id == offers[0].request.intent_id:
+                shared_committed.set()
+        return result
+
+    monkeypatch.setattr(ledger, "_prepare_account", delayed)
+    monkeypatch.setattr(writer, "_submit", observed)
+    try:
+        with ARMS["scoped_preflight"](), ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(
+                ARMS["readiness_wave"],
+                ledger,
+                writer,
+                offers,
+                wait_seconds=5,
+                streaming=True,
+                signal=ARMS["ReadinessSignal"](),
+                incremental=True,
+            )
+            assert refresh_blocked.wait(3)
+            deadline = Event()
+            for _ in range(60):
+                if ledger.reconcile(offers[2].request).status == "replayed":
+                    break
+                deadline.wait(0.02)
+            assert ledger.reconcile(offers[2].request).status == "replayed"
+            release.set()
+            outcomes, _ = future.result(timeout=6)
+    finally:
+        release.set()
+        assert writer.close()
+    assert outcomes[0].result.status == outcomes[2].result.status == "committed"
+    assert outcomes[1].result.status != "committed"
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    STORAGE["check_liabilities"](reopened)
+
+
 def test_reuse_rebuilds_member_context_when_peer_reserves(tmp_path):
     path = tmp_path / "portfolio-members.sqlite"
     db, (offer, peer), _, _, _ = grouped_fixture(path, ("members", "members"), member_limit="15")

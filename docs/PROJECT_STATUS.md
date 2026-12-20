@@ -1842,3 +1842,12 @@ mixed-portfolio capacity case passed separately. These include four actual
 child-process crashes and finite ten-action protective queues in streaming
 and notified modes. Ruff, mypy and import-boundary checks passed. The final
 diagnostics were non-isolated and overlapped regression tests.
+
+Ubuntu hosted acceptance at 537ae06 failed the mixed-portfolio independence
+test when a shared refresh blocked the coordinator. The refresh now runs on
+the existing bounded preparation pool. A held-refresh regression verifies the
+unrelated portfolio commits before release. The post-fix focused suite passed
+134 tests, and the additional held-refresh case passed separately. The
+post-fix non-isolated diagnostic retained 9/10 shared admissions for notified
+and incremental versus 10/10 streaming. The original failed CI evidence and
+all diagnostic attempts remain available.

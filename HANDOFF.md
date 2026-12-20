@@ -430,3 +430,10 @@ The non-isolated two-trial shared comparison admitted 10/10 with streaming
 and 9/10 with each notified and incremental arm. These are diagnostic results.
 The full sustained starvation bound and original performance gates remain open.
 [Results and next comparison](docs/research/phase-07-7-closure/scoped-revalidation/SCOPED_WAKEUP_INCREMENTAL.md)
+
+Ubuntu CI at `537ae06` exposed a blocking shared-refresh case. The streaming
+coordinator now returns the refresh to its existing bounded worker pool.
+A deterministic held-refresh test verified that an unrelated portfolio
+commits before that refresh is released. The post-fix five-arm diagnostic
+still recorded one reconciliation-pending offer each in the notified and
+incremental shared cells. The focused post-fix suite passed 134 tests.

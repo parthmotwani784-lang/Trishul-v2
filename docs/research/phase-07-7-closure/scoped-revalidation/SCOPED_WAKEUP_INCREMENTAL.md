@@ -20,6 +20,25 @@ preparation. If this fails, the arm performs the full scoped refresh. The
 priority writer still performs its canonical locked Guardian and risk checks.
 This is a benchmark-only experiment with no production activation.
 
+Ubuntu hosted acceptance at `537ae06` exposed a scheduler defect in the
+mixed-portfolio capacity test. A shared account's unavailable refresh ran
+synchronously in the coordinator and could consume the unrelated account's
+deadline. The streaming scheduler now puts that refresh back on the existing
+bounded preparation pool. A deterministic test blocks the shared refresh and
+checks that the unrelated account commits before the refresh is released.
+The affected result remains in the failed hosted run.
+
+After the scheduler correction, a further [non-isolated five-arm diagnostic](async-refresh-diagnostic.jsonl)
+ran two trials per arm and portfolio while local regression tests were active.
+The independent admission counts were 8/10 for baseline and scoped, and
+10/10 for streaming, notified and incremental. Shared counts were 6/10,
+6/10, 10/10, 9/10 and 9/10 respectively. Independent streaming/notified/
+incremental used 49/19/21 attempts and shared used 134/26/17. The shared
+incremental arm recorded six incremental refreshes. Notified and incremental
+each retained one shared busy result, so the refresh scheduling correction
+does not explain or remove every admission difference. The raw records retain
+all latency, CPU, writer, protection and recovery observations.
+
 ## Non-isolated diagnostic
 
 The [five-arm diagnostic](scoped-wakeup-diagnostic.jsonl) contains two
