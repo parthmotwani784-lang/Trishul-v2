@@ -16,11 +16,16 @@ from trishul.a24.lifecycle import Receipt, history
 from trishul.a24.protective_exit import Exit, protective_receipt, trigger_kind
 from trishul.a24.runtime import Emission
 from trishul.contracts.execution import OrderIntent
-from trishul.contracts.guardian import GuardianObservation, GuardianProtection, GuardianResolution
+from trishul.contracts.guardian import (
+    GuardianControl,
+    GuardianObservation,
+    GuardianProtection,
+    GuardianResolution,
+)
 from trishul.contracts.policy_integration import Checkpoint, ExposureMember, PolicyAdmission
 from trishul.contracts.rule_evidence import record_digest
 from trishul.contracts.strategy_protection import StrategyProtection
-from trishul.contracts.types import Contract, Digest, Identifier
+from trishul.contracts.types import Contract, Digest, Identifier, verified_contract
 from trishul.data_factory.calendar import Session, closed_bars
 from trishul.data_factory.ticks import Tick
 from trishul.offline.runtime import OfflineRuntime
@@ -42,6 +47,12 @@ from trishul.simulator.contracts import (
     SimulatorReport,
     checkpoint_digest,
     config_digest,
+)
+from trishul.simulator.experimental_settlement import (
+    FixtureSettlement,
+    FixtureSettlementRuntime,
+    enable_disposable_fixture,
+    settle,
 )
 from trishul.simulator.lifecycle import AccountLifecycle, LifecycleTransition
 from trishul.simulator.multi_account import (
@@ -142,8 +153,22 @@ class BarStream:
 class SimulatorOrchestrator:
     """Drive the reviewed offline A24 fixture with ordered historical quotes."""
 
-    def __init__(self, config: SimulatorConfig) -> None:
+    def __init__(
+        self,
+        config: SimulatorConfig,
+        *,
+        experimental_settlement: bool = False,
+        experimental_exit_slippage: Decimal = Decimal(0),
+    ) -> None:
         self.config = config
+        if (
+            not experimental_exit_slippage.is_finite()
+            or experimental_exit_slippage < 0
+            or (experimental_exit_slippage != 0 and not experimental_settlement)
+        ):
+            raise ValueError("invalid experimental exit slippage")
+        self._experimental_settlement = experimental_settlement
+        self._experimental_exit_slippage = experimental_exit_slippage
         self._config_digest = config_digest(config)
         self._reporter = SimulationReporter(config.simulator_id, self._config_digest)
         self._clock = VirtualClock(
@@ -182,6 +207,8 @@ class SimulatorOrchestrator:
 
     def _open(self, checkpoint: SimulatorCheckpoint | None) -> None:
         config = self.config
+        if self._experimental_settlement and checkpoint is not None:
+            raise ValueError("experimental settlement checkpoint recovery is not qualified")
         if config.authority_settings is None:
             raise ValueError("provisioned offline authority settings required")
         if (
@@ -252,6 +279,12 @@ class SimulatorOrchestrator:
             runtime.reviewers,
             lose_ack=config.execution_scenario == ExecutionScenarioType.LOST_ACKNOWLEDGEMENT,
         )
+        if self._experimental_settlement:
+            if len(accounts) != 1:
+                raise ValueError("experimental settlement requires one isolated account")
+            require_commit(
+                enable_disposable_fixture(self._runtime.ledger, confirmation="disposable_fixture")
+            )
         if checkpoint is None and history(self._runtime.ledger, accounts):
             raise ValueError("existing execution evidence requires its matching checkpoint")
         saved = (
@@ -334,7 +367,28 @@ class SimulatorOrchestrator:
                             (item.resolution.intent,),
                         ).fetchone()
                     ):
-                        raise ValueError("synthetic close fill requires reconciled settlement")
+                        if not getattr(self, "_experimental_settlement", False):
+                            raise ValueError("synthetic close fill requires reconciled settlement")
+                        settled = db.execute(
+                            "SELECT digest,payload FROM fixture_settlement_events WHERE guardian_intent=?",
+                            (item.resolution.intent,),
+                        ).fetchone()
+                        if settled is None:
+                            raise ValueError("synthetic settlement is pending")
+                        settlement = verified_contract(FixtureSettlement, settled[1], settled[0])
+                        if item.remaining != 0 or item.alias not in positions:
+                            raise ValueError("unsupported experimental partial exit")
+                        position = positions.pop(item.alias)
+                        if (
+                            item.intent != position.intent
+                            or settlement.intent != item.intent.intent_id
+                        ):
+                            raise ValueError("experimental settlement ownership mismatch")
+                        closed[item.intent.intent_id] = (
+                            item,
+                            settlement.realized_pnl + settlement.commission,
+                        )
+                        continue
                 if item.remaining != 0 or item.price is None or item.alias not in positions:
                     raise ValueError("unsupported or incomplete fixture reduction")
                 position = positions.pop(item.alias)
@@ -520,8 +574,20 @@ class SimulatorOrchestrator:
         intent = ledger.protective_intent(order.session, request.request_id)
         if intent is None:
             raise ValueError("reviewed reduction intent missing")
+        execution_price = price
+        if self._experimental_settlement:
+            execution_price = (
+                price - self._experimental_exit_slippage
+                if side == "long"
+                else price + self._experimental_exit_slippage
+            )
         adapter = FakeProtectiveAdapter(
-            (FixtureTarget(order.session, target, "reduce", side, position.quantity),)
+            (FixtureTarget(order.session, target, "reduce", side, position.quantity),),
+            execution_price=execution_price if self._experimental_settlement else None,
+            commission=self._commission(alias, position.quantity)
+            if self._experimental_settlement
+            else Decimal(0),
+            currency=self._lifecycles[alias].binding.challenge_config.currency,
         )
         require_commit(ledger.step_protection(order.session, request.request_id, adapter))
         receipt = protective_receipt(ledger, request)
@@ -547,6 +613,86 @@ class SimulatorOrchestrator:
                 proposer,
             )
         )
+        if self._experimental_settlement:
+            with ledger._connect() as connection:
+                account_row = connection.execute(
+                    "SELECT portfolio_id FROM accounts WHERE id=?",
+                    (record_digest(order.session.account),),
+                ).fetchone()
+            if account_row is None:
+                raise ValueError("experimental account missing")
+            result = settle(
+                ledger,
+                order.session.account,
+                account_row[0],
+                order.intent_id,
+                record_digest(intent),
+            )
+            require_commit(result)
+            with ledger._connect() as connection:
+                settlement_row = connection.execute(
+                    "SELECT digest FROM fixture_settlement_events WHERE guardian_intent=?",
+                    (record_digest(intent),),
+                ).fetchone()
+            if settlement_row is None:
+                raise ValueError("experimental settlement evidence missing")
+
+            def refresh() -> None:
+                current = ledger.checkpoint(authority.source.enrollment.scope)
+                if current is None:
+                    raise ValueError("experimental checkpoint missing")
+                mark = current.latest.observation
+                if mark.gross_balance is None or mark.fees is None:
+                    raise ValueError("experimental balance missing")
+                authority.publish(
+                    tick,
+                    at,
+                    current,
+                    max(Decimal(0), mark.gross_balance - mark.fees),
+                    (),
+                    observe=False,
+                )
+
+            coordinator = FixtureSettlementRuntime(
+                ledger,
+                authority.source.enrollment.scope,
+                proposer,
+                refresh,
+                lambda action: authority.review(action, "settlement-reset", at),
+            )
+            require_commit(coordinator.advance(settlement_row[0]))
+            current = ledger.checkpoint(authority.source.enrollment.scope)
+            if (
+                current is None
+                or current.latest.observation.gross_balance is None
+                or current.latest.observation.fees is None
+            ):
+                raise ValueError("experimental checkpoint missing")
+            authority.publish(
+                tick,
+                at,
+                current,
+                max(
+                    Decimal(0),
+                    current.latest.observation.gross_balance - current.latest.observation.fees,
+                ),
+                (),
+            )
+            state = ledger.guardian_state(order.session)
+            if state is None or state.mode != "recovery":
+                raise ValueError("experimental guardian recovery unavailable")
+            control = GuardianControl(
+                schema_version=1,
+                session=order.session,
+                expected_state=record_digest(state),
+                action="reset",
+                reason="fixture-settlement-reconciled",
+            )
+            require_commit(
+                ledger.control_guardian(
+                    control, authority.review(control, "guardian-reset", at), proposer
+                )
+            )
         closed = self._refresh_positions()
         reconciled = closed.get(order.intent_id)
         if alias in self._positions or reconciled is None or reconciled[0].resolution != resolution:
@@ -572,7 +718,12 @@ class SimulatorOrchestrator:
         day = at.date()
         net = pnl - commission
         self._trading_days[alias][day] = self._trading_days[alias].get(day, Decimal(0)) + net
-        self._reporter.record_trade(alias, net, commission, Decimal(0), at, net > 0)
+        slippage = Decimal(0)
+        if self._experimental_settlement:
+            slippage = abs(
+                self._pnl(alias, position, price) - self._pnl(alias, position, execution_price)
+            )
+        self._reporter.record_trade(alias, net, commission, slippage, at, net > 0)
 
     def _tick(self, tick: Tick) -> None:
         at = max(tick.available_at, self._clock.current_time)

@@ -2392,6 +2392,17 @@ class PolicyLedger(CandidateLedger):
         return checkpoint
 
     def append_equity(self, record: EquityEvent) -> LedgerResult:
+        return self._append_equity(record)
+
+    def _append_equity(
+        self,
+        record: EquityEvent,
+        *,
+        expected_versions: tuple[int, int, int] | None = None,
+        expected_before: datetime | None = None,
+    ) -> LedgerResult:
+        """Append through the canonical authority, optionally fencing a fixture snapshot."""
+
         def write(db: sqlite3.Connection) -> LedgerResult:
             self._guard(db)
             event = EquityEvent.model_validate(record)
@@ -2401,6 +2412,15 @@ class PolicyLedger(CandidateLedger):
             enrolled = self._enrollment(db, key, at)
             lease = self._lease(db, key)
             digest = record_digest(event)
+            if expected_versions is not None:
+                budget_rows = self._budget_rows(db, key)
+                if (
+                    budget_rows is None
+                    or versions(db, key, budget_rows[0]["portfolio_id"]) != expected_versions
+                    or expected_before is None
+                    or at >= utc_datetime(expected_before)
+                ):
+                    return LedgerResult("denied", "equity_snapshot_changed")
             if (
                 event.feed != self.trust.checkpoint_actor
                 or enrolled is None

@@ -51,7 +51,7 @@ NOW = FIXTURE["NOW"]
 SYMBOL = "synthetic-fx"
 
 
-def provision(root, data, scenario=ExecutionScenarioType.NOMINAL):
+def provision(root, data, scenario=ExecutionScenarioType.NOMINAL, *, single_account=False):
     root.mkdir()
     registry = StrategyRegistry(root / "registry.sqlite", frozenset({"reviewer"}))
     kits = []
@@ -61,7 +61,9 @@ def provision(root, data, scenario=ExecutionScenarioType.NOMINAL):
         ("gain", "1", AccountLifecycleStage.EVALUATION_ACTIVE, "400", "12000"),
         ("loss", "3", AccountLifecycleStage.CHALLENGE_PURCHASED, "15", "8000"),
     ):
-        if scenario == ExecutionScenarioType.LOST_ACKNOWLEDGEMENT and alias == "loss":
+        if (
+            scenario == ExecutionScenarioType.LOST_ACKNOWLEDGEMENT or single_account
+        ) and alias == "loss":
             continue
         kit = FIXTURE["prepare"](account=alias, initial_balance=initial)
         if scenario == ExecutionScenarioType.PARTIAL_FILLS:
@@ -431,6 +433,176 @@ def test_partial_fill_receipts_book_one_exit_per_account(dataset, tmp_path):
         ("partial_fill", Decimal("0.5"), Decimal("0.5")),
         ("filled", Decimal("0.5"), Decimal(1)),
     ] * 2
+
+
+def test_experimental_disposable_runtime_settles_protected_trade(dataset, tmp_path):
+    from trishul.simulator.orchestrator import SimulatorOrchestrator
+
+    path = provision(tmp_path / "experimental", dataset, ExecutionScenarioType.LOST_ACKNOWLEDGEMENT)
+    config = SimulatorConfig.model_validate_json(path.read_bytes())
+    result = SimulatorOrchestrator(
+        config, experimental_settlement=True, experimental_exit_slippage=Decimal("0.1")
+    ).run()
+    assert result.success, result.error
+    assert result.report.trading.total_trades == 1
+    assert result.report.trading.net_pnl == Decimal(9)
+    with sqlite3.connect(path.parent / "risk.sqlite") as connection:
+        fill_payload = connection.execute(
+            "SELECT payload FROM fixture_guardian_close_fills"
+        ).fetchone()[0]
+        from trishul.contracts.types import decode_contract
+        from trishul.risk_authority.guardian_adapter import FixtureCloseFill
+
+        fill = decode_contract(FixtureCloseFill, fill_payload)
+        assert fill.price == Decimal("100.9")
+        assert connection.execute("SELECT committed FROM reservations").fetchone()[0] == "0"
+
+
+def test_experimental_runtime_charges_commission_and_partial_entry_fills(dataset, tmp_path):
+    from trishul.simulator.orchestrator import SimulatorOrchestrator
+
+    path = provision(
+        tmp_path / "experimental-fees",
+        dataset,
+        ExecutionScenarioType.PARTIAL_FILLS,
+        single_account=True,
+    )
+    config = SimulatorConfig.model_validate_json(path.read_bytes())
+    result = SimulatorOrchestrator(
+        config, experimental_settlement=True, experimental_exit_slippage=Decimal("0.1")
+    ).run()
+    assert result.success, result.error
+    assert result.report.trading.total_trades == 1
+    assert result.report.trading.net_pnl == Decimal(8)
+    with sqlite3.connect(path.parent / "risk.sqlite") as connection:
+        assert connection.execute("SELECT committed FROM reservations").fetchone()[0] == "0"
+
+
+def test_experimental_runtime_three_reconciled_trades(tmp_path, monkeypatch):
+    from trishul.risk_authority.integration_store import get
+    from trishul.simulator.orchestrator import SimulatorOrchestrator
+
+    end = NOW + timedelta(minutes=5)
+    raw_fixture = FIXTURE["fixture"]
+    monkeypatch.setitem(raw_fixture.__globals__, "END", end)
+    monkeypatch.setitem(FIXTURE["install"].__globals__, "END", end)
+    claim = FIXTURE["install"].__globals__["new_claim"]
+    monkeypatch.setattr(claim, "__defaults__", ("worker", end))
+    root = tmp_path / "three-data"
+    quotes = [
+        (-180, "99.9"),
+        (-179, "100"),
+        (-120, "100"),
+        (-119, "100"),
+        (-60, "100"),
+        (-59, "100"),
+        (0, "100"),
+        (10, "101"),
+        (59, "100.2"),
+        (60, "100.2"),
+        (70, "101.2"),
+        (119, "100.4"),
+        (120, "100.4"),
+        (130, "101.4"),
+    ]
+    rows = tuple(
+        Tick(
+            "synthetic",
+            SYMBOL,
+            SYMBOL,
+            f"three-{i}",
+            i,
+            at,
+            at,
+            "event_time_proxy",
+            Decimal(price),
+            Decimal(price),
+        )
+        for i, (offset, price) in enumerate(quotes)
+        for at in (NOW + timedelta(seconds=offset),)
+    )
+    store = DatasetStore(root)
+    partition = Partition("synthetic", SYMBOL, SYMBOL, NOW.date())
+    store.publish(partition, rows, source_digests=("a" * 64,), expected_parent=None)
+    path = provision(
+        tmp_path / "three-runtime",
+        root,
+        ExecutionScenarioType.PARTIAL_FILLS,
+        single_account=True,
+    )
+    config = SimulatorConfig.model_validate_json(path.read_bytes())
+    binding = config.accounts[0]
+    config = config.model_copy(
+        update={
+            "accounts": (
+                binding.model_copy(
+                    update={
+                        "challenge_config": binding.challenge_config.model_copy(
+                            update={"profit_target_pct": Decimal(1)}
+                        ),
+                    }
+                ),
+            ),
+        }
+    )
+    settings = ReplayAuthoritySettings.model_validate_json(config.authority_settings.read_bytes())
+    account = settings.evidence["gain"]
+    ledger = GuardianLedger(
+        path.parent / "risk.sqlite", FIXTURE["TestClock"](), settings.runtime.trust
+    )
+    with ledger._connect() as db:
+        profile = get(db, account.admission.profiles[0], StrategyProfile)
+    assert profile is not None
+    alternatives = []
+    for index, price in enumerate((Decimal("100.2"), Decimal("100.4")), start=1):
+        at = NOW + timedelta(minutes=index)
+        sizing = account.admission.request.sizing.model_copy(
+            update={
+                "entry": price,
+                "stop": price - 1,
+                "observed_at": at,
+            }
+        )
+        exact = profile.model_copy(update={"config_digest": record_digest(sizing)})
+        approval = FIXTURE["signed"](exact, record_digest(exact.scope), f"three-profile-{index}")
+        assert ledger.register_strategy(exact, approval, GUARD["OWNER"]).status == "committed"
+        alternatives.append(
+            account.admission.model_copy(
+                update={
+                    "request": account.admission.request.model_copy(update={"sizing": sizing}),
+                    "profiles": (record_digest(exact),),
+                }
+            )
+        )
+    updated = settings.model_copy(
+        update={
+            "evidence": {
+                "gain": account.model_copy(update={"additional_admissions": tuple(alternatives)})
+            },
+        }
+    )
+    config.authority_settings.write_text(updated.model_dump_json(), encoding="utf-8")
+    result = SimulatorOrchestrator(
+        config, experimental_settlement=True, experimental_exit_slippage=Decimal("0.1")
+    ).run()
+    assert result.success, result.error
+    assert result.report.trading.total_trades == 3, (
+        result.report.open_positions,
+        result.report.account_stages,
+        result.report.warnings,
+    )
+    assert result.report.trading.net_pnl == Decimal(24)
+    with sqlite3.connect(path.parent / "risk.sqlite") as connection:
+        assert (
+            connection.execute("SELECT count(*) FROM fixture_settlement_events").fetchone()[0] == 3
+        )
+        assert (
+            connection.execute("SELECT count(*) FROM fixture_settlement_publications").fetchone()[0]
+            == 3
+        )
+        assert all(
+            Decimal(row[0]) == 0 for row in connection.execute("SELECT committed FROM reservations")
+        )
 
 
 def test_lost_ack_reconciles_original_protected_effect(dataset, tmp_path):

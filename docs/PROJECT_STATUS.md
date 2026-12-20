@@ -1639,3 +1639,12 @@ The isolated settlement now supports multiple contiguous reconciled entry fills 
 A separate process reopens the fixture ledger after equity publication, verifies replay and rebuilds the -15.5 USD accounting event; separate-process Guardian reset and next-order recovery remain open.
 
 A fixture case now exercises a frozen-strategy close signal through the existing Guardian-reviewed reduction path, followed by synthetic fill settlement. A separate ordinary SHIVA close-order path remains unqualified.
+
+
+### PR 26 repeated disposable-fixture settlement
+
+Extracted the settlement experiment to src/trishul/simulator/experimental_settlement.py; it requires explicit opt-in on a system-temporary Guardian ledger with synthetic trust actors. Added durable per-settlement publication records, ordered historical equity replay and a private version-and-expiry fence within the existing equity append transaction. A fixture manually completes two synthetic trades and the coordinator publishes the second; net P&L is -27 USD and overall drawdown is 27 USD. A concurrent account-version mutation is refused before equity commit. This is not the required three-trade simulator-orchestrator demonstration. Mixed-price fills, partial-position accounting, daily/trailing rules, shared portfolios, and full restart remain open. No production activation or canonical simulator integration is claimed. Full acceptance pending.
+
+### PR 26 opt-in synthetic runtime cycles
+
+The disposable single-account simulator orchestrator now automatically connects protected entry, actual simulated protective exit, reconciliation, settlement, fenced equity publication and reviewed resets. A bounded fixture completes three trades using exact reviewed profiles, partial entry fills, 0.1 adverse exit slippage and 1 USD commission each; net P&L is 24 USD, with three durable publications and zero committed reservation liability. The earlier non-integration statements describe earlier revisions. Experimental checkpoint resume is explicitly rejected. Mixed-price cost basis, partial-position equity, daily/trailing drawdown, shared portfolios, concurrency and end-to-end restart remain open. Pinned Python 3.14.11 locked-bundle acceptance passed 870 installed-wheel and 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schemas and reproducible builds. Hosted acceptance and independent review are pending; no canonical promotion is claimed.

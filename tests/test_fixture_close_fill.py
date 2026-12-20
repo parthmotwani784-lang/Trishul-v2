@@ -26,12 +26,13 @@ from trishul.risk_authority.guardian_adapter import (
 )
 from trishul.risk_authority.ledger import LedgerResult, _account_key
 from trishul.shiva.protected_fixture import position_id
+from trishul.simulator import experimental_settlement
 from trishul.simulator.orchestrator import SimulatorOrchestrator
 
 LIFECYCLE = runpy.run_path(str(Path(__file__).parent / "unit/test_a24_lifecycle.py"))
 GUARD = LIFECYCLE["GUARD"]
 EXPERIMENT = runpy.run_path(str(Path(__file__).parent / "test_experimental_reservation.py"))
-SETTLEMENT = runpy.run_path(str(Path(__file__).parent / "experimental_settlement_fixture.py"))
+SETTLEMENT = vars(experimental_settlement)
 
 
 @pytest.mark.parametrize("lose_ack", [False, True])
@@ -45,6 +46,23 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
     db, clock, ready, policy, strategy, _, _, engine, candidate, intent_id, recover = LIFECYCLE[
         "setup"
     ](tmp_path)
+    with db._connect() as connection:
+        portfolio = connection.execute("SELECT portfolio_id FROM accounts").fetchone()[0]
+    assert (
+        SETTLEMENT["settle"](
+            db, ready.request.session.account, portfolio, intent_id, "f" * 64
+        ).reason
+        == "disposable_fixture_not_enabled"
+    )
+    outside = LIFECYCLE["GuardianLedger"](Path.home() / "non_fixture_risk.sqlite", clock, db.trust)
+    assert (
+        SETTLEMENT["enable_disposable_fixture"](outside, confirmation="disposable_fixture").status
+        == "denied"
+    )
+    assert (
+        SETTLEMENT["enable_disposable_fixture"](db, confirmation="disposable_fixture").status
+        == "committed"
+    )
     reviewed = EXPERIMENT["policy_for"](ready, clock.at)
     assert (
         EXPERIMENT["register_policy"](
@@ -325,14 +343,47 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
         if not lose_ack and exit_price == Decimal("98.5"):
             with monkeypatch.context() as interrupted:
 
-                def crash(*_args):
+                def crash(*_args, **_kwargs):
                     raise OSError("interrupted before equity publication")
 
-                interrupted.setattr(db, "append_equity", crash)
+                interrupted.setattr(db, "_append_equity", crash)
                 with pytest.raises(OSError, match="before equity publication"):
                     SETTLEMENT["publish_equity"](
                         db, ready.request.session.account, record_digest(event)
                     )
+            assert (
+                db.hold(ready.enrollment.scope)[1] == "fixture_settlement_reconciliation_required"
+            )
+            original_append = db._append_equity
+            saved_time = clock.at
+            with monkeypatch.context() as expired:
+
+                def expired_snapshot(mark, *, expected_versions=None, expected_before=None):
+                    clock.at = expected_before
+                    return original_append(
+                        mark, expected_versions=expected_versions, expected_before=expected_before
+                    )
+
+                expired.setattr(db, "_append_equity", expired_snapshot)
+                stale = SETTLEMENT["publish_equity"](
+                    db, ready.request.session.account, record_digest(event)
+                )
+                assert stale.reason == "equity_snapshot_changed"
+            clock.at = saved_time
+            with monkeypatch.context() as concurrent:
+
+                def changed_state(mark, *, expected_versions=None, expected_before=None):
+                    with db._connect() as connection:
+                        connection.execute("UPDATE accounts SET reserved=reserved")
+                    return original_append(
+                        mark, expected_versions=expected_versions, expected_before=expected_before
+                    )
+
+                concurrent.setattr(db, "_append_equity", changed_state)
+                changed = SETTLEMENT["publish_equity"](
+                    db, ready.request.session.account, record_digest(event)
+                )
+                assert changed.reason == "equity_snapshot_changed"
             assert (
                 db.hold(ready.enrollment.scope)[1] == "fixture_settlement_reconciliation_required"
             )
@@ -355,7 +406,7 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
         assert checkpoint.legacy_daily is None  # This synthetic rule has no daily limit.
         if exit_price == Decimal("98.5") and not lose_ack:
             child = """
-import runpy, sys
+import sys
 from datetime import datetime
 from trishul.contracts.identity import AccountIdentity
 from trishul.contracts.policy_integration import IntegrationTrust
@@ -363,9 +414,9 @@ from trishul.risk_authority.guardian import GuardianLedger
 clock = type('Clock', (), {'now_utc': lambda self: datetime.fromisoformat(sys.argv[4])})()
 ledger = GuardianLedger(__import__('pathlib').Path(sys.argv[2]), clock, IntegrationTrust.model_validate_json(sys.argv[3]))
 account = AccountIdentity.model_validate_json(sys.argv[5])
-fixture = runpy.run_path(sys.argv[1])
-assert fixture['publish_equity'](ledger, account, sys.argv[6]).status == 'replayed'
-flow = fixture['recover_accounting'](ledger, account, 'primary').get_account_flow('primary')
+from trishul.simulator.experimental_settlement import publish_equity, recover_accounting
+assert publish_equity(ledger, account, sys.argv[6]).status == 'replayed'
+flow = recover_accounting(ledger, account, 'primary').get_account_flow('primary')
 assert str(flow.trading_pnl_realized) == '-15.5'
 print('reconciled')
 """
@@ -376,7 +427,7 @@ print('reconciled')
                     "-B",
                     "-c",
                     child,
-                    str(Path(__file__).parent / "experimental_settlement_fixture.py"),
+                    "unused",
                     str(tmp_path / "risk.sqlite"),
                     db.trust.model_dump_json(),
                     clock.at.isoformat(),
@@ -634,6 +685,140 @@ print('reconciled')
             decision_outcome = engine.route((next_candidate,), at=clock.at)[0]
             assert decision_outcome.status == "committed", decision_outcome
             assert db.balances(ready.request.session.account)[0].reserved > 0
+            second_intent = LIFECYCLE["allocation_intent_id"](signal, ready.request.session.account)
+            assert (
+                engine.advance(
+                    "primary", second_intent, "filled", cumulative=Decimal(1), fill_price=price
+                ).status
+                == "committed"
+            )
+            clock.at += timedelta(seconds=1)
+            ready.request = ready.request.model_copy(
+                update={
+                    "snapshot": ready.request.snapshot.model_copy(update={"observed_at": clock.at})
+                }
+            )
+            member2 = GUARD["position"](ready, qty="1").model_copy(
+                update={"obligation": position_id(second_intent)}
+            )
+            liability2 = member2.model_copy(
+                update={
+                    "kind": "reservation",
+                    "obligation": second_intent,
+                    "quantity": Decimal(1),
+                    "risk": db.balances(ready.request.session.account)[0].total,
+                }
+            )
+            pair2 = GUARD["FIXTURE"]["observations"](
+                db, ready, members=(member2, liability2), seq=7
+            )
+            action2 = GUARD["protection"](
+                ready,
+                policy,
+                pair2,
+                quantity="1",
+                label="second-exit",
+                obligation=member2.obligation,
+                target_id=member2.obligation,
+            )
+            assert (
+                engine.queue_exit(
+                    second_intent,
+                    action2,
+                    GUARD["review"](ready, action2, "second-exit-review"),
+                    GUARD["OWNER"],
+                    price=Decimal("99.1"),
+                ).status
+                == "committed"
+            )
+            protective2 = db.protective_intent(action2.session, action2.request_id)
+            adapter2 = FakeProtectiveAdapter(
+                (
+                    FixtureTarget(
+                        action2.session, action2.target_id, "reduce", action2.side, member2.quantity
+                    ),
+                ),
+                execution_price=Decimal(99),
+                commission=Decimal("0.5"),
+            )
+            assert (
+                db.step_protection(action2.session, action2.request_id, adapter2).status
+                == "committed"
+            )
+            receipt2 = LIFECYCLE["protective_receipt"](db, action2)
+            clock.at += timedelta(seconds=1)
+            ready.request = ready.request.model_copy(
+                update={
+                    "snapshot": ready.request.snapshot.model_copy(update={"observed_at": clock.at})
+                }
+            )
+            fresh2 = GUARD["FIXTURE"]["observations"](db, ready, members=(liability2,), seq=8)
+            resolution2 = GuardianResolution(
+                schema_version=1,
+                intent=record_digest(protective2),
+                receipt=receipt2,
+                registry=record_digest(fresh2[0]),
+                reconciliation=record_digest(fresh2[1]),
+            )
+            assert (
+                engine.reconcile_exit(
+                    resolution2,
+                    GUARD["review"](ready, resolution2, "second-reconcile"),
+                    GUARD["OWNER"],
+                ).status
+                == "committed"
+            )
+            assert (
+                SETTLEMENT["settle"](
+                    db,
+                    ready.request.session.account,
+                    portfolio,
+                    second_intent,
+                    record_digest(protective2),
+                ).status
+                == "committed"
+            )
+            with db._connect() as connection:
+                rows = connection.execute(
+                    "SELECT digest,payload FROM fixture_settlement_events ORDER BY rowid"
+                ).fetchall()
+            assert len(rows) == 2
+            second_event = decode_contract(SETTLEMENT["FixtureSettlement"], rows[1][1])
+            assert second_event.realized_pnl == Decimal("-11.5")
+            clock.at += timedelta(seconds=1)
+            sequence = [8]
+
+            def refresh_second():
+                sequence[0] += 1
+                ready.checkpoint = db.checkpoint(ready.enrollment.scope)
+                GUARD["FIXTURE"]["observations"](db, ready, members=(), seq=sequence[0])
+
+            publication = SETTLEMENT["FixtureSettlementRuntime"](
+                db,
+                ready.enrollment.scope,
+                GUARD["OWNER"],
+                refresh_second,
+                lambda action: GUARD["review"](ready, action, "second-risk-reset"),
+            )
+            result = publication.advance(rows[1][0])
+            assert result.status == "committed", result
+            ready.checkpoint = db.checkpoint(ready.enrollment.scope)
+            flow = SETTLEMENT["recover_accounting"](db, ready.request.session.account, "primary")
+            assert flow.get_account_flow("primary").trading_pnl_realized == Decimal("-27")
+            assert ready.checkpoint.legacy_overall.loss == Decimal("27")
+            assert (
+                SETTLEMENT["publish_equity"](
+                    reopened, ready.request.session.account, record_digest(event)
+                ).status
+                == "replayed"
+            )
+            with db._connect() as connection:
+                assert (
+                    connection.execute(
+                        "SELECT count(*) FROM fixture_settlement_publications"
+                    ).fetchone()[0]
+                    == 2
+                )
 
 
 @pytest.mark.parametrize(
@@ -648,3 +833,12 @@ print('reconciled')
 def test_invalid_close_execution_parameters_fail_before_effect(kwargs):
     with pytest.raises(ValueError):
         FakeProtectiveAdapter((), **kwargs)
+
+
+def test_existing_traded_ledger_cannot_be_opted_in(tmp_path):
+    db, clock, _, _, _, _, _, engine, candidate, _, _ = LIFECYCLE["setup"](tmp_path)
+    assert engine.route((candidate,), at=clock.at)[0].status == "committed"
+    assert (
+        SETTLEMENT["enable_disposable_fixture"](db, confirmation="disposable_fixture").reason
+        == "disposable_fixture_must_be_untraded"
+    )
