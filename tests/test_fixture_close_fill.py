@@ -13,6 +13,7 @@ import pytest
 
 from trishul.a24.lifecycle import history
 from trishul.a24.protective_exit import Exit
+from trishul.contracts.execution import ExecutionReport
 from trishul.contracts.guardian import GuardianResolution
 from trishul.contracts.rule_evidence import record_digest
 from trishul.contracts.types import decode_contract
@@ -213,6 +214,17 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
     expected = Decimal(10) * (Decimal(1) - quantity)
     account_balance, portfolio_balance = db.balances(ready.request.session.account)
     assert account_balance.committed == portfolio_balance.committed == expected
+    with db._connect() as connection:
+        entry_rows = connection.execute(
+            "SELECT payload FROM shiva_bracket_events ORDER BY sequence"
+        ).fetchall()
+    original_fill = next(
+        report
+        for report in (decode_contract(ExecutionReport, row[0]) for row in entry_rows)
+        if report.status == "filled"
+    )
+    assert db.apply_report(original_fill).status == "replayed"
+    assert db.balances(ready.request.session.account)[0].committed == expected
     assert (
         SETTLEMENT["settle"](
             reopened, ready.request.session.account, portfolio, intent_id, record_digest(protective)
