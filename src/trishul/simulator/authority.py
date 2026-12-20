@@ -15,7 +15,9 @@ from trishul.contracts.policy_integration import (
     ExposureFeed,
     ExposureMember,
     PolicyAdmission,
+    StrategyProfile,
 )
+from trishul.contracts.risk import SizingInputs
 from trishul.contracts.rule_evidence import ReviewApproval, record_digest
 from trishul.contracts.rule_policy import EquityPoint
 from trishul.contracts.types import Contract, Identifier
@@ -25,6 +27,7 @@ from trishul.risk_authority.checkpoints import boundary_token
 from trishul.risk_authority.eligibility import allocation_intent_id
 from trishul.risk_authority.guardian import GuardianLedger
 from trishul.risk_authority.ledger import LedgerResult
+from trishul.risk_authority.sizing import size_position
 
 
 class AccountEvidence(Contract):
@@ -61,6 +64,55 @@ class ReplayAuthoritySettings(Contract):
 def require_commit(result: LedgerResult) -> None:
     if result.status not in {"committed", "replayed"}:
         raise ValueError(f"offline authority refused evidence: {result.reason}")
+
+
+def provision_reviewed_quote(
+    ledger: GuardianLedger,
+    template: PolicyAdmission,
+    sizing: SizingInputs,
+    profile: StrategyProfile,
+    review: ReviewApproval,
+    proposer: str,
+    tick: Tick,
+    at: datetime,
+) -> PolicyAdmission:
+    """Register explicitly reviewed synthetic quote evidence for a provisioned account."""
+    sizing = SizingInputs.model_validate(sizing)
+    profile = StrategyProfile.model_validate(profile)
+    request = template.request
+    account = request.session.account
+    price = tick.ask if request.signal.side == "buy" else tick.bid
+    currency = request.snapshot.currency
+    if (
+        account.environment != "offline"
+        or currency is None
+        or tick.instrument != request.signal.instrument_id
+        or tick.available_at != at
+        or sizing.observed_at != at
+        or sizing.entry != price
+        or sizing.instrument.valuation_account != account
+        or sizing.instrument.instrument_id != tick.instrument
+        or profile.scope.binding.account != account
+        or profile.strategy != request.signal.strategy
+        or profile.group != template.group
+        or profile.instrument_digest != record_digest(sizing.instrument)
+        or profile.config_digest != record_digest(sizing)
+        or request.approval.instrument_digest != record_digest(sizing.instrument)
+        or review.request_digest != record_digest(profile)
+        or review.scope_digest != record_digest(profile.scope)
+        or not review.issued_at <= at < review.expires_at
+    ):
+        raise ValueError("reviewed sizing does not match account and quote")
+    outcome = size_position(sizing, request.signal.side, currency, request.risk_ceiling, at)
+    if outcome.size is None or profile.quantity > outcome.size.quantity:
+        raise ValueError(f"reviewed sizing is not admissible: {outcome.reason}")
+    require_commit(ledger.register_strategy(profile, review, proposer))
+    return template.model_copy(
+        update={
+            "request": request.model_copy(update={"sizing": sizing}),
+            "profiles": (record_digest(profile),),
+        }
+    )
 
 
 class ReplayAuthority:

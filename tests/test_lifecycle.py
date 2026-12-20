@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import pytest
+
 from trishul.contracts.types import Identifier
 from trishul.simulator.accounting import PayoutAccountant
 from trishul.simulator.contracts import (
@@ -120,6 +122,50 @@ def test_lifecycle_cash_flows_use_alias_and_survive_restore():
         Decimal(100), "payout-1", at + timedelta(seconds=10), Decimal(20)
     )
     assert accountant.get_account_flow("account").events == ()
+
+
+def test_resume_preserves_phase_start_and_payout_uses_simulated_time():
+    profile = STANDARD_PROFILES["one_step_10k"]
+    binding = create_account_binding("alias", profile, Identifier("account"))
+    lifecycle = AccountLifecycle(binding)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    assert lifecycle.transition(
+        AccountLifecycleStage.EVALUATION_ACTIVE,
+        LifecycleTransition.START_EVALUATION,
+        "start",
+        start,
+    )
+    assert lifecycle.transition(
+        AccountLifecycleStage.ACCOUNT_SUSPENDED,
+        LifecycleTransition.SUSPEND_ACCOUNT,
+        "pause",
+        start + timedelta(days=1),
+    )
+    assert lifecycle.transition(
+        AccountLifecycleStage.EVALUATION_ACTIVE,
+        LifecycleTransition.START_EVALUATION,
+        "resume",
+        start + timedelta(days=2),
+    )
+    assert lifecycle.binding.phase_started_at == start
+    assert all(event.account_alias == "alias" for event in lifecycle.history)
+    funded = binding.model_copy(
+        update={
+            "lifecycle_stage": AccountLifecycleStage.FUNDED_ACTIVATED,
+            "funded_activated_at": start,
+        }
+    )
+    lifecycle = AccountLifecycle(funded)
+    early = lifecycle.check_payout_eligibility(
+        Decimal(11000), Decimal(11000), as_of=start + timedelta(days=13)
+    )
+    due = lifecycle.check_payout_eligibility(
+        Decimal(11000), Decimal(11000), as_of=start + timedelta(days=14)
+    )
+    assert not early.eligible and not early.min_days_met
+    assert due.eligible and due.min_days_met
+    with pytest.raises(ValueError, match="evaluation time"):
+        lifecycle.check_payout_eligibility(Decimal(11000), Decimal(11000))
 
 
 class TestAccountLifecycle:

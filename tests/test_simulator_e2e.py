@@ -25,7 +25,12 @@ from trishul.data_factory.ticks import Tick
 from trishul.offline.settings import OfflineSettings, StrategyBinding
 from trishul.risk_authority.guardian import GuardianLedger
 from trishul.risk_authority.integration_store import get
-from trishul.simulator.authority import AccountEvidence, ReplayAuthority, ReplayAuthoritySettings
+from trishul.simulator.authority import (
+    AccountEvidence,
+    ReplayAuthority,
+    ReplayAuthoritySettings,
+    provision_reviewed_quote,
+)
 from trishul.simulator.checkpoint import CheckpointManager
 from trishul.simulator.contracts import (
     AccountLifecycleStage,
@@ -474,6 +479,52 @@ def test_sizing_selection_requires_account_scoped_exact_quote(dataset, tmp_path)
         is None
     )
     assert authority.select_admission(quote, NOW, Decimal(100), Decimal(98), "buy") is None
+    sizing = template.request.sizing.model_copy(update={"stop": Decimal("99.5")})
+    with ledger._connect() as connection:
+        existing = get(connection, template.profiles[0], StrategyProfile)
+    assert existing is not None
+    profile = existing.model_copy(update={"config_digest": record_digest(sizing)})
+    approval = FIXTURE["signed"](profile, record_digest(profile.scope), "historical-quote-profile")
+    prepared = provision_reviewed_quote(
+        ledger, template, sizing, profile, approval, GUARD["OWNER"], quote, NOW
+    )
+    assert prepared.request.sizing == sizing
+    assert prepared.profiles == (record_digest(profile),)
+    with ledger._connect() as connection:
+        assert get(connection, prepared.profiles[0], StrategyProfile) == profile
+    with pytest.raises(ValueError, match="account and quote"):
+        provision_reviewed_quote(
+            ledger,
+            template,
+            sizing.model_copy(update={"entry": Decimal(101)}),
+            profile,
+            approval,
+            GUARD["OWNER"],
+            quote,
+            NOW,
+        )
+    with pytest.raises(ValueError, match="account and quote"):
+        provision_reviewed_quote(
+            ledger,
+            template,
+            sizing,
+            profile,
+            approval,
+            GUARD["OWNER"],
+            quote,
+            NOW + timedelta(seconds=1),
+        )
+    with pytest.raises(ValueError, match="account and quote"):
+        provision_reviewed_quote(
+            ledger,
+            settings.evidence["loss"].admission,
+            sizing,
+            profile,
+            approval,
+            GUARD["OWNER"],
+            quote,
+            NOW,
+        )
     expired_sizing = template.request.sizing.model_copy(update={"expires_at": NOW})
     expired = template.model_copy(
         update={"request": template.request.model_copy(update={"sizing": expired_sizing})}

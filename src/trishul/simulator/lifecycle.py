@@ -240,7 +240,7 @@ class AccountLifecycle:
 
         # Create event
         event = LifecycleEvent(
-            account_alias=self._binding.account.account_id,
+            account_alias=self._binding.account_alias or self._binding.account.account_id,
             from_stage=from_stage,
             to_stage=to_stage,
             transition=transition,
@@ -290,12 +290,13 @@ class AccountLifecycle:
         fee_schedule = config.fee_schedule
 
         if stage == AccountLifecycleStage.EVALUATION_ACTIVE:
-            self._binding = FirmAccountBinding(
-                **{
-                    **self._binding.model_dump(),
-                    "phase_started_at": timestamp,
-                }
-            )
+            if from_stage != AccountLifecycleStage.ACCOUNT_SUSPENDED:
+                self._binding = FirmAccountBinding(
+                    **{
+                        **self._binding.model_dump(),
+                        "phase_started_at": timestamp,
+                    }
+                )
             # Record challenge fee cash flow
             if (
                 from_stage == AccountLifecycleStage.CHALLENGE_PURCHASED
@@ -451,6 +452,8 @@ class AccountLifecycle:
         current_equity: Decimal | None = None,
         current_balance: Decimal | None = None,
         days_since_last_payout: int | None = None,
+        *,
+        as_of: datetime | None = None,
     ) -> PayoutEligibility:
         """Check if account is eligible for payout using actual simulated state.
 
@@ -478,19 +481,16 @@ class AccountLifecycle:
                 estimated_payout=Decimal(0),
             )
 
-        # Use provided values or derive from accountant
-        if current_equity is None or current_balance is None or days_since_last_payout is None:
+        if current_equity is None or current_balance is None:
             if self._accountant is None:
-                # Fallback to config values if no accountant
-                current_equity = config.account_size
-                current_balance = config.account_size
-                days_since_last_payout = 30
-            else:
-                account_flow = self._accountant.get_account_flow(account_alias)
-                # Derive from actual accounting state
-                current_equity = account_flow.account_equity
-                current_balance = current_equity - account_flow.trading_pnl_unrealized
-                days_since_last_payout = self._get_days_since_last_payout()
+                raise ValueError("account equity and balance are required")
+            account_flow = self._accountant.get_account_flow(account_alias)
+            current_equity = account_flow.account_equity
+            current_balance = current_equity - account_flow.trading_pnl_unrealized
+        if days_since_last_payout is None:
+            if as_of is None:
+                raise ValueError("payout evaluation time is required")
+            days_since_last_payout = self._get_days_since_last_payout(utc_datetime(as_of))
 
         # Calculate available profit (equity - initial balance - buffer)
         initial_balance = config.account_size
@@ -526,17 +526,16 @@ class AccountLifecycle:
             estimated_payout=available_profit * profit_split / 100 if eligible else Decimal(0),
         )
 
-    def _get_days_since_last_payout(self) -> int:
+    def _get_days_since_last_payout(self, as_of: datetime) -> int:
         """Calculate days since last payout from lifecycle history."""
         last_payout = None
         for event in self._history:
             if event.transition == LifecycleTransition.RECEIVE_PAYOUT:
                 last_payout = event.timestamp
-        if last_payout:
-            # Use current virtual time from binding or now
-            virtual_time = self._binding.funded_activated_at or datetime.now(UTC)
-            return (virtual_time - last_payout).days
-        return 30  # Default if no prior payout
+        anchor = last_payout or self._binding.funded_activated_at
+        if anchor is None or as_of < anchor:
+            raise ValueError("funding or payout time is unavailable")
+        return (as_of - anchor).days
 
     def request_payout(self, amount: Decimal, timestamp: datetime) -> bool:
         """Request a payout."""
