@@ -64,6 +64,17 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
 
     monkeypatch.setattr(decision, "reserve_protected", isolated_reserve)
     assert engine.route((candidate,), at=clock.at)[0].status == "committed"
+    if exit_price == Decimal("101.5") and quantity == Decimal("0.4") and not lose_ack:
+        assert (
+            engine.advance(
+                "primary",
+                intent_id,
+                "partial_fill",
+                cumulative=Decimal("0.4"),
+                fill_price=Decimal(100),
+            ).status
+            == "committed"
+        )
     assert (
         engine.advance(
             "primary", intent_id, "filled", cumulative=Decimal(1), fill_price=Decimal(100)
@@ -270,6 +281,10 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
     with db._connect() as connection:
         stored = connection.execute("SELECT payload FROM fixture_settlement_events").fetchone()
     event = decode_contract(SETTLEMENT["FixtureSettlement"], stored[0])
+    if exit_price == Decimal("101.5") and quantity == Decimal("0.4") and not lose_ack:
+        assert event.entry_fill != record_digest(original_fill)
+    else:
+        assert event.entry_fill == record_digest(original_fill)
     assert event.realized_pnl == (exit_price - 100) * 10 * quantity - Decimal("0.5")
     assert event.remaining_quantity == 1 - quantity
     published = SETTLEMENT["publish_equity"](

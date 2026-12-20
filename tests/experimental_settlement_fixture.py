@@ -191,19 +191,31 @@ def settle(
         ).fetchall()
         entries = [decode_contract(ExecutionReport, row[0]) for row in reports]
         fills = [item for item in entries if item.status in {"filled", "partial_fill"}]
-        if (
-            len(fills) != 1
-            or fills[0].fill_price is None
-            or fills[0].fill_quantity != intent.quantity
-        ):
-            return LedgerResult("denied", "fixture_single_entry_fill_required")
-        entry_row = db.execute(
-            "SELECT payload FROM broker_events WHERE account=? AND intent=? AND event=?",
-            (key, intent_id, "broker:" + str(fills[0].broker_event_id)),
-        ).fetchone()
-        if entry_row is None or entry_row[0] != canonical_bytes(fills[0]):
-            return LedgerResult("denied", "fixture_entry_not_reconciled")
-        fills[0].validate_for(intent)
+        if not fills or fills[0].fill_price is None or fills[-1].status != "filled":
+            return LedgerResult("denied", "fixture_complete_entry_required")
+        cumulative = Decimal(0)
+        for entry in fills:
+            entry.validate_for(intent)
+            if (
+                entry.fill_price != fills[0].fill_price
+                or entry.fill_quantity is None
+                or entry.cumulative_quantity != cumulative + entry.fill_quantity
+            ):
+                return LedgerResult("denied", "fixture_mixed_or_noncontiguous_entry_fills")
+            entry_row = db.execute(
+                "SELECT payload FROM broker_events WHERE account=? AND intent=? AND event=?",
+                (key, intent_id, "broker:" + str(entry.broker_event_id)),
+            ).fetchone()
+            if entry_row is None or entry_row[0] != canonical_bytes(entry):
+                return LedgerResult("denied", "fixture_entry_not_reconciled")
+            cumulative = entry.cumulative_quantity
+        if cumulative != intent.quantity:
+            return LedgerResult("denied", "fixture_complete_entry_required")
+        entry_identity = (
+            record_digest(fills[0])
+            if len(fills) == 1
+            else sha256(b"".join(bytes.fromhex(record_digest(item)) for item in fills)).hexdigest()
+        )
         instrument = request.sizing.instrument
         if (
             instrument.tick_size is None
@@ -236,7 +248,7 @@ def settle(
             baseline_checkpoint=record_digest(checkpoint),
             close_fill=record_digest(fill),
             resolution=record_digest(exit_record.resolution),
-            entry_fill=record_digest(fills[0]),
+            entry_fill=entry_identity,
             settled_quantity=fill.quantity,
             remaining_quantity=fill.remaining_quantity,
             realized_pnl=pnl,

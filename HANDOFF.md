@@ -297,4 +297,6 @@ The fixture demonstrates a 100 entry, 98.5 exit and 0.5 commission yielding -15.
 
 The publisher currently supports one settlement event per fixture account. Its exposure precheck and equity append use separate transactions; the hold stays in place across them, but concurrent changes between the stages remain unqualified. A state-version change after clearance is tested to block reset.
 
+The settlement fixture now accepts multiple contiguous, independently reconciled entry fills at the same price and binds their ordered identities; one partial-close case exercises two entry fills. Mixed-price entry cost basis remains unsupported, as does publication while a position remains open.
+
 Pinned local locked-bundle acceptance passed 866 installed-wheel tests, 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schemas and reproducible wheel builds. The later coordinator changes passed all 16 targeted cases against the installed wheel. Hosted acceptance is tracked on the draft PR.

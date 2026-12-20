@@ -1633,3 +1633,5 @@ A test-only FixtureSettlementRuntime now coordinates exposure refresh, equity pu
 Local locked-bundle Python 3.14.11 acceptance passed 866 installed-wheel tests and 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schema checks and reproducible builds. The later coordinator passed 16 targeted installed-wheel cases. Commits 0cf589d and 4850ef0 remain subject to hosted CI and independent review; qualification limitations above remain open.
 
 A state-version change after fixture clearance is tested to block reset. The publisher permits one settlement event per fixture account and uses separate exposure-check and equity-append transactions; the hold remains, but concurrent changes between those steps remain unqualified.
+
+The isolated settlement now supports multiple contiguous reconciled entry fills at the same price and binds their ordered evidence identities. One partial-close test covers two fills. Mixed-price cost basis and publication for open positions remain unsupported.
