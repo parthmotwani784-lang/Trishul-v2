@@ -1554,3 +1554,8 @@ CheckpointManager now retains the newest checkpoints when its retention limit is
 ## 2026-12-20 Quote-specific offline admission selection
 
 Simulator authority settings support a bounded selection of previously provisioned PolicyAdmission records. Tests exercise reviewed strategy profile registration, exact price, time and stop selection, and wrong-account rejection. Risk Authority and Guardian retain their original checks. The staged XAUUSD 2026-07-01 manifest and Parquet checksum were independently verified read-only. Historical signal execution and reconciled historical accounting remain open. The next gate is a bounded historical fixture with a separately reviewed sizing profile and independent review of the draft.
+
+
+## 2026-12-20 Selected admission regression follow-up
+
+Synthetic installed-wheel tests exercise an additional admission through protected authorization and reconciled exits, exact selection, duplicate refusal, capacity boundary, legacy authority digest and changed-settings checkpoint refusal. The 10,000-row staged XAUUSD read-only sample found one bar-boundary bid match; no historical A24 execution or accounting was proven. Hosted P7.7 run 50594206370 first Ubuntu job did not expose its failed protective statuses in its log. Three local serial reproductions produced two committed guardian_protection_applied outcomes each. The failure cause remains undetermined; no protective assertion was changed. Next gate is the reviewed historical execution fixture and independent review.

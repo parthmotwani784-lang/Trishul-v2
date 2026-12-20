@@ -1,5 +1,6 @@
 """Exercise the installed simulator through the canonical synthetic A24 fixture."""
 
+import hashlib
 import json
 import runpy
 import sqlite3
@@ -473,6 +474,20 @@ def test_sizing_selection_requires_account_scoped_exact_quote(dataset, tmp_path)
         is None
     )
     assert authority.select_admission(quote, NOW, Decimal(100), Decimal(98), "buy") is None
+    expired_sizing = template.request.sizing.model_copy(update={"expires_at": NOW})
+    expired = template.model_copy(
+        update={"request": template.request.model_copy(update={"sizing": expired_sizing})}
+    )
+    expired_settings = settings.model_copy(
+        update={
+            "evidence": dict(settings.evidence)
+            | {"gain": authority.source.model_copy(update={"admission": expired})}
+        }
+    )
+    expired_authority = ReplayAuthority(ledger, expired_settings, "gain")
+    assert expired_authority.select_admission(quote, NOW, Decimal(100), Decimal(99), "buy") is None
+    with pytest.raises(ValueError):
+        type(template.request.sizing).model_validate_json('{"schema_version":1}')
     later = NOW + timedelta(seconds=10)
     alternate_sizing = template.request.sizing.model_copy(update={"observed_at": later})
     with ledger._connect() as connection:
@@ -512,3 +527,85 @@ def test_sizing_selection_requires_account_scoped_exact_quote(dataset, tmp_path)
     )
     with pytest.raises(ValueError, match="account scope"):
         ReplayAuthority(ledger, wrong, "gain")
+
+    duplicate = settings.model_copy(
+        update={
+            "evidence": dict(settings.evidence)
+            | {"gain": authority.source.model_copy(update={"additional_admissions": (template,)})}
+        }
+    )
+    with pytest.raises(ValueError, match="ambiguous sizing evidence"):
+        ReplayAuthority(ledger, duplicate, "gain").select_admission(
+            quote, NOW, Decimal(100), Decimal(99), "buy"
+        )
+    for count in (256, 257):
+        bounded = settings.model_copy(
+            update={
+                "evidence": dict(settings.evidence)
+                | {
+                    "gain": authority.source.model_copy(
+                        update={"additional_admissions": (alternate,) * count}
+                    )
+                }
+            }
+        )
+        if count == 256:
+            ReplayAuthority(ledger, bounded, "gain")
+        else:
+            with pytest.raises(ValueError, match="capacity exceeded"):
+                ReplayAuthority(ledger, bounded, "gain")
+
+
+def test_selected_alternate_reaches_protected_execution(dataset, tmp_path):
+    config_path = provision(tmp_path / "alternate", dataset)
+    config = SimulatorConfig.model_validate_json(config_path.read_bytes())
+    settings_path = config.authority_settings
+    settings = ReplayAuthoritySettings.model_validate_json(settings_path.read_bytes())
+    evidence = {}
+    for alias, account in settings.evidence.items():
+        original = account.admission
+        earlier = original.request.sizing.model_copy(
+            update={"observed_at": NOW - timedelta(seconds=1)}
+        )
+        primary = original.model_copy(
+            update={"request": original.request.model_copy(update={"sizing": earlier})}
+        )
+        evidence[alias] = account.model_copy(
+            update={"admission": primary, "additional_admissions": (original,)}
+        )
+    settings_path.write_text(
+        settings.model_copy(update={"evidence": evidence}).model_dump_json(), encoding="utf-8"
+    )
+    report = subprocess_replay(config_path)
+    assert report["trading"]["total_trades"] == 2
+    assert Decimal(report["trading"]["net_pnl"]) == Decimal(-10)
+    with sqlite3.connect(config.output_root / "risk.sqlite") as connection:
+        assert connection.execute("SELECT count(*) FROM a24_authorization_evidence").fetchone() == (
+            2,
+        )
+        assert connection.execute(
+            "SELECT count(*) FROM a24_protective_exits WHERE resolution IS NOT NULL"
+        ).fetchone() == (2,)
+
+
+def test_changed_admission_settings_reject_checkpoint(dataset, tmp_path):
+    config_path = provision(tmp_path / "changed-settings", dataset)
+    config = SimulatorConfig.model_validate_json(config_path.read_bytes())
+    settings_path = config.authority_settings
+    settings = ReplayAuthoritySettings.model_validate_json(settings_path.read_bytes())
+    legacy = settings.model_dump(mode="json")
+    for evidence in legacy["evidence"].values():
+        del evidence["additional_admissions"]
+    expected = hashlib.sha256(
+        json.dumps(legacy, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+    ).hexdigest()
+    assert settings.checkpoint_digest() == expected
+    before = subprocess_replay(config_path, "--max-events", "8")
+    account = settings.evidence["gain"]
+    changed = account.model_copy(update={"additional_admissions": (account.admission,)})
+    updated = settings.model_copy(update={"evidence": dict(settings.evidence) | {"gain": changed}})
+    assert updated.checkpoint_digest() != expected
+    settings_path.write_text(updated.model_dump_json(), encoding="utf-8")
+    result = subprocess_replay(config_path, "--resume", before["checkpoint"], check=False)
+    assert result.returncode != 0
+    assert "checkpoint authority evidence does not match" in result.stderr
