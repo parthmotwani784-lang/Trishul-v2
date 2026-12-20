@@ -224,3 +224,9 @@ restores the cursor without reopening completed files. The replay adapter
 caps the catalog at 100,000 entries, live readers at 32, a decoded batch
 at 512 rows per reader and the returned event batch at 10,000.
 Excess overlapping receipt windows fail closed at the reader cap.
+
+### Quote-specific admission selection
+
+Each offline account can provide up to 256 additional PolicyAdmission templates in its authority settings. The simulator selects a unique template using the actual replay quote, side, sizing time, entry and stop. It checks the account session, firm binding, instrument and fixed cost basis against the original provisioned account. The Risk Authority continues to require the referenced profile to be independently reviewed and to match the sizing digest. Guardian retains its quote and freshness checks. The synthetic regression registers a second reviewed profile and tests exact selection and rejection. Existing settings retain their checkpoint identity when the additional list is empty.
+
+The staged XAUUSD 2026-07-01 manifest e4e22f6632cd2d9f1271a26e7cd69d21d496ed5f373d68105c21e7887f87ba3b contains 322,061 rows and two source digests. Its Parquet checksum was verified read-only. No historical A24 execution or reconciled historical accounting was established in this task. A finite reviewed profile is needed for each distinct sizing digest, so archive-scale feasibility remains unmeasured.

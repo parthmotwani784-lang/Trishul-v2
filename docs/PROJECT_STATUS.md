@@ -1549,3 +1549,8 @@ of this draft and approval before broader account or execution coverage.
 ## 2026-12-20 Simulator checkpoint retention correction
 
 CheckpointManager now retains the newest checkpoints when its retention limit is exceeded and rejects a zero capacity. The installed-wheel regression tests/test_simulator_checkpoint_retention.py passed 2 tests on CPython 3.14.11. Historical A24 admission still requires a reviewed sizing record matching each entry quote. Recovery from stores ahead of a checkpoint remains fail-closed. The next gate is full acceptance and independent review of the draft.
+
+
+## 2026-12-20 Quote-specific offline admission selection
+
+Simulator authority settings support a bounded selection of previously provisioned PolicyAdmission records. Tests exercise reviewed strategy profile registration, exact price, time and stop selection, and wrong-account rejection. Risk Authority and Guardian retain their original checks. The staged XAUUSD 2026-07-01 manifest and Parquet checksum were independently verified read-only. Historical signal execution and reconciled historical accounting remain open. The next gate is a bounded historical fixture with a separately reviewed sizing profile and independent review of the draft.

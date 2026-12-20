@@ -1,7 +1,9 @@
 """Publish replay-derived evidence to the existing offline authorities."""
 
+import json
 from datetime import datetime, timedelta
 from decimal import Decimal
+from hashlib import sha256
 
 from trishul.contracts.decision import TradeSignal
 from trishul.contracts.guardian import GuardianObservation, GuardianPolicy, GuardianQuote
@@ -33,6 +35,7 @@ class AccountEvidence(Contract):
     admission: PolicyAdmission
     frame: EvidenceFrame
     margin_per_lot: Decimal
+    additional_admissions: tuple[PolicyAdmission, ...] = ()
 
 
 class ReplayAuthoritySettings(Contract):
@@ -40,6 +43,19 @@ class ReplayAuthoritySettings(Contract):
     evidence: dict[str, AccountEvidence]
     proposer: Identifier
     reviewer: Identifier
+
+    def checkpoint_digest(self) -> str:
+        """Preserve the original checkpoint identity for unchanged settings."""
+        if any(item.additional_admissions for item in self.evidence.values()):
+            return record_digest(self)
+        document = self.model_dump(mode="json")
+        for evidence in document["evidence"].values():
+            del evidence["additional_admissions"]
+        return sha256(
+            json.dumps(document, sort_keys=True, separators=(",", ":"), allow_nan=False).encode(
+                "ascii"
+            )
+        ).hexdigest()
 
 
 def require_commit(result: LedgerResult) -> None:
@@ -79,6 +95,41 @@ class ReplayAuthority:
             or source.frame.instrument_digest != record_digest(request.sizing.instrument)
         ):
             raise ValueError("incoherent synthetic replay authority inputs")
+        if len(source.additional_admissions) > 256:
+            raise ValueError("additional admission capacity exceeded")
+        for candidate in source.additional_admissions:
+            alternate = candidate.request
+            if (
+                alternate.session != request.session
+                or alternate.binding != request.binding
+                or alternate.rule != request.rule
+                or alternate.approval != request.approval
+                or alternate.sizing.instrument != request.sizing.instrument
+                or alternate.sizing.conversion != request.sizing.conversion
+                or alternate.sizing.provenance != "synthetic"
+                or alternate.sizing.round_trip_fee_per_lot != request.sizing.round_trip_fee_per_lot
+                or alternate.sizing.fixed_fee != request.sizing.fixed_fee
+                or candidate.enrollment != source.admission.enrollment
+                or candidate.group != source.admission.group
+            ):
+                raise ValueError("additional admission differs from provisioned account scope")
+
+    def select_admission(
+        self, tick: Tick, at: datetime, entry: Decimal, stop: Decimal, side: str
+    ) -> PolicyAdmission | None:
+        """Select exact pre-provisioned evidence; the ledger verifies reviewed profiles."""
+        quote = tick.ask if side == "buy" else tick.bid
+        matches = [
+            candidate
+            for candidate in (self.source.admission, *self.source.additional_admissions)
+            if candidate.request.sizing.observed_at == at
+            and at < candidate.request.sizing.expires_at
+            and candidate.request.sizing.entry == entry == quote
+            and candidate.request.sizing.stop == stop
+        ]
+        if len(matches) > 1:
+            raise ValueError("ambiguous sizing evidence for replay quote")
+        return matches[0] if matches else None
 
     def review(self, item: Contract, label: str, at: datetime) -> ReviewApproval:
         return ReviewApproval(
@@ -212,6 +263,7 @@ class ReplayAuthority:
 
     def admission(
         self,
+        template: PolicyAdmission,
         signal: TradeSignal,
         checkpoint: Checkpoint,
         refs: tuple[str, str],
@@ -221,7 +273,6 @@ class ReplayAuthority:
         at: datetime,
     ) -> PolicyAdmission:
         source = self.source
-        template = source.admission
         req = template.request
         until = min(
             at + timedelta(minutes=1), req.approval.expires_at, req.sizing.instrument.expires_at

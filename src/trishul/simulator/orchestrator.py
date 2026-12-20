@@ -203,7 +203,7 @@ class SimulatorOrchestrator:
         settings = ReplayAuthoritySettings.model_validate_json(
             config.authority_settings.read_bytes()
         )
-        self._authority_digest = record_digest(settings)
+        self._authority_digest = settings.checkpoint_digest()
         runtime = settings.runtime
         accounts = {alias: life.binding.account for alias, life in self._lifecycles.items()}
         if (
@@ -621,19 +621,18 @@ class SimulatorOrchestrator:
             protection = self._runtime.engine.runtime.protection_evidence(
                 alias, life.binding.account, signal
             )
-            sizing = authority.source.admission.request.sizing
-            if (
-                sizing.observed_at != at
-                or sizing.entry != protection.reference_price
-                or sizing.stop != protection.stop
-                or sizing.entry != (tick.ask if signal.side == "buy" else tick.bid)
-            ):
+            template = authority.select_admission(
+                tick, at, protection.reference_price, protection.stop, signal.side
+            )
+            if template is None:
                 self._reporter.add_warning(
                     "entry denied: reviewed sizing does not match replay quote"
                 )
                 return None
             accepted_ids[alias] = allocation_intent_id(signal, life.binding.account)
-            return authority.admission(signal, checkpoint, refs, balance, equity, margin, at)
+            return authority.admission(
+                template, signal, checkpoint, refs, balance, equity, margin, at
+            )
 
         _, outcomes = self._runtime.ingest(event, at=at, admission=admission)
         for outcome in outcomes:

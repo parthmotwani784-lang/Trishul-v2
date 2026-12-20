@@ -17,12 +17,14 @@ from shared_features import FeatureSpec
 from strategy_v6 import feature_combinations
 from trishul.a24.registry import StrategyRegistry
 from trishul.contracts.identity import StrategyIdentity
-from trishul.contracts.policy_integration import PolicyAdmission
+from trishul.contracts.policy_integration import PolicyAdmission, StrategyProfile
 from trishul.contracts.rule_evidence import record_digest
 from trishul.data_factory.store import DatasetStore, Partition
 from trishul.data_factory.ticks import Tick
 from trishul.offline.settings import OfflineSettings, StrategyBinding
-from trishul.simulator.authority import AccountEvidence, ReplayAuthoritySettings
+from trishul.risk_authority.guardian import GuardianLedger
+from trishul.risk_authority.integration_store import get
+from trishul.simulator.authority import AccountEvidence, ReplayAuthority, ReplayAuthoritySettings
 from trishul.simulator.checkpoint import CheckpointManager
 from trishul.simulator.contracts import (
     AccountLifecycleStage,
@@ -439,3 +441,74 @@ def test_lost_ack_reconciles_original_protected_effect(dataset, tmp_path):
             )
         ]
     assert reports == ["accepted", "filled"]
+
+
+def test_sizing_selection_requires_account_scoped_exact_quote(dataset, tmp_path):
+    config_path = provision(tmp_path / "selection", dataset)
+    config = SimulatorConfig.model_validate_json(config_path.read_bytes())
+    settings = ReplayAuthoritySettings.model_validate_json(config.authority_settings.read_bytes())
+    ledger = GuardianLedger(
+        config.output_root / "risk.sqlite", FIXTURE["TestClock"](), settings.runtime.trust
+    )
+    authority = ReplayAuthority(ledger, settings, "gain")
+    template = authority.source.admission
+    quote = Tick(
+        "synthetic",
+        SYMBOL,
+        SYMBOL,
+        "selection",
+        0,
+        NOW,
+        NOW,
+        "event_time_proxy",
+        Decimal("100"),
+        Decimal("100"),
+    )
+    assert authority.select_admission(quote, NOW, Decimal(100), Decimal(99), "buy") == template
+    assert authority.select_admission(quote, NOW, Decimal(101), Decimal(99), "buy") is None
+    assert (
+        authority.select_admission(
+            quote, NOW + timedelta(seconds=1), Decimal(100), Decimal(99), "buy"
+        )
+        is None
+    )
+    assert authority.select_admission(quote, NOW, Decimal(100), Decimal(98), "buy") is None
+    later = NOW + timedelta(seconds=10)
+    alternate_sizing = template.request.sizing.model_copy(update={"observed_at": later})
+    with ledger._connect() as connection:
+        original_profile = get(connection, template.profiles[0], StrategyProfile)
+    assert original_profile is not None
+    revised_profile = original_profile.model_copy(
+        update={"config_digest": record_digest(alternate_sizing)}
+    )
+    review = FIXTURE["signed"](
+        revised_profile, record_digest(authority.source.enrollment.scope), "alternate-profile"
+    )
+    assert ledger.register_strategy(revised_profile, review, GUARD["OWNER"]).status == "committed"
+    alternate = template.model_copy(
+        update={
+            "request": template.request.model_copy(update={"sizing": alternate_sizing}),
+            "profiles": (record_digest(revised_profile),),
+        }
+    )
+    alternate_settings = settings.model_copy(
+        update={
+            "evidence": dict(settings.evidence)
+            | {"gain": authority.source.model_copy(update={"additional_admissions": (alternate,)})}
+        }
+    )
+    alternate_authority = ReplayAuthority(ledger, alternate_settings, "gain")
+    later_quote = replace(quote, event_at=later, available_at=later)
+    assert (
+        alternate_authority.select_admission(later_quote, later, Decimal(100), Decimal(99), "buy")
+        == alternate
+    )
+    other = settings.evidence["loss"].admission
+    wrong = settings.model_copy(
+        update={
+            "evidence": dict(settings.evidence)
+            | {"gain": authority.source.model_copy(update={"additional_admissions": (other,)})}
+        }
+    )
+    with pytest.raises(ValueError, match="account scope"):
+        ReplayAuthority(ledger, wrong, "gain")
