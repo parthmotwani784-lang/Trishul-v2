@@ -263,7 +263,7 @@ class AccountLifecycle:
         )
 
         # Stage-specific updates
-        self._apply_stage_effects(to_stage, ts, metadata or {})
+        self._apply_stage_effects(from_stage, to_stage, ts, metadata or {})
 
         # Record history
         self._history.append(event)
@@ -280,6 +280,7 @@ class AccountLifecycle:
 
     def _apply_stage_effects(
         self,
+        from_stage: AccountLifecycleStage,
         stage: AccountLifecycleStage,
         timestamp: datetime,
         metadata: dict[str, Any],
@@ -296,12 +297,16 @@ class AccountLifecycle:
                 }
             )
             # Record challenge fee cash flow
-            self._record_cash_flow(
-                CashFlowType.CHALLENGE_FEE,
-                -fee_schedule.challenge_fee,
-                f"Challenge purchase: {config.challenge_type.value}",
-                timestamp,
-            )
+            if (
+                from_stage == AccountLifecycleStage.CHALLENGE_PURCHASED
+                and fee_schedule.challenge_fee
+            ):
+                self._record_cash_flow(
+                    CashFlowType.CHALLENGE_FEE,
+                    -fee_schedule.challenge_fee,
+                    f"Challenge purchase: {config.challenge_type.value}",
+                    timestamp,
+                )
 
         elif stage == AccountLifecycleStage.VERIFICATION_PHASE:
             self._binding = FirmAccountBinding(
@@ -333,7 +338,7 @@ class AccountLifecycle:
             # Record nominal capital and activation fee
             if self._accountant:
                 self._accountant.record_activation(
-                    self._binding.account.account_id,
+                    self._binding.account_alias or self._binding.account.account_id,
                     config.account_size,
                     config.currency,
                     timestamp,
@@ -348,12 +353,13 @@ class AccountLifecycle:
                 )
 
         elif stage == AccountLifecycleStage.PAYOUT_RECEIVED:
-            amount = metadata.get("amount", Decimal(0))
+            amount = Decimal(metadata.get("amount", "0"))
             payout_id = metadata.get("payout_id", "")
-            profit_split_pct = metadata.get("profit_split_pct")
+            split = metadata.get("profit_split_pct")
+            profit_split_pct = Decimal(split) if split is not None else None
             if self._accountant:
                 self._accountant.record_payout(
-                    self._binding.account.account_id,
+                    self._binding.account_alias or self._binding.account.account_id,
                     amount,
                     config.currency,
                     timestamp,
@@ -416,7 +422,7 @@ class AccountLifecycle:
         """Record a cash flow event (to be collected by simulator)."""
         event = CashFlowEvent(
             event_id=f"{self._binding.account.account_id}-{flow_type.value}-{timestamp.timestamp()}",
-            account_alias=self._binding.account.account_id,
+            account_alias=self._binding.account_alias or self._binding.account.account_id,
             timestamp=timestamp,
             flow_type=flow_type,
             amount=amount,
@@ -425,6 +431,8 @@ class AccountLifecycle:
             related_trade_id=related_trade_id,
             related_payout_id=related_payout_id,
         )
+        if self._accountant is not None:
+            self._accountant.record_event(event)
         return event
 
     def evaluate_rules(

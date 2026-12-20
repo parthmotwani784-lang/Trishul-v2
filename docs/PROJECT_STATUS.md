@@ -1564,3 +1564,8 @@ Synthetic installed-wheel tests exercise an additional admission through protect
 ## 2026-12-20 Historical A24 signal evidence
 
 Verified staged XAUUSD 2026-07-01 manifest e4e22f6632cd2d9f1271a26e7cd69d21d496ed5f373d68105c21e7887f87ba3b and its 322061-row Parquet payload checksum read-only. A bounded probe through BRAHMA, the shared feature coordinator and LiveRuntime using a newly constructed synthetic SMA-3 threshold-4100 strategy emitted a sell at 00:24:01 UTC at reference and bid 4010.475, ask 4011.205. The probe selected its own threshold and does not prove a pre-approved strategy or an authorized trade. No admission, SHIVA execution, reconciliation or accounting was run. The existing fixture only contains synthetic-fx valuation and strategy bindings. The next gate is a reviewed XAUUSD fixture strategy, account-scoped valuation and quote-specific profile, followed by end-to-end authorization and accounting. Frozen V11 and the staging catalog were not modified.
+
+
+## 2026-12-20 Simulator lifecycle accounting follow-up
+
+Corrected lifecycle accounting to retain challenge fees under the configured alias, avoid recharging on suspension recovery, and post funded activation and Decimal payout metadata under that alias. The installed-wheel lifecycle and simulator E2E suites passed 25 tests on pinned CPython 3.14.11. Strict mypy passed. The proposed, unapproved sizing policy ADR records the exact digest and 257-entry limits and safety obligations. A reviewed historical fixture factory, historical execution, broader lifecycle and execution scenarios, advanced recovery and production gates remain open. Next gate is independent review and completion of the requested offline fixture milestone.

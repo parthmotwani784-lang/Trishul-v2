@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from trishul.contracts.types import Identifier
+from trishul.simulator.accounting import PayoutAccountant
 from trishul.simulator.contracts import (
     AccountLifecycleStage,
 )
@@ -54,6 +55,71 @@ class TestLifecycleTransitions:
             AccountLifecycleStage.FUNDED_ACTIVATED
             not in VALID_TRANSITIONS[AccountLifecycleStage.CHALLENGE_PURCHASED]
         )
+
+
+def test_lifecycle_cash_flows_use_alias_and_survive_restore():
+    profile = STANDARD_PROFILES["one_step_10k"]
+    binding = create_account_binding("alias", profile, Identifier("account"))
+    accountant = PayoutAccountant("USD")
+    lifecycle = AccountLifecycle(binding, accountant=accountant)
+    at = datetime(2026, 1, 1, tzinfo=UTC)
+    assert lifecycle.transition(
+        AccountLifecycleStage.EVALUATION_ACTIVE, LifecycleTransition.START_EVALUATION, "start", at
+    )
+    fee = binding.challenge_config.fee_schedule.challenge_fee
+    assert accountant.get_account_flow("alias").total_fees_paid == fee
+    assert lifecycle.transition(
+        AccountLifecycleStage.ACCOUNT_SUSPENDED,
+        LifecycleTransition.SUSPEND_ACCOUNT,
+        "pause",
+        at + timedelta(seconds=1),
+    )
+    assert lifecycle.transition(
+        AccountLifecycleStage.EVALUATION_ACTIVE,
+        LifecycleTransition.START_EVALUATION,
+        "resume",
+        at + timedelta(seconds=2),
+    )
+    assert accountant.get_account_flow("alias").total_fees_paid == fee
+    assert lifecycle.transition(
+        AccountLifecycleStage.VERIFICATION_PHASE,
+        LifecycleTransition.START_VERIFICATION,
+        "verify",
+        at + timedelta(seconds=3),
+    )
+    assert lifecycle.transition(
+        AccountLifecycleStage.CHALLENGE_PASSED,
+        LifecycleTransition.PASS_CHALLENGE,
+        "pass",
+        at + timedelta(seconds=4),
+    )
+    assert lifecycle.transition(
+        AccountLifecycleStage.FUNDED_ACTIVATED,
+        LifecycleTransition.ACTIVATE_FUNDED,
+        "fund",
+        at + timedelta(seconds=5),
+    )
+    assert (
+        accountant.get_account_flow("alias").nominal_funded_capital
+        == binding.challenge_config.account_size
+    )
+    assert lifecycle.transition(
+        AccountLifecycleStage.PAYOUT_ELIGIBLE,
+        LifecycleTransition.BECOME_PAYOUT_ELIGIBLE,
+        "eligible",
+        at + timedelta(seconds=6),
+    )
+    assert lifecycle.request_payout(Decimal(100), at + timedelta(seconds=7))
+    assert lifecycle.approve_payout(at + timedelta(seconds=8))
+    restored = AccountLifecycle.from_state_dict(lifecycle.get_state_dict(), accountant)
+    assert restored.receive_payout(Decimal(100), "payout-1", at + timedelta(seconds=9), Decimal(20))
+    flow = accountant.get_account_flow("alias")
+    assert flow.payouts_received == Decimal(100)
+    assert flow.profit_shares_paid == Decimal(20)
+    assert not restored.receive_payout(
+        Decimal(100), "payout-1", at + timedelta(seconds=10), Decimal(20)
+    )
+    assert accountant.get_account_flow("account").events == ()
 
 
 class TestAccountLifecycle:
