@@ -256,3 +256,7 @@ Lifecycle resume now preserves phase_started_at. Lifecycle history records the c
 ### Experimental sizing preview
 
 The synthetic ExperimentalSizingPolicy preview compares explicit offline policy bounds against quote-specific SizingInputs and delegates arithmetic to Risk Authority size_position. It has no entry point from the simulator and grants no execution or reservation authority. The synthetic differential regression uses three prices under one proposed policy. Review registration, revisions, durable authorization, Guardian and SHIVA integration, broad adversarial testing and the historical fixture factory remain open. See docs/adr/PROPOSED_SIMULATOR_SIZING_POLICY.md.
+
+### Reviewed experimental policy evidence
+
+The disconnected experiment can persist a caller-reviewed synthetic policy with the existing GuardianLedger review transaction and read it after reopening. Exact requested quantity is now passed to the reference sizing function and checked against margin and volume-step rounding. This is not yet an experimental protected-execution integration. The original protected reservation transaction has no policy-evidence binding hook, and the experiment cannot authorize orders. The existing exact-digest authorization remains the reference. The XAUUSD fixture factory and historical protected execution remain open.

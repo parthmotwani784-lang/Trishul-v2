@@ -6,7 +6,8 @@ from typing import Literal
 
 from trishul.contracts.identity import AccountIdentity, StrategyIdentity
 from trishul.contracts.risk import SizingInputs
-from trishul.contracts.rule_evidence import Interval, record_digest
+from trishul.contracts.rule_evidence import Interval, ReviewApproval, record_digest
+from trishul.contracts.rule_policy import PolicyScope
 from trishul.contracts.types import (
     Contract,
     Currency,
@@ -15,6 +16,8 @@ from trishul.contracts.types import (
     PositiveDecimal,
     utc_datetime,
 )
+from trishul.risk_authority.guardian import GuardianLedger
+from trishul.risk_authority.ledger import LedgerResult
 from trishul.risk_authority.sizing import SizingOutcome, size_position
 
 
@@ -39,6 +42,25 @@ class ExperimentalSizingPolicy(Contract):
     margin_per_lot: PositiveDecimal
     max_stress_loss: PositiveDecimal
     provenance: Literal["synthetic_fixture"]
+
+
+def register_reviewed_policy(
+    ledger: GuardianLedger,
+    scope: PolicyScope,
+    policy: ExperimentalSizingPolicy,
+    approval: ReviewApproval,
+    proposer: str,
+) -> LedgerResult:
+    """Store reviewed offline policy evidence through the existing review transaction."""
+    policy = ExperimentalSizingPolicy.model_validate(policy)
+    scope = PolicyScope.model_validate(scope)
+    if (
+        policy.account.environment != "offline"
+        or scope.binding.account != policy.account
+        or record_digest(scope) != policy.firm_scope_digest
+    ):
+        return LedgerResult("denied", "experimental_policy_scope_mismatch")
+    return ledger._reviewed_record(policy, scope, approval, proposer)
 
 
 def compare_quote_sizing(
@@ -79,7 +101,10 @@ def compare_quote_sizing(
         or available_margin < desired_quantity * policy.margin_per_lot
     ):
         return SizingOutcome(None, "missing_metadata")
-    outcome = size_position(sizing, side, policy.currency, policy.max_stress_loss, at)
-    if outcome.size is None or outcome.size.quantity < desired_quantity:
+    if desired_quantity > sizing.max_quantity:
+        return SizingOutcome(None, "headroom")
+    exact_sizing = sizing.model_copy(update={"max_quantity": desired_quantity})
+    outcome = size_position(exact_sizing, side, policy.currency, policy.max_stress_loss, at)
+    if outcome.size is None or outcome.size.quantity != desired_quantity:
         return SizingOutcome(None, outcome.reason if outcome.size is None else "headroom")
     return outcome
