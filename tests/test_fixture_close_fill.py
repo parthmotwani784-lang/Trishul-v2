@@ -4,6 +4,7 @@ import runpy
 import sqlite3
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -207,10 +208,29 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
         )
         assert result.status == "unknown"
     assert db.balances(ready.request.session.account)[0].committed == Decimal(10)
-    result = SETTLEMENT["settle"](
-        db, ready.request.session.account, portfolio, intent_id, record_digest(protective)
-    )
-    assert result.status == "committed", result
+    if quantity == 1 and not lose_ack:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(
+                pool.map(
+                    lambda ledger: SETTLEMENT["settle"](
+                        ledger,
+                        ready.request.session.account,
+                        portfolio,
+                        intent_id,
+                        record_digest(protective),
+                    ),
+                    (db, reopened),
+                )
+            )
+        assert sorted(item.status for item in outcomes) in (
+            ["committed", "replayed"],
+            ["busy", "committed"],
+        )
+    else:
+        result = SETTLEMENT["settle"](
+            db, ready.request.session.account, portfolio, intent_id, record_digest(protective)
+        )
+        assert result.status == "committed", result
     expected = Decimal(10) * (Decimal(1) - quantity)
     account_balance, portfolio_balance = db.balances(ready.request.session.account)
     assert account_balance.committed == portfolio_balance.committed == expected
