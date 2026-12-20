@@ -343,3 +343,19 @@ expired and unknown outcomes, duplicate requests and one reduced risk ceiling.
 Publication-boundary coverage and wrong-account and broader economic-change
 retry cases remain open. The additional checks do not establish a new retry
 contract. No controlled timing was performed.
+
+## 2026-12-20 Guardian publication and retry follow-up
+
+The instrumented five-account diagnostic found checkpoint, registry and
+reconciliation mismatches together on all 12 observed Guardian refusals.
+The four-cell run was non-isolated and cannot qualify latency. Rotated
+two-account publication tests cover each checkpoint, feed and Guardian
+boundary in independent and shared portfolios. A benchmark-only candidate
+builds current evidence before submission while retaining the original
+request and the existing canonical authorization path.
+
+The retry probes now cover wrong-account inputs, sizing and strategy changes,
+expiry, duplicate requests and a discarded commit acknowledgement. The
+original request reconciled after reopening in the lost-acknowledgement
+fixture. These synthetic cases do not authorize a change to retry semantics.
+See [the boundary report](docs/research/phase-07-7-closure/scoped-revalidation/GUARDIAN_BOUNDARIES.md).

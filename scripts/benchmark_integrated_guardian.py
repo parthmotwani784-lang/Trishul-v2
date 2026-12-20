@@ -72,6 +72,11 @@ def diagnose_guardian(db: Any, key: str, request: Any, admission: Any) -> list[s
     return guardian_mismatches(observation, policy, request, admission)
 
 
+def coherent_candidate(item: Any, pair: Any, original: Any, env: dict[str, Any]) -> Any:
+    """Build a benchmark candidate from current evidence and the original request."""
+    return env["FIXTURE"]["admission"](item, pair).model_copy(update={"request": original.request})
+
+
 def seed(
     path: Path,
     count: int,

@@ -1710,3 +1710,29 @@ maintenance successor cases passed. Ruff, mypy and import-boundary checks passed
 Full publication-boundary cases, wrong-account evidence, broader economic
 changes and fault-injected retry recovery remain open. Phase 7.7 acceptance
 gates and the authorization review remain open. No controlled benchmark ran.
+
+## 2026-12-20 Guardian boundary and retry follow-up
+
+An instrumented, non-isolated matched diagnostic used three repetitions in
+each five-account independent/shared baseline/scoped cell. All 12 Guardian
+evidence-change refusals reported checkpoint, registry and reconciliation
+mismatches in the guard snapshot. All 60 original offers remain represented.
+The raw JSONL and boundary report are under scoped-revalidation.
+
+Four rotated two-account cases exercise checkpoint, registry, reconciliation
+and Guardian publication with independent and shared portfolios. They test a
+benchmark-only pre-submission coherent candidate using the unchanged original
+request, canonical fixture construction and existing Guardian and ledger.
+They reopen the store and check exact liabilities and original identity.
+
+The retry cases cover actual incomplete-pair reconciliation, expiry, unknown
+outcome, duplicate requests, wrong account, risk ceiling, quantity, entry,
+stop, strategy and synthetic discarded commit acknowledgement. Revalidation
+of an already refused stale offer remains an unapproved semantic change.
+Original Phase 7.7 targets and all broader recovery and performance gates
+remain open. No controlled timing was performed.
+
+Focused regression run passed 100 tests across the P7.7 benchmark, dependency
+probes, Guardian shadow, risk storage, integrated performance and SHIVA tests.
+The strengthened lost-acknowledgement replay passed separately. Ruff lint and
+format, mypy and import-boundary checks passed.

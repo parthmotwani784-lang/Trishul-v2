@@ -39,6 +39,96 @@ scoped_witness = ARMS["scoped_witness"]
 
 
 @pytest.mark.parametrize("shared", [False, True], ids=["independent", "shared"])
+@pytest.mark.parametrize("maintained", [0, 1])
+def test_guardian_evidence_at_each_publication_boundary(tmp_path, shared, maintained):
+    from trishul.risk_authority.guardian_store import admission_guard
+
+    ledger, items, books, parts, env = BENCH["seed"](
+        tmp_path / "publication.sqlite", 2, 0, shared, "manual", False
+    )
+    offers = [
+        env["FIXTURE"]["admission"](item, state[1])
+        for item, state in zip(items, parts, strict=True)
+    ]
+    prior = [ledger.balances(offer.request.session.account) for offer in offers]
+    event, registry, reconciliation, observation = BENCH["prepare_maintenance"](
+        ledger,
+        [items[maintained]],
+        [books[maintained]],
+        [parts[maintained]],
+        env,
+    )[0]
+
+    def inspect():
+        with ledger._connect() as connection:
+            decisions = []
+            for offer in offers:
+                key = _account_key(offer.request.session.account)
+                portfolio = ledger._account_portfolios((key,))[0]
+                _, reason = admission_guard(
+                    connection, key, portfolio, offer.request, offer, ledger._clock.now_utc()
+                )
+                decisions.append(reason)
+            return decisions
+
+    stages = [inspect()]
+    for result in (
+        lambda: ledger.append_equity(event),
+        lambda: ledger.observe_exposure(registry),
+        lambda: ledger.observe_exposure(reconciliation),
+        lambda: ledger.observe_guardian(observation),
+    ):
+        outcome = result()
+        assert outcome.status == "committed", (outcome.status, outcome.reason)
+        stages.append(inspect())
+    assert [stage[maintained] for stage in stages] == [
+        "guardian_healthy",
+        "guardian_healthy",
+        "guardian_exposure_unavailable",
+        "guardian_healthy",
+        "guardian_evidence_changed",
+    ], stages
+    assert stages[4][maintained] == "guardian_evidence_changed"
+    assert stages[4][1 - maintained] == stages[0][1 - maintained]
+    assert [ledger.balances(offer.request.session.account) for offer in offers] == prior
+    assert all(ledger.reconcile(offer.request).status == "absent" for offer in offers)
+    items[maintained].checkpoint = ledger.checkpoint(items[maintained].enrollment.scope)
+    candidate = BENCH["coherent_candidate"](
+        items[maintained], (registry, reconciliation), offers[maintained], env
+    )
+    assert candidate.request == offers[maintained].request
+    outcome = ledger.reserve_policy(candidate)
+    assert outcome.status == "committed", (outcome.status, outcome.reason)
+    reopened = GuardianLedger(tmp_path / "publication.sqlite", ledger._clock, ledger.trust)
+    assert reopened.reconcile(candidate.request).status == "replayed"
+    assert reopened.balances(candidate.request.session.account) == ledger.balances(
+        candidate.request.session.account
+    )
+    STORAGE["check_liabilities"](reopened)
+
+
+@pytest.mark.parametrize("shared", [False, True], ids=["independent", "shared"])
+def test_parallel_preparation_uses_existing_portfolio_authority(tmp_path, shared):
+    path = tmp_path / "parallel-preparation.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 2, 0, shared, "manual", False)
+    offers = [
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    ]
+    accounts = [offer.request.session.account for offer in offers]
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        states = list(executor.map(ledger._prepare_account, accounts))
+    assert all(state is not None for state in states)
+    results = [ledger.reserve_policy(offer) for offer in offers]
+    assert all(result.status == "committed" for result in results), results
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert all(reopened.reconcile(offer.request).status == "replayed" for offer in offers)
+    assert [reopened.balances(account) for account in accounts] == [
+        ledger.balances(account) for account in accounts
+    ]
+    STORAGE["check_liabilities"](reopened)
+
+
+@pytest.mark.parametrize("shared", [False, True], ids=["independent", "shared"])
 def test_exposure_cache_scoped_witness(tmp_path, shared):
     path = tmp_path / "scoped.sqlite"
     ledger, (target, _), _, parts, _ = BENCH["seed"](path, 2, 0, shared, "manual", False)

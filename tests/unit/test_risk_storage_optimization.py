@@ -9,6 +9,8 @@ from decimal import Context, Decimal, localcontext
 from pathlib import Path
 from threading import Event
 
+import pytest
+
 from trishul.account_management import BoundedPolicyWriter
 from trishul.contracts.policy_integration import ExposureMember
 from trishul.contracts.rule_evidence import Interval, record_digest
@@ -90,6 +92,104 @@ def test_reconciliation_retry_changed_risk_ceiling(tmp_path):
     pending = LedgerResult("busy", "reconciliation_pending")
     result = db.retry_reconciled(offer, pending, changed, clock.at + timedelta(seconds=2))
     assert result.status != "committed", (result.status, result.reason)
+    assert db.reconcile(offer.request).status == "absent"
+
+
+@pytest.mark.parametrize("field", ["max_quantity", "entry", "stop"])
+def test_reconciliation_retry_changed_sizing(tmp_path, field):
+    kit = FIXTURE["prepare"]()
+    db, clock, (ready,) = use(tmp_path / "retry-sizing.sqlite", kit)
+    original = incoming(db, ready)
+    account = original.request.session.account
+    before = db.balances(account)
+    sizing = original.request.sizing
+    altered = sizing.model_copy(update={field: getattr(sizing, field) * Decimal("1.1")})
+    changed = original.model_copy(
+        update={"request": original.request.model_copy(update={"sizing": altered})}
+    )
+    pending = LedgerResult("busy", "reconciliation_pending")
+    result = db.retry_reconciled(original, pending, changed, clock.at + timedelta(seconds=2))
+    assert result.status != "committed", (field, result.status, result.reason)
+    assert db.balances(account) == before
+    assert db.reconcile(original.request).status == "absent"
+
+
+def test_reconciliation_retry_wrong_account(tmp_path):
+    kits = (FIXTURE["prepare"]("first"), FIXTURE["prepare"]("second"))
+    db, clock, (first, second) = use(tmp_path / "retry-account.sqlite", *kits)
+    original = incoming(db, first)
+    wrong = incoming(db, second)
+    accounts = (original.request.session.account, wrong.request.session.account)
+    before = [db.balances(account) for account in accounts]
+    pending = LedgerResult("busy", "reconciliation_pending")
+    result = db.retry_reconciled(original, pending, wrong, clock.at + timedelta(seconds=2))
+    assert result.status != "committed", (result.status, result.reason)
+    assert [db.balances(account) for account in accounts] == before
+    assert db.reconcile(original.request).status == "absent"
+    assert db.reconcile(wrong.request).status == "absent"
+
+
+def test_reconciliation_retry_changed_strategy(tmp_path):
+    kit = FIXTURE["prepare"]()
+    db, clock, (ready,) = use(tmp_path / "retry-strategy.sqlite", kit)
+    original = incoming(db, ready)
+    signal = original.request.signal
+    strategy = signal.strategy.model_copy(update={"revision": "different-revision"})
+    request = original.request.model_copy(
+        update={"signal": signal.model_copy(update={"strategy": strategy})}
+    )
+    changed = original.model_copy(update={"request": request})
+    before = db.balances(original.request.session.account)
+    result = db.retry_reconciled(
+        original,
+        LedgerResult("busy", "reconciliation_pending"),
+        changed,
+        clock.at + timedelta(seconds=2),
+    )
+    assert result.status != "committed", (result.status, result.reason)
+    assert db.balances(original.request.session.account) == before
+    assert db.reconcile(original.request).status == "absent"
+
+
+def test_reconciliation_retry_lost_commit_acknowledgement(tmp_path, monkeypatch):
+    kit = FIXTURE["prepare"]()
+    db, clock, (ready,) = use(tmp_path / "retry-ack.sqlite", kit)
+    original = incoming(db, ready)
+    connect = sqlite3.connect
+    lost = []
+
+    class LostAck(sqlite3.Connection):
+        def execute(self, sql, parameters=(), /):
+            result = super().execute(sql, parameters)
+            if sql == "COMMIT" and not lost:
+                lost.append(True)
+                raise sqlite3.OperationalError("synthetic acknowledgement loss")
+            return result
+
+    def connection(*args, **kwargs):
+        return connect(*args, **kwargs, factory=LostAck)
+
+    with monkeypatch.context() as context:
+        context.setattr(sqlite3, "connect", connection)
+        result = db.retry_reconciled(
+            original,
+            LedgerResult("busy", "reconciliation_pending"),
+            original,
+            clock.at + timedelta(seconds=2),
+        )
+    assert lost and result.status == "unknown"
+    reopened, _ = FIXTURE["open_ledger"](tmp_path / "retry-ack.sqlite", (kit,))
+    assert reopened.reconcile(original.request).status == "replayed"
+    balances = reopened.balances(original.request.session.account)
+    assert balances == db.balances(original.request.session.account)
+    repeated = reopened.retry_reconciled(
+        original,
+        LedgerResult("busy", "reconciliation_pending"),
+        original,
+        clock.at + timedelta(seconds=2),
+    )
+    assert repeated.status == "replayed"
+    assert reopened.balances(original.request.session.account) == balances
 
 
 def test_index_matches_full_recomputation_and_reconciles_atomic_mutation(tmp_path):
@@ -146,10 +246,12 @@ def test_index_matches_full_recomputation_and_reconciles_atomic_mutation(tmp_pat
     counterpart = fresh_first[1].model_copy(update={"sequence": 3})
     assert db.observe_exposure(counterpart).status == "committed"
     refreshed = incoming(db, second, members=(positions[1],), seq=2)
-    assert (
-        db.retry_reconciled(b, pending, refreshed, deadline=clock.at + timedelta(seconds=2)).status
-        == "committed"
-    )
+    committed = db.retry_reconciled(b, pending, refreshed, deadline=clock.at + timedelta(seconds=2))
+    assert committed.status == "committed"
+    assert committed.intent.intent_id == b.request.intent_id
+    assert db.reconcile(b.request).status == "replayed"
+    account, portfolio = db.balances(b.request.session.account)
+    assert account.total > 0 and portfolio.total >= account.total
     assert db.hold(second.enrollment.scope) is None
 
 
