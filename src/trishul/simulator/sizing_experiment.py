@@ -2,7 +2,9 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, Self
+
+from pydantic import model_validator
 
 from trishul.contracts.identity import AccountIdentity, StrategyIdentity
 from trishul.contracts.risk import SizingInputs
@@ -13,7 +15,9 @@ from trishul.contracts.types import (
     Currency,
     Digest,
     Identifier,
+    NonnegativeDecimal,
     PositiveDecimal,
+    UtcTime,
     utc_datetime,
 )
 from trishul.risk_authority.guardian import GuardianLedger
@@ -32,16 +36,26 @@ class ExperimentalSizingPolicy(Contract):
     instrument_digest: Digest
     currency: Currency
     valid: Interval
-    revoked_at: datetime | None
+    revoked_at: UtcTime | None
     max_quantity: PositiveDecimal
     min_stop_distance: PositiveDecimal
     max_stop_distance: PositiveDecimal
-    max_fee_per_lot: Decimal
-    max_fixed_fee: Decimal
-    max_slippage_buffer: Decimal
+    max_fee_per_lot: NonnegativeDecimal
+    max_fixed_fee: NonnegativeDecimal
+    max_slippage_buffer: NonnegativeDecimal
     margin_per_lot: PositiveDecimal
     max_stress_loss: PositiveDecimal
     provenance: Literal["synthetic_fixture"]
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> Self:
+        if self.account.environment != "offline":
+            raise ValueError("experimental policy requires an offline account")
+        if self.min_stop_distance > self.max_stop_distance:
+            raise ValueError("minimum stop distance exceeds maximum")
+        if self.revoked_at is not None and self.revoked_at < self.valid.start:
+            raise ValueError("revocation precedes policy effective time")
+        return self
 
 
 def register_reviewed_policy(

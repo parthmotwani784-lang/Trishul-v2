@@ -81,6 +81,14 @@ def test_quote_policy_preview_matches_reference_and_denies_changed_scope():
     assert check(sizing, desired=Decimal("0.5")).size is None
     assert check(sizing.model_copy(update={"stop": Decimal(98)})).size is None
     assert check(sizing.model_copy(update={"round_trip_fee_per_lot": Decimal(1)})).size is None
+    for changes in (
+        {"max_fee_per_lot": Decimal(-1)},
+        {"min_stop_distance": Decimal(3)},
+        {"revoked_at": NOW - timedelta(seconds=1)},
+        {"account": request.session.account.model_copy(update={"environment": "live"})},
+    ):
+        with pytest.raises(ValueError):
+            ExperimentalSizingPolicy.model_validate(policy.model_copy(update=changes))
     with pytest.raises(ValueError):
         check(sizing.model_copy(update={"expires_at": NOW}))
 

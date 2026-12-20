@@ -1584,3 +1584,8 @@ Added a disconnected synthetic ExperimentalSizingPolicy and compare_quote_sizing
 ## 2026-12-20 Experimental policy reviewed-record preparation
 
 The isolated experiment records explicitly supplied synthetic policy reviews through GuardianLedger's existing scoped reviewed-record transaction and verifies persistence after reopening. It neither activates nor reserves under that policy. The preview now sizes exactly the requested quantity, rejecting off-step and insufficient-margin requests instead of returning a larger amount. Two installed-wheel targeted tests passed on CPython 3.14.11. The required atomic policy/quote/order binding, revocation history, protected execution and reconciliation, broader adversarial tests and reusable historical fixture remain open. Existing exact-digest records and canonical authorization are unchanged. Next gate is review and implementation of an isolated atomic binding interface plus end-to-end evidence.
+
+
+## 2026-12-20 Experimental policy input validation
+
+ExperimentalSizingPolicy validates offline account scope, ordered stop bounds, nonnegative finite fee and slippage limits, and UTC revocation timing before reviewed registration. Two targeted installed-wheel policy tests passed on pinned CPython 3.14.11. Ruff, strict mypy and import-boundary checks passed. This is an input-integrity correction only. Durable revision/revocation history, atomic policy and exact-quote binding to a protected reservation, SHIVA execution and historical fixture remain open. Canonical exact-digest authorization remains authoritative. Next gate is implementation and independent review of the isolated transactional authorization path.

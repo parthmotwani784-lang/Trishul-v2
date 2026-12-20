@@ -16,6 +16,7 @@ ADAPTER_IMPORTS = {
     "trishul.offline.research": {"asyncio", "os"},
     "trishul.offline.settings": {"pydantic"},
     "trishul.simulator.contracts": {"pydantic"},
+    "trishul.simulator.sizing_experiment": {"pydantic"},
     "trishul.simulator.checkpoint": {"sqlite3"},
     "trishul.simulator.orchestrator": {"research_factory", "shared_features", "sqlite3"},
     "trishul.simulator.replay": {"pyarrow"},

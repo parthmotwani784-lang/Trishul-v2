@@ -260,3 +260,7 @@ The synthetic ExperimentalSizingPolicy preview compares explicit offline policy 
 ### Reviewed experimental policy evidence
 
 The disconnected experiment can persist a caller-reviewed synthetic policy with the existing GuardianLedger review transaction and read it after reopening. Exact requested quantity is now passed to the reference sizing function and checked against margin and volume-step rounding. This is not yet an experimental protected-execution integration. The original protected reservation transaction has no policy-evidence binding hook, and the experiment cannot authorize orders. The existing exact-digest authorization remains the reference. The XAUUSD fixture factory and historical protected execution remain open.
+
+### Experimental policy integrity
+
+ExperimentalSizingPolicy now validates offline scope, stop ordering, nonnegative fee and slippage limits, and UTC revocation timing before review registration. The targeted installed-wheel policy tests passed. The experimental policy remains non-authorizing: durable revision and revocation state, an atomic policy-to-reservation binding, protected execution, and its recovery tests remain unfinished. Existing exact-digest authorization remains in use.
