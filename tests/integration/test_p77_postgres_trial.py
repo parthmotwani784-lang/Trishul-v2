@@ -8,6 +8,7 @@ import importlib
 import json
 import os
 import runpy
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy
@@ -148,6 +149,69 @@ def test_lost_commit_acknowledgement_reconciles_original(trial_fixture):
     duplicate = ledger.reserve_policy(candidate)
     assert duplicate.status == "replayed" and duplicate.intent is None
     trace["check_liabilities"](ledger)
+
+
+@pytest.mark.parametrize("after_commit", [False, True])
+def test_client_process_crash_at_guardian_commit(postgres_trial, trial_fixture, after_commit):
+    trial, _, _ = postgres_trial
+    _, ledger, pool, (candidate,), trace = trial_fixture()
+    payload = {
+        "trust": ledger.trust.model_dump(mode="json"),
+        "offer": candidate.model_dump(mode="json"),
+        "at": ledger._clock.now_utc().isoformat(),
+        "port": trial.port,
+        "password": trial.app_password,
+        "schema": pool.schema,
+        "driver": os.environ["TRISHUL_P77_PG_DRIVER"],
+        "after": after_commit,
+    }
+    child = r"""
+import importlib, json, os, runpy, sys
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+from trishul.contracts.policy_integration import IntegrationTrust, PolicyAdmission
+from trishul.risk_authority import ledger as storage
+data = json.load(sys.stdin)
+sys.path.insert(0, data['driver'])
+driver = importlib.import_module('psycopg')
+root = Path.cwd()
+adapter = runpy.run_path(str(root / 'scripts/trial_guardian_postgres.py'))
+clock_type = runpy.run_path(str(root / 'scripts/benchmark_p77_arms.py'))['ReplayClock']
+parent = SimpleNamespace(_clock=clock_type(datetime.fromisoformat(data['at'])),
+                         trust=IntegrationTrust.model_validate_json(json.dumps(data['trust'])))
+trial = SimpleNamespace(port=data['port'], app_password=data['password'])
+pool = adapter['Pool'](driver, trial, data['schema'], 'SERIALIZABLE', 1)
+ledger = adapter['bind_ledger'](pool, Path('synthetic.sqlite'), parent)
+offer = PolicyAdmission.model_validate_json(json.dumps(data['offer']))
+commit = storage._commit
+def crash(connection):
+    if data['after']:
+        commit(connection)
+    os._exit(71)
+storage._commit = crash
+ledger.reserve_policy(offer)
+raise RuntimeError('Guardian commit hook was not reached')
+"""
+    environment = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", child],
+        cwd=ROOT,
+        env=environment,
+        input=json.dumps(payload),
+        text=True,
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 71, (result.returncode, result.stderr)
+    recovered = ledger.reconcile(candidate.request)
+    assert recovered.status == ("replayed" if after_commit else "absent")
+    trace["check_liabilities"](ledger)
+    if after_commit:
+        duplicate = ledger.reserve_policy(candidate)
+        assert duplicate.status == "replayed" and duplicate.intent is None
+        trace["check_liabilities"](ledger)
 
 
 def test_shared_reservations_under_concurrent_submission(trial_fixture):

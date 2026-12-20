@@ -222,3 +222,12 @@ requires those gaps closed, pinned clean source and fixture, calibrated server
 telemetry, serial paired fresh stores and a separately confirmed isolated
 window. No controlled timing was run. SQLite remains authoritative and all
 Phase 7.7 gates remain open.
+
+## Ten-account follow-up
+
+Independent and shared ten-account matched synthetic probes, exact per-request
+proof and liability audits, process-crash recovery and sampled client/server
+resource counters are recorded in [the follow-up report](postgres-ten-account/REPORT.md).
+These non-isolated observations do not establish performance qualification or
+select a backend. The controlled runner still requires repeatability, telemetry
+and checkpoint integration before an owner-confirmed timing window.

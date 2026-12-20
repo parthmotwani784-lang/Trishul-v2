@@ -492,3 +492,18 @@ run. A current-trigger translation defect in the old trial adapter was fixed.
 The prototype is not a production backend; see the feasibility study and
 POSTGRES_GUARDIAN_TRIAL.md for logs, commands, remaining crash and equivalence
 gaps, and the required owner-confirmed isolation gate.
+
+## 2026-12-21 PostgreSQL ten-account correctness
+
+Ten-account independent and shared matched diagnostic inputs and sampled
+per-request outcomes matched across SQLite and PostgreSQL, including proof
+digests, duplicate replay and exact liabilities. Both protections per wave
+applied and reconciled. Client processes crashed immediately before and after
+Guardian COMMIT; original identity reconciliation passed. Thirteen opt-in
+PostgreSQL tests and nine focused recovery/priority tests passed. One-second
+client/server CPU, memory and I/O samples and all diagnostic attempts are
+retained in docs/research/phase-07-7-closure/postgres-ten-account/. This is not
+controlled performance evidence; a complete repeatable controlled runner,
+sustained protection and 100-account qualification remain open. No authority
+or dependency change. Next gate: controlled runner readiness and a newly
+owner-confirmed isolated window. Commit and hosted checks: see PR #28.

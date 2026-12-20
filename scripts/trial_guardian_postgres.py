@@ -274,10 +274,14 @@ def matched_correctness(
     trial: Any, driver: Any, bench: Any, trace: Any, fixture: Path, accounts: list[int]
 ) -> None:
     """Run bounded current workload probes; output is diagnostic, never qualification."""
+    import hashlib
     import json
     import subprocess
     import tempfile
     from copy import copy
+    from decimal import Decimal
+
+    from trishul.contracts.rule_evidence import record_digest
 
     fixture = fixture.resolve(strict=True)
     revision = subprocess.check_output(["git", "-C", str(fixture), "rev-parse", "HEAD"], text=True)
@@ -330,7 +334,8 @@ def matched_correctness(
                             profile=False,
                         )
                         trace["check_liabilities"](ledger)
-                        for request, row in case_env["recorded_offers"]:
+                        audit = []
+                        for index, (request, row) in enumerate(case_env["recorded_offers"]):
                             outcome = ledger.reconcile(request)
                             row["recovery"] = outcome.status
                             if row["status"] == "committed" and outcome.status != "replayed":
@@ -342,6 +347,69 @@ def matched_correctness(
                                 and outcome.status != "absent"
                             ):
                                 raise AssertionError("Refused original identity appeared durable")
+                            key = record_digest(request.session.account)
+                            with ledger._connect() as db:
+                                proof = db.execute(
+                                    "SELECT p.admission_digest,p.payload,g.state,g.expires "
+                                    "FROM policy_admission_proofs p JOIN guardian_admission_proofs g "
+                                    "ON p.account=g.account AND p.intent=g.intent "
+                                    "WHERE p.account=? AND p.intent=?",
+                                    (key, request.intent_id),
+                                ).fetchone()
+                            if row["status"] == "committed" and proof is None:
+                                raise AssertionError("Committed original is missing durable proofs")
+                            duplicate = None
+                            if row["status"] == "committed":
+                                original = env["FIXTURE"]["admission"](
+                                    ready[index], heads[index][1]
+                                ).model_copy(update={"request": request})
+                                replay = ledger.reserve_policy(original)
+                                duplicate = {"status": replay.status, "reason": replay.reason}
+                                if replay.status != "replayed" or replay.intent is not None:
+                                    raise AssertionError(
+                                        "Committed original replay is not idempotent"
+                                    )
+                            audit.append(
+                                {
+                                    "request_digest": record_digest(request),
+                                    "intent_id": request.intent_id,
+                                    "proof": None
+                                    if proof is None
+                                    else {
+                                        "admission_digest": proof[0],
+                                        "payload_sha256": hashlib.sha256(
+                                            bytes(proof[1])
+                                        ).hexdigest(),
+                                        "guardian_state": proof[2],
+                                        "expiry": proof[3],
+                                    },
+                                    "duplicate": duplicate,
+                                }
+                            )
+                        trace["check_liabilities"](ledger)
+                        with ledger._connect() as db:
+                            liabilities = {
+                                name: [
+                                    [
+                                        row[0],
+                                        str(Decimal(row[1]).normalize()),
+                                        str(Decimal(row[2]).normalize()),
+                                    ]
+                                    for row in db.execute(sql)
+                                ]
+                                for name, sql in (
+                                    (
+                                        "accounts",
+                                        "SELECT id,reserved,committed FROM accounts ORDER BY id",
+                                    ),
+                                    (
+                                        "portfolios",
+                                        "SELECT id,reserved,committed FROM portfolios ORDER BY id",
+                                    ),
+                                )
+                            }
+                        waves[0]["durable_audit"] = audit
+                        waves[0]["liabilities"] = liabilities
                         compared.append((name, waves[0]))
                     if compared[0][1]["matched_inputs"] != compared[1][1]["matched_inputs"]:
                         raise AssertionError("Matched workload inputs differ")

@@ -1925,3 +1925,18 @@ Commit and hosted acceptance: see PR #28.
 Validation: 11 opt-in PostgreSQL tests and 171 Guardian/dependency/benchmark
 regression tests passed. Ruff format/lint, mypy, import boundaries and diff
 whitespace checks passed. Hosted acceptance runs on the pushed PR commit.
+
+## 2026-12-21 PostgreSQL ten-account correctness
+
+Ten-account independent and shared matched diagnostic inputs and sampled
+per-request outcomes matched across SQLite and PostgreSQL, including proof
+digests, duplicate replay and exact liabilities. Both protections per wave
+applied and reconciled. Client processes crashed immediately before and after
+Guardian COMMIT; original identity reconciliation passed. Thirteen opt-in
+PostgreSQL tests and nine focused recovery/priority tests passed. One-second
+client/server CPU, memory and I/O samples and all diagnostic attempts are
+retained in docs/research/phase-07-7-closure/postgres-ten-account/. This is not
+controlled performance evidence; a complete repeatable controlled runner,
+sustained protection and 100-account qualification remain open. No authority
+or dependency change. Next gate: controlled runner readiness and a newly
+owner-confirmed isolated window. Commit and hosted checks: see PR #28.

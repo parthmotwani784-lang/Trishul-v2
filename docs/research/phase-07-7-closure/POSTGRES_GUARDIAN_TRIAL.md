@@ -88,6 +88,16 @@ The first failed smoke attempt and test attempts remain under the trial root.
 The opt-in suite passed 11 tests, and the standalone run's paired input
 digests matched. Read the feasibility report for exact coverage and limitations.
 
+The subsequent ten-account follow-up and its process-tree sampling command are
+documented in [the follow-up report](postgres-ten-account/REPORT.md). The
+optional `scripts/measure_p77_postgres.ps1` samples an explicitly supplied
+client PID and the exact trial server executable into a new JSONL file. For a
+local PowerShell execution policy that blocks scripts, invoke this specific
+script with `powershell -NoProfile -ExecutionPolicy Bypass -File` for the
+monitor process only; no machine-wide execution policy is changed. The earlier
+instruction below remains a controlled-runner readiness gate, not a claim that
+the current non-isolated diagnostic qualifies performance.
+
 Before any controlled comparison, complete equivalent multi-account proof and
 liability assertions, actual client-process crash tests around Guardian COMMIT,
 resource telemetry, repeatability and the matched 10-account cases. Then pin
