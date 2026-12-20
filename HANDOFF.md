@@ -443,6 +443,22 @@ per experimental arm. A 25-cell comparison is prepared for a newly confirmed
 isolated window.
 [Follow-up evidence](docs/research/phase-07-7-closure/scoped-revalidation/FOLLOWUP_23C8FFD.md)
 
+## 2026-12-21 Five-arm matched comparison
+
+All 25 cells completed at `f779a32` after owner confirmation. Every singleton
+arm missed 20 ms p95. In ten shared accounts, streaming, notified and
+incremental admitted 98/100, 99/100 and 98/100 respectively. Their
+successful-offer p95 was 819.05, 752.08 and 656.50 ms, and protective claim
+p95 was 120.39, 96.51 and 88.67 ms. Baseline admitted 80/100, with 414.16 ms
+offer p95 and 47.63 ms protective p95. All 400 fixture protections and all
+liability/reopen checks passed.
+
+Hermes remained resident and accumulated 8.91 CPU seconds, limiting claims of
+complete isolation. There is no unqualified winner across admission, latency
+and protection. The 100-account, sustained protection and physical durability
+gates remain open.
+[Report and raw evidence](docs/research/phase-07-7-closure/controlled-five-arm-f779a32/REPORT.md)
+
 Ubuntu CI at `537ae06` exposed a blocking shared-refresh case. The streaming
 coordinator now returns the refresh to its existing bounded worker pool.
 A deterministic held-refresh test verified that an unrelated portfolio

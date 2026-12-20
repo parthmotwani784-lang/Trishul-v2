@@ -1869,3 +1869,19 @@ performance and SHIVA suite passed 138 tests. Ruff, mypy, formatting and
 import-boundary checks passed. The finite protective-queue results and the
 profiled singleton evidence are diagnostic. Membership transfer and a
 continuous protective starvation bound remain open.
+
+## 2026-12-21 Five-arm matched comparison at f779a32
+
+The owner-confirmed window produced 25 serial cells with ten fresh stores each.
+All original offer and fixture input digests matched across arms. All singleton
+p95 values exceeded 20 ms. Ten-shared streaming, notified and incremental
+admitted 98/100, 99/100 and 98/100, with offer-to-commit p95 819.05, 752.08
+and 656.50 ms and protective claim p95 120.39, 96.51 and 88.67 ms. Baseline
+admitted 80/100, with p95 414.16 and 47.63 ms respectively.
+
+All 400 protections applied once and reconciled. All 1,424 committed original
+requests replayed and 126 others were absent on reopen, with exact liability
+checks. Hermes accumulated 8.91 CPU seconds during the window. The host and
+raw evidence are retained. No lost acknowledgement or process crash was
+injected. The 100-account, sustained protection, physical durability and
+Phase 7.7 acceptance gates remain open.
