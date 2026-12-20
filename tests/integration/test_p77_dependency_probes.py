@@ -60,8 +60,36 @@ def test_scoped_notification_tracks_only_account_or_portfolio_dependencies():
     assert final == (changed[0] + 40, changed[1] + 40)
 
 
-@pytest.mark.parametrize("notified", [False, True])
-def test_notified_sustained_protective_actions_during_admission(tmp_path, notified):
+def test_pinned_membership_rejects_move_and_preserves_notification_domains(tmp_path):
+    path = tmp_path / "pinned-membership.sqlite"
+    ledger, (item,), _, _, _ = BENCH["seed"](path, 1, 0, False, "manual", False)
+    account = item.request.session.account
+    state = ledger._prepare_account(account)
+    assert state is not None
+    original = state.budget
+    changed = original.model_copy(update={"portfolio_id": "new-portfolio"})
+    signal = ARMS["ReadinessSignal"]()
+    old_before = signal.snapshot("old-peer", original.portfolio_id)
+    new_before = signal.snapshot("new-peer", "new-portfolio")
+
+    def attempt():
+        with ledger._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            result = ledger._register_config(db, changed)
+            db.execute("COMMIT")
+            return result
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: attempt(), range(2)))
+    assert all((r.status, r.reason) == ("conflict", "account_already_pinned") for r in results)
+    assert ledger._account_portfolios((_account_key(account),)) == (original.portfolio_id,)
+    assert signal.snapshot("old-peer", original.portfolio_id) == old_before
+    assert signal.snapshot("new-peer", "new-portfolio") == new_before
+    STORAGE["check_liabilities"](ledger)
+
+
+@pytest.mark.parametrize("arm", ["streaming", "notified", "incremental"])
+def test_notified_sustained_protective_actions_during_admission(tmp_path, arm):
     from trishul.risk_authority.ledger import LedgerResult
 
     path = tmp_path / "notified-protection.sqlite"
@@ -99,18 +127,31 @@ def test_notified_sustained_protective_actions_during_admission(tmp_path, notifi
                 (offer,),
                 wait_seconds=5,
                 streaming=True,
-                signal=ARMS["ReadinessSignal"]() if notified else None,
+                signal=ARMS["ReadinessSignal"]() if arm != "streaming" else None,
+                incremental=arm == "incremental",
             )
             with writer._monitor:
                 assert writer._monitor.wait_for(lambda: len(writer._work[1]) == 10, timeout=3)
             release.set()
             assert blocker.result(timeout=5).result.status == "committed"
-            outcomes = [future.result(timeout=5).result for future in actions_futures]
+            notes = [future.result(timeout=5) for future in actions_futures]
+            outcomes = [note.result for note in notes]
             admitted, _ = admission.result(timeout=5)
     finally:
         release.set()
         assert writer.close()
     assert all(result.status == "committed" for result in outcomes), outcomes
+    assert all(note.queue_ns is not None and note.queue_ns < 5_000_000_000 for note in notes)
+    evidence(
+        "bounded_protection_under_admission",
+        arm=arm,
+        offered=len(notes),
+        max_queue_ns=max(note.queue_ns for note in notes),
+        deadline_misses=sum(
+            note.result.reason in {"priority_queued_expired", "priority_started_result_unknown"}
+            for note in notes
+        ),
+    )
     assert admitted[0].result.status == "committed"
     assert ledger.reconcile(offer.request).status == "replayed"
     for item, book, action, adapter in actions:
@@ -125,8 +166,8 @@ def test_notified_sustained_protective_actions_during_admission(tmp_path, notifi
 
 
 @pytest.mark.parametrize("after_commit", [False, True])
-@pytest.mark.parametrize("notified", [False, True])
-def test_readiness_separate_process_crash_reconciles(tmp_path, after_commit, notified):
+@pytest.mark.parametrize("arm", ["streaming", "notified", "incremental"])
+def test_readiness_separate_process_crash_reconciles(tmp_path, after_commit, arm):
     path = tmp_path / "crash.sqlite"
     ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
     offer = env["FIXTURE"]["admission"](item, part[1])
@@ -148,7 +189,7 @@ from pathlib import Path
 from trishul.contracts.policy_integration import IntegrationTrust, PolicyAdmission
 from trishul.risk_authority import ledger as storage
 from trishul.risk_authority.priority_writer import PriorityGuardianWriter
-root, path, fixture, after, notified = sys.argv[1:]
+root, path, fixture, after, arm = sys.argv[1:]
 data = json.loads(Path(fixture).read_text(encoding="utf-8"))
 arms = runpy.run_path(str(Path(root) / "scripts/benchmark_p77_arms.py"))
 clock = arms["ReplayClock"](datetime.fromisoformat(data["at"]))
@@ -161,9 +202,9 @@ def crash(connection):
     os._exit(71)
 storage._commit = crash
 writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
-signal = arms["ReadinessSignal"]() if notified == "1" else None
+signal = arms["ReadinessSignal"]() if arm != "streaming" else None
 with arms["scoped_preflight"]():
-    arms["readiness_wave"](ledger, writer, (offer,), wait_seconds=5, streaming=True, signal=signal)
+    arms["readiness_wave"](ledger, writer, (offer,), wait_seconds=5, streaming=True, signal=signal, incremental=arm == "incremental")
 raise RuntimeError("commit hook was not reached")
 """
     process_env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
@@ -177,7 +218,7 @@ raise RuntimeError("commit hook was not reached")
             str(path),
             str(fixture),
             str(int(after_commit)),
-            str(int(notified)),
+            arm,
         ],
         env=process_env,
         capture_output=True,

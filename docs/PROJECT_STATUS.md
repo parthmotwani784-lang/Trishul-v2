@@ -1851,3 +1851,21 @@ unrelated portfolio commits before release. The post-fix focused suite passed
 post-fix non-isolated diagnostic retained 9/10 shared admissions for notified
 and incremental versus 10/10 streaming. The original failed CI evidence and
 all diagnostic attempts remain available.
+
+## 2026-12-20 Five-arm comparison preparation
+
+The two retained shared refusals reached canonical recalculation and returned
+reconciliation pending. Exact publication interleaving was not recorded.
+Incremental separate-process crashes before and after commit recovered the
+original request with exact liabilities. Existing account membership is pinned,
+so successful portfolio-transfer wakeups remain untestable through that path.
+A finite ten-action protective fixture had no observed deadline misses in one
+run per experimental arm. The non-isolated profiled singleton sample does not
+establish a latency cause. FOLLOWUP_23C8FFD.md prepares the 25-cell run for a
+new owner-confirmed isolated window. All Phase 7.7 gates remain open.
+
+The focused benchmark, dependency, Guardian shadow, risk-storage, integrated
+performance and SHIVA suite passed 138 tests. Ruff, mypy, formatting and
+import-boundary checks passed. The finite protective-queue results and the
+profiled singleton evidence are diagnostic. Membership transfer and a
+continuous protective starvation bound remain open.

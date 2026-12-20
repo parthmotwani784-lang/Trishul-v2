@@ -431,6 +431,18 @@ and 9/10 with each notified and incremental arm. These are diagnostic results.
 The full sustained starvation bound and original performance gates remain open.
 [Results and next comparison](docs/research/phase-07-7-closure/scoped-revalidation/SCOPED_WAKEUP_INCREMENTAL.md)
 
+## 2026-12-20 Five-arm comparison preparation
+
+The two prior shared refusals reached canonical recalculation and returned
+reconciliation pending. Their exact publication interleaving is unavailable.
+Incremental before/after-commit process crash checks passed. Account
+membership is pinned and concurrent reassignment attempts were refused. A
+successful membership-transfer wakeup cannot be tested through that contract.
+The finite ten-action protection probe showed no deadline misses in one run
+per experimental arm. A 25-cell comparison is prepared for a newly confirmed
+isolated window.
+[Follow-up evidence](docs/research/phase-07-7-closure/scoped-revalidation/FOLLOWUP_23C8FFD.md)
+
 Ubuntu CI at `537ae06` exposed a blocking shared-refresh case. The streaming
 coordinator now returns the refresh to its existing bounded worker pool.
 A deterministic held-refresh test verified that an unrelated portfolio
