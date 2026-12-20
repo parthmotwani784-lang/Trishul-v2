@@ -104,6 +104,8 @@ class ReplayState(Contract):
     trading_days: dict[str, dict[date, Decimal]]
     checkpoint_count: int
     rule_breaches: dict[str, int]
+    experimental_exit_slippage: Decimal | None = None
+    experimental_trade_slippage: dict[str, Decimal] | None = None
 
 
 class BarStream:
@@ -196,6 +198,7 @@ class SimulatorOrchestrator:
         }
         self._checkpoints: list[SimulatorCheckpoint] = []
         self._event_count = 0
+        self._trade_slippage: dict[str, Decimal] = {}
 
     def _store_digests(self) -> tuple[str, str, str]:
         root = self.config.output_root
@@ -207,8 +210,6 @@ class SimulatorOrchestrator:
 
     def _open(self, checkpoint: SimulatorCheckpoint | None) -> None:
         config = self.config
-        if self._experimental_settlement and checkpoint is not None:
-            raise ValueError("experimental settlement checkpoint recovery is not qualified")
         if config.authority_settings is None:
             raise ValueError("provisioned offline authority settings required")
         if (
@@ -723,7 +724,11 @@ class SimulatorOrchestrator:
             slippage = abs(
                 self._pnl(alias, position, price) - self._pnl(alias, position, execution_price)
             )
-        self._reporter.record_trade(alias, net, commission, slippage, at, net > 0)
+        if self._experimental_settlement:
+            self._trade_slippage[order.intent_id] = slippage
+        self._reporter.record_trade(
+            alias, net, commission, Decimal(0), at, net > 0, slippage=slippage
+        )
 
     def _tick(self, tick: Tick) -> None:
         at = max(tick.available_at, self._clock.current_time)
@@ -872,6 +877,12 @@ class SimulatorOrchestrator:
             trading_days=self._trading_days,
             checkpoint_count=self._reporter.metrics.checkpoint_count,
             rule_breaches=dict(self._reporter.metrics.rule_breaches),
+            experimental_exit_slippage=(
+                self._experimental_exit_slippage if self._experimental_settlement else None
+            ),
+            experimental_trade_slippage=(
+                dict(self._trade_slippage) if self._experimental_settlement else None
+            ),
         )
         replay = self._replay.get_checkpoint()
         checkpoint = replay.model_copy(
@@ -898,6 +909,23 @@ class SimulatorOrchestrator:
         ):
             raise ValueError("restart requires a complete verified simulator checkpoint")
         state = ReplayState.model_validate_json(checkpoint.simulator_state)
+        if self._experimental_settlement:
+            if (
+                state.experimental_exit_slippage != self._experimental_exit_slippage
+                or state.experimental_trade_slippage is None
+                or any(value < 0 for value in state.experimental_trade_slippage.values())
+            ):
+                raise ValueError("experimental checkpoint slippage evidence does not match")
+            trade_ids = {
+                event.related_trade_id
+                for event in state.accounting
+                if event.flow_type == CashFlowType.TRADING_PNL
+            }
+            if None in trade_ids or trade_ids != set(state.experimental_trade_slippage):
+                raise ValueError("experimental checkpoint trade evidence is incomplete")
+            self._trade_slippage = dict(state.experimental_trade_slippage)
+        elif state.experimental_trade_slippage is not None:
+            raise ValueError("experimental checkpoint requires disposable fixture opt-in")
         risk, registry, features = self._store_digests()
         if (
             (
@@ -943,6 +971,7 @@ class SimulatorOrchestrator:
                     Decimal(0),
                     event.timestamp,
                     net > 0,
+                    slippage=self._trade_slippage.get(event.related_trade_id or "", Decimal(0)),
                 )
         for life in self._lifecycles.values():
             for transition in life.history:

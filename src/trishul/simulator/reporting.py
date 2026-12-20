@@ -129,6 +129,8 @@ class SimulationReporter:
         swap: Decimal,
         timestamp: datetime,
         is_win: bool,
+        *,
+        slippage: Decimal = Decimal(0),
     ) -> None:
         """Record a completed trade."""
         self._metrics.trades.append(
@@ -137,6 +139,7 @@ class SimulationReporter:
                 "pnl": pnl,
                 "commission": commission,
                 "swap": swap,
+                "slippage": slippage,
                 "timestamp": timestamp.isoformat(),
                 "is_win": is_win,
             }
@@ -351,6 +354,7 @@ class SimulationReporter:
         return TradingPerformance(
             net_pnl=net_pnl,
             gross_pnl=gross_pnl,
+            total_slippage=sum((t["slippage"] for t in trades), Decimal(0)),
             win_rate=win_rate,
             profit_factor=profit_factor,
             max_drawdown=max_dd,

@@ -441,6 +441,7 @@ class TradingPerformance(Contract):
     schema_version: Literal[1] = 1
     net_pnl: ExactDecimal
     gross_pnl: ExactDecimal
+    total_slippage: NonnegativeDecimal = Decimal(0)
     win_rate: Annotated[Decimal, Field(ge=0, le=1)]
     profit_factor: Decimal | None = None
     max_drawdown: NonnegativeDecimal

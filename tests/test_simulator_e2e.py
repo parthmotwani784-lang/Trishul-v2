@@ -478,7 +478,8 @@ def test_experimental_runtime_charges_commission_and_partial_entry_fills(dataset
         assert connection.execute("SELECT committed FROM reservations").fetchone()[0] == "0"
 
 
-def test_experimental_runtime_three_reconciled_trades(tmp_path, monkeypatch):
+@pytest.mark.parametrize("restart", [False, True])
+def test_experimental_runtime_three_reconciled_trades(tmp_path, monkeypatch, restart):
     from trishul.risk_authority.integration_store import get
     from trishul.simulator.orchestrator import SimulatorOrchestrator
 
@@ -582,16 +583,85 @@ def test_experimental_runtime_three_reconciled_trades(tmp_path, monkeypatch):
         }
     )
     config.authority_settings.write_text(updated.model_dump_json(), encoding="utf-8")
-    result = SimulatorOrchestrator(
+    runtime = SimulatorOrchestrator(
         config, experimental_settlement=True, experimental_exit_slippage=Decimal("0.1")
-    ).run()
-    assert result.success, result.error
-    assert result.report.trading.total_trades == 3, (
-        result.report.open_positions,
-        result.report.account_stages,
-        result.report.warnings,
     )
-    assert result.report.trading.net_pnl == Decimal(24)
+    result = runtime.run(max_events=8 if restart else None)
+    assert result.success, result.error
+    if restart:
+        assert result.report.trading.total_trades == 1
+        saved = result.checkpoints[-1]
+        replay_state = ReplayState.model_validate_json(saved.simulator_state)
+        assert list(replay_state.experimental_trade_slippage.values()) == [Decimal(1)]
+        checkpoint_file = tmp_path / "experimental-checkpoint.json"
+        checkpoint_file.write_text(saved.model_dump_json(), encoding="utf-8")
+        path.write_text(config.model_dump_json(), encoding="utf-8")
+        script = """
+import json, sys
+from decimal import Decimal
+from pathlib import Path
+from trishul.simulator.contracts import SimulatorCheckpoint, SimulatorConfig
+from trishul.simulator.orchestrator import ReplayState, SimulatorOrchestrator
+config = SimulatorConfig.model_validate_json(Path(sys.argv[1]).read_bytes())
+checkpoint = SimulatorCheckpoint.model_validate_json(Path(sys.argv[2]).read_bytes())
+runtime = SimulatorOrchestrator(config, experimental_settlement=True, experimental_exit_slippage=Decimal(sys.argv[3]))
+result = runtime.run(checkpoint=checkpoint)
+assert result.success, result.error
+state = ReplayState.model_validate_json(result.checkpoints[-1].simulator_state)
+print(json.dumps({'report': result.report.model_dump(mode='json'), 'trades': [[str(t[k]) for k in ('pnl', 'commission', 'slippage')] for t in runtime._reporter.metrics.trades], 'accounting': [[e.flow_type.value, str(e.amount), e.related_trade_id] for e in state.accounting]}))
+"""
+        args = [sys.executable, "-I", "-c", script, str(path), str(checkpoint_file)]
+        changed = subprocess.run(
+            [*args, "0.2"], capture_output=True, text=True, timeout=45, check=False
+        )
+        assert changed.returncode != 0
+        assert "slippage evidence does not match" in changed.stderr
+        child = subprocess.run(
+            [*args, "0.1"],
+            capture_output=True,
+            text=True,
+            timeout=45,
+            check=False,
+        )
+        assert child.returncode == 0, child.stderr
+        payload = json.loads(child.stdout)
+        assert [[Decimal(value) for value in row] for row in payload["trades"]] == [
+            [Decimal(8), Decimal(1), Decimal(1)]
+        ] * 3
+        assert payload["report"]["trading"]["total_trades"] == 3
+        assert Decimal(payload["report"]["trading"]["net_pnl"]) == Decimal(24)
+        assert Decimal(payload["report"]["trading"]["total_slippage"]) == Decimal(3)
+        assert Decimal(payload["report"]["balances"]["gain"]) == Decimal(12024)
+        accounting = payload["accounting"]
+        stale = subprocess.run(
+            [*args, "0.1"], capture_output=True, text=True, timeout=45, check=False
+        )
+        assert stale.returncode != 0
+        assert "checkpoint authority evidence does not match" in stale.stderr
+    else:
+        assert result.report.trading.total_trades == 3, (
+            result.report.open_positions,
+            result.report.account_stages,
+            result.report.warnings,
+        )
+        assert result.report.trading.net_pnl == Decimal(24)
+        assert result.report.trading.total_slippage == Decimal(3)
+        assert result.report.balances["gain"] == Decimal(12024)
+        assert [trade["slippage"] for trade in runtime._reporter.metrics.trades] == [Decimal(1)] * 3
+        assert [
+            [trade[key] for key in ("pnl", "commission", "slippage")]
+            for trade in runtime._reporter.metrics.trades
+        ] == [[Decimal(8), Decimal(1), Decimal(1)]] * 3
+        final_state = ReplayState.model_validate_json(result.checkpoints[-1].simulator_state)
+        accounting = [
+            [event.flow_type.value, str(event.amount), event.related_trade_id]
+            for event in final_state.accounting
+        ]
+    assert [(event[0], Decimal(event[1])) for event in accounting] == [
+        ("trading_pnl", Decimal(9)),
+        ("commission", Decimal(-1)),
+    ] * 3
+    assert len({event[2] for event in accounting}) == 3
     with sqlite3.connect(path.parent / "risk.sqlite") as connection:
         assert (
             connection.execute("SELECT count(*) FROM fixture_settlement_events").fetchone()[0] == 3
