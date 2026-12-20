@@ -9,6 +9,7 @@ from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
+from threading import Condition
 from time import perf_counter_ns, sleep
 from typing import Any
 from unittest.mock import patch
@@ -34,6 +35,27 @@ _cohort: ContextVar[tuple[tuple[tuple[str, str], ...], int] | None] = ContextVar
 )
 
 
+class ReadinessSignal:
+    """Wake benchmark waiters after a durable fixture publication."""
+
+    def __init__(self) -> None:
+        self.condition = Condition()
+        self.generation = 0
+
+    def notify(self) -> None:
+        with self.condition:
+            self.generation += 1
+            self.condition.notify_all()
+
+    def snapshot(self) -> int:
+        with self.condition:
+            return self.generation
+
+    def wait(self, generation: int, timeout: float) -> None:
+        with self.condition:
+            self.condition.wait_for(lambda: self.generation != generation, timeout=timeout)
+
+
 def readiness_wave(
     ledger: GuardianLedger,
     writer: PriorityGuardianWriter,
@@ -42,6 +64,7 @@ def readiness_wave(
     wait_seconds: float,
     started_ns: int | None = None,
     streaming: bool = False,
+    signal: ReadinessSignal | None = None,
 ) -> tuple[tuple[QueuedOutcome, ...], list[dict[str, Any]]]:
     """Prepare outside the writer and submit each unchanged request once."""
     cache = PreparedAccounts(ledger, capacity=100, lanes=8)
@@ -59,8 +82,12 @@ def readiness_wave(
             ),
         )
         attempts = 0
+        preparation_ns = 0
+        waiting_ns = 0
         while perf_counter_ns() < deadline and ledger._clock.now_utc() < offer.request.expires_at:
+            generation = signal.snapshot() if signal is not None else 0
             attempts += 1
+            before = perf_counter_ns()
             if cache.refresh(account):
                 state = cache.current(account)
                 if state is not None:
@@ -74,18 +101,33 @@ def readiness_wave(
                     )
                     plan = ledger._prepare_from_account(candidate, state)
                     if plan is not None:
-                        records[index] = {
-                            "attempts": attempts,
-                            "prepared": True,
-                            "elapsed_ns": perf_counter_ns() - original_started,
-                        }
+                        preparation_ns += perf_counter_ns() - before
+                        records[index].update(
+                            {
+                                "attempts": attempts,
+                                "prepared": True,
+                                "elapsed_ns": perf_counter_ns() - original_started,
+                                "preparation_ns": preparation_ns,
+                                "waiting_ns": waiting_ns,
+                            }
+                        )
                         return candidate, plan
-            sleep(0.001)
-        records[index] = {
-            "attempts": attempts,
-            "prepared": False,
-            "elapsed_ns": perf_counter_ns() - original_started,
-        }
+            preparation_ns += perf_counter_ns() - before
+            before = perf_counter_ns()
+            if signal is None:
+                sleep(0.001)
+            else:
+                signal.wait(generation, min(0.05, max(0, (deadline - before) / 1e9)))
+            waiting_ns += perf_counter_ns() - before
+        records[index].update(
+            {
+                "attempts": attempts,
+                "prepared": False,
+                "elapsed_ns": perf_counter_ns() - original_started,
+                "preparation_ns": preparation_ns,
+                "waiting_ns": waiting_ns,
+            }
+        )
         return None
 
     keys = tuple(_account_key(offer.request.session.account) for offer in offers)
@@ -107,19 +149,27 @@ def readiness_wave(
         records[index]["submission_delay_ns"] = (
             perf_counter_ns() - original_started - records[index]["elapsed_ns"]
         )
+        records[index]["initial_submission_delay_ns"] = records[index]["submission_delay_ns"]
         if streaming:
             state = cache.current(original.request.session.account)
             if state is None or state.version != plan.versions:
                 first_elapsed = records[index]["elapsed_ns"]
+                first_attempts = records[index]["attempts"]
+                first_preparation = records[index]["preparation_ns"]
+                first_waiting = records[index]["waiting_ns"]
                 item = prepare(index)
                 records[index]["initial_preparation_ns"] = first_elapsed
                 records[index]["invalidated_before_submit"] = True
+                records[index]["attempts"] += first_attempts
+                records[index]["preparation_ns"] += first_preparation
+                records[index]["waiting_ns"] += first_waiting
                 if item is None:
                     outcomes[index] = QueuedOutcome(
                         LedgerResult("busy", "benchmark_readiness_expired"), None, None
                     )
                     return
                 candidate, plan = item
+        records[index]["ready_to_submit_ns"] = perf_counter_ns() - original_started
         if ledger._account_portfolios((keys[index],)) != (mapping[index],):
             outcomes[index] = QueuedOutcome(
                 LedgerResult("denied", "benchmark_portfolio_changed"), None, None

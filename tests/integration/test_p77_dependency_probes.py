@@ -87,6 +87,9 @@ def test_streaming_waits_only_for_earlier_shared_account(tmp_path, monkeypatch, 
     assert all(d["plan_supplied"] for d in details)
     if shared:
         assert details[1]["invalidated_before_submit"]
+        assert details[1]["initial_submission_delay_ns"] >= 0
+        assert details[1]["initial_preparation_ns"] <= details[1]["elapsed_ns"]
+        assert details[1]["attempts"] >= 2
     reopened = GuardianLedger(path, base._clock, base.trust)
     for offer, outcome in zip(offers, outcomes, strict=True):
         assert reopened.reconcile(offer.request).status == (
@@ -124,6 +127,51 @@ def test_streaming_unknown_stops_other_prepared_offer(tmp_path, monkeypatch):
         "replayed",
     ]
     STORAGE["check_liabilities"](reopened)
+
+
+def test_notification_wakes_readiness_after_incomplete_exposure(tmp_path, monkeypatch):
+    path = tmp_path / "notified.sqlite"
+    base, (left, right), _, parts, env = BENCH["seed"](path, 2, 0, True, "manual", False)
+    ledger = ARMS["ScopedLedger"](path, base._clock, base.trust)
+    offer = env["FIXTURE"]["admission"](left, parts[0][1])
+    first, second = parts[1][1]
+    first = first.model_copy(update={"sequence": first.sequence + 1})
+    second = second.model_copy(update={"sequence": second.sequence + 1})
+    assert ledger.observe_exposure(first).status == "committed"
+    signal = ARMS["ReadinessSignal"]()
+    prepare = ledger._prepare_account
+    entered = Event()
+
+    def observed(account):
+        result = prepare(account)
+        if result is None:
+            entered.set()
+        return result
+
+    monkeypatch.setattr(ledger, "_prepare_account", observed)
+    writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
+    try:
+        with ARMS["scoped_preflight"](), ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(
+                ARMS["readiness_wave"],
+                ledger,
+                writer,
+                (offer,),
+                wait_seconds=3,
+                streaming=True,
+                signal=signal,
+            )
+            assert entered.wait(2)
+            assert ledger.observe_exposure(second).status == "committed"
+            signal.notify()
+            outcomes, details = future.result(timeout=3)
+    finally:
+        assert writer.close()
+    assert outcomes[0].result.status == "committed", outcomes[0].result
+    assert details[0]["attempts"] >= 2
+    assert details[0]["waiting_ns"] > 0 and details[0]["preparation_ns"] > 0
+    assert ledger.reconcile(offer.request).status == "replayed"
+    STORAGE["check_liabilities"](ledger)
 
 
 @pytest.mark.parametrize("shared", [False, True])

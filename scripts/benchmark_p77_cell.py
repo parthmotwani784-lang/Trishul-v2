@@ -202,7 +202,7 @@ def main() -> None:
     parser.add_argument("--unpaced", action="store_true")
     parser.add_argument(
         "--arm",
-        choices=("baseline", "scoped", "shadow", "grouped", "readiness", "streaming"),
+        choices=("baseline", "scoped", "shadow", "grouped", "readiness", "streaming", "notified"),
         default="baseline",
     )
     parser.add_argument("--group-cap", type=int, default=0)
@@ -490,6 +490,7 @@ def main() -> None:
                     "grouped": "GroupedLedger",
                     "readiness": "ScopedLedger",
                     "streaming": "ScopedLedger",
+                    "notified": "ScopedLedger",
                 }.get(args.arm, ""),
                 WalLedger if args.journal == "wal" else GuardianLedger,
             )
@@ -529,6 +530,14 @@ def main() -> None:
                 from functools import partial
 
                 repetition_env["readiness_wave"] = partial(arms["readiness_wave"], streaming=True)
+            if args.arm == "notified":
+                from functools import partial
+
+                signal = arms["ReadinessSignal"]()
+                repetition_env["readiness_signal"] = signal
+                repetition_env["readiness_wave"] = partial(
+                    arms["readiness_wave"], streaming=True, signal=signal
+                )
             if args.publication_accounts:
                 cohort, cohort_books, cohort_parts = env["benchmark_publication"]
                 repetition_env["benchmark_publication"] = (
@@ -564,7 +573,7 @@ def main() -> None:
                 with (
                     (
                         arms["scoped_preflight"]()
-                        if args.arm in {"scoped", "readiness", "streaming"}
+                        if args.arm in {"scoped", "readiness", "streaming", "notified"}
                         else nullcontext({})
                     ) as counts,
                     (

@@ -1800,3 +1800,22 @@ archive integrity passed. The retained raw archive includes a preliminary
 report with incorrect aggregate arithmetic; the checked summary and current
 report contain the corrected totals. Further streaming-specific process-crash
 and sustained-starvation qualification remain open.
+
+## 2026-12-20 Readiness notification experiment
+
+The benchmark-only notified arm adds publication wakeups with a bounded fallback
+to the existing streaming path. Readiness telemetry retains original submission
+delay and separates preparation from waiting, including refreshed attempts.
+Two non-isolated five-account trials per arm admitted every offer. Independent
+attempts fell from 65 to 13, while shared attempts remained 11. The diagnostic
+does not qualify latency. Raw records and caveats are in NOTIFIED_READINESS.md.
+
+Streaming-specific separate-process crash and sustained protective-starvation
+qualification, incremental shared refresh, detailed writer-cost attribution
+and the original Phase 7.7 performance gates remain open.
+
+The focused benchmark, dependency, Guardian shadow, risk storage, integrated
+performance and SHIVA regression suite passed 119 tests. Three subsequent
+notification and refresh-telemetry cases passed. Ruff, mypy and import
+boundaries passed. The notification diagnostics predate the final counter
+accumulation correction, as recorded in the research report.

@@ -486,6 +486,8 @@ def complete_maintenance(
             }
         )
         result: LedgerResult = note.result
+        if env.get("readiness_signal") is not None:
+            env["readiness_signal"].notify()
         return result
 
     if env["portfolio_publication"] == "atomic":
@@ -810,6 +812,8 @@ def exercise(
                             updates += 1
                             break
                         report.extend(maintain(ledger, ready, books, initial, env))
+                        if env.get("readiness_signal") is not None:
+                            env["readiness_signal"].notify()
                         updates += 1
                         if completed.is_set():
                             break

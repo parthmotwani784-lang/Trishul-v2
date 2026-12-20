@@ -401,3 +401,17 @@ The host was lightly loaded overall, while a resident Hermes process consumed
 all raw records are retained. No process-crash or lost-ack injection occurred
 in this comparison. The prototype remains benchmark-only.
 [Controlled report and evidence](docs/research/phase-07-7-closure/controlled-streaming-2a54f9c/REPORT.md)
+
+## 2026-12-20 Readiness notification experiment
+
+The benchmark-only `notified` arm wakes projection waiters after fixture
+publication and retains a bounded fallback. The readiness telemetry preserves
+initial submission delay across refresh and separates preparation and waiting.
+Two non-isolated five-account trials per arm reduced independent preparation
+attempts from 65 to 13 while retaining 10/10 admissions. Shared attempts were
+11 in both arms. The sample does not establish a latency improvement.
+
+Separate-process crash and sustained protective-starvation checks for the new
+arm remain open, as do incremental shared refresh and writer-cost attribution.
+No controlled qualification or production change was performed.
+[Evidence](docs/research/phase-07-7-closure/scoped-revalidation/NOTIFIED_READINESS.md)
