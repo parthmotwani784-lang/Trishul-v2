@@ -301,4 +301,6 @@ The settlement fixture now accepts multiple contiguous, independently reconciled
 
 A separate process now reopens a fixture ledger after equity publication and before clearance, verifies that equity publication replays and reconstructs the same -15.5 USD accounting event. It does not yet resume Guardian reset or a subsequent order in that process.
 
+One full-close fixture also uses an actual frozen-strategy close signal through the existing separately reviewed Guardian reduction path rather than a bracket trigger. It settles from the synthetic close-fill evidence; a separate ordinary SHIVA close-order path remains unqualified.
+
 Pinned local locked-bundle acceptance passed 866 installed-wheel tests, 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schemas and reproducible wheel builds. The later coordinator changes passed all 16 targeted cases against the installed wheel. Hosted acceptance is tracked on the draft PR.

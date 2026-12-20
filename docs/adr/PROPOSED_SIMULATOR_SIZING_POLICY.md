@@ -63,3 +63,5 @@ In the test, an entry at 100 and exit at 98.5 with 0.5 commission produces -15.5
 The test-only settlement subsequently gained support for multiple contiguous, reconciled entry fills at the same price. It binds their ordered evidence digests and rejects mixed-price or incomplete entry sequences; a partial-close case exercises two entry fills. Mixed-price cost basis and publication of partially open positions remain open.
 
 A separate process reopens a fixture ledger after equity publication and before clearance, confirms publication replay and rebuilds the same net accounting event. Separate-process Guardian reset and next-order recovery are not yet demonstrated.
+
+A separate full-close case now exercises a real frozen-strategy close signal through the existing Guardian-reviewed reduction path and settles its synthetic fill. It does not qualify an ordinary SHIVA close-order path.

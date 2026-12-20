@@ -81,6 +81,13 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
         ).status
         == "committed"
     )
+    strategy_close = exit_price == Decimal("101.5") and quantity == 1 and not lose_ack
+    if strategy_close:
+        clock.at += timedelta(minutes=1)
+        emissions = engine.runtime.ingest(
+            LIFECYCLE["bar"](strategy, clock.at, 4, Decimal(98)), at=clock.at
+        )
+        close_signal = next(item.source for item in emissions if item.source.action == "close")
     clock.at += timedelta(seconds=1)
     ready.request = ready.request.model_copy(
         update={"snapshot": ready.request.snapshot.model_copy(update={"observed_at": clock.at})}
@@ -106,16 +113,15 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
         obligation=member.obligation,
         target_id=member.obligation,
     )
-    assert (
-        engine.queue_exit(
-            intent_id,
-            action,
-            GUARD["review"](ready, action, "close-price-review"),
-            GUARD["OWNER"],
-            price=Decimal(99),
-        ).status
-        == "committed"
+    approval = GUARD["review"](ready, action, "close-price-review")
+    result = (
+        engine.queue_strategy_close(
+            "primary", close_signal, intent_id, action, approval, GUARD["OWNER"]
+        )
+        if strategy_close
+        else engine.queue_exit(intent_id, action, approval, GUARD["OWNER"], price=Decimal(99))
     )
+    assert result.status == "committed", result
     protective = db.protective_intent(action.session, action.request_id)
     adapter = FakeProtectiveAdapter(
         (FixtureTarget(action.session, action.target_id, "reduce", action.side, member.quantity),),
@@ -182,7 +188,7 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
         for item in history(db, {"primary": ready.request.session.account})
         if isinstance(item, Exit)
     ]
-    assert len(exits) == 1 and exits[0].price == Decimal(99)
+    assert len(exits) == 1 and exits[0].price == (None if strategy_close else Decimal(99))
     assert exits[0].price != fill.price
     replay = object.__new__(SimulatorOrchestrator)
     replay._runtime = SimpleNamespace(

@@ -1637,3 +1637,5 @@ A state-version change after fixture clearance is tested to block reset. The pub
 The isolated settlement now supports multiple contiguous reconciled entry fills at the same price and binds their ordered evidence identities. One partial-close test covers two fills. Mixed-price cost basis and publication for open positions remain unsupported.
 
 A separate process reopens the fixture ledger after equity publication, verifies replay and rebuilds the -15.5 USD accounting event; separate-process Guardian reset and next-order recovery remain open.
+
+A fixture case now exercises a frozen-strategy close signal through the existing Guardian-reviewed reduction path, followed by synthetic fill settlement. A separate ordinary SHIVA close-order path remains unqualified.
