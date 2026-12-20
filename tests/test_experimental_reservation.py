@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,6 +13,8 @@ from trishul.contracts.guardian import GuardianResolution
 from trishul.contracts.rule_evidence import Interval, record_digest
 from trishul.risk_authority.guardian_adapter import FakeProtectiveAdapter, FixtureTarget
 from trishul.shiva.protected_fixture import position_id
+from trishul.simulator.accounting import PayoutAccountant
+from trishul.simulator.orchestrator import SimulatorOrchestrator
 from trishul.simulator.sizing_experiment import ExperimentalSizingPolicy
 
 LIFECYCLE = runpy.run_path(str(Path(__file__).parent / "unit/test_a24_lifecycle.py"))
@@ -150,6 +153,22 @@ def test_reviewed_policy_fences_protected_execution_and_recovery(tmp_path, monke
     assert outcome.status == "committed", outcome
     assert engine.runtime.position("primary", strategy) == 0
     assert recover(strategy).runtime.position("primary", strategy) == 0
+    # The existing simulator treats the recorded trigger quote as its synthetic
+    # settlement price; the Guardian receipt itself does not attest a fill price.
+    replay = object.__new__(SimulatorOrchestrator)
+    replay._runtime = SimpleNamespace(
+        ledger=db, accounts={"primary": ready.request.session.account}
+    )
+    replay._authorities = {
+        "primary": SimpleNamespace(source=SimpleNamespace(admission=candidate.admission))
+    }
+    closed = replay._refresh_positions()
+    assert closed[intent_id][1] == Decimal("-10")
+    accounting = PayoutAccountant()
+    accounting.record_trading_pnl(
+        "primary", closed[intent_id][1], "USD", clock.at, trade_id=intent_id
+    )
+    assert accounting.get_account_flow("primary").trading_pnl_realized == Decimal("-10")
 
 
 def test_revocation_prevents_reservation_and_venue_dispatch(tmp_path):
