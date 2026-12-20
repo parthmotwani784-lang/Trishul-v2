@@ -1559,3 +1559,8 @@ Simulator authority settings support a bounded selection of previously provision
 ## 2026-12-20 Selected admission regression follow-up
 
 Synthetic installed-wheel tests exercise an additional admission through protected authorization and reconciled exits, exact selection, duplicate refusal, capacity boundary, legacy authority digest and changed-settings checkpoint refusal. The 10,000-row staged XAUUSD read-only sample found one bar-boundary bid match; no historical A24 execution or accounting was proven. Hosted P7.7 run 50594206370 first Ubuntu job did not expose its failed protective statuses in its log. Three local serial reproductions produced two committed guardian_protection_applied outcomes each. The failure cause remains undetermined; no protective assertion was changed. Next gate is the reviewed historical execution fixture and independent review.
+
+
+## 2026-12-20 Historical A24 signal evidence
+
+Verified staged XAUUSD 2026-07-01 manifest e4e22f6632cd2d9f1271a26e7cd69d21d496ed5f373d68105c21e7887f87ba3b and its 322061-row Parquet payload checksum read-only. A bounded probe through BRAHMA, the shared feature coordinator and LiveRuntime using a newly constructed synthetic SMA-3 threshold-4100 strategy emitted a sell at 00:24:01 UTC at reference and bid 4010.475, ask 4011.205. The probe selected its own threshold and does not prove a pre-approved strategy or an authorized trade. No admission, SHIVA execution, reconciliation or accounting was run. The existing fixture only contains synthetic-fx valuation and strategy bindings. The next gate is a reviewed XAUUSD fixture strategy, account-scoped valuation and quote-specific profile, followed by end-to-end authorization and accounting. Frozen V11 and the staging catalog were not modified.
