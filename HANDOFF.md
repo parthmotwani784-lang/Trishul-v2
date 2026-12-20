@@ -264,3 +264,13 @@ The disconnected experiment can persist a caller-reviewed synthetic policy with 
 ### Experimental policy integrity
 
 ExperimentalSizingPolicy now validates offline scope, stop ordering, nonnegative fee and slippage limits, and UTC revocation timing before review registration. The targeted installed-wheel policy tests passed. The experimental policy remains non-authorizing: durable revision and revocation state, an atomic policy-to-reservation binding, protected execution, and its recovery tests remain unfinished. Existing exact-digest authorization remains in use.
+
+### Test-only protected policy fence
+
+The subsequent isolated fixture adds a private transaction hook around the existing protected reservation. The synthetic fixture registers an independently reviewed policy and a separately reviewed revocation in the same Guardian ledger; the policy fence checks scope, exact sizing and revocation inside the reservation transaction and binds its digest and full admission to the original intent. Canonical Risk Authority, exact-profile, Guardian and SHIVA checks still run. The fixture rejects a second revision for a policy identity; succession is not implemented. The production simulator does not invoke the test-only policy route.
+
+The two-quote fixture uses one synthetic reviewed policy and two separately reviewed exact profiles. Strategy-generated orders at 100 and 100.1 both fill with protected brackets. The first receives a Guardian protective reduction and reconciliation before the second; a reviewed Guardian reset follows the intervening evidence expiry. A separate test recovers a lost entry acknowledgement, fills the position, executes a Guardian protective reduction, reconciles it and recovers a flat position. Rejection, duplicate identity, revocation race and pre-commit rollback tests exercise the fence. These synthetic review roles are not real-world strategy approval.
+
+The protective receipt records reduced quantity but not fill price, so no realized P&L or cash-accounting reconciliation is claimed. The second position remains open in the two-quote test. The tests do not establish shared-portfolio contention or separate-process policy recovery. This is not a scalable reviewed-policy authorization: per-quote exact reviewed profiles remain mandatory. See the proposed sizing-policy ADR for contract and rollback details.
+
+Local acceptance used CPython 3.14.11 and the locked wheel bundle: 848 installed-wheel tests and 187 frozen V11 tests passed, together with reproducible wheel builds, schema checks, Ruff, strict mypy and import boundaries. The later expanded experimental fixture was rerun against that installed wheel: 13 tests passed. Hosted acceptance must be checked on the pushed head.

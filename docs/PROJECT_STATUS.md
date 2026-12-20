@@ -1589,3 +1589,12 @@ The isolated experiment records explicitly supplied synthetic policy reviews thr
 ## 2026-12-20 Experimental policy input validation
 
 ExperimentalSizingPolicy validates offline account scope, ordered stop bounds, nonnegative finite fee and slippage limits, and UTC revocation timing before reviewed registration. Two targeted installed-wheel policy tests passed on pinned CPython 3.14.11. Ruff, strict mypy and import-boundary checks passed. This is an input-integrity correction only. Durable revision/revocation history, atomic policy and exact-quote binding to a protected reservation, SHIVA execution and historical fixture remain open. Canonical exact-digest authorization remains authoritative. Next gate is implementation and independent review of the isolated transactional authorization path.
+
+
+### Test-only experimental protected policy fence (PR 26)
+
+The isolated fixture binds a reviewed synthetic policy and exact admission to the existing protected reservation transaction, retaining the canonical reviewed quote profile and Guardian checks. One fixture submits two distinct strategy quotes under one policy; both are filled, and the first receives a reconciled protective reduction. Another completes a protective reduction and reconciliation after lost-ack recovery. Review separation, revocation, changed evidence, duplicate identities, transaction rollback and a revocation race are tested. The fixture accepts only one policy revision per identity.
+
+Remaining gates: reconciled cash accounting for both filled orders, independent shared-portfolio contention, separate-process experimental recovery and scalable review without per-quote exact profiles. The protective receipt has no fill price, so realized P&L is not established. No production activation, historical replay acceptance or real strategy approval is claimed. The ADR records rollback and scope. Local and hosted acceptance results must be recorded for the final commit.
+
+Local verification: CPython 3.14.11 locked-bundle acceptance passed 848 installed-wheel tests, 187 frozen V11 tests, reproducible builds, schemas, Ruff, strict mypy and import boundaries. The subsequently expanded fixture passed 13 installed-wheel tests separately. Hosted acceptance remains to be checked on the pushed head. Next gate: independent review of the test-only transaction hook and a reviewed solution for execution-price evidence and accounting; no promotion.
