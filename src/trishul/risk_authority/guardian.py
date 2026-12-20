@@ -19,7 +19,7 @@ from ..contracts.guardian import (
 from ..contracts.identity import SessionIdentity
 from ..contracts.policy_integration import Enrollment, ExposureMember
 from ..contracts.rule_evidence import ReviewApproval, record_digest
-from ..contracts.types import decode_contract, exact_decimal, utc_datetime
+from ..contracts.types import canonical_bytes, decode_contract, exact_decimal, utc_datetime
 from .exposure_index import account_exposure
 from .guardian_adapter import FakeProtectiveAdapter
 from .guardian_store import SCHEMA, record, stamp, unresolved_portfolio
@@ -643,6 +643,27 @@ class GuardianLedger(PolicyLedger):
             receipt = GuardianReceipt.model_validate(adapter.apply(intent, at))
             if not receipt_matches(intent, receipt):
                 return LedgerResult("unknown", "guardian_protective_receipt_unverified")
+            fill = adapter.lookup_fill(digest)
+            if fill is not None:
+                if (
+                    fill.guardian_intent != digest
+                    or fill.session != session
+                    or fill.target_id != intent.request.target_id
+                    or fill.event_at != at
+                    or fill.remaining_quantity + fill.quantity != intent.opening_quantity
+                    or (receipt.outcome != "unknown" and fill.quantity != receipt.reduced_by)
+                ):
+                    raise ValueError("synthetic close fill conflicts with protective effect")
+                db.execute("""CREATE TABLE IF NOT EXISTS fixture_guardian_close_fills (
+                    account TEXT NOT NULL, guardian_intent TEXT NOT NULL, execution_id TEXT NOT NULL,
+                    digest TEXT NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(account,guardian_intent),
+                    UNIQUE(account,execution_id),
+                    FOREIGN KEY(guardian_intent) REFERENCES guardian_protective(intent)
+                ) STRICT""")
+                db.execute(
+                    "INSERT INTO fixture_guardian_close_fills VALUES (?,?,?,?,?)",
+                    (key, digest, fill.execution_id, record_digest(fill), canonical_bytes(fill)),
+                )
             self._protective_status(db, digest, receipt.outcome, put(db, receipt), at)
             return LedgerResult(
                 "unknown" if receipt.outcome == "unknown" else "committed",

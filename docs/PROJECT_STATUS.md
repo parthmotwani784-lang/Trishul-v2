@@ -1602,3 +1602,12 @@ Local verification: CPython 3.14.11 locked-bundle acceptance passed 848 installe
 Supplement: lifecycle replay through the existing simulator reconstruction and an explicit test-driven accountant call record -10 USD for the first trade, assuming its 99 trigger quote is the synthetic settlement price. The protective receipt does not attest that price; end-to-end accounting remains open.
 
 The protected reduction leaves the original reservation at 10 USD committed risk despite a flat recovered runtime position. No liability-release contract was invoked or bypassed; settlement requires independent contract review.
+
+
+### PR 26 synthetic close-fill evidence prototype
+
+Changed src/trishul/risk_authority/guardian_adapter.py and guardian.py, src/trishul/simulator/orchestrator.py plus tests/test_fixture_close_fill.py, HANDOFF.md and docs/adr/PROPOSED_SIMULATOR_SIZING_POLICY.md. The offline fixture optionally writes a versioned protective close-fill record in the Guardian protective-outcome transaction, including actual simulated price, quantity, remainder, commission, currency and execution identity. Eight focused tests cover full and partial effects, lost acknowledgements, invalid inputs, replay, database reopen and reviewed exposure reconciliation. Trigger 99 and execution 98.5 are deliberately distinct. The initial full acceptance failed on a new import-boundary violation; the forbidden import was removed and the boundary check passed on rerun. Full acceptance rerun pending.
+
+No liability settlement or automated cash/drawdown accounting is implemented. A reconciled close retains 10 USD committed risk; quote-trigger accounting remains unsafe when slippage exists. The close-fill record alone does not provide the required portfolio/reservation settlement binding. Remaining next gate is a complete experimental atomic transition preserving reference residual-risk rounding, refreshed exposure, drawdown checkpoints, loss and fee accounting, idempotency, late fills and concurrent portfolio capacity. Keep the route offline and seek separate acceptance before canonical adoption.
+
+The simulator refuses to reconstruct accounting from an opted-in close-fill while settlement is unavailable, instead of silently treating the trigger quote as a fill. The full acceptance was restarted after this fail-closed change; results pending.

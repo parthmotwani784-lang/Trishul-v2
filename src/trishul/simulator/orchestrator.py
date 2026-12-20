@@ -319,6 +319,22 @@ class SimulatorOrchestrator:
                 elif report.status not in {"accepted", "canceled"}:
                     raise ValueError("unexpected protected execution in replay")
             elif isinstance(item, Exit):
+                # The legacy replay exit records a trigger quote, not the actual
+                # close price.  Do not silently account an opted-in fixture fill
+                # until the fill and liability settlement are integrated.
+                with self._runtime.ledger._connect() as db:
+                    has_fills = db.execute(
+                        "SELECT 1 FROM sqlite_schema WHERE type='table' "
+                        "AND name='fixture_guardian_close_fills'"
+                    ).fetchone()
+                    if (
+                        has_fills
+                        and db.execute(
+                            "SELECT 1 FROM fixture_guardian_close_fills WHERE guardian_intent=?",
+                            (item.resolution.intent,),
+                        ).fetchone()
+                    ):
+                        raise ValueError("synthetic close fill requires reconciled settlement")
                 if item.remaining != 0 or item.price is None or item.alias not in positions:
                     raise ValueError("unsupported or incomplete fixture reduction")
                 position = positions.pop(item.alias)
