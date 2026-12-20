@@ -1905,3 +1905,23 @@ Local validation: 10 selected recovery, contention and protection cases and
 two additional Guardian priority tests passed. Ruff format and lint, mypy,
 import boundaries and git diff whitespace checks passed. No canonical runtime
 files or dependency locks changed. Commit and hosted acceptance: see PR #28.
+
+## 2026-12-21 Offline PostgreSQL Guardian prototype
+
+Changed files: scripts/trial_guardian_postgres.py,
+tests/integration/test_p77_postgres_trial.py, the feasibility report, the
+PostgreSQL trial runbook, two raw JSONL files, HANDOFF.md and this file.
+Eleven opt-in PostgreSQL synthetic tests passed, including exact liability parity,
+shared contention, priority, lost acknowledgement and server crash recovery.
+The matched one/five-account wave used identical recorded inputs; sample
+outcomes matched but do not qualify performance or complete safety. The
+PostgreSQL trial adapter trigger translation was corrected. SQLite authority,
+locked dependencies and frozen V11 remain unchanged. Actual Guardian client
+crashes around COMMIT, complete evidence parity and controlled 10-account
+comparisons remain open. No backend selection or phase promotion. Next gate:
+complete correctness gaps and obtain explicit isolated-window confirmation.
+Commit and hosted acceptance: see PR #28.
+
+Validation: 11 opt-in PostgreSQL tests and 171 Guardian/dependency/benchmark
+regression tests passed. Ruff format/lint, mypy, import boundaries and diff
+whitespace checks passed. Hosted acceptance runs on the pushed PR commit.

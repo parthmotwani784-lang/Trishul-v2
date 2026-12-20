@@ -174,6 +174,12 @@ def translated_table(name: str, ddl: str) -> tuple[str, list[str]]:
     return ddl, serial
 
 
+def translated_trigger_body(body: str) -> str:
+    return body.replace(
+        "DO UPDATE SET value=value+1", "DO UPDATE SET value=admission_versions.value+1"
+    )
+
+
 def migrate(sqlite: Path, conn: Any, schema: str) -> int:
     # Only trusted fixture DDL. The trial never accepts a production database.
     if not re.fullmatch(r"trial_[a-z0-9_]+", schema):
@@ -226,7 +232,7 @@ def migrate(sqlite: Path, conn: Any, schema: str) -> int:
             if pieces is None:
                 raise ValueError("Unsupported trigger in trial fixture")
             trigger, event, table, body = pieces.groups()
-            body = body.replace("SET value=value+1", "SET value=admission_versions.value+1")
+            body = translated_trigger_body(body)
             conn.execute(
                 f"CREATE FUNCTION {trigger}() RETURNS trigger LANGUAGE plpgsql "
                 f"AS $$ BEGIN {body} RETURN NULL; END $$"
@@ -264,6 +270,99 @@ def bind_ledger(pool: Pool, path: Path, parent: Any) -> Any:
     return ledger
 
 
+def matched_correctness(
+    trial: Any, driver: Any, bench: Any, trace: Any, fixture: Path, accounts: list[int]
+) -> None:
+    """Run bounded current workload probes; output is diagnostic, never qualification."""
+    import json
+    import subprocess
+    import tempfile
+    from copy import copy
+
+    fixture = fixture.resolve(strict=True)
+    revision = subprocess.check_output(["git", "-C", str(fixture), "rev-parse", "HEAD"], text=True)
+    status = subprocess.check_output(
+        ["git", "-C", str(fixture), "status", "--porcelain"], text=True
+    )
+    if revision.strip() != "e3514c79cfa668af520a775876745d43460fc594" or status.strip():
+        raise ValueError("Matched correctness requires the clean pinned P7.6 fixture")
+    bench["seed"].__globals__["ROOT"] = fixture
+    with tempfile.TemporaryDirectory(prefix="trishul-p77-pg-matched-") as temporary:
+        for count in accounts:
+            for shared in (False, True) if count > 1 else (False,):
+                path = Path(temporary) / f"seed-{count}-{int(shared)}.sqlite"
+                parent, ready, books, heads, env = bench["seed"](
+                    path, count, 0, shared, "manual", False, auxiliary=True
+                )
+                schema = f"trial_matched_{count}_{int(shared)}"
+                with catalog(trial, driver) as admin:
+                    imported = migrate(path, admin, schema)
+                pool = Pool(driver, trial, schema, "SERIALIZABLE", 8)
+                postgres = bind_ledger(pool, path, parent)
+                original_time = parent._clock.at
+                compared = []
+                try:
+                    for name, ledger in (("sqlite", parent), ("postgresql", postgres)):
+                        parent._clock.at = original_time
+                        case_env = dict(env)
+                        case_env.update(
+                            coherent_fixture=True,
+                            matched_offset_ns=1_000_000,
+                            recorded_offers=[],
+                            portfolio_publication=None,
+                            benchmark_auxiliary=tuple(
+                                (copy(item), book, state)
+                                for item, book, state in env["benchmark_auxiliary"]
+                            ),
+                        )
+                        waves = bench["exercise"](
+                            ledger,
+                            [copy(item) for item in ready],
+                            books,
+                            list(heads),
+                            case_env,
+                            trace,
+                            waves=1,
+                            path=path,
+                            writer="coordinated",
+                            traffic="burst",
+                            maintenance=True,
+                            profile=False,
+                        )
+                        trace["check_liabilities"](ledger)
+                        for request, row in case_env["recorded_offers"]:
+                            outcome = ledger.reconcile(request)
+                            row["recovery"] = outcome.status
+                            if row["status"] == "committed" and outcome.status != "replayed":
+                                raise AssertionError(
+                                    "Committed original identity did not reconcile"
+                                )
+                            if (
+                                row["status"] in {"denied", "expired"}
+                                and outcome.status != "absent"
+                            ):
+                                raise AssertionError("Refused original identity appeared durable")
+                        compared.append((name, waves[0]))
+                    if compared[0][1]["matched_inputs"] != compared[1][1]["matched_inputs"]:
+                        raise AssertionError("Matched workload inputs differ")
+                    print(
+                        json.dumps(
+                            {
+                                "kind": "non-qualifying-matched-correctness",
+                                "accounts": count,
+                                "shared": shared,
+                                "fixture_revision": revision.strip(),
+                                "fixture_rows": imported,
+                                "matched_inputs": compared[0][1]["matched_inputs"],
+                                "backends": {name: wave for name, wave in compared},
+                            }
+                        ),
+                        flush=True,
+                    )
+                finally:
+                    pool.close()
+
+
 def main() -> None:
     import argparse
     import importlib
@@ -284,7 +383,11 @@ def main() -> None:
         "--accounts", type=int, nargs="+", choices=(1, 5, 8, 10, 25), default=[1, 5]
     )
     parser.add_argument("--repetitions", type=int, choices=(1, 2, 3), default=3)
+    parser.add_argument("--matched-correctness", action="store_true")
+    parser.add_argument("--fixture-root", type=Path)
     args = parser.parse_args()
+    if args.matched_correctness and (args.fixture_root is None or args.repetitions != 1):
+        parser.error("Matched correctness needs --fixture-root and --repetitions 1")
     sys.path.insert(0, str(args.driver.resolve(strict=True)))
     driver = importlib.import_module("psycopg")
     if driver.__version__ != "3.3.10" or driver.pq.__impl__ != "binary":
@@ -314,6 +417,9 @@ def main() -> None:
             ),
             flush=True,
         )
+        if args.matched_correctness:
+            matched_correctness(trial, driver, bench, trace, args.fixture_root, args.accounts)
+            return
         with tempfile.TemporaryDirectory(prefix="trishul-pg-guardian-") as temp:
             for n in args.accounts:
                 for i in range(args.repetitions):

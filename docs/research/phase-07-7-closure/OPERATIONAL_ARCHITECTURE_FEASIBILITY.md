@@ -167,3 +167,58 @@ research and a semantically equivalent WAL and PostgreSQL comparison. It does
 not identify a winning architecture or establish that separate stores or
 PostgreSQL remove the observed application and protection costs. No backend,
 domain split or production authority change is approved by this report.
+
+## 2026-12-21 disposable PostgreSQL Guardian correctness trial
+
+The owner authorized an isolated installation and offline tests. Python
+3.14.11 runs the unchanged project environment; Psycopg is loaded from a
+separate trial target. PostgreSQL 18.7 reports loopback-only binding, fsync,
+synchronous commit and full-page writes enabled. The archive and both wheels
+matched the previously recorded SHA-256 values. The cluster is stopped after
+each attempt. Source, paths, hashes, commands, resource observations and
+cleanup instructions are in [the trial runbook](POSTGRES_GUARDIAN_TRIAL.md).
+
+The existing trial adapter incorrectly replaced `value=value+1` in all
+translated triggers, including the unrelated risk-generation update introduced
+since P7.5. The first current-fixture admission therefore failed closed with
+`unknown/reconcile_storage`; the server log identified a missing FROM-clause
+entry. The trial adapter now restricts qualification to the admission-version
+UPSERT. No canonical execution code changed.
+
+Eleven opt-in synthetic tests passed, including a trigger translation regression: singleton and independent/shared account
+admission, duplicate replay and SQLite exact-account/portfolio liability and sequential proof parity;
+concurrent shared submission with per-original reconciliation; discarded
+commit acknowledgement; immediate PostgreSQL server shutdown before and after
+a commit; matched current-wave inputs; and protective work ahead of queued
+regular work. The before-commit shutdown interrupts a synthetic SQL update,
+not an in-flight Guardian admission. The after-commit test stops after a known
+commit; the discarded-ack test independently injects acknowledgement loss.
+These are bounded correctness cases, not physical power-loss proof or a
+sustained starvation bound.
+
+The current `benchmark_integrated_guardian.exercise` matched workload is now
+connected to copied SQLite fixtures and migrated PostgreSQL schemas. One
+non-isolated run exercised one independent, five independent and five shared
+accounts, one wave each. Original offer, maintenance and protective digests and
+eligibility flags matched between paired stores. Both backends produced the
+same outcomes in each of these particular waves: respectively 0/1, 4/5 and 3/5
+commits; both protections applied in each wave. Those low denominators and
+uncontrolled schedules do not establish deterministic outcome parity or
+latency performance. Original-key reconciliation and each backend's internal
+liability checks passed. A separate pair of two-account tests produced matching
+inputs and outcomes. Raw diagnostic outputs are
+[standalone](postgres-matched-correctness-ef4fc6e.jsonl) and
+[pytest](postgres-pytest-matched-ef4fc6e.jsonl).
+
+The adapter remains a narrow research translation, not a PostgreSQL authority.
+The diagnostic uses the same coordinated baseline writer on both backends,
+not the five-arm incremental implementation; global SQLite writer semantics,
+PostgreSQL SERIALIZABLE aborts, NUMERIC types and pool behavior differ. It does
+not yet provide matched ten-account repetitions, actual Guardian-process
+crashes around COMMIT, protection deadline qualification, complete data/proof
+parity or server CPU/I/O time series. The present correctness runner must not
+be labeled a controlled comparison. A reproducible controlled comparison still
+requires those gaps closed, pinned clean source and fixture, calibrated server
+telemetry, serial paired fresh stores and a separately confirmed isolated
+window. No controlled timing was run. SQLite remains authoritative and all
+Phase 7.7 gates remain open.

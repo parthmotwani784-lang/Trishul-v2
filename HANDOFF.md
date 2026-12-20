@@ -481,3 +481,14 @@ A deterministic held-refresh test verified that an unrelated portfolio
 commits before that refresh is released. The post-fix five-arm diagnostic
 still recorded one reconciliation-pending offer each in the notified and
 incremental shared cells. The focused post-fix suite passed 134 tests.
+
+## 2026-12-21 Offline PostgreSQL Guardian trial
+
+Owner authorized an isolated trial. PostgreSQL 18.7 and Psycopg 3.3.10 were
+hash verified and installed only under the ignored trial root. Eleven opt-in
+correctness tests passed. One/five-account matched diagnostic inputs and paired
+outcomes matched in these samples; no controlled performance comparison was
+run. A current-trigger translation defect in the old trial adapter was fixed.
+The prototype is not a production backend; see the feasibility study and
+POSTGRES_GUARDIAN_TRIAL.md for logs, commands, remaining crash and equivalence
+gaps, and the required owner-confirmed isolation gate.
