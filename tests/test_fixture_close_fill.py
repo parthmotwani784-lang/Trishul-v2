@@ -276,6 +276,28 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
         db, ready.request.session.account, record_digest(event)
     )
     assert published.status == "denied"
+    if quantity == 1 and exit_price == Decimal("98.5") and lose_ack:
+        sequence = [3]
+
+        def refresh_exposure():
+            sequence[0] += 1
+            ready.checkpoint = db.checkpoint(ready.enrollment.scope)
+            GUARD["FIXTURE"]["observations"](db, ready, members=(), seq=sequence[0])
+
+        runtime = SETTLEMENT["FixtureSettlementRuntime"](
+            reopened,
+            ready.enrollment.scope,
+            GUARD["OWNER"],
+            refresh_exposure,
+            lambda action: GUARD["review"](ready, action, "runtime-reset"),
+        )
+        result = runtime.advance(record_digest(event))
+        assert result.status == "committed", result
+        assert runtime.advance(record_digest(event)).status == "replayed"
+        assert db.hold(ready.enrollment.scope)[1] == "cleared"
+        checkpoint = db.checkpoint(ready.enrollment.scope)
+        assert checkpoint.legacy_overall.loss == Decimal("15.5")
+        return
     if quantity == 1:
         GUARD["FIXTURE"]["observations"](db, ready, members=(), seq=4)
         clock.at += timedelta(seconds=1)

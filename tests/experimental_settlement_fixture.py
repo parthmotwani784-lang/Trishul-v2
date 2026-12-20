@@ -1,6 +1,7 @@
 """Test-only settlement; a portfolio hold remains until independently reconciled."""
 
 import sqlite3
+from collections.abc import Callable
 from decimal import Decimal
 from fractions import Fraction
 from hashlib import sha256
@@ -8,10 +9,10 @@ from hashlib import sha256
 from trishul.a24.protective_exit import read_exits
 from trishul.contracts.execution import ExecutionReport, OrderIntent, RiskReservation
 from trishul.contracts.identity import AccountIdentity
-from trishul.contracts.policy_integration import Checkpoint, EquityEvent
+from trishul.contracts.policy_integration import Checkpoint, EquityEvent, HoldReset
 from trishul.contracts.risk import RiskRequest
-from trishul.contracts.rule_evidence import record_digest
-from trishul.contracts.rule_policy import EquityPoint
+from trishul.contracts.rule_evidence import ReviewApproval, record_digest
+from trishul.contracts.rule_policy import EquityPoint, PolicyScope
 from trishul.contracts.strategy_protection import StrategyProtection
 from trishul.contracts.types import (
     Contract,
@@ -514,12 +515,76 @@ def prepare_clearance(
             "SELECT * FROM fixture_settlement_clearance WHERE account=?", (key,)
         ).fetchone()
         if prior is not None:
-            return LedgerResult(
-                "replayed" if tuple(prior) == values else "conflict", "fixture_clearance_exists"
-            )
+            if tuple(prior) == values:
+                return LedgerResult("replayed", "fixture_clearance_exists")
+            if prior["settlement"] != settlement_digest:
+                return LedgerResult("conflict", "fixture_clearance_settlement_changed")
+            db.execute("DELETE FROM fixture_settlement_clearance WHERE account=?", (key,))
         db.execute(
             "INSERT INTO fixture_settlement_clearance VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values
         )
         return LedgerResult("committed", "fixture_clearance_prepared")
 
     return ledger._write(write)
+
+
+class FixtureSettlementRuntime:
+    """Drive bounded publication using independently supplied fixture feed and review actors."""
+
+    def __init__(
+        self,
+        ledger: GuardianLedger,
+        scope: PolicyScope,
+        proposer: str,
+        refresh_exposure: Callable[[], None],
+        review: Callable[[HoldReset], ReviewApproval],
+    ) -> None:
+        self.ledger, self.scope, self.proposer = ledger, scope, proposer
+        self.refresh_exposure, self.review = refresh_exposure, review
+
+    def advance(self, digest: str) -> LedgerResult:
+        account = self.scope.binding.account
+        hold = self.ledger.hold(self.scope)
+        if hold is None:
+            return LedgerResult("denied", "fixture_settlement_hold_missing")
+        if hold[1] == "cleared":
+            result = publish_equity(self.ledger, account, digest)
+            return (
+                LedgerResult("replayed", "fixture_publication_completed")
+                if result.status == "replayed"
+                else result
+            )
+        if hold[1] != "fixture_settlement_reconciliation_required":
+            return LedgerResult("denied", "fixture_unrelated_hold")
+        self.refresh_exposure()
+        result = publish_equity(self.ledger, account, digest)
+        if result.status not in {"committed", "replayed"} or (
+            result.status == "committed" and result.reason != "checkpoint_updated"
+        ):
+            return result
+        self.refresh_exposure()
+        clearance = prepare_clearance(self.ledger, account, digest)
+        if clearance.status not in {"committed", "replayed"}:
+            return clearance
+        checkpoint = self.ledger.checkpoint(self.scope)
+        hold = self.ledger.hold(self.scope)
+        if (
+            checkpoint is None
+            or hold is None
+            or hold[1] != "fixture_settlement_reconciliation_required"
+        ):
+            return LedgerResult("denied", "fixture_clearance_changed")
+        with self.ledger._connect() as db:
+            enrollment = self.ledger._enrollment(
+                db, _account_key(account), utc_datetime(self.ledger._clock.now_utc())
+            )
+        if enrollment is None:
+            return LedgerResult("denied", "fixture_enrollment_unavailable")
+        action = HoldReset(
+            schema_version=1,
+            enrollment_digest=record_digest(enrollment),
+            checkpoint_digest=record_digest(checkpoint),
+            previous_hold_digest=hold[0],
+            reason="fixture-settlement-reconciled",
+        )
+        return self.ledger.review_reset(self.scope, action, self.review(action), self.proposer)
