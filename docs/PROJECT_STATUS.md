@@ -1736,3 +1736,24 @@ Focused regression run passed 100 tests across the P7.7 benchmark, dependency
 probes, Guardian shadow, risk storage, integrated performance and SHIVA tests.
 The strengthened lost-acknowledgement replay passed separately. Ruff lint and
 format, mypy and import-boundary checks passed.
+
+## 2026-12-20 Benchmark-only readiness prototype
+
+The opt-in readiness arm uses existing scoped projections, prepares outside the
+priority writer and submits prepared authorization through the canonical
+Guardian and ledger. It preserves the original request and tracks attempts,
+locked plan consumption and canonical recalculation. Unknown results fence
+the remaining benchmark wave and later waves. No operational path changed.
+
+One non-isolated trial per arm found the same admission yield across baseline,
+scoped and readiness, with readiness consuming 1/1 singleton, 4/5 independent
+and 1/5 shared prepared plans. Diagnostic samples are not timing qualification.
+The raw attempts and controlled 1/5/10 plan are in READINESS_PROTOTYPE.md.
+Original Phase 7.7 gates, sustained protection, wider crash and contention
+coverage and owner review remain open.
+
+The focused benchmark, dependency, Guardian shadow, risk storage, integrated
+performance and SHIVA regression suite passed 112 tests. Later readiness
+boundary and duplicate tests passed separately. Ruff, mypy and import-boundary
+checks passed. The runbook parsed successfully. The evidence remains
+synthetic and non-isolated.

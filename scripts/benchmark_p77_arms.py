@@ -3,12 +3,13 @@
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
-from time import perf_counter_ns
+from time import perf_counter_ns, sleep
 from typing import Any
 from unittest.mock import patch
 
@@ -31,6 +32,120 @@ _read_witness: ContextVar[tuple[sqlite3.Connection, str, str, tuple[int, int, in
 _cohort: ContextVar[tuple[tuple[tuple[str, str], ...], int] | None] = ContextVar(
     "benchmark_cohort", default=None
 )
+
+
+def readiness_wave(
+    ledger: GuardianLedger,
+    writer: PriorityGuardianWriter,
+    offers: tuple[PolicyAdmission, ...],
+    *,
+    wait_seconds: float,
+    started_ns: int | None = None,
+) -> tuple[tuple[QueuedOutcome, ...], list[dict[str, Any]]]:
+    """Prepare outside the writer and submit each unchanged request once."""
+    cache = PreparedAccounts(ledger, capacity=100, lanes=8)
+    original_started = perf_counter_ns() if started_ns is None else started_ns
+    records: list[dict[str, Any]] = [{} for _ in offers]
+
+    def prepare(index: int) -> tuple[PolicyAdmission, Any] | None:
+        offer = offers[index]
+        account = offer.request.session.account
+        deadline = min(
+            original_started + int(wait_seconds * 1_000_000_000),
+            original_started
+            + max(
+                0, int((offer.request.expires_at - ledger._clock.now_utc()).total_seconds() * 1e9)
+            ),
+        )
+        attempts = 0
+        while perf_counter_ns() < deadline and ledger._clock.now_utc() < offer.request.expires_at:
+            attempts += 1
+            if cache.refresh(account):
+                state = cache.current(account)
+                if state is not None:
+                    candidate = offer.model_copy(
+                        update={
+                            "enrollment": state.enrollment_digest,
+                            "checkpoint": state.checkpoint_digest,
+                            "registry": state.exposure.own.digests[0],
+                            "reconciliation": state.exposure.own.digests[1],
+                        }
+                    )
+                    plan = ledger._prepare_from_account(candidate, state)
+                    if plan is not None:
+                        records[index] = {
+                            "attempts": attempts,
+                            "prepared": True,
+                            "elapsed_ns": perf_counter_ns() - original_started,
+                        }
+                        return candidate, plan
+            sleep(0.001)
+        records[index] = {
+            "attempts": attempts,
+            "prepared": False,
+            "elapsed_ns": perf_counter_ns() - original_started,
+        }
+        return None
+
+    with ThreadPoolExecutor(max_workers=min(len(offers), 8)) as workers:
+        prepared = list(workers.map(prepare, range(len(offers))))
+    outcomes = []
+    uncertain = False
+    for index, item in enumerate(prepared):
+        if uncertain or item is None:
+            reason = "prior_commit_uncertain" if uncertain else "benchmark_readiness_expired"
+            outcomes.append(QueuedOutcome(LedgerResult("busy", reason), None, None))
+            continue
+        candidate, plan = item
+        original = offers[index]
+        remaining = min(
+            (original_started + int(wait_seconds * 1_000_000_000) - perf_counter_ns()) / 1e9,
+            (original.request.expires_at - ledger._clock.now_utc()).total_seconds(),
+        )
+        if remaining <= 0:
+            outcomes.append(
+                QueuedOutcome(LedgerResult("denied", "benchmark_readiness_expired"), None, None)
+            )
+            continue
+
+        def commit(
+            candidate: PolicyAdmission = candidate, plan: Any = plan, index: int = index
+        ) -> LedgerResult:
+            if (
+                perf_counter_ns() >= original_started + int(wait_seconds * 1_000_000_000)
+                or ledger._clock.now_utc() >= candidate.request.expires_at
+            ):
+                return LedgerResult("denied", "benchmark_readiness_expired")
+            with (
+                patch.object(
+                    ledger, "_integrated_authorization", wraps=ledger._integrated_authorization
+                ) as integrated,
+                patch.object(
+                    ledger, "_evaluate_admission", wraps=ledger._evaluate_admission
+                ) as cold,
+            ):
+                result = ledger._reserve(
+                    candidate.request,
+                    require_managed=True,
+                    admission=candidate,
+                    prepared=plan,
+                    require_preflight=True,
+                    admission_deadline=candidate.request.expires_at,
+                )
+                records[index]["integrated_calls"] = integrated.call_count
+                records[index]["canonical_recalculations"] = cold.call_count
+                records[index]["prepared_consumed"] = (
+                    integrated.call_count == 1 and cold.call_count == 0
+                )
+                return result
+
+        note = writer._submit(commit, protective=False, timeout=min(remaining, 5))
+        records[index]["submitted"] = True
+        records[index]["plan_supplied"] = True
+        records[index]["invalidated"] = note.result.reason == "preflight_invalidated"
+        outcomes.append(note)
+        uncertain = note.result.status == "unknown"
+    return tuple(outcomes), records
 
 
 def scoped_witness(

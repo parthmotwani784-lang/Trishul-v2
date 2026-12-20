@@ -359,3 +359,20 @@ expiry, duplicate requests and a discarded commit acknowledgement. The
 original request reconciled after reopening in the lost-acknowledgement
 fixture. These synthetic cases do not authorize a change to retry semantics.
 See [the boundary report](docs/research/phase-07-7-closure/scoped-revalidation/GUARDIAN_BOUNDARIES.md).
+
+## 2026-12-20 Benchmark-only readiness submission
+
+The opt-in readiness arm prepares account states concurrently outside the
+priority writer, waits within a bounded interval for an available projection,
+constructs current evidence using the original request, and submits prepared
+plans through the existing ledger and Guardian. Unknown results block the
+remaining wave and later waves pending reconciliation. The arm does not retry
+a Guardian refusal. Its measurements include the waiting interval.
+
+In one non-isolated trial per arm, readiness matched baseline admission counts
+of 1/1 singleton, 4/5 independent and 3/5 shared. It consumed one singleton,
+four independent and one shared prepared plan. The remaining shared attempts
+entered canonical evaluation or were refused by Guardian. These samples do not
+qualify performance or show an admission improvement. Controlled comparisons
+and wider recovery and protection gates remain open.
+[Prototype, evidence and runbook](docs/research/phase-07-7-closure/scoped-revalidation/READINESS_PROTOTYPE.md)

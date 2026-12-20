@@ -201,7 +201,9 @@ def main() -> None:
     parser.add_argument("--fixture-timing", choices=("original", "coherent"), default="original")
     parser.add_argument("--unpaced", action="store_true")
     parser.add_argument(
-        "--arm", choices=("baseline", "scoped", "shadow", "grouped"), default="baseline"
+        "--arm",
+        choices=("baseline", "scoped", "shadow", "grouped", "readiness"),
+        default="baseline",
     )
     parser.add_argument("--group-cap", type=int, default=0)
     parser.add_argument("--isolation-confirmed", action="store_true")
@@ -483,7 +485,11 @@ def main() -> None:
                     if setup.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
                         raise RuntimeError("WAL mode was unavailable")
             ledger_type = arms.get(
-                {"scoped": "ScopedLedger", "grouped": "GroupedLedger"}.get(args.arm, ""),
+                {
+                    "scoped": "ScopedLedger",
+                    "grouped": "GroupedLedger",
+                    "readiness": "ScopedLedger",
+                }.get(args.arm, ""),
                 WalLedger if args.journal == "wal" else GuardianLedger,
             )
             ledger = ledger_type(path, parent._clock, parent.trust)
@@ -516,6 +522,8 @@ def main() -> None:
             if args.arm == "grouped":
                 repetition_env["reserve_cohorts"] = arms["reserve_cohorts"]
                 repetition_env["group_cap"] = args.group_cap
+            if args.arm == "readiness":
+                repetition_env["readiness_wave"] = arms["readiness_wave"]
             if args.publication_accounts:
                 cohort, cohort_books, cohort_parts = env["benchmark_publication"]
                 repetition_env["benchmark_publication"] = (
@@ -550,7 +558,9 @@ def main() -> None:
                 )
                 with (
                     (
-                        arms["scoped_preflight"]() if args.arm == "scoped" else nullcontext({})
+                        arms["scoped_preflight"]()
+                        if args.arm in {"scoped", "readiness"}
+                        else nullcontext({})
                     ) as counts,
                     (
                         trace["matrix_profile"]() if args.instrument else nullcontext(None)

@@ -38,6 +38,254 @@ ARMS = runpy.run_path(str(ROOT / "scripts/benchmark_p77_arms.py"))
 scoped_witness = ARMS["scoped_witness"]
 
 
+@pytest.mark.parametrize("shared", [False, True])
+def test_readiness_submits_prepared_states_without_changing_identity(tmp_path, shared):
+    path = tmp_path / "readiness.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 2, 0, shared, "manual", False)
+    ledger = ARMS["ScopedLedger"](path, base._clock, base.trust)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    try:
+        with ARMS["scoped_preflight"]() as counters:
+            outcomes, details = ARMS["readiness_wave"](ledger, writer, offers, wait_seconds=3)
+    finally:
+        assert writer.close()
+    assert all(item["prepared"] and item["plan_supplied"] for item in details)
+    assert counters["context_reused"] >= 2
+    assert outcomes[0].result.status == "committed"
+    assert details[0]["prepared_consumed"]
+    if shared:
+        assert outcomes[1].result.status in {"committed", "denied", "busy"}
+    else:
+        assert outcomes[1].result.status == "committed"
+    reopened = GuardianLedger(path, base._clock, base.trust)
+    for offer, outcome in zip(offers, outcomes, strict=True):
+        recovered = reopened.reconcile(offer.request)
+        assert recovered.status == (
+            "replayed" if outcome.result.status == "committed" else "absent"
+        )
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_readiness_does_not_submit_after_deadline(tmp_path):
+    path = tmp_path / "readiness-expired.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    before = ledger.balances(offer.request.session.account)
+    ledger._clock.at = offer.request.expires_at
+    writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
+    try:
+        outcomes, details = ARMS["readiness_wave"](ledger, writer, (offer,), wait_seconds=1)
+    finally:
+        assert writer.close()
+    assert outcomes[0].result.reason == "benchmark_readiness_expired"
+    assert not details[0]["prepared"] and "submitted" not in details[0]
+    assert ledger.balances(offer.request.session.account) == before
+    assert ledger.reconcile(offer.request).status == "absent"
+
+
+def test_readiness_duplicate_preserves_exact_reservation(tmp_path):
+    path = tmp_path / "readiness-duplicate.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
+    try:
+        outcomes, _ = ARMS["readiness_wave"](ledger, writer, (offer, offer), wait_seconds=3)
+    finally:
+        assert writer.close()
+    assert [outcome.result.status for outcome in outcomes] == ["committed", "replayed"]
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert reopened.reconcile(offer.request).status == "replayed"
+    assert reopened.balances(offer.request.session.account) == ledger.balances(
+        offer.request.session.account
+    )
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_readiness_expires_while_waiting(tmp_path, monkeypatch):
+    path = tmp_path / "readiness-wait-expired.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    before = ledger.balances(offer.request.session.account)
+
+    def expire(account):
+        assert account == offer.request.session.account
+        ledger._clock.at = offer.request.expires_at
+        return None
+
+    monkeypatch.setattr(ledger, "_prepare_account", expire)
+    writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
+    try:
+        outcomes, details = ARMS["readiness_wave"](ledger, writer, (offer,), wait_seconds=2)
+    finally:
+        assert writer.close()
+    assert outcomes[0].result.reason == "benchmark_readiness_expired"
+    assert details[0]["attempts"] == 1 and "submitted" not in details[0]
+    assert ledger.balances(offer.request.session.account) == before
+    assert ledger.reconcile(offer.request).status == "absent"
+
+
+def test_readiness_uncertain_commit_preserves_original_identity(tmp_path, monkeypatch):
+    path = tmp_path / "readiness-uncertain.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 2, 0, False, "manual", False)
+    ledger = ARMS["ScopedLedger"](path, base._clock, base.trust)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    commit = ledger_storage._commit
+    invoked = []
+
+    def lost_ack(connection):
+        commit(connection)
+        invoked.append(True)
+        raise sqlite3.OperationalError("synthetic discarded acknowledgement")
+
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    try:
+        with monkeypatch.context() as context, ARMS["scoped_preflight"]():
+            context.setattr(ledger_storage, "_commit", lost_ack)
+            outcomes, details = ARMS["readiness_wave"](ledger, writer, offers, wait_seconds=3)
+    finally:
+        assert writer.close()
+    assert invoked and outcomes[0].result.status == "unknown"
+    assert outcomes[1].result.reason == "prior_commit_uncertain"
+    assert "submitted" not in details[1]
+    reopened = GuardianLedger(path, base._clock, base.trust)
+    assert reopened.reconcile(offers[0].request).status == "replayed"
+    assert reopened.reconcile(offers[1].request).status == "absent"
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_readiness_guardian_veto_after_preparation(tmp_path, monkeypatch):
+    path = tmp_path / "readiness-kill.sqlite"
+    base, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    ledger = ARMS["ScopedLedger"](path, base._clock, base.trust)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    before = ledger.balances(offer.request.session.account)
+    writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
+    submit = writer._submit
+
+    def changed(action, **kwargs):
+        result = env["control"](ledger, item, "kill", "readiness-kill")
+        assert result.status == "committed"
+        return submit(action, **kwargs)
+
+    monkeypatch.setattr(writer, "_submit", changed)
+    try:
+        with ARMS["scoped_preflight"]():
+            outcomes, details = ARMS["readiness_wave"](ledger, writer, (offer,), wait_seconds=3)
+    finally:
+        assert writer.close()
+    assert details[0]["plan_supplied"]
+    assert outcomes[0].result.reason == "guardian_kill"
+    assert ledger.balances(offer.request.session.account) == before
+    assert ledger.reconcile(offer.request).status == "absent"
+
+
+def test_readiness_rechecks_checkpoint_after_preparation(tmp_path, monkeypatch):
+    path = tmp_path / "readiness-checkpoint.sqlite"
+    base, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    ledger = ARMS["ScopedLedger"](path, base._clock, base.trust)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    before = ledger.balances(offer.request.session.account)
+    event = env["FIXTURE"]["equity"](
+        item.enrollment.scope,
+        item.request.session,
+        item.checkpoint.latest.observation.sequence + 1,
+        ledger._clock.now_utc(),
+        prior=item.checkpoint.latest,
+    )
+    writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
+    submit = writer._submit
+
+    def changed(action, **kwargs):
+        assert ledger.append_equity(event).status == "committed"
+        return submit(action, **kwargs)
+
+    monkeypatch.setattr(writer, "_submit", changed)
+    try:
+        with ARMS["scoped_preflight"]():
+            outcomes, details = ARMS["readiness_wave"](ledger, writer, (offer,), wait_seconds=3)
+    finally:
+        assert writer.close()
+    assert details[0]["plan_supplied"]
+    assert outcomes[0].result.status != "committed", outcomes[0].result
+    assert ledger.balances(offer.request.session.account) == before
+    assert ledger.reconcile(offer.request).status == "absent"
+
+
+def test_protection_can_enter_writer_during_readiness_wait(tmp_path, monkeypatch):
+    from trishul.risk_authority.ledger import LedgerResult
+
+    path = tmp_path / "readiness-priority.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    original = ledger._prepare_account
+    entered, release = Event(), Event()
+
+    def delayed(account):
+        entered.set()
+        assert release.wait(3)
+        return original(account)
+
+    monkeypatch.setattr(ledger, "_prepare_account", delayed)
+    writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as workers:
+            future = workers.submit(
+                ARMS["readiness_wave"], ledger, writer, (offer,), wait_seconds=3
+            )
+            assert entered.wait(2)
+            protective = writer._submit(
+                lambda: LedgerResult("committed", "protective_fixture"), protective=True, timeout=1
+            )
+            assert protective.result.reason == "protective_fixture"
+            release.set()
+            outcomes, _ = future.result(timeout=3)
+    finally:
+        release.set()
+        assert writer.close()
+    assert outcomes[0].result.status == "committed"
+    assert ledger.reconcile(offer.request).status == "replayed"
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_readiness_waits_for_shared_incomplete_pair(tmp_path, monkeypatch):
+    path = tmp_path / "readiness-pair.sqlite"
+    base, (left, right), _, parts, env = BENCH["seed"](path, 2, 0, True, "manual", False)
+    ledger = ARMS["ScopedLedger"](path, base._clock, base.trust)
+    offer = env["FIXTURE"]["admission"](left, parts[0][1])
+    first, second = parts[1][1]
+    first = first.model_copy(update={"sequence": first.sequence + 1})
+    second = second.model_copy(update={"sequence": second.sequence + 1})
+    assert ledger.observe_exposure(first).status == "committed"
+    prepare = ledger._prepare_account
+    observed = []
+
+    def complete(account):
+        state = prepare(account)
+        if not observed:
+            observed.append(state)
+            assert ledger.observe_exposure(second).status == "committed"
+        return state
+
+    monkeypatch.setattr(ledger, "_prepare_account", complete)
+    writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
+    try:
+        with ARMS["scoped_preflight"]():
+            outcomes, details = ARMS["readiness_wave"](ledger, writer, (offer,), wait_seconds=3)
+    finally:
+        assert writer.close()
+    assert observed == [None]
+    assert details[0]["attempts"] >= 2 and details[0]["plan_supplied"]
+    assert outcomes[0].result.status == "committed", outcomes[0].result
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert reopened.reconcile(offer.request).status == "replayed"
+    STORAGE["check_liabilities"](reopened)
+
+
 @pytest.mark.parametrize("shared", [False, True], ids=["independent", "shared"])
 @pytest.mark.parametrize("maintained", [0, 1])
 def test_guardian_evidence_at_each_publication_boundary(tmp_path, shared, maintained):

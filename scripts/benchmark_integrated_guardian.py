@@ -561,6 +561,7 @@ def exercise(
     batch_metrics: dict[str, int] = {}
     writer_samples: list[dict[str, Any]] = []
     group_run = env.get("reserve_cohorts")
+    readiness_run = env.get("readiness_wave")
     shadow = env.get("shadow_replay")
     matched_offset = env.get("matched_offset_ns")
     group_blocked = False
@@ -920,6 +921,7 @@ def exercise(
                     ]
                     if (
                         group_run is not None
+                        or readiness_run is not None
                         or writer in {"batch", "prepared-priority"}
                         or (writer == "coordinated" and traffic == "burst")
                     ):
@@ -943,10 +945,46 @@ def exercise(
                             event_ends: list[int | None] = event_ends,
                             event_queues: list[int | None] = event_queues,
                             event_operations: list[int | None] = event_operations,
+                            started_ns: int = min(offered),
                             preparation: dict[str, Any] | None = preparation,
                         ) -> LedgerResult:
                             nonlocal group_blocked
-                            if group_run is not None:
+                            if readiness_run is not None:
+                                batch_started.set()
+                                if group_blocked:
+                                    from trishul.risk_authority.priority_writer import QueuedOutcome
+
+                                    notes = tuple(
+                                        QueuedOutcome(
+                                            LedgerResult(
+                                                "busy", "benchmark_reconciliation_required"
+                                            ),
+                                            None,
+                                            None,
+                                        )
+                                        for _ in candidates
+                                    )
+                                    details: list[dict[str, Any]] = [{} for _ in candidates]
+                                else:
+                                    notes, details = readiness_run(
+                                        ledger,
+                                        writer_api,
+                                        candidates,
+                                        wait_seconds=5,
+                                        started_ns=started_ns,
+                                    )
+                                    group_blocked = any(
+                                        item.result.status == "unknown" for item in notes
+                                    )
+                                assert preparation is not None
+                                preparation["readiness"] = details
+                                group = tuple(item.result for item in notes)
+                                event_ends.extend(
+                                    item.completed_ns or perf_counter_ns() for item in notes
+                                )
+                                event_queues.extend(item.queue_ns for item in notes)
+                                event_operations.extend(item.operation_ns for item in notes)
+                            elif group_run is not None:
                                 batch_started.set()
                                 if group_blocked:
                                     group = (

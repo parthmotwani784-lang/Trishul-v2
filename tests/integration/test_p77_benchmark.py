@@ -180,6 +180,7 @@ def test_maintenance_evidence_for_future_offers(tmp_path, coherent):
         ("normal", "delete", False, True, "scoped"),
         ("normal", "delete", False, True, "shadow"),
         ("normal", "delete", False, True, "grouped"),
+        ("normal", "delete", False, True, "readiness"),
     ],
 )
 def test_cell_records_updates_protection_and_resources(
@@ -270,6 +271,9 @@ def test_cell_records_updates_protection_and_resources(
             (batch,) = wave["writer_samples"]
             assert batch["operation"] == "bounded_cohort" and batch["write_transactions"] == 1
             assert batch["returned_ns"] == call["durable_commit_ns"]
+        elif arm == "readiness":
+            (readiness,) = wave["preparation"]["readiness"]
+            assert readiness["prepared"] and readiness["plan_supplied"]
         summarize = runpy.run_path(str(ROOT / "scripts" / "summarize_p77_matrix.py"))["summarize"]
         summary = summarize(Path("synthetic-cell.jsonl"), [metadata, observation])
         assert summary["offered"] == summary["complete_durable_waves"] == 1
