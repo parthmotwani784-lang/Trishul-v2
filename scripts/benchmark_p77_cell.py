@@ -22,6 +22,7 @@ from copy import copy
 from pathlib import Path
 from time import perf_counter_ns, process_time_ns
 from typing import Any
+from unittest.mock import patch
 
 
 class MeasuredCache(dict[Any, Any]):
@@ -205,6 +206,7 @@ def main() -> None:
     parser.add_argument("--group-cap", type=int, default=0)
     parser.add_argument("--isolation-confirmed", action="store_true")
     parser.add_argument("--instrument", action="store_true")
+    parser.add_argument("--guardian-diagnostics", action="store_true")
     parser.add_argument("--matched-offset-ms", type=int, choices=range(0, 101), metavar="0..100")
     parser.add_argument(
         "--uncontended",
@@ -343,6 +345,23 @@ def main() -> None:
 
     driver = Path(__file__).resolve().with_name("benchmark_integrated_guardian.py")
     bench = runpy.run_path(str(driver))
+    from trishul.risk_authority import ledger as ledger_module
+    from trishul.risk_authority import policy_ledger
+    from trishul.risk_authority.guardian_store import admission_guard as canonical_guard
+
+    guardian_decisions: dict[str, list[list[str]]] = {}
+    guardian_lock = threading.Lock()
+
+    def observed_guard(
+        db: Any, key: str, portfolio: str, request: Any, admission: Any, at: Any
+    ) -> Any:
+        decision = canonical_guard(db, key, portfolio, request, admission, at)
+        if decision[1] == "guardian_evidence_changed":
+            mismatches = bench["diagnose_guardian"](db, key, request, admission)
+            with guardian_lock:
+                guardian_decisions.setdefault(request.intent_id, []).append(mismatches)
+        return decision
+
     arm_driver = driver.with_name("benchmark_p77_arms.py")
     shadow_driver = driver.with_name("p77_guardian_shadow.py")
     arms = runpy.run_path(str(arm_driver)) if args.arm != "baseline" else {}
@@ -415,6 +434,7 @@ def main() -> None:
                 "portfolio_publication": args.portfolio_publication,
                 "publication_accounts": args.publication_accounts,
                 "instrumented": args.instrument,
+                "guardian_diagnostics": args.guardian_diagnostics,
                 "matched_offset_ms": args.matched_offset_ms,
             }
         ),
@@ -454,6 +474,7 @@ def main() -> None:
         seed_io = {key: seed_io_end[key] - seed_io_start[key] for key in seed_io_start}
         fixture_at = parent._clock.now_utc()
         for repetition in range(1, args.repetitions + 1):
+            guardian_decisions.clear()
             parent._clock.at = fixture_at
             path = root / f"rep-{repetition}.sqlite"
             shutil.copyfile(original, path)
@@ -534,6 +555,16 @@ def main() -> None:
                     (
                         trace["matrix_profile"]() if args.instrument else nullcontext(None)
                     ) as instrumentation,
+                    (
+                        patch.object(ledger_module, "admission_guard", observed_guard)
+                        if args.guardian_diagnostics
+                        else nullcontext()
+                    ),
+                    (
+                        patch.object(policy_ledger, "admission_guard", observed_guard)
+                        if args.guardian_diagnostics
+                        else nullcontext()
+                    ),
                 ):
                     waves = (
                         []
@@ -622,6 +653,9 @@ def main() -> None:
                         "sustained": sustained,
                         "scoped_preflight": dict(counts),
                         "instrumentation": instrumentation,
+                        "guardian_mismatches": guardian_decisions
+                        if args.guardian_diagnostics
+                        else None,
                         "exposure_cache": {
                             **measured_cache.lookups,
                             "scoped_expiry_rejections": getattr(

@@ -13,6 +13,46 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.parametrize(
+    ("field", "target"),
+    [
+        ("session", "observation"),
+        ("enrollment", "policy"),
+        ("checkpoint", "observation"),
+        ("registry", "observation"),
+        ("reconciliation", "observation"),
+        ("available_margin", "observation"),
+        ("connected", "observation"),
+    ],
+)
+def test_guardian_diagnostic_names_each_evidence_mismatch(field, target):
+    bench = runpy.run_path(str(ROOT / "scripts" / "benchmark_integrated_guardian.py"))
+    observation = SimpleNamespace(
+        session="session",
+        checkpoint="checkpoint",
+        registry="registry",
+        reconciliation="reconciliation",
+        available_margin=100,
+        connected=True,
+    )
+    policy = SimpleNamespace(enrollment="enrollment")
+    request = SimpleNamespace(session="session", snapshot=SimpleNamespace(available_margin=100))
+    admission = SimpleNamespace(
+        enrollment="enrollment",
+        checkpoint="checkpoint",
+        registry="registry",
+        reconciliation="reconciliation",
+    )
+    assert bench["guardian_mismatches"](observation, policy, request, admission) == []
+    setattr(
+        observation if target == "observation" else policy,
+        field,
+        False if field == "connected" else "changed",
+    )
+    expected = "connectivity" if field == "connected" else field
+    assert bench["guardian_mismatches"](observation, policy, request, admission) == [expected]
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize("portfolio", ["independent", "shared"])
 def test_matched_replay_fixes_inputs_and_retains_actual_outcomes(portfolio):
@@ -53,6 +93,7 @@ def test_matched_replay_fixes_inputs_and_retains_actual_outcomes(portfolio):
         "--matched-offset-ms",
         "1",
         "--instrument",
+        "--guardian-diagnostics",
         "--arm",
     ]
     pairs = []
@@ -60,6 +101,7 @@ def test_matched_replay_fixes_inputs_and_retains_actual_outcomes(portfolio):
         output = subprocess.check_output([*command, arm], text=True, timeout=90, cwd=ROOT)
         meta, record = map(json.loads, output.splitlines())
         assert meta["instrumented"] and record["exact_liability_checked_after_reopen"]
+        assert meta["guardian_diagnostics"] and isinstance(record["guardian_mismatches"], dict)
         assert record["instrumentation"]["sql"]["outside_select_calls"] > 0
         assert record["exposure_cache"]["misses"] > 0
         profiles = record["instrumentation"]["threads"]
@@ -116,6 +158,13 @@ def test_maintenance_evidence_for_future_offers(tmp_path, coherent):
     assert (item.frame.facts.observed_at == latest) is coherent
     assert old.checkpoint != fresh.checkpoint
     assert (old.frame != fresh.frame) is coherent
+    from trishul.risk_authority.ledger import _account_key
+
+    with ledger._connect() as connection:
+        mismatches = bench["diagnose_guardian"](
+            connection, _account_key(old.request.session.account), old.request, old
+        )
+    assert set(mismatches) == {"checkpoint", "registry", "reconciliation"}
     assert ledger.reserve_policy(old).reason == "guardian_evidence_changed"
     assert ledger.reserve_policy(fresh).status == ("committed" if coherent else "denied")
 
@@ -194,7 +243,7 @@ def test_cell_records_updates_protection_and_resources(
         load = observation["sustained"]
         assert [item["status"] for item in load["regular"]] == ["committed"]
         assert len(load["protections"]) == len(load["reconciliations"]) == 8
-        assert all(item["status"] == "committed" for item in load["reconciliations"])
+        assert all(item["status"] == "committed" for item in load["reconciliations"]), load
         assert all(
             item["offered_ns"] <= item["durable_claim_at_ns"] <= item["fake_effect_at_ns"]
             for item in load["protections"]
@@ -233,7 +282,13 @@ def test_cell_records_updates_protection_and_resources(
             assert call["offer_to_commit_ns"] == call["durable_commit_ns"] - call["offer"]
     assert wave["maintenance"]["updates"] >= 1
     assert len(wave["protections"]) == 2
-    assert all(item["status"] == "committed" for item in wave["protections"])
+    assert all(item["status"] == "committed" for item in wave["protections"]), {
+        "protections": wave["protections"],
+        "reconciliations": wave["protection_reconciliations"],
+        "maintenance": wave["maintenance"],
+        "calls": wave["calls"],
+        "writer_samples": wave["writer_samples"],
+    }
     assert all(item["durable_claim_ns"] >= 0 for item in wave["protections"])
     summarize = runpy.run_path(str(ROOT / "scripts" / "summarize_p77_matrix.py"))["summarize"]
     summary = summarize(Path("synthetic-cell.jsonl"), [metadata, observation])

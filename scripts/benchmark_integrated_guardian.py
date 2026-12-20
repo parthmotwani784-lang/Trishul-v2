@@ -21,16 +21,55 @@ from threading import local as thread_local
 from time import perf_counter_ns, process_time_ns, sleep
 from typing import Any
 
-from trishul.contracts.guardian import GuardianProtection, GuardianResolution
+from trishul.contracts.guardian import (
+    GuardianObservation,
+    GuardianPolicy,
+    GuardianProtection,
+    GuardianResolution,
+    GuardianState,
+)
 from trishul.contracts.rule_evidence import record_digest
 from trishul.risk_authority.eligibility import allocation_intent_id
 from trishul.risk_authority.guardian import GuardianLedger
 from trishul.risk_authority.guardian_adapter import FakeProtectiveAdapter, FixtureTarget
-from trishul.risk_authority.guardian_store import admission_guard
+from trishul.risk_authority.guardian_store import admission_guard, record
 from trishul.risk_authority.ledger import LedgerResult
 
 ROOT = Path(__file__).resolve().parents[1]
 COUNTS = (1, 5, 8, 10, 25, 32, 50, 100)
+
+
+def guardian_mismatches(observation: Any, policy: Any, request: Any, admission: Any) -> list[str]:
+    """Describe each predicate in Guardian's evidence-change veto."""
+    return [
+        label
+        for label, differs in (
+            ("session", observation.session != request.session),
+            ("enrollment", policy.enrollment != admission.enrollment),
+            ("checkpoint", observation.checkpoint != admission.checkpoint),
+            ("registry", observation.registry != admission.registry),
+            ("reconciliation", observation.reconciliation != admission.reconciliation),
+            ("available_margin", observation.available_margin != request.snapshot.available_margin),
+            ("connectivity", not observation.connected),
+        )
+        if differs
+    ]
+
+
+def diagnose_guardian(db: Any, key: str, request: Any, admission: Any) -> list[str]:
+    saved = db.execute(
+        "SELECT s.digest,p.digest FROM guardian_state s "
+        "JOIN guardian_policy p ON p.account=s.account WHERE s.account=?",
+        (key,),
+    ).fetchone()
+    if saved is None:
+        return ["guardian_state_missing"]
+    state = record(db, saved[0], GuardianState)
+    if state.observation is None:
+        return ["guardian_observation_missing"]
+    observation = record(db, state.observation, GuardianObservation)
+    policy = record(db, state.policy, GuardianPolicy)
+    return guardian_mismatches(observation, policy, request, admission)
 
 
 def seed(

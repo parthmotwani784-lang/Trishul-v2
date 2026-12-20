@@ -44,6 +44,54 @@ def position(ready, quantity="0.25", risk="12.50000001"):
     )
 
 
+def test_reconciliation_retry_refuses_unknown_and_expired_original(tmp_path):
+    kit = FIXTURE["prepare"]()
+    db, clock, (ready,) = use(tmp_path / "retry-boundary.sqlite", kit)
+    offer = incoming(db, ready)
+    account = offer.request.session.account
+    before = db.balances(account)
+    unknown = LedgerResult("unknown", "commit_ack_unknown")
+    assert (
+        db.retry_reconciled(offer, unknown, offer, deadline=clock.at + timedelta(seconds=1)).reason
+        == "not_reconciliation_pending"
+    )
+    pending = LedgerResult("busy", "reconciliation_pending")
+    assert db.retry_reconciled(offer, pending, offer, deadline=clock.at).reason == (
+        "reconciliation_retry_expired"
+    )
+    assert db.balances(account) == before
+    assert db.reconcile(offer.request).status == "absent"
+
+
+def test_reconciliation_retry_preserves_original_for_duplicate_requests(tmp_path):
+    kit = FIXTURE["prepare"]()
+    db, clock, (ready,) = use(tmp_path / "retry-duplicate.sqlite", kit)
+    offer = incoming(db, ready)
+    pending = LedgerResult("busy", "reconciliation_pending")
+    deadline = clock.at + timedelta(seconds=2)
+    first = db.retry_reconciled(offer, pending, offer, deadline)
+    second = db.retry_reconciled(offer, pending, offer, deadline)
+    assert first.status == "committed"
+    assert second.status == "replayed"
+    assert db.reconcile(offer.request).status == "replayed"
+
+
+def test_reconciliation_retry_changed_risk_ceiling(tmp_path):
+    kit = FIXTURE["prepare"]()
+    db, clock, (ready,) = use(tmp_path / "retry-changed.sqlite", kit)
+    offer = incoming(db, ready)
+    changed = offer.model_copy(
+        update={
+            "request": offer.request.model_copy(
+                update={"risk_ceiling": offer.request.risk_ceiling / 2}
+            )
+        }
+    )
+    pending = LedgerResult("busy", "reconciliation_pending")
+    result = db.retry_reconciled(offer, pending, changed, clock.at + timedelta(seconds=2))
+    assert result.status != "committed", (result.status, result.reason)
+
+
 def test_index_matches_full_recomputation_and_reconciles_atomic_mutation(tmp_path):
     kits = (FIXTURE["prepare"]("first"), FIXTURE["prepare"]("second"))
     db, clock, (first, second) = use(tmp_path / "aggregate.sqlite", *kits)

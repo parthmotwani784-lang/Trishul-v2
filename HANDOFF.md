@@ -330,3 +330,16 @@ An eight-cell comparison is ready for a newly confirmed isolated window.
 Phase 7.7 remains open with the original admission, latency, protection and
 recovery gates. All experimental paths remain confined to the benchmark.
 [Matched replay, results and run command](docs/research/phase-07-7-closure/scoped-revalidation/MATCHED_REPLAY_AND_PROFILE.md)
+
+## 2026-12-20 Guardian diagnostics in progress
+
+The benchmark cell has an opt-in `--guardian-diagnostics` switch that records
+the individual predicates behind Guardian evidence-change refusals inside
+the same read or write snapshot. The canonical veto continues to decide.
+These additional reads affect timing and are for diagnostics.
+
+Seven mismatch labels and the matched replay were tested. Retry probes covered
+expired and unknown outcomes, duplicate requests and one reduced risk ceiling.
+Publication-boundary coverage and wrong-account and broader economic-change
+retry cases remain open. The additional checks do not establish a new retry
+contract. No controlled timing was performed.

@@ -1693,3 +1693,20 @@ isolated window. Preserve all original denominators and 99%, 20 ms and
 recovery. The full 100-account gate and Phase 7.7 promotion remain open.
 
 [Matched replay and diagnostic evidence](research/phase-07-7-closure/scoped-revalidation/MATCHED_REPLAY_AND_PROFILE.md)
+
+## 2026-12-20 Guardian diagnostic instrumentation in progress
+
+The benchmark-only Guardian diagnostic reports session, enrollment, checkpoint,
+registry, reconciliation, margin and connectivity mismatches in the snapshot
+where the existing guard returned guardian_evidence_changed. Protective test
+failures now include the observed status, reason, maintenance, call and writer
+records. Source authorization and dependencies remain unchanged.
+
+The benchmark integration suite passed 24 tests. The diagnostic matched replay
+and mismatch subset passed nine tests. Two reconciliation retry boundary tests,
+the duplicate retry probe, the changed-risk-ceiling probe and the two existing
+maintenance successor cases passed. Ruff, mypy and import-boundary checks passed.
+
+Full publication-boundary cases, wrong-account evidence, broader economic
+changes and fault-injected retry recovery remain open. Phase 7.7 acceptance
+gates and the authorization review remain open. No controlled benchmark ran.
