@@ -1635,3 +1635,5 @@ Local locked-bundle Python 3.14.11 acceptance passed 866 installed-wheel tests a
 A state-version change after fixture clearance is tested to block reset. The publisher permits one settlement event per fixture account and uses separate exposure-check and equity-append transactions; the hold remains, but concurrent changes between those steps remain unqualified.
 
 The isolated settlement now supports multiple contiguous reconciled entry fills at the same price and binds their ordered evidence identities. One partial-close test covers two fills. Mixed-price cost basis and publication for open positions remain unsupported.
+
+A separate process reopens the fixture ledger after equity publication, verifies replay and rebuilds the -15.5 USD accounting event; separate-process Guardian reset and next-order recovery remain open.

@@ -299,4 +299,6 @@ The publisher currently supports one settlement event per fixture account. Its e
 
 The settlement fixture now accepts multiple contiguous, independently reconciled entry fills at the same price and binds their ordered identities; one partial-close case exercises two entry fills. Mixed-price entry cost basis remains unsupported, as does publication while a position remains open.
 
+A separate process now reopens a fixture ledger after equity publication and before clearance, verifies that equity publication replays and reconstructs the same -15.5 USD accounting event. It does not yet resume Guardian reset or a subsequent order in that process.
+
 Pinned local locked-bundle acceptance passed 866 installed-wheel tests, 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schemas and reproducible wheel builds. The later coordinator changes passed all 16 targeted cases against the installed wheel. Hosted acceptance is tracked on the draft PR.

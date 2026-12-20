@@ -347,6 +347,39 @@ def test_guardian_effect_durably_records_actual_synthetic_close_price(
         )
         assert checkpoint.legacy_overall.loss == max(Decimal(0), -event.realized_pnl)
         assert checkpoint.legacy_daily is None  # This synthetic rule has no daily limit.
+        if exit_price == Decimal("98.5") and not lose_ack:
+            child = """
+import runpy, sys
+from datetime import datetime
+from trishul.contracts.identity import AccountIdentity
+from trishul.contracts.policy_integration import IntegrationTrust
+from trishul.risk_authority.guardian import GuardianLedger
+clock = type('Clock', (), {'now_utc': lambda self: datetime.fromisoformat(sys.argv[4])})()
+ledger = GuardianLedger(__import__('pathlib').Path(sys.argv[2]), clock, IntegrationTrust.model_validate_json(sys.argv[3]))
+account = AccountIdentity.model_validate_json(sys.argv[5])
+fixture = runpy.run_path(sys.argv[1])
+assert fixture['publish_equity'](ledger, account, sys.argv[6]).status == 'replayed'
+flow = fixture['recover_accounting'](ledger, account, 'primary').get_account_flow('primary')
+assert str(flow.trading_pnl_realized) == '-15.5'
+print('reconciled')
+"""
+            result = subprocess.check_output(
+                [
+                    sys.executable,
+                    "-I",
+                    "-B",
+                    "-c",
+                    child,
+                    str(Path(__file__).parent / "experimental_settlement_fixture.py"),
+                    str(tmp_path / "risk.sqlite"),
+                    db.trust.model_dump_json(),
+                    clock.at.isoformat(),
+                    ready.request.session.account.model_dump_json(),
+                    record_digest(event),
+                ],
+                text=True,
+            )
+            assert result.strip() == "reconciled"
     if quantity == 1 and not lose_ack:
         verify = (
             "import hashlib,sqlite3,sys; "
