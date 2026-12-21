@@ -1,5 +1,22 @@
 # Project status
 
+## Phase 7.7: monitored matched database comparison, 2026-12-21
+
+Owner-approved source `e2ceee9` completed 50 balanced paired cells; all
+workload envelopes were classified disturbed. Both backends admitted 240/310
+eligible offers and completed 0/50 waves. Original intent decisions, proof,
+duplicate and liability comparisons matched; 100 protective requests per
+backend committed without recorded fixture deadline misses. PostgreSQL had
+higher measured latencies in this particular disturbed workload. Independent
+checks verified all cell integrity markers and all 457 archived file hashes.
+The [evidence report](research/phase-07-7-closure/postgres-approved-window-20261221/REPORT.md)
+records preflight, results, recovery, resource-sampling limitations and prior
+attempts. Changed files are this status, `HANDOFF.md` and the new report,
+checksums and evidence archive. No execution code, production authority or
+dependencies changed. Windows and Ubuntu hosted checks passed on the measured
+source. SQLite remains authoritative; Phase 7.7 and the uncontended singleton,
+100-account, sustained-protection and physical-durability gates remain open.
+
 ## Current status - accepted consolidated offline baseline
 
 The owner accepted [PR #25](https://github.com/parthmotwani784-lang/Trishul-v2/pull/25)

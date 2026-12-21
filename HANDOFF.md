@@ -1,5 +1,18 @@
 # TRISHUL V2 offline integration handoff
 
+## Phase 7.7 matched database comparison, 2026-12-21
+
+The owner-approved serial comparison at source `e2ceee9` completed all 50
+paired cells; every workload was classified disturbed. Both backends admitted
+240/310 eligible offers, completed 0/50 waves and agreed on all per-request
+outcomes, proofs and liabilities in this workload. The 200 protective operations
+across both backends committed without recorded deadline misses. PostgreSQL
+latencies were higher in this disturbed comparison. See the [report and raw
+evidence](docs/research/phase-07-7-closure/postgres-approved-window-20261221/REPORT.md)
+for all denominators, recovery, telemetry and limitations. SQLite remains
+authoritative; Phase 7.7 and the uncontended singleton, 100-account, sustained
+protection and physical-durability gates remain open.
+
 ## Current status - accepted synthetic offline baseline
 
 The owner accepted [PR #25](https://github.com/parthmotwani784-lang/Trishul-v2/pull/25)
