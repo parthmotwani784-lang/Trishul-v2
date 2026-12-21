@@ -1555,13 +1555,18 @@ def test_protection_runs_between_existing_batch_commits(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("change", ["publish", "kill", "expire", "lost_ack", "duplicate"])
-def test_guarded_writer_rechecks_before_first_authorization(tmp_path, change):
+@pytest.mark.parametrize("fused", [False, True])
+def test_guarded_writer_rechecks_before_first_authorization(tmp_path, change, fused):
     path = tmp_path / "guarded.sqlite"
     base, items, books, parts, env = BENCH["seed"](path, 1, 0, False, "manual", False)
-    ledger = ARMS["GuardedLedger"](path, base._clock, base.trust)
+    ledger = ARMS["FusedLedger" if fused else "GuardedLedger"](path, base._clock, base.trust)
     offer = env["FIXTURE"]["admission"](items[0], parts[0][1])
     warm = PreparedAccounts(ledger)
     assert warm.refresh(offer.request.session.account)
+    if fused:
+        ledger.prime(warm, items)
+        with ARMS["scoped_preflight"]():
+            assert BENCH["offered_eligible"](ledger, offer)
     writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
     submit = writer._submit
     jobs = []
@@ -1607,6 +1612,8 @@ def test_guarded_writer_rechecks_before_first_authorization(tmp_path, change):
     finally:
         assert writer.close()
     assert detail["warm_hit"]
+    if fused:
+        assert detail["eligibility_reused"]
     assert authorize.call_count <= 1
     if change == "publish":
         assert len(jobs) == 2 and len(detail["superseded_jobs"]) == 1
@@ -1623,3 +1630,95 @@ def test_guarded_writer_rechecks_before_first_authorization(tmp_path, change):
     expected = "replayed" if change in {"publish", "duplicate"} else "absent"
     assert reopened.reconcile(offer.request).status == expected
     STORAGE["check_liabilities"](reopened)
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_fused_eligibility_matches_guarded_proof_and_balances(tmp_path, shared):
+    import shutil
+
+    seed = tmp_path / "source.sqlite"
+    base, items, _, parts, env = BENCH["seed"](seed, 2, 0, shared, "manual", False)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    outcomes = []
+    for kind in ("GuardedLedger", "FusedLedger"):
+        path = tmp_path / f"{kind}.sqlite"
+        shutil.copyfile(seed, path)
+        ledger = ARMS[kind](path, base._clock, base.trust)
+        warm = PreparedAccounts(ledger)
+        for item in items:
+            assert warm.refresh(item.request.session.account)
+        if kind == "FusedLedger":
+            ledger.prime(warm, items)
+        writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+        try:
+            with ARMS["scoped_preflight"]():
+                assert all(BENCH["offered_eligible"](ledger, offer) for offer in offers)
+                notes, details = ARMS["readiness_wave"](
+                    ledger, writer, offers, wait_seconds=5, streaming=True, guarded=True, warm=warm
+                )
+        finally:
+            assert writer.close()
+        assert all(note.result.status == "committed" for note in notes)
+        if kind == "FusedLedger":
+            assert details[0]["eligibility_reused"]
+            assert bool(details[1].get("eligibility_reused")) == (not shared)
+        reopened = GuardianLedger(path, base._clock, base.trust)
+        STORAGE["check_liabilities"](reopened)
+        assert all(reopened.reconcile(offer.request).status == "replayed" for offer in offers)
+        with reopened._connect() as db:
+            outcomes.append(
+                [
+                    [tuple(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY 1,2")]
+                    for table in (
+                        "policy_admission_proofs",
+                        "guardian_admission_proofs",
+                        "reservations",
+                        "intents",
+                        "outbox",
+                    )
+                ]
+            )
+    assert outcomes[0] == outcomes[1]
+
+
+@pytest.mark.parametrize("change", ["time", "quantity", "account", "automatic", "repeat"])
+def test_fused_offer_is_exact_and_single_use(tmp_path, change):
+    path = tmp_path / "exact.sqlite"
+    mode = "automatic" if change == "automatic" else "manual"
+    base, items, _, parts, env = BENCH["seed"](path, 2, 0, False, mode, False)
+    ledger = ARMS["FusedLedger"](path, base._clock, base.trust)
+    offer = env["FIXTURE"]["admission"](items[0], parts[0][1])
+    state = ledger._prepare_account(offer.request.session.account)
+    assert state is not None
+    with ARMS["scoped_preflight"]():
+        assert BENCH["offered_eligible"](ledger, offer)
+    if change == "time":
+        ledger._clock.at += timedelta(microseconds=1)
+    elif change == "quantity":
+        offer = offer.model_copy(update={"desired_quantity": offer.desired_quantity * 2})
+    elif change == "account":
+        state = ledger._prepare_account(items[1].request.session.account)
+    elif change == "repeat":
+        assert ledger.consume(offer, state) is not None
+    assert ledger.consume(offer, state) is None
+    assert ledger.reconcile(offer.request).status == "absent"
+
+
+def test_fused_readers_reject_mixed_results(tmp_path):
+    path = tmp_path / "readers.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 2, 0, False, "manual", False)
+    ledger = ARMS["FusedLedger"](path, base._clock, base.trust)
+    offer = env["FIXTURE"]["admission"](items[0], parts[0][1])
+    with ARMS["scoped_preflight"]():
+        assert BENCH["offered_eligible"](ledger, offer)
+    key, plan = ledger._offers.popitem()
+    changed = offer.model_copy(update={"desired_quantity": offer.desired_quantity * 2})
+    with pytest.raises(ValueError, match="account mismatch"):
+        ledger.accept_reads([offer], [(True, "other", plan)])
+    with pytest.raises(ValueError, match="admission mismatch"):
+        ledger.accept_reads([changed], [(True, key, plan)])
+    with pytest.raises(ValueError):
+        ledger.accept_reads([offer, offer], [(True, key, plan)])
+    assert not ledger._offers

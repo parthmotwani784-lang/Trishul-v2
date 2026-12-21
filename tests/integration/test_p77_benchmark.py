@@ -97,7 +97,7 @@ def test_matched_replay_fixes_inputs_and_retains_actual_outcomes(portfolio):
         "--arm",
     ]
     pairs = []
-    for arm in ("baseline", "scoped", "guarded"):
+    for arm in ("baseline", "scoped", "guarded", "fused"):
         output = subprocess.check_output([*command, arm], text=True, timeout=90, cwd=ROOT)
         meta, record = map(json.loads, output.splitlines())
         assert meta["instrumented"] and record["exact_liability_checked_after_reopen"]
@@ -112,7 +112,7 @@ def test_matched_replay_fixes_inputs_and_retains_actual_outcomes(portfolio):
                 0 <= exclusive <= inclusive for _, _, _, exclusive, inclusive in rows
             )
         (wave,) = record["waves"]
-        if arm == "guarded":
+        if arm in {"guarded", "fused"}:
             assert wave["preparation"]["before_signal_ns"] > 0
             assert len(wave["preparation"]["readiness"]) == 5
         frozen = wave["matched_inputs"]
@@ -134,7 +134,16 @@ def test_matched_replay_fixes_inputs_and_retains_actual_outcomes(portfolio):
         )
         assert all("writer_deadline_missed" in p for p in wave["protections"])
         pairs.append(frozen)
-    assert pairs[0] == pairs[1] == pairs[2]
+    assert pairs[0] == pairs[1] == pairs[2] == pairs[3]
+
+    parallel = [x for x in command if x not in {"--instrument", "--guardian-diagnostics"}]
+    output = subprocess.check_output(
+        [*parallel, "fused", "--eligibility-workers", "2"], text=True, timeout=120, cwd=ROOT
+    )
+    meta, record = map(json.loads, output.splitlines())
+    assert record["reader_setup_ns"] > 0
+    assert record["exact_liability_checked_after_reopen"]
+    assert record["waves"][0]["matched_inputs"] == pairs[0]
 
 
 @pytest.mark.integration

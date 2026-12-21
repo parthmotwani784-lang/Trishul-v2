@@ -678,6 +678,8 @@ def exercise(
                 assert owner is not None and readiness_run is not None
                 warm_started = perf_counter_ns()
                 refreshed = sum(owner.register(item.request.session.account) for item in ready)
+                if env.get("p77_fused"):
+                    ledger.prime(owner._states, ready)
                 preparation = {
                     "before_signal_ns": perf_counter_ns() - warm_started,
                     "ready": refreshed,
@@ -716,7 +718,11 @@ def exercise(
                             "guardian_at": initial[i][2].event_at.isoformat(),
                         }
                     )
-            eligible = [offered_eligible(ledger, item) for item in candidates]
+            eligible = (
+                env["parallel_eligibility"](candidates)
+                if warm_owner and env.get("parallel_eligibility") is not None
+                else [offered_eligible(ledger, item) for item in candidates]
+            )
             offer_preparation_ns = perf_counter_ns() - signal_started
             if matched is not None:
                 matched["eligibility"] = eligible

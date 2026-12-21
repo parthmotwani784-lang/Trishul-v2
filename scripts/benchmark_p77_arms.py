@@ -14,9 +14,16 @@ from time import perf_counter_ns, sleep
 from typing import Any
 from unittest.mock import patch
 
-from trishul.contracts.policy_integration import PolicyAdmission
+from trishul.contracts.policy_integration import (
+    CompatibilityResult,
+    IntegrationTrust,
+    PolicyAdmission,
+)
+from trishul.contracts.rule_evidence import record_digest
 from trishul.contracts.rule_policy import MeasurementCheck
+from trishul.ports.clock import Clock
 from trishul.risk_authority import policy_ledger
+from trishul.risk_authority.authorization import PreparedAdmission
 from trishul.risk_authority.exposure_index import generation as canonical_generation
 from trishul.risk_authority.exposure_index import reconciliation_pending, stamp, versions
 from trishul.risk_authority.guardian import GuardianLedger
@@ -110,14 +117,15 @@ def readiness_wave(
 
     # Take validated warm snapshots before shared offers start consuming
     # capacity. The canonical plan builder refreshes peer evidence on use.
-    snapshots = (
-        {
-            key: warm.current(offer.request.session.account)
-            for key, offer in zip(keys, offers, strict=True)
-        }
-        if warm is not None
-        else {}
-    )
+    snapshots: dict[str, policy_ledger._ReadyAccount | None] = {}
+    if warm is not None:
+        if isinstance(ledger, FusedLedger):
+            snapshots = ledger.take_snapshots(warm)
+        else:
+            snapshots = {
+                key: warm.current(offer.request.session.account)
+                for key, offer in zip(keys, offers, strict=True)
+            }
 
     def prepare(index: int) -> tuple[PolicyAdmission, Any] | None:
         offer = offers[index]
@@ -157,7 +165,13 @@ def readiness_wave(
                         "reconciliation": state.exposure.own.digests[1],
                     }
                 )
-                plan = ledger._prepare_from_account(candidate, state)
+                plan = None
+                if isinstance(ledger, FusedLedger) and guarded and index in first:
+                    plan = ledger.consume(candidate, state)
+                    if plan is not None:
+                        records[index]["eligibility_reused"] = True
+                if plan is None:
+                    plan = ledger._prepare_from_account(candidate, state)
                 if plan is not None:
                     prepared_states[index] = state
                     preparation_ns += perf_counter_ns() - before
@@ -205,11 +219,20 @@ def readiness_wave(
         )
         return None
 
-    mapping = ledger._account_portfolios(keys)
+    # Routing is speculative. GuardedLedger checks the actual binding under lock.
+    routes = tuple(
+        state.budget.portfolio_id for key in keys if (state := snapshots.get(key)) is not None
+    )
+    mapping = (
+        routes
+        if isinstance(ledger, FusedLedger) and len(routes) == len(keys)
+        else ledger._account_portfolios(keys)
+    )
     if mapping is None or any(portfolio is None for portfolio in mapping):
         result = QueuedOutcome(LedgerResult("busy", "independent_order_unavailable"), None, None)
         return (result,) * len(offers), records
 
+    first: set[int] = set()
     outcomes: list[QueuedOutcome | None] = [None] * len(offers)
     uncertain = False
 
@@ -337,6 +360,7 @@ def readiness_wave(
             if domain in heads:
                 successors[index] = heads[domain]
             heads[domain] = index
+        first.update(heads.values())
         if len(heads) == 1:
             for index in range(len(offers)):
                 item = None if uncertain else prepare(index)
@@ -541,6 +565,90 @@ class GuardedLedger(ScopedLedger):
         return super()._write(checked)
 
 
+_capture: ContextVar[list[PreparedAdmission] | None] = ContextVar("eligibility", default=None)
+
+
+class FusedLedger(GuardedLedger):
+    """Reuse one canonical eligibility calculation within the same simulated instant."""
+
+    def __init__(
+        self, path: Path, clock: Clock, trust: IntegrationTrust, *, busy_ms: int = 200
+    ) -> None:
+        super().__init__(path, clock, trust, busy_ms=busy_ms)
+        self._offers: dict[str, PreparedAdmission] = {}
+        self._warm: PreparedAccounts | None = None
+        self._snapshots: dict[str, policy_ledger._ReadyAccount | None] = {}
+
+    def prime(self, warm: PreparedAccounts, ready: list[Any]) -> None:
+        if warm._ledger is not self or len(ready) > 100:
+            raise ValueError("Expected a bounded local wave")
+        self._offers.clear()
+        self._warm = warm
+        self._snapshots = {
+            _account_key(item.request.session.account): warm.current(item.request.session.account)
+            for item in ready
+        }
+
+    def take_snapshots(
+        self, warm: PreparedAccounts
+    ) -> dict[str, policy_ledger._ReadyAccount | None]:
+        snapshots = self._snapshots if self._warm is warm else {}
+        self._snapshots = {}
+        self._warm = None
+        return snapshots
+
+    def compatibility(self, candidate: PolicyAdmission) -> CompatibilityResult:
+        captured: list[PreparedAdmission] = []
+        token = _capture.set(captured)
+        try:
+            result = super().compatibility(candidate)
+        finally:
+            _capture.reset(token)
+        if len(captured) == 1 and result.outcome in {"accept", "resize"}:
+            key = _account_key(candidate.request.session.account)
+            with self._exposure_context_cache_lock:
+                if len(self._offers) < 100 or key in self._offers:
+                    self._offers[key] = captured[0]
+        return result
+
+    def accept_reads(
+        self,
+        offers: list[PolicyAdmission],
+        results: list[tuple[bool, str, PreparedAdmission | None]],
+    ) -> None:
+        plans: dict[str, PreparedAdmission] = {}
+        for offer, (eligible, key, plan) in zip(offers, results, strict=True):
+            if key != _account_key(offer.request.session.account):
+                raise ValueError("Reader account mismatch")
+            if eligible and plan is not None:
+                if plan.proof.request_digest != record_digest(offer):
+                    raise ValueError("Reader admission mismatch")
+                plans[key] = plan
+        if len(offers) > 100:
+            raise ValueError("Reader capacity exceeded")
+        self._offers = plans
+
+    def consume(
+        self, admission: PolicyAdmission, state: policy_ledger._ReadyAccount
+    ) -> PreparedAdmission | None:
+        key = _account_key(admission.request.session.account)
+        with self._exposure_context_cache_lock:
+            entry = self._offers.pop(key, None)
+        if (
+            entry is not None
+            and entry.at == self._clock.now_utc()
+            and state.budget.session == admission.request.session
+            and entry.versions == state.version
+            and entry.guardian_state == state.guardian_state
+            and entry.account_used == state.account_used
+            and entry.portfolio_used == state.portfolio_used
+            and state.at <= entry.at < entry.proof.expires_at <= state.expires
+            and entry.proof.request_digest == record_digest(admission)
+        ):
+            return entry
+        return None
+
+
 @contextmanager
 def scoped_preflight() -> Iterator[Counter[str]]:
     """Install hooks in the standalone cell process, with thread-local scope."""
@@ -589,7 +697,7 @@ def scoped_preflight() -> Iterator[Counter[str]]:
                 counts["context_reused"] += 1
             else:
                 counts["canonical_fallback"] += 1
-        return canonical_authorize(
+        result = canonical_authorize(
             db,
             key,
             admission,
@@ -604,6 +712,29 @@ def scoped_preflight() -> Iterator[Counter[str]]:
             expiry,
             **kwargs,
         )
+        captured = _capture.get()
+        if (
+            captured is not None
+            and projection.mode == "manual"
+            and not enrolled.watcher_sources
+            and result.proof is not None
+            and result.authorization is not None
+        ):
+            captured.append(
+                PreparedAdmission(
+                    versions=versions(db, key, budget.portfolio_id),
+                    watcher_sources=(),
+                    at=at,
+                    authorization=result.authorization,
+                    proof=result.proof,
+                    account_used=account_used,
+                    portfolio_used=portfolio_used,
+                    portfolio_external=result.portfolio_external,
+                    guardian_state=GuardianLedger._guardian_head(db, key),
+                )
+            )
+            counts["eligibility_captured"] += 1
+        return result
 
     with (
         patch.object(policy_ledger, "generation", generation),

@@ -1,5 +1,19 @@
 # Project status
 
+## Phase 7.7 offline eligibility reuse after 5115c8a
+
+The fused benchmark in scripts/benchmark_p77_arms.py, benchmark_p77_cell.py and
+benchmark_integrated_guardian.py can consume one exact eligibility plan at the
+same simulated instant. Optional spawned readers are restricted to a single
+uninstrumented diagnostic wave. The existing locked writer remains authoritative.
+Tests in test_p77_benchmark.py and test_p77_dependency_probes.py exercise
+matched inputs, proof and liability parity, invalidation, recovery and reader scope.
+18 focused direct cases passed in a Python 3.12 compatibility harness. Portable
+eight-reader smoke waves each committed and replayed 100/100, taking 4.72 s
+independent and 5.39 s shared. These are unpinned diagnostics. The 500 ms
+signal and 20 ms singleton targets, sustained protection, pinned acceptance
+and physical durability remain open. No production change or promotion.
+
 ## Phase 7.7 guarded diagnostic after 46c974c
 
 Fixed the warm-owner closure lint error in scripts/benchmark_integrated_guardian.py.

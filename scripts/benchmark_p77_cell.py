@@ -5,6 +5,7 @@ import ctypes
 import hashlib
 import importlib.metadata
 import json
+import multiprocessing
 import os
 import platform
 import runpy
@@ -17,6 +18,7 @@ import tempfile
 import threading
 from collections import Counter
 from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import closing, contextmanager, nullcontext
 from copy import copy
 from pathlib import Path
@@ -175,6 +177,68 @@ def sample_resources(stop: threading.Event, peaks: dict[str, Any], path: Path) -
                 peaks[label] = value if peaks[label] is None else min(peaks[label], value)
 
 
+_worker: dict[str, Any] = {}
+
+
+def _start_reader(path: Path, clock_at: Any, trust: Any, barrier: Any) -> None:
+    root = Path(__file__).parent
+    arms = runpy.run_path(str(root / "benchmark_p77_arms.py"))
+    bench = runpy.run_path(str(root / "benchmark_integrated_guardian.py"))
+    trace = runpy.run_path(str(root / "benchmark_risk_storage.py"))
+    sqlite3.connect = trace["connector"]
+    _worker.update(
+        ledger=arms["FusedLedger"](path, arms["ReplayClock"](clock_at), trust),
+        eligible=bench["offered_eligible"],
+        scoped=arms["scoped_preflight"],
+        key=arms["_account_key"],
+    )
+    barrier.wait(timeout=60)
+
+
+def _read_offer(offer: Any) -> tuple[bool, str, Any]:
+    ledger = _worker["ledger"]
+    key = _worker["key"](offer.request.session.account)
+    with _worker["scoped"]():
+        eligible = _worker["eligible"](ledger, offer)
+    return eligible, key, ledger._offers.pop(key, None)
+
+
+@contextmanager
+def reader_pool(count: int, path: Path, ledger: Any, env: dict[str, Any]) -> Iterator[None]:
+    """Warm spawned readers before a single synthetic wave. Only the parent writes."""
+    if count == 1:
+        yield
+        return
+    start = perf_counter_ns()
+    ctx = multiprocessing.get_context("spawn")
+    at = ledger._clock.now_utc()
+    with ProcessPoolExecutor(
+        max_workers=count,
+        mp_context=ctx,
+        initializer=_start_reader,
+        initargs=(path, at, ledger.trust, ctx.Barrier(count)),
+    ) as pool:
+        # Each initializer waits for all peers, so no worker can take two
+        # warm-up jobs until the entire pool has started.
+        list(pool.map(abs, range(count)))
+        env["reader_setup_ns"] = perf_counter_ns() - start
+
+        def read(offers: list[Any]) -> list[bool]:
+            if ledger._clock.now_utc() != at:
+                raise ValueError("Reader clock changed before eligibility")
+            results = list(pool.map(_read_offer, offers, chunksize=2))
+            if ledger._clock.now_utc() != at:
+                raise ValueError("Reader clock changed during eligibility")
+            ledger.accept_reads(offers, results)
+            return [eligible for eligible, _, _ in results]
+
+        env["parallel_eligibility"] = read
+        try:
+            yield
+        finally:
+            del env["parallel_eligibility"]
+
+
 def check_guarded_restart(row: dict[str, Any], status: str, reason: str) -> None:
     """Classify a fresh benchmark intent only after the writer has stopped."""
     row["restart_outcome"] = status
@@ -228,6 +292,7 @@ def main() -> None:
             "notified",
             "incremental",
             "guarded",
+            "fused",
         ),
         default="baseline",
     )
@@ -241,8 +306,18 @@ def main() -> None:
         action="store_true",
         help="Run admissions without fixture maintenance or protection",
     )
+    parser.add_argument("--eligibility-workers", type=int, choices=(1, 2, 4, 8), default=1)
     args = parser.parse_args()
-    allowed_accounts = (1, 5, 10, 100) if args.arm == "guarded" else (1, 5, 10)
+    if args.eligibility_workers > 1 and (
+        args.arm != "fused"
+        or args.waves != 1
+        or args.label != "non-isolated"
+        or args.instrument
+        or args.guardian_diagnostics
+    ):
+        parser.error("Parallel readers require a single uninstrumented diagnostic fused wave")
+    guarded = args.arm in {"guarded", "fused"}
+    allowed_accounts = (1, 5, 10, 100) if guarded else (1, 5, 10)
     if args.arm != "baseline" and (
         args.phase != "p77"
         or args.accounts not in allowed_accounts
@@ -456,6 +531,8 @@ def main() -> None:
                 "fixture_revision": fixture_revision,
                 "fixture_timing": args.fixture_timing,
                 "arm": args.arm,
+                "eligibility_workers": args.eligibility_workers,
+                "child_resources_included": False,
                 "group_cap": args.group_cap,
                 "arms_sha256": hashlib.sha256(arm_driver.read_bytes()).hexdigest(),
                 "shadow_sha256": hashlib.sha256(shadow_driver.read_bytes()).hexdigest(),
@@ -520,6 +597,7 @@ def main() -> None:
                     "notified": "ScopedLedger",
                     "incremental": "ScopedLedger",
                     "guarded": "GuardedLedger",
+                    "fused": "FusedLedger",
                 }.get(args.arm, ""),
                 WalLedger if args.journal == "wal" else GuardianLedger,
             )
@@ -559,18 +637,19 @@ def main() -> None:
                 from functools import partial
 
                 repetition_env["readiness_wave"] = partial(arms["readiness_wave"], streaming=True)
-            if args.arm in {"notified", "incremental", "guarded"}:
+            if guarded or args.arm in {"notified", "incremental"}:
                 from functools import partial
 
-                repetition_env["p77_warm_owner"] = args.arm == "guarded"
+                repetition_env["p77_warm_owner"] = guarded
+                repetition_env["p77_fused"] = args.arm == "fused"
                 signal = arms["ReadinessSignal"]()
                 repetition_env["readiness_signal"] = signal
                 repetition_env["readiness_wave"] = partial(
                     arms["readiness_wave"],
                     streaming=True,
                     signal=signal,
-                    incremental=args.arm in {"incremental", "guarded"},
-                    guarded=args.arm == "guarded",
+                    incremental=guarded or args.arm == "incremental",
+                    guarded=guarded,
                 )
             if args.publication_accounts:
                 cohort, cohort_books, cohort_parts = env["benchmark_publication"]
@@ -615,9 +694,11 @@ def main() -> None:
                             "notified",
                             "incremental",
                             "guarded",
+                            "fused",
                         }
                         else nullcontext({})
                     ) as counts,
+                    reader_pool(args.eligibility_workers, path, ledger, repetition_env),
                     (
                         trace["matrix_profile"]() if args.instrument else nullcontext(None)
                     ) as instrumentation,
@@ -675,7 +756,7 @@ def main() -> None:
             for request, row in recorded_offers:
                 recovered = reopened.reconcile(request)
                 row["restart_outcome"] = recovered.status
-                if args.arm == "guarded":
+                if guarded:
                     check_guarded_restart(row, recovered.status, recovered.reason)
                 elif row["status"] == "committed":
                     assert recovered.status == "replayed", (row, recovered)
@@ -703,6 +784,7 @@ def main() -> None:
                     {
                         "repetition": repetition,
                         "seed_ns": seed_ns,
+                        "reader_setup_ns": repetition_env.get("reader_setup_ns"),
                         "seed_cpu_ns": seed_cpu_ns,
                         "seed_page_faults": seed_faults,
                         "seed_process_io": seed_io,
