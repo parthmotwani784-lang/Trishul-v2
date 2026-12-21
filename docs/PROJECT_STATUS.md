@@ -1,5 +1,18 @@
 # Project status
 
+## Phase 7.7 encoded diagnostic after 356da7e
+
+scripts/benchmark_p77_arms.py prepares exact immutable records before the
+writer and rejects superseded authority. test_p77_dependency_probes.py covers
+reader corruption and rollback. 19 local direct cases passed. See
+docs/research/phase-07-7-closure/scoped-revalidation/FUSED.md and
+fused-observations.csv. In the unpinned encoded trial 1,000/1,000 singleton
+offers committed and replayed at 19.01 ms offer p95. Concurrent waves replayed
+310/310 with 100 protections. Independent and shared 100-account waves each
+replayed 100/100 but needed 2.76 s and 4.69 s. The 500 ms gate is missed.
+Next gates include pinned repeatability, sustained protection, recovery and
+durability. This remains a benchmark-only draft.
+
 ## Phase 7.7 offline eligibility reuse after 5115c8a
 
 The fused benchmark in scripts/benchmark_p77_arms.py, benchmark_p77_cell.py and

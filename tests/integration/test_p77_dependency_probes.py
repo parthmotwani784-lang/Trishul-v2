@@ -1707,6 +1707,8 @@ def test_fused_offer_is_exact_and_single_use(tmp_path, change):
 
 
 def test_fused_readers_reject_mixed_results(tmp_path):
+    from dataclasses import replace
+
     path = tmp_path / "readers.sqlite"
     base, items, _, parts, env = BENCH["seed"](path, 2, 0, False, "manual", False)
     ledger = ARMS["FusedLedger"](path, base._clock, base.trust)
@@ -1721,4 +1723,30 @@ def test_fused_readers_reject_mixed_results(tmp_path):
         ledger.accept_reads([changed], [(True, key, plan)])
     with pytest.raises(ValueError):
         ledger.accept_reads([offer, offer], [(True, key, plan)])
+    assert plan.records is not None
+    corrupted = replace(plan, records=replace(plan.records, intent=b"corrupt"))
+    with pytest.raises(ValueError, match="record mismatch"):
+        ledger.accept_reads([offer], [(True, key, corrupted)])
     assert not ledger._offers
+    ledger.accept_reads([offer], [(True, key, plan)])
+    assert ledger._offers == {key: plan}
+
+
+def test_fused_rejects_replacement_authority_with_encoded_records(tmp_path):
+    from dataclasses import replace
+
+    path = tmp_path / "superseded.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    ledger = ARMS["FusedLedger"](path, base._clock, base.trust)
+    offer = env["FIXTURE"]["admission"](items[0], parts[0][1])
+    with ARMS["scoped_preflight"]():
+        assert BENCH["offered_eligible"](ledger, offer)
+    _, plan = ledger._offers.popitem()
+    assert plan.records is not None
+    replacement = replace(plan.authorization), plan.proof, "reserved"
+    with patch.object(GuardianLedger, "_integrated_authorization", return_value=replacement):
+        result = ledger.measured_reserve(plan.records.admission, plan, {})
+    assert result.status == "unknown"
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert reopened.reconcile(offer.request).status == "absent"
+    STORAGE["check_liabilities"](reopened)

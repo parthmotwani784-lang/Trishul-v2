@@ -23,7 +23,7 @@ from trishul.contracts.rule_evidence import record_digest
 from trishul.contracts.rule_policy import MeasurementCheck
 from trishul.ports.clock import Clock
 from trishul.risk_authority import policy_ledger
-from trishul.risk_authority.authorization import PreparedAdmission
+from trishul.risk_authority.authorization import PreparedAdmission, PreparedRecords
 from trishul.risk_authority.exposure_index import generation as canonical_generation
 from trishul.risk_authority.exposure_index import reconciliation_pending, stamp, versions
 from trishul.risk_authority.guardian import GuardianLedger
@@ -169,6 +169,8 @@ def readiness_wave(
                 if isinstance(ledger, FusedLedger) and guarded and index in first:
                     plan = ledger.consume(candidate, state)
                     if plan is not None:
+                        assert plan.records is not None
+                        candidate = plan.records.admission
                         records[index]["eligibility_reused"] = True
                 if plan is None:
                     plan = ledger._prepare_from_account(candidate, state)
@@ -297,6 +299,9 @@ def readiness_wave(
                 or ledger._clock.now_utc() >= candidate.request.expires_at
             ):
                 return LedgerResult("denied", "benchmark_readiness_expired")
+            if isinstance(ledger, FusedLedger) and guarded:
+                with projection_guard(mapping[index], keys[index], plan.versions, stale, True):
+                    return ledger.measured_reserve(candidate, plan, records[index])
             with (
                 projection_guard(mapping[index], keys[index], plan.versions, stale, guarded),
                 patch.object(
@@ -565,6 +570,7 @@ class GuardedLedger(ScopedLedger):
         return super()._write(checked)
 
 
+_calls: ContextVar[Counter[str] | None] = ContextVar("offer_calls", default=None)
 _capture: ContextVar[list[PreparedAdmission] | None] = ContextVar("eligibility", default=None)
 
 
@@ -578,6 +584,46 @@ class FusedLedger(GuardedLedger):
         self._offers: dict[str, PreparedAdmission] = {}
         self._warm: PreparedAccounts | None = None
         self._snapshots: dict[str, policy_ledger._ReadyAccount | None] = {}
+
+    def measured_reserve(
+        self, candidate: PolicyAdmission, plan: PreparedAdmission, record: dict[str, Any]
+    ) -> LedgerResult:
+        calls: Counter[str] = Counter()
+        token = _calls.set(calls)
+        try:
+            result = self._reserve(
+                candidate.request,
+                require_managed=True,
+                admission=candidate,
+                prepared=plan,
+                require_preflight=True,
+                admission_deadline=candidate.request.expires_at,
+            )
+        finally:
+            _calls.reset(token)
+        record["integrated_calls"] = calls["integrated"]
+        record["canonical_recalculations"] = calls["cold"]
+        record["prepared_consumed"] = calls["integrated"] == 1 and calls["cold"] == 0
+        return result
+
+    def _integrated_authorization(self, *args: Any, **kwargs: Any) -> Any:
+        calls = _calls.get()
+        if calls is not None:
+            calls["integrated"] += 1
+        result = super()._integrated_authorization(*args, **kwargs)
+        # The canonical writer passes prepared as its ninth argument. Refuse
+        # replacement authority if the transaction still owns pre-encoded bytes.
+        plan = args[8] if len(args) > 8 else kwargs.get("prepared")
+        if plan is not None and plan.records is not None and result[0] is not None:
+            if result[0] is not plan.authorization or result[1] is not plan.proof:
+                raise ValueError("Encoded authorization superseded")
+        return result
+
+    def _evaluate_admission(self, *args: Any, **kwargs: Any) -> Any:
+        calls = _calls.get()
+        if calls is not None:
+            calls["cold"] += 1
+        return super()._evaluate_admission(*args, **kwargs)
 
     def prime(self, warm: PreparedAccounts, ready: list[Any]) -> None:
         if warm._ledger is not self or len(ready) > 100:
@@ -623,6 +669,14 @@ class FusedLedger(GuardedLedger):
             if eligible and plan is not None:
                 if plan.proof.request_digest != record_digest(offer):
                     raise ValueError("Reader admission mismatch")
+                commit = plan.authorization.commit
+                if (
+                    commit is None
+                    or plan.records is None
+                    or plan.records.admission != offer
+                    or plan.records != PreparedRecords.encode(offer, commit, plan.proof)
+                ):
+                    raise ValueError("Reader record mismatch")
                 plans[key] = plan
         if len(offers) > 100:
             raise ValueError("Reader capacity exceeded")
@@ -645,6 +699,8 @@ class FusedLedger(GuardedLedger):
             and state.at <= entry.at < entry.proof.expires_at <= state.expires
             and entry.proof.request_digest == record_digest(admission)
         ):
+            # The digest above covers the whole validated admission. Keep the
+            # validated immutable copy as the owner of its encoded records.
             return entry
         return None
 
@@ -719,6 +775,7 @@ def scoped_preflight() -> Iterator[Counter[str]]:
             and not enrolled.watcher_sources
             and result.proof is not None
             and result.authorization is not None
+            and result.authorization.commit is not None
         ):
             captured.append(
                 PreparedAdmission(
@@ -731,6 +788,9 @@ def scoped_preflight() -> Iterator[Counter[str]]:
                     portfolio_used=portfolio_used,
                     portfolio_external=result.portfolio_external,
                     guardian_state=GuardianLedger._guardian_head(db, key),
+                    records=PreparedRecords.encode(
+                        admission, result.authorization.commit, result.proof
+                    ),
                 )
             )
             counts["eligibility_captured"] += 1
