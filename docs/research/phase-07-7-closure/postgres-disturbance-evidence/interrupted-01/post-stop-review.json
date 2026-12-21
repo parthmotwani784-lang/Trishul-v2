@@ -1,0 +1,38 @@
+{
+  "decision": "stopped at first cell boundary; qualifying isolation lost during cell",
+  "reason": "host watcher observed MsMpEng.exe PID 5196 consuming 5 CPU seconds during a sample and 191 page inputs/sec; Defender was not stopped",
+  "first_cell": "retained completed pair is contaminated, not controlled qualification evidence",
+  "post_stop_samples_ist": [
+    {
+      "time": "20:10:17",
+      "cpu_percent": 3,
+      "pages_in_sec": 0,
+      "disk_bytes_sec": 0
+    },
+    {
+      "time": "20:10:23",
+      "cpu_percent": 2,
+      "pages_in_sec": 0,
+      "disk_bytes_sec": 0
+    },
+    {
+      "time": "20:10:29",
+      "cpu_percent": 1,
+      "pages_in_sec": 0,
+      "disk_bytes_sec": 0
+    },
+    {
+      "time": "20:10:35",
+      "cpu_percent": 2,
+      "pages_in_sec": 0,
+      "disk_bytes_sec": 0
+    },
+    {
+      "time": "20:10:42",
+      "cpu_percent": 7,
+      "pages_in_sec": 0,
+      "disk_bytes_sec": 0
+    }
+  ],
+  "action": "no resume; fresh owner confirmation required before a subsequent window"
+}

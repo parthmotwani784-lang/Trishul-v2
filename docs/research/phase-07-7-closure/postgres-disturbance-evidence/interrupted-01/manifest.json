@@ -1,0 +1,336 @@
+{
+  "cells": [
+    {
+      "accounts": 1,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 1
+    },
+    {
+      "accounts": 5,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 1
+    },
+    {
+      "accounts": 5,
+      "order": "sqlite-first",
+      "portfolio": "shared",
+      "repetition": 1
+    },
+    {
+      "accounts": 10,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 1
+    },
+    {
+      "accounts": 10,
+      "order": "sqlite-first",
+      "portfolio": "shared",
+      "repetition": 1
+    },
+    {
+      "accounts": 1,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 2
+    },
+    {
+      "accounts": 5,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 2
+    },
+    {
+      "accounts": 5,
+      "order": "postgresql-first",
+      "portfolio": "shared",
+      "repetition": 2
+    },
+    {
+      "accounts": 10,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 2
+    },
+    {
+      "accounts": 10,
+      "order": "postgresql-first",
+      "portfolio": "shared",
+      "repetition": 2
+    },
+    {
+      "accounts": 1,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 3
+    },
+    {
+      "accounts": 5,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 3
+    },
+    {
+      "accounts": 5,
+      "order": "sqlite-first",
+      "portfolio": "shared",
+      "repetition": 3
+    },
+    {
+      "accounts": 10,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 3
+    },
+    {
+      "accounts": 10,
+      "order": "sqlite-first",
+      "portfolio": "shared",
+      "repetition": 3
+    },
+    {
+      "accounts": 1,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 4
+    },
+    {
+      "accounts": 5,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 4
+    },
+    {
+      "accounts": 5,
+      "order": "postgresql-first",
+      "portfolio": "shared",
+      "repetition": 4
+    },
+    {
+      "accounts": 10,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 4
+    },
+    {
+      "accounts": 10,
+      "order": "postgresql-first",
+      "portfolio": "shared",
+      "repetition": 4
+    },
+    {
+      "accounts": 1,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 5
+    },
+    {
+      "accounts": 5,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 5
+    },
+    {
+      "accounts": 5,
+      "order": "sqlite-first",
+      "portfolio": "shared",
+      "repetition": 5
+    },
+    {
+      "accounts": 10,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 5
+    },
+    {
+      "accounts": 10,
+      "order": "sqlite-first",
+      "portfolio": "shared",
+      "repetition": 5
+    },
+    {
+      "accounts": 1,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 6
+    },
+    {
+      "accounts": 5,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 6
+    },
+    {
+      "accounts": 5,
+      "order": "postgresql-first",
+      "portfolio": "shared",
+      "repetition": 6
+    },
+    {
+      "accounts": 10,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 6
+    },
+    {
+      "accounts": 10,
+      "order": "postgresql-first",
+      "portfolio": "shared",
+      "repetition": 6
+    },
+    {
+      "accounts": 1,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 7
+    },
+    {
+      "accounts": 5,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 7
+    },
+    {
+      "accounts": 5,
+      "order": "sqlite-first",
+      "portfolio": "shared",
+      "repetition": 7
+    },
+    {
+      "accounts": 10,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 7
+    },
+    {
+      "accounts": 10,
+      "order": "sqlite-first",
+      "portfolio": "shared",
+      "repetition": 7
+    },
+    {
+      "accounts": 1,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 8
+    },
+    {
+      "accounts": 5,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 8
+    },
+    {
+      "accounts": 5,
+      "order": "postgresql-first",
+      "portfolio": "shared",
+      "repetition": 8
+    },
+    {
+      "accounts": 10,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 8
+    },
+    {
+      "accounts": 10,
+      "order": "postgresql-first",
+      "portfolio": "shared",
+      "repetition": 8
+    },
+    {
+      "accounts": 1,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 9
+    },
+    {
+      "accounts": 5,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 9
+    },
+    {
+      "accounts": 5,
+      "order": "sqlite-first",
+      "portfolio": "shared",
+      "repetition": 9
+    },
+    {
+      "accounts": 10,
+      "order": "sqlite-first",
+      "portfolio": "independent",
+      "repetition": 9
+    },
+    {
+      "accounts": 10,
+      "order": "sqlite-first",
+      "portfolio": "shared",
+      "repetition": 9
+    },
+    {
+      "accounts": 1,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 10
+    },
+    {
+      "accounts": 5,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 10
+    },
+    {
+      "accounts": 5,
+      "order": "postgresql-first",
+      "portfolio": "shared",
+      "repetition": 10
+    },
+    {
+      "accounts": 10,
+      "order": "postgresql-first",
+      "portfolio": "independent",
+      "repetition": 10
+    },
+    {
+      "accounts": 10,
+      "order": "postgresql-first",
+      "portfolio": "shared",
+      "repetition": 10
+    }
+  ],
+  "environment": {
+    "binary_path": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-p77-performance\\.foundation\\p77-postgres-offline\\server\\pgsql\\bin",
+    "dependencies": {
+      "duckdb": "2.0.1",
+      "pyarrow": "26.0.1",
+      "pydantic": "2.14.4",
+      "tzdata": "2026.6"
+    },
+    "driver_path": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-p77-performance\\.foundation\\p77-postgres-offline\\driver",
+    "driver_tree_sha256": "8b54c12925f71aec3dac77ace20064dadf5fa1a3ce24321455e50e1db8723bad",
+    "fixture_path": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p76-delivery",
+    "fixture_revision": "e3514c79cfa668af520a775876745d43460fc594",
+    "lock_sha256": "474d78cc31ef24773d83d8ad8c53033919221a1624859a4f5d730e35e8154c47",
+    "logical_cpus": 8,
+    "monitor_sha256": "a1335f71a192dee15333431389d8ceb56c04d2319c18d34a5600a1ceee2f0d9f",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "power_scheme": "Power Scheme GUID: 0199527b-1010-421c-bdb8-3f8c82a87bc0  (Acer)",
+    "processor": "Intel64 Family 6 Model 158 Stepping 13, GenuineIntel",
+    "python": "3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]",
+    "python_base_executable": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\cpython-3.14.11-20261211\\python\\python.exe",
+    "python_base_sha256": "291a9e2f3a37f7cb5238ebd703b22afca5e0246b5f9fd8f6f2cd97e5346c1ca2",
+    "python_executable": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-consolidated-offline\\.venv\\Scripts\\python.exe",
+    "python_sha256": "9fb70cbda6d7e018591f6cf434cf43b7005b4434d8605dbd0993820d13b88a52",
+    "server_sha256": {
+      "initdb.exe": "1bb6b320887e52e45d1cdf0e7db57aded35854992cabc31bdba525f774708483",
+      "pg_ctl.exe": "5083fb9353a569ab00cefb8bee79f2e9b98b96ae527fdae2fb30a2737d11aff4",
+      "postgres.exe": "4e67c961ac182a36c44a18fefcb5548d1ad5b40b252abb9cfa1259112d7faf75",
+      "psql.exe": "3b1dc3f517736ea9ecfc0a5609269e8d5661e98262c1f88e0d65d99175dc4b57"
+    },
+    "source_revision": "aaabd734df0fa9a6cab71bdc18e139595cf1ca1b",
+    "sqlite": "3.55.0"
+  }
+}

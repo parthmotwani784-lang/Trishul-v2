@@ -521,3 +521,19 @@ commands, bounded diagnostics and limitations. SQLite remains authoritative;
 Changed files include the trial and comparison scripts, runner tests, this
 status/handoff and research reports and diagnostic evidence. Commit and hosted
 acceptance: see PR #28.
+
+## 2026-12-21 Revised disturbance handling
+
+The two interrupted comparison attempts and their checksums are preserved in
+docs/research/phase-07-7-closure/postgres-disturbance-evidence/. Their affected
+cells are non-qualifying for a strictly isolated timing claim. Defender activity
+coincided with broad cluster startup in both; sampled diagnostics also overlapped
+fixture and workload phases, without identifying file access or proving cause.
+The revised runner classifies setup, workloads and offer windows separately,
+continues through screened disturbances, retains all results and distinguishes
+integrity-only markers from host classification. Unsafe resources, sampler
+failure, integrity failures and malfunction retain safe-boundary stops. A
+300-second watchdog requests a boundary stop without killing an uncertain
+transaction. The proposed revised plan and a new window require owner approval;
+no new controlled timing was run. SQLite remains authoritative and Phase 7.7
+and all original acceptance targets remain open.

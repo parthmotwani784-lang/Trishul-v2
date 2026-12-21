@@ -1978,3 +1978,26 @@ The completed comparison runner also passed bounded non-isolated checks for
 five independent/shared and ten independent/shared accounts; raw paired input,
 proof, recovery and telemetry evidence is retained in the runner report.
 These diagnostic cells are not performance qualification.
+
+## 2026-12-21 Revised disturbance handling
+
+The two interrupted comparison attempts and their checksums are preserved in
+docs/research/phase-07-7-closure/postgres-disturbance-evidence/. Their affected
+cells are non-qualifying for a strictly isolated timing claim. Defender activity
+coincided with broad cluster startup in both; sampled diagnostics also overlapped
+fixture and workload phases, without identifying file access or proving cause.
+The revised runner classifies setup, workloads and offer windows separately,
+continues through screened disturbances, retains all results and distinguishes
+integrity-only markers from host classification. Unsafe resources, sampler
+failure, integrity failures and malfunction retain safe-boundary stops. A
+300-second watchdog requests a boundary stop without killing an uncertain
+transaction. The proposed revised plan and a new window require owner approval;
+no new controlled timing was run. SQLite remains authoritative and Phase 7.7
+and all original acceptance targets remain open.
+
+Changed files: benchmark trial, comparison runner and Windows sampler scripts;
+runner regression tests; this status and handoff; the prior runner report; and
+the disturbance plan, retained synthetic evidence and checksums. Tests: 23
+focused PostgreSQL/runner tests and 25 benchmark regression tests passed;
+final runner-specific tests and static checks rerun after minor follow-ups.
+Hosted acceptance and commit: see draft PR #28.

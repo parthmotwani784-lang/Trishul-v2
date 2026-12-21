@@ -1,0 +1,9 @@
+{
+  "classification": "interrupted: host isolation lost during first cell; not qualification evidence",
+  "runner_start_ist": "2026-12-21 20:48:21 +05:30",
+  "runner_end_ist": "2026-12-21 20:48:41 +05:30",
+  "reason": "host samples recorded 582 and 135 page inputs/sec; Defender PID 5196 used 4.234375 CPU seconds over the second sample interval while host CPU was 42 percent",
+  "result": "one paired cell retained; both offers denied with admission_predecessor_changed; protective actions completed; exact liabilities matched",
+  "warning": "done.json verifies files only and does not encode host isolation; do not count this cell as qualifying or resume this directory without explicit taint handling",
+  "action": "runner stopped at safe cell boundary; no process except its own trial server was stopped"
+}

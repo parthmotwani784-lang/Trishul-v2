@@ -270,6 +270,29 @@ def bind_ledger(pool: Pool, path: Path, parent: Any) -> Any:
     return ledger
 
 
+def phase(name: str, backend: str | None = None) -> None:
+    """Emit timing anchors, not a safety or isolation decision."""
+    import json
+    import time
+
+    before = time.perf_counter_ns()
+    wall = time.time_ns()
+    after = time.perf_counter_ns()
+    print(
+        json.dumps(
+            {
+                "kind": "phase",
+                "phase": name,
+                "backend": backend,
+                "unix_ms": wall // 1_000_000,
+                "monotonic_ns": (before + after) // 2,
+                "anchor_uncertainty_ns": after - before,
+            }
+        ),
+        flush=True,
+    )
+
+
 def matched_correctness(
     trial: Any,
     driver: Any,
@@ -310,12 +333,14 @@ def matched_correctness(
                     raise ValueError("Singleton cohort must be independent")
             for shared in portfolios:
                 path = Path(temporary) / f"seed-{count}-{int(shared)}.sqlite"
+                phase("fixture_setup_start")
                 parent, ready, books, heads, env = bench["seed"](
                     path, count, 0, shared, "manual", False, auxiliary=True
                 )
                 schema = f"trial_matched_{count}_{int(shared)}"
                 with catalog(trial, driver) as admin:
                     imported = migrate(path, admin, schema)
+                phase("fixture_setup_end")
                 pool = Pool(driver, trial, schema, "SERIALIZABLE", 8)
                 postgres = bind_ledger(pool, path, parent)
                 original_time = parent._clock.at
@@ -338,6 +363,7 @@ def matched_correctness(
                                 for item, book, state in env["benchmark_auxiliary"]
                             ),
                         )
+                        phase("backend_workload_start", name)
                         waves = bench["exercise"](
                             ledger,
                             [copy(item) for item in ready],
@@ -352,6 +378,8 @@ def matched_correctness(
                             maintenance=True,
                             profile=False,
                         )
+                        phase("backend_workload_end", name)
+                        phase("backend_audit_start", name)
                         trace["check_liabilities"](ledger)
                         audit = []
                         for index, (request, row) in enumerate(case_env["recorded_offers"]):
@@ -434,6 +462,7 @@ def matched_correctness(
                             }
                         waves[0]["durable_audit"] = audit
                         waves[0]["liabilities"] = liabilities
+                        phase("backend_audit_end", name)
                         compared.append((name, waves[0]))
                         print(
                             json.dumps(
@@ -533,7 +562,11 @@ def main() -> None:
         raise ValueError("Trial scratch must be a new disposable directory")
     last_seed: tuple[Any, ...] | None = None
     try:
+        if args.matched_correctness:
+            phase("cluster_setup_start")
         trial.initialize()
+        if args.matched_correctness:
+            phase("cluster_setup_end")
         print(
             json.dumps(
                 {

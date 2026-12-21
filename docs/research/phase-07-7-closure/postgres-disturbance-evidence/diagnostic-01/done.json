@@ -1,0 +1,19 @@
+{
+  "cell": {
+    "accounts": 1,
+    "order": "sqlite-first",
+    "portfolio": "independent",
+    "repetition": 1
+  },
+  "meaning": "integrity-only",
+  "sha256": {
+    "cluster/server.log": "c1459e6d76f88d1106cce4f8252e1c99c83c9c47d8c4f87547de3dfd670e913a",
+    "cluster/sqlite-fixtures/seed-1-0.sqlite": "9138c4ddece5088940db7de495f0fae9bf0b376ce191fb7e6b376eb0ec061fce",
+    "host-classification.json": "af703feb136c29b20c60c5cabbd7b57a8a7e3a1d18f354e61005df765174acec",
+    "host-telemetry.jsonl": "1a34013ef9843d556dc3da0c442d6f4cfcc7788eac7ec674c4679a953a8fa2c0",
+    "monitor-stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "result.jsonl": "de11e140c588ff2d030226d920b8ba2d28db972f9754741d50fec4698f5c4f4f",
+    "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "telemetry.jsonl": "9377d9a12d6e04cc7faa0dff6381cf56b9cb997fe45469bae90b2ef98f56f2de"
+  }
+}

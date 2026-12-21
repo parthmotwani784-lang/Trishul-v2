@@ -1,5 +1,10 @@
 # Serial SQLite and PostgreSQL comparison runner
 
+**Superseded run instructions:** the former isolation-stop behavior and the
+`--isolation-confirmed` command below are historical. Use the revised
+[disturbance classification plan](../postgres-disturbance-evidence/REPORT.md)
+after owner confirmation of that plan and a new window.
+
 The runner `scripts/run_p77_postgres_comparison.py` plans five matched baseline
 priority-writer cohorts per repetition: one independent account, five
 independent, five shared, ten independent and ten shared. It runs paired
