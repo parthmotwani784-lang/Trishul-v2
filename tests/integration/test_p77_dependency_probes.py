@@ -346,16 +346,15 @@ def test_notification_wakes_readiness_after_incomplete_exposure(tmp_path, monkey
     second = second.model_copy(update={"sequence": second.sequence + 1})
     assert ledger.observe_exposure(first).status == "committed"
     signal = ARMS["ReadinessSignal"]()
-    prepare = ledger._prepare_account
-    entered = Event()
+    wait = signal.wait
+    entered, proceed = Event(), Event()
 
-    def observed(account):
-        result = prepare(account)
-        if result is None:
-            entered.set()
-        return result
+    def observed(*args):
+        entered.set()
+        assert proceed.wait(5)
+        return wait(*args)
 
-    monkeypatch.setattr(ledger, "_prepare_account", observed)
+    monkeypatch.setattr(signal, "wait", observed)
     writer = PriorityGuardianWriter(ledger, regular=2, protective=2)
     try:
         with ARMS["scoped_preflight"](), ThreadPoolExecutor(max_workers=1) as executor:
@@ -375,8 +374,10 @@ def test_notification_wakes_readiness_after_incomplete_exposure(tmp_path, monkey
             assert portfolio is not None
             if emit:
                 signal.notify(key, portfolio)
+            proceed.set()
             outcomes, details = future.result(timeout=3)
     finally:
+        proceed.set()
         assert writer.close()
     assert outcomes[0].result.status == "committed", outcomes[0].result
     assert details[0]["attempts"] >= 2
