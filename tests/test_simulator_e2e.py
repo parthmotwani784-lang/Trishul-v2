@@ -31,7 +31,7 @@ from trishul.simulator.authority import (
     ReplayAuthoritySettings,
     provision_reviewed_quote,
 )
-from trishul.simulator.checkpoint import CheckpointManager
+from trishul.simulator.checkpoint import CheckpointManager, sqlite_digest
 from trishul.simulator.contracts import (
     AccountLifecycleStage,
     CashFlowType,
@@ -478,7 +478,7 @@ def test_experimental_runtime_charges_commission_and_partial_entry_fills(dataset
         assert connection.execute("SELECT committed FROM reservations").fetchone()[0] == "0"
 
 
-@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("restart", [False, True, "settlement", "equity", "clearance", "guardian"])
 def test_experimental_runtime_three_reconciled_trades(tmp_path, monkeypatch, restart):
     from trishul.risk_authority.integration_store import get
     from trishul.simulator.orchestrator import SimulatorOrchestrator
@@ -586,13 +586,16 @@ def test_experimental_runtime_three_reconciled_trades(tmp_path, monkeypatch, res
     runtime = SimulatorOrchestrator(
         config, experimental_settlement=True, experimental_exit_slippage=Decimal("0.1")
     )
-    result = runtime.run(max_events=8 if restart else None)
+    interrupted = isinstance(restart, str)
+    result = runtime.run(max_events=7 if interrupted else 8 if restart else None)
     assert result.success, result.error
     if restart:
-        assert result.report.trading.total_trades == 1
+        assert result.report.trading.total_trades == (0 if interrupted else 1)
         saved = result.checkpoints[-1]
         replay_state = ReplayState.model_validate_json(saved.simulator_state)
-        assert list(replay_state.experimental_trade_slippage.values()) == [Decimal(1)]
+        assert list(replay_state.experimental_trade_slippage.values()) == (
+            [] if interrupted else [Decimal(1)]
+        )
         checkpoint_file = tmp_path / "experimental-checkpoint.json"
         checkpoint_file.write_text(saved.model_dump_json(), encoding="utf-8")
         path.write_text(config.model_dump_json(), encoding="utf-8")
@@ -611,6 +614,72 @@ state = ReplayState.model_validate_json(result.checkpoints[-1].simulator_state)
 print(json.dumps({'report': result.report.model_dump(mode='json'), 'trades': [[str(t[k]) for k in ('pnl', 'commission', 'slippage')] for t in runtime._reporter.metrics.trades], 'accounting': [[e.flow_type.value, str(e.amount), e.related_trade_id] for e in state.accounting]}))
 """
         args = [sys.executable, "-I", "-c", script, str(path), str(checkpoint_file)]
+        if interrupted:
+            crash_script = """
+import os, sys
+from decimal import Decimal
+from pathlib import Path
+from trishul.risk_authority.guardian import GuardianLedger
+from trishul.simulator.contracts import SimulatorCheckpoint, SimulatorConfig
+import trishul.simulator.experimental_settlement as settlement
+import trishul.simulator.orchestrator as orchestrator
+
+stage = sys.argv[3]
+def crash_after(fn):
+    def wrapped(*args, **kwargs):
+        result = fn(*args, **kwargs)
+        if result.status == 'committed':
+            os._exit(73)
+        return result
+    return wrapped
+if stage == 'settlement':
+    orchestrator.settle = crash_after(orchestrator.settle)
+elif stage == 'equity':
+    settlement.publish_equity = crash_after(settlement.publish_equity)
+elif stage == 'clearance':
+    settlement.prepare_clearance = crash_after(settlement.prepare_clearance)
+elif stage == 'guardian':
+    GuardianLedger.control_guardian = crash_after(GuardianLedger.control_guardian)
+else:
+    raise ValueError('unknown crash boundary')
+config = SimulatorConfig.model_validate_json(Path(sys.argv[1]).read_bytes())
+checkpoint = SimulatorCheckpoint.model_validate_json(Path(sys.argv[2]).read_bytes())
+runtime = orchestrator.SimulatorOrchestrator(config, experimental_settlement=True, experimental_exit_slippage=Decimal('0.1'))
+result = runtime.run(checkpoint=checkpoint)
+raise RuntimeError(f'expected interruption: {result.error}')
+"""
+            crash = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    crash_script,
+                    str(path),
+                    str(checkpoint_file),
+                    restart,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=45,
+                check=False,
+            )
+            assert crash.returncode == 73, crash.stderr
+            with sqlite3.connect(path.parent / "risk.sqlite") as connection:
+                assert connection.execute(
+                    "SELECT count(*) FROM fixture_settlement_events"
+                ).fetchone() == (1,)
+            durable_before = sqlite_digest(path.parent / "risk.sqlite")
+            rejected = subprocess.run(
+                [*args, "0.1"], capture_output=True, text=True, timeout=45, check=False
+            )
+            assert rejected.returncode != 0
+            assert "checkpoint authority evidence does not match" in rejected.stderr
+            with sqlite3.connect(path.parent / "risk.sqlite") as connection:
+                assert connection.execute(
+                    "SELECT count(*) FROM fixture_settlement_events"
+                ).fetchone() == (1,)
+            assert sqlite_digest(path.parent / "risk.sqlite") == durable_before
+            return
         changed = subprocess.run(
             [*args, "0.2"], capture_output=True, text=True, timeout=45, check=False
         )
