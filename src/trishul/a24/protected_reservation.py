@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from fractions import Fraction
 from hashlib import sha256
+from typing import Protocol
 
 from ..contracts.policy_integration import PolicyAdmission
 from ..contracts.strategy_protection import StrategyProtection
@@ -21,6 +22,16 @@ class SignalAcceptance:
     at: datetime
 
 
+class _ReservationGuard(Protocol):
+    """Private extension point for isolated reservation experiments."""
+
+    def check(self, db: sqlite3.Connection, admission: PolicyAdmission) -> LedgerResult | None: ...
+
+    def record(
+        self, db: sqlite3.Connection, admission: PolicyAdmission, result: LedgerResult
+    ) -> None: ...
+
+
 def reserve_protected(
     ledger: GuardianLedger,
     admission: PolicyAdmission,
@@ -29,6 +40,17 @@ def reserve_protected(
     acceptance: SignalAcceptance | None = None,
 ) -> LedgerResult:
     """Reserve and bind complete evidence atomically, without dispatching an order."""
+    return _reserve_protected(ledger, admission, protection, acceptance=acceptance, guard=None)
+
+
+def _reserve_protected(
+    ledger: GuardianLedger,
+    admission: PolicyAdmission,
+    protection: StrategyProtection,
+    *,
+    acceptance: SignalAcceptance | None,
+    guard: _ReservationGuard | None,
+) -> LedgerResult:
     try:
         admission = PolicyAdmission.model_validate(admission)
         protection = StrategyProtection.model_validate(protection)
@@ -55,6 +77,10 @@ def reserve_protected(
 
     def write(db: sqlite3.Connection) -> LedgerResult:
         ledger._guardian_schema(db)
+        if guard is not None:
+            refusal = guard.check(db, admission)
+            if refusal is not None:
+                return refusal
         db.execute("""CREATE TABLE IF NOT EXISTS a24_protection_bindings (
             account TEXT NOT NULL, intent TEXT NOT NULL, digest TEXT NOT NULL,
             payload BLOB NOT NULL, PRIMARY KEY(account,intent),
@@ -105,19 +131,21 @@ def reserve_protected(
             "INSERT INTO a24_protection_bindings VALUES (?,?,?,?)",
             (key, intent_id, digest, payload),
         )
-        guard = db.execute(
+        proof = db.execute(
             "SELECT expires FROM guardian_admission_proofs WHERE account=? AND intent=?",
             (key, intent_id),
         ).fetchone()
         now = utc_datetime(ledger._clock.now_utc())
-        if guard is None or not result.intent.created_at <= now < min(
-            result.intent.expires_at, utc_datetime(guard[0])
+        if proof is None or not result.intent.created_at <= now < min(
+            result.intent.expires_at, utc_datetime(proof[0])
         ):
             raise GuardianCommitExpired
         db.execute(
             "INSERT INTO a24_authorization_evidence VALUES (?,?,?,?,?)",
             (key, intent_id, now.isoformat(), canonical_bytes(result.intent), payload),
         )
+        if guard is not None:
+            guard.record(db, admission, result)
         if acceptance is not None:
             if (
                 not acceptance.alias

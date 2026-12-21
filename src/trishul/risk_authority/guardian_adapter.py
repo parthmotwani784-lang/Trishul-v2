@@ -3,12 +3,38 @@
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
+from hashlib import sha256
 from threading import Lock
 
 from ..contracts.guardian import GuardianProtectiveIntent, GuardianReceipt, ProtectiveKind
 from ..contracts.identity import SessionIdentity
 from ..contracts.policy_integration import PositionSide
 from ..contracts.rule_evidence import record_digest
+from ..contracts.types import (
+    Contract,
+    Currency,
+    Digest,
+    Identifier,
+    NonnegativeDecimal,
+    PositiveDecimal,
+    UtcTime,
+    canonical_bytes,
+)
+
+
+class FixtureCloseFill(Contract):
+    """Synthetic adapter execution evidence; not a Guardian reconciliation."""
+
+    guardian_intent: Digest
+    session: SessionIdentity
+    target_id: Identifier
+    execution_id: Identifier
+    quantity: PositiveDecimal
+    remaining_quantity: NonnegativeDecimal
+    price: PositiveDecimal
+    commission: NonnegativeDecimal
+    currency: Currency
+    event_at: UtcTime
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +53,9 @@ class FakeProtectiveAdapter:
         *,
         maximum_reduction: Decimal | None = None,
         lose_ack: bool = False,
+        execution_price: Decimal | None = None,
+        commission: Decimal = Decimal(0),
+        currency: str = "USD",
     ) -> None:
         self._targets = {(record_digest(x.session), x.target_id): x for x in targets}
         if len(self._targets) != len(targets) or any(x.quantity <= 0 for x in targets):
@@ -35,6 +64,23 @@ class FakeProtectiveAdapter:
             raise ValueError("Expected a positive partial-fill bound")
         self._maximum_reduction = maximum_reduction
         self._lose_ack = lose_ack
+        if execution_price is not None and (
+            not execution_price.is_finite() or execution_price <= 0
+        ):
+            raise ValueError("Expected a positive synthetic execution price")
+        if not commission.is_finite() or commission < 0:
+            raise ValueError("Expected a nonnegative synthetic commission")
+        self._execution_price = execution_price
+        self._commission = commission
+        if (
+            len(currency) != 3
+            or not currency.isascii()
+            or not currency.isalpha()
+            or not currency.isupper()
+        ):
+            raise ValueError("Expected a three-letter synthetic currency")
+        self._currency = currency
+        self._fills: dict[str, FixtureCloseFill] = {}
         self._receipts: dict[str, GuardianReceipt] = {}
         self._gate = Lock()
 
@@ -42,6 +88,10 @@ class FakeProtectiveAdapter:
         """Retrieve known fake evidence without taking another action."""
         with self._gate:
             return self._receipts.get(intent)
+
+    def lookup_fill(self, intent: str) -> FixtureCloseFill | None:
+        with self._gate:
+            return self._fills.get(intent)
 
     def apply(self, intent: GuardianProtectiveIntent, at: datetime) -> GuardianReceipt:
         action = intent.request
@@ -88,4 +138,19 @@ class FakeProtectiveAdapter:
                     }
                 )
             self._receipts[digest] = actual
+            if action.action == "reduce" and self._execution_price is not None:
+                execution_id = "fixture-close-" + sha256(canonical_bytes(intent)).hexdigest()
+                self._fills[digest] = FixtureCloseFill(
+                    schema_version=1,
+                    guardian_intent=digest,
+                    session=action.session,
+                    target_id=action.target_id,
+                    execution_id=execution_id,
+                    quantity=actual.reduced_by,
+                    remaining_quantity=intent.opening_quantity - actual.reduced_by,
+                    price=self._execution_price,
+                    commission=self._commission,
+                    currency=self._currency,
+                    event_at=at,
+                )
             return unknown if self._lose_ack else actual

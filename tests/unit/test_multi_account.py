@@ -232,7 +232,7 @@ def profile_for(request, *, enabled=True, portfolio="portfolio", shared_cap="100
         portfolio_revision="1",
         account_limit=Decimal("1000"),
         portfolio_limit=Decimal(shared_cap),
-        risk_ceiling=Decimal("10"),
+        risk_ceiling=request.risk_ceiling,
         provenance="synthetic",
     )
 
