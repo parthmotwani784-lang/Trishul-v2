@@ -1973,3 +1973,8 @@ retaining the same readiness and safety assertions. Both notification cases
 passed locally; the unchanged protective test passed three isolated reruns.
 The original Windows result is retained and the protective timeout remains
 a finding until the new hosted acceptance completes.
+
+The completed comparison runner also passed bounded non-isolated checks for
+five independent/shared and ten independent/shared accounts; raw paired input,
+proof, recovery and telemetry evidence is retained in the runner report.
+These diagnostic cells are not performance qualification.

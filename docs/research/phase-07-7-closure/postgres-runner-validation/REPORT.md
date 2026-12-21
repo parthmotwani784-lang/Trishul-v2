@@ -102,6 +102,14 @@ The existing synthetic crash and recovery tests remain bounded. Physical power
 loss, a network interruption during COMMIT, sustained protection and 100-account
 qualification remain open. No controlled timing was run for this change.
 
+Further serial, non-isolated runner checks exercised five shared, ten
+independent, ten shared and five independent accounts in attempts 11 through
+14. All four cells completed the current checksum, input and recovery checks.
+The paired per-request outcomes, stored proof audits and liabilities matched in
+these particular cells; that observation does not imply performance superiority
+or equivalence for all schedules. Their raw outputs, telemetry, server logs and
+compressed synthetic SQLite stores are retained with checksums here.
+
 The full trial clusters and uncompressed SQLite files remain in local attempt
 directories. Inspect logs for sensitive content before sharing them. The
 intermediate combined test failure caused by a fixture missing the new
