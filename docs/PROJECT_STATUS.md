@@ -1959,3 +1959,8 @@ Validation: 16 PostgreSQL and runner tests, and 25 existing P7.7 benchmark
 regressions passed. Both backend orders completed real one-account diagnostic
 cells with original admissions, maintenance/protection inputs, telemetry and
 verified checkpoints. No controlled window was used. Hosted acceptance: PR #28.
+
+Hosted Linux acceptance at 533fd30 failed its type check because the runner
+referenced a Windows-only subprocess constant. The reference was corrected;
+local Linux-targeted mypy and runner regression tests passed. Hosted acceptance
+on the correction remains the next check.

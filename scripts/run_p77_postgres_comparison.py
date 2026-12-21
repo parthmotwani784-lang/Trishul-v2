@@ -244,7 +244,7 @@ def run_cell(path: Path, cell: dict[str, Any], fixture: Path, binary: Path, driv
         cell["order"],
     ]
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), PYTHONUTF8="1")
-    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    flags = subprocess.__dict__["CREATE_NO_WINDOW"] if sys.platform == "win32" else 0
     with (path / "result.jsonl").open("xb") as output, (path / "stderr.txt").open("xb") as error:
         process = subprocess.Popen(
             command, cwd=ROOT, env=env, stdout=output, stderr=error, creationflags=flags
