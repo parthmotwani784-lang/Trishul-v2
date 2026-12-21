@@ -1940,3 +1940,22 @@ controlled performance evidence; a complete repeatable controlled runner,
 sustained protection and 100-account qualification remain open. No authority
 or dependency change. Next gate: controlled runner readiness and a newly
 owner-confirmed isolated window. Commit and hosted checks: see PR #28.
+
+## 2026-12-21 Serial PostgreSQL comparison runner
+
+Prepared a serial five-cohort SQLite/PostgreSQL baseline runner with alternating
+backend order, fresh synthetic stores, input and recovery checks, separate
+client/server telemetry, hashes, retained attempts and resumable checkpoints.
+Controlled execution requires a new owner-confirmed isolation window and
+retained host evidence; no controlled timing was run. The runner report at
+docs/research/phase-07-7-closure/postgres-runner-validation/REPORT.md records
+commands, bounded diagnostics and limitations. SQLite remains authoritative;
+100-account, sustained-protection and Phase 7.7 gates remain open.
+Changed files include the trial and comparison scripts, runner tests, this
+status/handoff and research reports and diagnostic evidence. Commit and hosted
+acceptance: see PR #28.
+
+Validation: 16 PostgreSQL and runner tests, and 25 existing P7.7 benchmark
+regressions passed. Both backend orders completed real one-account diagnostic
+cells with original admissions, maintenance/protection inputs, telemetry and
+verified checkpoints. No controlled window was used. Hosted acceptance: PR #28.

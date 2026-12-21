@@ -1144,6 +1144,14 @@ def exercise(
                         row["signal_to_commit_ns"] = committed_at - signal_started
             if matched is not None:
                 matched["offer_payloads"] = [row["admission_digest"] for row in rows]
+                if env.get("capture_matched_payloads"):
+                    assert evidence is not None
+                    matched["maintenance_inputs"] = [
+                        [value.model_dump(mode="json") for value in evidence[0]]
+                    ]
+                    matched["protective_inputs"] = [
+                        action.model_dump(mode="json") for _, _, action, _ in protective
+                    ]
             durable = [row["durable_commit_ns"] for row in rows if "durable_commit_ns" in row]
             complete_signal_commit_ns = (
                 max(durable) - signal_started if len(durable) == len(rows) else None

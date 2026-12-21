@@ -271,13 +271,21 @@ def bind_ledger(pool: Pool, path: Path, parent: Any) -> Any:
 
 
 def matched_correctness(
-    trial: Any, driver: Any, bench: Any, trace: Any, fixture: Path, accounts: list[int]
+    trial: Any,
+    driver: Any,
+    bench: Any,
+    trace: Any,
+    fixture: Path,
+    accounts: list[int],
+    *,
+    portfolio: str = "both",
+    order: str = "sqlite-first",
 ) -> None:
     """Run bounded current workload probes; output is diagnostic, never qualification."""
     import hashlib
     import json
     import subprocess
-    import tempfile
+    from contextlib import nullcontext
     from copy import copy
     from decimal import Decimal
 
@@ -291,9 +299,16 @@ def matched_correctness(
     if revision.strip() != "e3514c79cfa668af520a775876745d43460fc594" or status.strip():
         raise ValueError("Matched correctness requires the clean pinned P7.6 fixture")
     bench["seed"].__globals__["ROOT"] = fixture
-    with tempfile.TemporaryDirectory(prefix="trishul-p77-pg-matched-") as temporary:
+    retained_fixtures = trial.scratch / "sqlite-fixtures"
+    retained_fixtures.mkdir(exist_ok=False)
+    with nullcontext(str(retained_fixtures)) as temporary:
         for count in accounts:
-            for shared in (False, True) if count > 1 else (False,):
+            portfolios = (False, True) if count > 1 else (False,)
+            if portfolio != "both":
+                portfolios = (portfolio == "shared",)
+                if count == 1 and portfolio == "shared":
+                    raise ValueError("Singleton cohort must be independent")
+            for shared in portfolios:
                 path = Path(temporary) / f"seed-{count}-{int(shared)}.sqlite"
                 parent, ready, books, heads, env = bench["seed"](
                     path, count, 0, shared, "manual", False, auxiliary=True
@@ -306,12 +321,16 @@ def matched_correctness(
                 original_time = parent._clock.at
                 compared = []
                 try:
-                    for name, ledger in (("sqlite", parent), ("postgresql", postgres)):
+                    backends = (("sqlite", parent), ("postgresql", postgres))
+                    if order == "postgresql-first":
+                        backends = tuple(reversed(backends))
+                    for name, ledger in backends:
                         parent._clock.at = original_time
                         case_env = dict(env)
                         case_env.update(
                             coherent_fixture=True,
                             matched_offset_ns=1_000_000,
+                            capture_matched_payloads=True,
                             recorded_offers=[],
                             portfolio_publication=None,
                             benchmark_auxiliary=tuple(
@@ -336,6 +355,11 @@ def matched_correctness(
                         trace["check_liabilities"](ledger)
                         audit = []
                         for index, (request, row) in enumerate(case_env["recorded_offers"]):
+                            original = env["FIXTURE"]["admission"](
+                                ready[index], heads[index][1]
+                            ).model_copy(update={"request": request})
+                            if record_digest(original) != row["admission_digest"]:
+                                raise AssertionError("Original admission payload changed")
                             outcome = ledger.reconcile(request)
                             row["recovery"] = outcome.status
                             if row["status"] == "committed" and outcome.status != "replayed":
@@ -360,9 +384,6 @@ def matched_correctness(
                                 raise AssertionError("Committed original is missing durable proofs")
                             duplicate = None
                             if row["status"] == "committed":
-                                original = env["FIXTURE"]["admission"](
-                                    ready[index], heads[index][1]
-                                ).model_copy(update={"request": request})
                                 replay = ledger.reserve_policy(original)
                                 duplicate = {"status": replay.status, "reason": replay.reason}
                                 if replay.status != "replayed" or replay.intent is not None:
@@ -373,6 +394,9 @@ def matched_correctness(
                                 {
                                     "request_digest": record_digest(request),
                                     "intent_id": request.intent_id,
+                                    "requested_at": request.requested_at.isoformat(),
+                                    "expires_at": request.expires_at.isoformat(),
+                                    "admission": original.model_dump(mode="json"),
                                     "proof": None
                                     if proof is None
                                     else {
@@ -411,8 +435,40 @@ def matched_correctness(
                         waves[0]["durable_audit"] = audit
                         waves[0]["liabilities"] = liabilities
                         compared.append((name, waves[0]))
+                        print(
+                            json.dumps(
+                                {
+                                    "kind": "backend-attempt",
+                                    "accounts": count,
+                                    "shared": shared,
+                                    "backend": name,
+                                    "wave": waves[0],
+                                }
+                            ),
+                            flush=True,
+                        )
                     if compared[0][1]["matched_inputs"] != compared[1][1]["matched_inputs"]:
                         raise AssertionError("Matched workload inputs differ")
+                    backend_results = dict(compared)
+                    first, second = backend_results["sqlite"], backend_results["postgresql"]
+                    comparison = []
+                    for left, right, left_audit, right_audit in zip(
+                        first["calls"],
+                        second["calls"],
+                        first["durable_audit"],
+                        second["durable_audit"],
+                        strict=True,
+                    ):
+                        comparison.append(
+                            {
+                                "intent_id": left_audit["intent_id"],
+                                "sqlite": [left["status"], left["reason"], left["recovery"]],
+                                "postgresql": [right["status"], right["reason"], right["recovery"]],
+                                "proof_equal": left_audit["proof"] == right_audit["proof"],
+                                "duplicate_equal": left_audit["duplicate"]
+                                == right_audit["duplicate"],
+                            }
+                        )
                     print(
                         json.dumps(
                             {
@@ -421,8 +477,11 @@ def matched_correctness(
                                 "shared": shared,
                                 "fixture_revision": revision.strip(),
                                 "fixture_rows": imported,
+                                "backend_order": order,
                                 "matched_inputs": compared[0][1]["matched_inputs"],
-                                "backends": {name: wave for name, wave in compared},
+                                "backends": backend_results,
+                                "per_request_comparison": comparison,
+                                "liabilities_equal": first["liabilities"] == second["liabilities"],
                             }
                         ),
                         flush=True,
@@ -453,6 +512,10 @@ def main() -> None:
     parser.add_argument("--repetitions", type=int, choices=(1, 2, 3), default=3)
     parser.add_argument("--matched-correctness", action="store_true")
     parser.add_argument("--fixture-root", type=Path)
+    parser.add_argument("--portfolio", choices=("both", "independent", "shared"), default="both")
+    parser.add_argument(
+        "--backend-order", choices=("sqlite-first", "postgresql-first"), default="sqlite-first"
+    )
     args = parser.parse_args()
     if args.matched_correctness and (args.fixture_root is None or args.repetitions != 1):
         parser.error("Matched correctness needs --fixture-root and --repetitions 1")
@@ -478,6 +541,13 @@ def main() -> None:
                         "SELECT version(),current_setting('listen_addresses'),current_setting('fsync'),"
                         "current_setting('synchronous_commit'),current_setting('full_page_writes')"
                     ),
+                    "server_settings": trial.query(
+                        "SELECT current_setting('max_connections'),current_setting('shared_buffers'),"
+                        "current_setting('max_wal_size'),current_setting('statement_timeout'),"
+                        "current_setting('lock_timeout'),current_setting('default_transaction_isolation')"
+                    ),
+                    "trial_transaction_isolation": "SERIALIZABLE",
+                    "sqlite_journal": "DELETE/EXTRA",
                     "driver": driver.__version__,
                     "pool_capacity": 8,
                     "libpq": driver.pq.version(),
@@ -486,7 +556,16 @@ def main() -> None:
             flush=True,
         )
         if args.matched_correctness:
-            matched_correctness(trial, driver, bench, trace, args.fixture_root, args.accounts)
+            matched_correctness(
+                trial,
+                driver,
+                bench,
+                trace,
+                args.fixture_root,
+                args.accounts,
+                portfolio=args.portfolio,
+                order=args.backend_order,
+            )
             return
         with tempfile.TemporaryDirectory(prefix="trishul-pg-guardian-") as temp:
             for n in args.accounts:

@@ -231,3 +231,10 @@ resource counters are recorded in [the follow-up report](postgres-ten-account/RE
 These non-isolated observations do not establish performance qualification or
 select a backend. The controlled runner still requires repeatability, telemetry
 and checkpoint integration before an owner-confirmed timing window.
+
+## Controlled runner follow-up
+
+The later [serial comparison runner](postgres-runner-validation/REPORT.md) adds
+matched 1/5/10 cohorts, alternating backend order, telemetry and resumable
+attempts. Its tests and bounded non-isolated cells do not qualify performance.
+A new owner-confirmed isolated window remains necessary.

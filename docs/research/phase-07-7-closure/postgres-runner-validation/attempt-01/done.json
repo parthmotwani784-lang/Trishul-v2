@@ -1,0 +1,15 @@
+{
+  "cell": {
+    "accounts": 1,
+    "order": "postgresql-first",
+    "portfolio": "independent",
+    "repetition": 2
+  },
+  "sha256": {
+    "cluster/server.log": "a16dfdd7fa4cdbc2a42cf6a06a3d9b9876fb74c841a430df6c2ef4ea79c31b65",
+    "monitor-stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "result.jsonl": "ec9a763b5e8d4290378a73c5cfa3162a19f5c06b36894603edd2b0908f21d5e3",
+    "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "telemetry.jsonl": "4c123a17fbbccf559b3ffd725ceb7a306ebbe999a544d8ea0da1a3fafa29ebe7"
+  }
+}

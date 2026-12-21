@@ -1,0 +1,6 @@
+2026-12-21 10:07:15.196 IST [20460] LOG:  starting PostgreSQL 18.7 on x86_64-windows, compiled by msvc-19.44.35229, 64-bit
+2026-12-21 10:07:15.198 IST [20460] LOG:  listening on IPv4 address "127.0.0.1", port 55558
+2026-12-21 10:07:15.348 IST [4428] LOG:  database system was shut down at 2026-12-21 10:07:11 IST
+2026-12-21 10:07:15.378 IST [20460] LOG:  database system is ready to accept connections
+2026-12-21 10:07:20.121 IST [20460] LOG:  received immediate shutdown request
+2026-12-21 10:07:20.145 IST [20460] LOG:  database system is shut down

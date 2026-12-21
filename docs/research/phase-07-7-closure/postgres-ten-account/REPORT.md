@@ -73,3 +73,9 @@ controlled runner: the current one-wave diagnostic command is not a ready
 performance qualification. Obtain a new explicit owner-confirmed isolated
 window before controlled timing. The 100-account, sustained-protection,
 durability and Phase 7.7 acceptance gates remain open.
+
+## Runner follow-up
+
+The subsequent serial runner supplies repetitions, balanced backend order,
+telemetry, checksums and resumable attempts. See the [runner report](../postgres-runner-validation/REPORT.md).
+Controlled timing still requires a new owner-confirmed isolated window.

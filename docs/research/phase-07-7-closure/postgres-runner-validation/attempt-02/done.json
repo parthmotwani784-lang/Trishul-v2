@@ -1,0 +1,15 @@
+{
+  "cell": {
+    "accounts": 1,
+    "order": "sqlite-first",
+    "portfolio": "independent",
+    "repetition": 1
+  },
+  "sha256": {
+    "cluster/server.log": "6a711a260affd401130ce90f9a7ccdd76668b03f75ac122b6bd8079e44904fc9",
+    "monitor-stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "result.jsonl": "bca6218d4244dd911271ae93c0e185f303c38bf09047caed657c72de331c21ae",
+    "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "telemetry.jsonl": "103beaf17567afae8ef12abebc8eb72ecf187b1a546e7659e439d80404969303"
+  }
+}
