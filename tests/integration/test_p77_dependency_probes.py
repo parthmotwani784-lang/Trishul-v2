@@ -304,6 +304,72 @@ def test_streaming_waits_only_for_earlier_shared_account(
     STORAGE["check_liabilities"](reopened)
 
 
+def test_colliding_cache_lanes_do_not_block_independent_preparation(tmp_path, monkeypatch):
+    path = tmp_path / "colliding-cache-lanes.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 10, 0, False, "manual", False)
+    ledger = ARMS["ScopedLedger"](path, base._clock, base.trust)
+    candidates = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    lanes = {}
+    for offer in candidates:
+        lane = int(_account_key(offer.request.session.account)[:8], 16) % 8
+        lanes.setdefault(lane, []).append(offer)
+    offers = tuple(next(group[:2] for group in lanes.values() if len(group) >= 2))
+    mapping = ledger._account_portfolios(
+        tuple(_account_key(x.request.session.account) for x in offers)
+    )
+    assert mapping is not None and mapping[0] != mapping[1], mapping
+    entered, release, submitted, second_entered = Event(), Event(), Event(), Event()
+    original = ledger._prepare_account
+
+    def delayed(account):
+        if account == offers[0].request.session.account:
+            entered.set()
+            assert release.wait(5)
+        else:
+            second_entered.set()
+        return original(account)
+
+    monkeypatch.setattr(ledger, "_prepare_account", delayed)
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    original_submit = writer._submit
+
+    def record(action, **kwargs):
+        result = original_submit(action, **kwargs)
+        submitted.set()
+        return result
+
+    monkeypatch.setattr(writer, "_submit", record)
+    try:
+        with ARMS["scoped_preflight"](), ThreadPoolExecutor(max_workers=1) as workers:
+            future = workers.submit(
+                ARMS["readiness_wave"],
+                ledger,
+                writer,
+                offers,
+                wait_seconds=5,
+                streaming=True,
+                signal=ARMS["ReadinessSignal"](),
+                incremental=True,
+            )
+            assert entered.wait(3)
+            assert second_entered.wait(3)
+            assert submitted.wait(3)
+            assert ledger.reconcile(offers[1].request).status == "replayed"
+            assert ledger.reconcile(offers[0].request).status == "absent"
+            release.set()
+            outcomes, details = future.result(timeout=6)
+    finally:
+        release.set()
+        assert writer.close()
+    assert [outcome.result.status for outcome in outcomes] == ["committed", "committed"]
+    assert all(detail["prepared_consumed"] for detail in details)
+    reopened = GuardianLedger(path, base._clock, base.trust)
+    assert all(reopened.reconcile(offer.request).status == "replayed" for offer in offers)
+    STORAGE["check_liabilities"](reopened)
+
+
 def test_streaming_unknown_stops_other_prepared_offer(tmp_path, monkeypatch):
     path = tmp_path / "stream-unknown.sqlite"
     base, items, _, parts, env = BENCH["seed"](path, 2, 0, False, "manual", False)

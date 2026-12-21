@@ -1,5 +1,15 @@
 # TRISHUL V2 offline integration handoff
 
+## Phase 7.7 independent preparation correction
+
+The existing experimental readiness arm now isolates `PreparedAccounts`
+refresh lanes per account. A deterministic collision probe proves an unrelated
+prepared account can commit while another colliding account is held, with
+canonical authorization and recovery unchanged. This is benchmark-only and
+does not establish a performance improvement or explain the latest baseline
+refusals. The [research note](docs/research/phase-07-7-closure/scoped-revalidation/CACHE_LANE_COORDINATION.md)
+records the regression and remaining gates.
+
 ## Phase 7.7 matched database comparison, 2026-12-21
 
 The owner-approved serial comparison at source `e2ceee9` completed all 50

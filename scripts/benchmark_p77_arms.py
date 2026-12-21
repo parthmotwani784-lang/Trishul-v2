@@ -92,7 +92,12 @@ def readiness_wave(
     incremental: bool = False,
 ) -> tuple[tuple[QueuedOutcome, ...], list[dict[str, Any]]]:
     """Prepare outside the writer and submit each unchanged request once."""
-    cache = PreparedAccounts(ledger, capacity=100, lanes=8)
+    keys = tuple(_account_key(offer.request.session.account) for offer in offers)
+    # A cache lane serializes refreshes even when distinct accounts hash to the
+    # same lane. Keep one existing cache per distinct account so an unrelated
+    # slow refresh cannot make another account wait for the fallback timer.
+    # Duplicate offers still share their account's cache and lane.
+    caches = {key: PreparedAccounts(ledger, capacity=1, lanes=1) for key in set(keys)}
     original_started = perf_counter_ns() if started_ns is None else started_ns
     records: list[dict[str, Any]] = [{} for _ in offers]
     prepared_states: list[Any] = [None for _ in offers]
@@ -100,6 +105,7 @@ def readiness_wave(
     def prepare(index: int) -> tuple[PolicyAdmission, Any] | None:
         offer = offers[index]
         account = offer.request.session.account
+        cache = caches[keys[index]]
         deadline = min(
             original_started + int(wait_seconds * 1_000_000_000),
             original_started
@@ -179,7 +185,6 @@ def readiness_wave(
         )
         return None
 
-    keys = tuple(_account_key(offer.request.session.account) for offer in offers)
     mapping = ledger._account_portfolios(keys)
     if mapping is None or any(portfolio is None for portfolio in mapping):
         result = QueuedOutcome(LedgerResult("busy", "independent_order_unavailable"), None, None)
@@ -202,7 +207,7 @@ def readiness_wave(
             "initial_submission_delay_ns", records[index]["submission_delay_ns"]
         )
         if streaming:
-            state = cache.current(original.request.session.account)
+            state = caches[keys[index]].current(original.request.session.account)
             if state is None or state.version != plan.versions:
                 incremental_started = perf_counter_ns()
                 updated = (

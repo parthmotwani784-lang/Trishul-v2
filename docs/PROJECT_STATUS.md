@@ -1,5 +1,22 @@
 # Project status
 
+## Phase 7.7: benchmark-only preparation lane correction
+
+The existing readiness experiment now isolates cache refresh lanes by account,
+preventing unrelated hashed-lane collisions from blocking preparation while
+retaining canonical authorization and shared portfolio coordination. The forced
+collision failed on the prior source and passed after this correction; the 59
+dependency probes and 129 benchmark, Guardian shadow and unit regressions
+passed against the current worktree. Ruff and Linux-targeted mypy passed. The
+[research note](research/phase-07-7-closure/scoped-revalidation/CACHE_LANE_COORDINATION.md)
+records scope and limitations. Changed files: `scripts/benchmark_p77_arms.py`,
+`tests/integration/test_p77_dependency_probes.py`, the research note,
+`HANDOFF.md` and this status. This experimental fix is not activated in the
+canonical ledger. It has no controlled performance evidence and does not
+explain the baseline's observed refusals. SQLite and all risk and protection
+checks remain authoritative. Phase 7.7 and all original acceptance gates
+remain open; controlled timing requires owner confirmation of a new window.
+
 ## Phase 7.7: monitored matched database comparison, 2026-12-21
 
 Owner-approved source `e2ceee9` completed 50 balanced paired cells; all
