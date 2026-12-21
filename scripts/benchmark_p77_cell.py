@@ -175,6 +175,22 @@ def sample_resources(stop: threading.Event, peaks: dict[str, Any], path: Path) -
                 peaks[label] = value if peaks[label] is None else min(peaks[label], value)
 
 
+def check_guarded_restart(row: dict[str, Any], status: str, reason: str) -> None:
+    """Classify a fresh benchmark intent only after the writer has stopped."""
+    row["restart_outcome"] = status
+    row["restart_reason"] = reason
+    expected = {
+        "committed": {"replayed"},
+        "replayed": {"replayed"},
+        "busy": {"absent"},
+        "denied": {"absent"},
+        "expired": {"absent"},
+        "unknown": {"absent", "replayed"},
+    }
+    if status not in expected.get(row["status"], set()):
+        raise AssertionError((row["status"], row["reason"], status, reason))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, required=True)
@@ -659,7 +675,9 @@ def main() -> None:
             for request, row in recorded_offers:
                 recovered = reopened.reconcile(request)
                 row["restart_outcome"] = recovered.status
-                if row["status"] == "committed":
+                if args.arm == "guarded":
+                    check_guarded_restart(row, recovered.status, recovered.reason)
+                elif row["status"] == "committed":
                     assert recovered.status == "replayed", (row, recovered)
                 elif row["status"] in {"denied", "expired"}:
                     assert recovered.status == "absent", (row, recovered)

@@ -1,5 +1,30 @@
 # Project status
 
+## Phase 7.7 guarded diagnostic after 46c974c
+
+Fixed the warm-owner closure lint error in scripts/benchmark_integrated_guardian.py.
+scripts/benchmark_p77_cell.py now records restart reason and checks guarded
+fresh-intent outcomes after writer close. Unknown can resolve to absent or
+replayed, never to conflict or continued uncertainty. Nine direct outcome
+checks passed. Regression added in tests/integration/test_p77_benchmark.py.
+
+[Non-isolated diagnostic rows](research/phase-07-7-closure/scoped-revalidation/guarded-diagnostic.jsonl)
+are from direct exercise() calls on the same guarded implementation with
+the closure binding moved outside the loop. Python 3.12.16, Pydantic 2.13.4,
+syntax adaptation for deferred annotations and exception groups of types,
+repository SQLite trace connector, fresh file copy per trial, same injected
+clock for ledger and fixture, zero positions, manual policy, coherent burst,
+one wave per copy. First 20 rows are uncontended singleton controls (offset
+-1 means disabled); subsequent rows use offset zero, ten repeats per shape,
+auxiliary protection and segmented maintenance. Times in ns. All 310 eligible
+requests committed and replayed across 50 complete waves, all 100 protections
+applied once and reconciled with zero observed deadline misses. Exact
+liability checks passed after reopening. Singleton nearest-rank p95 was
+32.016437 ms. These are local observations, not a matched baseline comparison
+or controlled qualification. An earlier discarded harness attempt used
+separate clocks and failed protective reconciliation. No production change.
+Original gates remain open. See PR 28 for this commit and pinned CI.
+
 ## Phase 7.7 guarded admission experiment (draft PR 28, base 38dc01d)
 
 Only the offline benchmark changes. In scripts/benchmark_p77_cell.py select

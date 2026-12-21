@@ -572,6 +572,7 @@ def exercise(
     writer_samples: list[dict[str, Any]] = []
     group_run = env.get("reserve_cohorts")
     readiness_run = env.get("readiness_wave")
+    warm_owner = env.get("p77_warm_owner", False)
     shadow = env.get("shadow_replay")
     matched_offset = env.get("matched_offset_ns")
     group_blocked = False
@@ -672,7 +673,6 @@ def exercise(
                 claim_wall.clear()
                 batch_commit.clear()
                 writer_samples.clear()
-            warm_owner = env.get("p77_warm_owner", False)
             preparation: dict[str, Any] | None = None
             if warm_owner:
                 assert owner is not None and readiness_run is not None

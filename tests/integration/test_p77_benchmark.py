@@ -533,3 +533,21 @@ def test_stage_checkpoint_retains_failed_attempt_and_reuses_verified_cell(tmp_pa
     assert scope["verified_rows"](completed, {**expected, "journal": "wal"}) is None
     completed.write_bytes(completed.read_bytes() + b"\n")
     assert scope["verified_rows"](completed, expected) is None
+
+
+def test_guarded_restart_distinguishes_unknown_from_absence():
+    check = runpy.run_path(str(ROOT / "scripts/benchmark_p77_cell.py"))["check_guarded_restart"]
+    for result in ("absent", "replayed"):
+        row = {"status": "unknown", "reason": "priority_started_result_unknown"}
+        check(row, result, "reopened")
+        assert row["status"] == "unknown"
+        assert (row["restart_outcome"], row["restart_reason"]) == (result, "reopened")
+    for original, result in (
+        ("unknown", "unknown"),
+        ("unknown", "conflict"),
+        ("busy", "replayed"),
+        ("committed", "absent"),
+        ("denied", "replayed"),
+    ):
+        with pytest.raises(AssertionError):
+            check({"status": original, "reason": "synthetic"}, result, "reopened")
