@@ -211,6 +211,7 @@ def main() -> None:
             "streaming",
             "notified",
             "incremental",
+            "guarded",
         ),
         default="baseline",
     )
@@ -225,9 +226,10 @@ def main() -> None:
         help="Run admissions without fixture maintenance or protection",
     )
     args = parser.parse_args()
+    allowed_accounts = (1, 5, 10, 100) if args.arm == "guarded" else (1, 5, 10)
     if args.arm != "baseline" and (
         args.phase != "p77"
-        or args.accounts not in (1, 5, 10)
+        or args.accounts not in allowed_accounts
         or args.journal != "delete"
         or args.sustained
         or args.portfolio_publication
@@ -501,6 +503,7 @@ def main() -> None:
                     "streaming": "ScopedLedger",
                     "notified": "ScopedLedger",
                     "incremental": "ScopedLedger",
+                    "guarded": "GuardedLedger",
                 }.get(args.arm, ""),
                 WalLedger if args.journal == "wal" else GuardianLedger,
             )
@@ -540,16 +543,18 @@ def main() -> None:
                 from functools import partial
 
                 repetition_env["readiness_wave"] = partial(arms["readiness_wave"], streaming=True)
-            if args.arm in {"notified", "incremental"}:
+            if args.arm in {"notified", "incremental", "guarded"}:
                 from functools import partial
 
+                repetition_env["p77_warm_owner"] = args.arm == "guarded"
                 signal = arms["ReadinessSignal"]()
                 repetition_env["readiness_signal"] = signal
                 repetition_env["readiness_wave"] = partial(
                     arms["readiness_wave"],
                     streaming=True,
                     signal=signal,
-                    incremental=args.arm == "incremental",
+                    incremental=args.arm in {"incremental", "guarded"},
+                    guarded=args.arm == "guarded",
                 )
             if args.publication_accounts:
                 cohort, cohort_books, cohort_parts = env["benchmark_publication"]
@@ -587,7 +592,14 @@ def main() -> None:
                     (
                         arms["scoped_preflight"]()
                         if args.arm
-                        in {"scoped", "readiness", "streaming", "notified", "incremental"}
+                        in {
+                            "scoped",
+                            "readiness",
+                            "streaming",
+                            "notified",
+                            "incremental",
+                            "guarded",
+                        }
                         else nullcontext({})
                     ) as counts,
                     (

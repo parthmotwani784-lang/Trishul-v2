@@ -97,7 +97,7 @@ def test_matched_replay_fixes_inputs_and_retains_actual_outcomes(portfolio):
         "--arm",
     ]
     pairs = []
-    for arm in ("baseline", "scoped"):
+    for arm in ("baseline", "scoped", "guarded"):
         output = subprocess.check_output([*command, arm], text=True, timeout=90, cwd=ROOT)
         meta, record = map(json.loads, output.splitlines())
         assert meta["instrumented"] and record["exact_liability_checked_after_reopen"]
@@ -112,6 +112,9 @@ def test_matched_replay_fixes_inputs_and_retains_actual_outcomes(portfolio):
                 0 <= exclusive <= inclusive for _, _, _, exclusive, inclusive in rows
             )
         (wave,) = record["waves"]
+        if arm == "guarded":
+            assert wave["preparation"]["before_signal_ns"] > 0
+            assert len(wave["preparation"]["readiness"]) == 5
         frozen = wave["matched_inputs"]
         assert [c["admission_digest"] for c in wave["calls"]] == frozen["offer_payloads"]
         assert [c["eligible_before_offer"] for c in wave["calls"]] == frozen["eligibility"]
@@ -131,7 +134,7 @@ def test_matched_replay_fixes_inputs_and_retains_actual_outcomes(portfolio):
         )
         assert all("writer_deadline_missed" in p for p in wave["protections"])
         pairs.append(frozen)
-    assert pairs[0] == pairs[1]
+    assert pairs[0] == pairs[1] == pairs[2]
 
 
 @pytest.mark.integration

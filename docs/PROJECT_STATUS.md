@@ -1,5 +1,48 @@
 # Project status
 
+## Phase 7.7 guarded admission experiment (draft PR 28, base 38dc01d)
+
+Only the offline benchmark changes. In scripts/benchmark_p77_cell.py select
+--arm guarded with the existing coherent P7.7 burst, DELETE/EXTRA, one wave,
+zero positions and --matched-offset-ms 0. Use --uncontended without an offset
+for the singleton control. Account counts 1, 5, 10 and 100 are supported.
+scripts/benchmark_integrated_guardian.py records account registration before
+signal generation in preparation.before_signal_ns. Eligibility, signal-specific
+preparation, waiting and refresh remain timed. scripts/benchmark_p77_arms.py
+uses up to two preparation workers, or inline preparation for one portfolio. Inside
+BEGIN IMMEDIATE, portfolio membership and prepared versions are checked before
+the original reservation operation. Only a confirmed superseded projection
+before authorization returns to preparation under the original deadline.
+A Guardian veto is terminal. An unknown commit still fences further intake.
+No ledger, protection, retry policy or production backend change.
+
+Local non-isolated diagnostics used Python 3.12 with syntax adaptation and
+direct invocation of 69 dependency probe cases, including guarded child exits,
+duplicate, expiry, veto, publication during queueing, lost acknowledgement,
+capacity and bounded protection. All passed across runs. This is not locked
+wheel acceptance. tests/integration/test_p77_dependency_probes.py contains
+the new probes. tests/integration/test_p77_benchmark.py compares the guarded
+cell's matched inputs with baseline and scoped on the pinned CI runtime.
+
+A first cold trial returned one unknown protective result with ten shared
+accounts. An early 100 independent trial expired 32 offers. After revisions,
+one zero-offset wave per 1/5/10 cohort shape reserved 31/31 with ten single
+protective effects. A 100 independent wave reserved 100/100 in 5596.81 ms,
+including 1941.85 ms for offer construction and eligibility. Uncontended
+singleton offer-to-commit was 64.33 ms in one sample. These results are
+diagnostic only. A 100 shared trial expired 15 of 100. The follow-up
+schedules one head per portfolio and refreshes peer data on demand. Fourteen
+guarded probe invocations passed after the change. A subsequent shared
+100-account diagnostic failed a local assertion that assumed every non-success
+was absent, including uncertain outcomes. Its exact status pair was not
+captured. Keep this unresolved until independently reproduced with explicit
+reconciliation by outcome. A subsequent direct rerun with reopened ledgers
+reserved and replayed 100/100 shared (6451.16 ms) and 100/100 independent
+(4308.61 ms), each with two single protective effects. No unknown was
+observed in that rerun. Next gates are repeated pinned safety and admission,
+20 ms singleton p95, 500 ms complete 100-account signal, sustained protection
+and physical durability. Phase stays open. Commit and CI status on PR 28.
+
 ## Phase 7.7: benchmark-only preparation lane correction
 
 The existing readiness experiment now isolates cache refresh lanes by account,

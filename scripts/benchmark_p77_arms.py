@@ -90,8 +90,14 @@ def readiness_wave(
     streaming: bool = False,
     signal: ReadinessSignal | None = None,
     incremental: bool = False,
+    guarded: bool = False,
+    warm: PreparedAccounts | None = None,
 ) -> tuple[tuple[QueuedOutcome, ...], list[dict[str, Any]]]:
     """Prepare outside the writer and submit each unchanged request once."""
+    if warm is not None and (not guarded or warm._ledger is not ledger):
+        raise ValueError("Warm projections require the same guarded ledger")
+    if guarded and (not streaming or not isinstance(ledger, GuardedLedger)):
+        raise ValueError("Guarded preparation requires streaming and GuardedLedger")
     keys = tuple(_account_key(offer.request.session.account) for offer in offers)
     # A cache lane serializes refreshes even when distinct accounts hash to the
     # same lane. Keep one existing cache per distinct account so an unrelated
@@ -101,6 +107,17 @@ def readiness_wave(
     original_started = perf_counter_ns() if started_ns is None else started_ns
     records: list[dict[str, Any]] = [{} for _ in offers]
     prepared_states: list[Any] = [None for _ in offers]
+
+    # Take validated warm snapshots before shared offers start consuming
+    # capacity. The canonical plan builder refreshes peer evidence on use.
+    snapshots = (
+        {
+            key: warm.current(offer.request.session.account)
+            for key, offer in zip(keys, offers, strict=True)
+        }
+        if warm is not None
+        else {}
+    )
 
     def prepare(index: int) -> tuple[PolicyAdmission, Any] | None:
         offer = offers[index]
@@ -126,38 +143,41 @@ def readiness_wave(
             generation = signal.snapshot(account_key, portfolio) if signal is not None else (0, 0)
             attempts += 1
             before = perf_counter_ns()
-            if cache.refresh(account):
+            state = snapshots.get(account_key) if attempts == 1 and not records[index] else None
+            if state is not None:
+                records[index]["warm_hit"] = True
+            elif cache.refresh(account):
                 state = cache.current(account)
-                if state is not None:
-                    candidate = offer.model_copy(
-                        update={
-                            "enrollment": state.enrollment_digest,
-                            "checkpoint": state.checkpoint_digest,
-                            "registry": state.exposure.own.digests[0],
-                            "reconciliation": state.exposure.own.digests[1],
+            if state is not None:
+                candidate = offer.model_copy(
+                    update={
+                        "enrollment": state.enrollment_digest,
+                        "checkpoint": state.checkpoint_digest,
+                        "registry": state.exposure.own.digests[0],
+                        "reconciliation": state.exposure.own.digests[1],
+                    }
+                )
+                plan = ledger._prepare_from_account(candidate, state)
+                if plan is not None:
+                    prepared_states[index] = state
+                    preparation_ns += perf_counter_ns() - before
+                    ready_at = perf_counter_ns()
+                    records[index].update(
+                        {
+                            "attempts": attempts,
+                            "prepared": True,
+                            "elapsed_ns": ready_at - original_started,
+                            "preparation_ns": preparation_ns,
+                            "waiting_ns": waiting_ns,
+                            "notification_wake_delay_ns": wake_delays,
+                            "notification_to_ready_ns": (
+                                ready_at - last_notification_ns
+                                if last_notification_ns is not None
+                                else None
+                            ),
                         }
                     )
-                    plan = ledger._prepare_from_account(candidate, state)
-                    if plan is not None:
-                        prepared_states[index] = state
-                        preparation_ns += perf_counter_ns() - before
-                        ready_at = perf_counter_ns()
-                        records[index].update(
-                            {
-                                "attempts": attempts,
-                                "prepared": True,
-                                "elapsed_ns": ready_at - original_started,
-                                "preparation_ns": preparation_ns,
-                                "waiting_ns": waiting_ns,
-                                "notification_wake_delay_ns": wake_delays,
-                                "notification_to_ready_ns": (
-                                    ready_at - last_notification_ns
-                                    if last_notification_ns is not None
-                                    else None
-                                ),
-                            }
-                        )
-                        return candidate, plan
+                    return candidate, plan
             preparation_ns += perf_counter_ns() - before
             before = perf_counter_ns()
             if signal is None:
@@ -189,6 +209,7 @@ def readiness_wave(
     if mapping is None or any(portfolio is None for portfolio in mapping):
         result = QueuedOutcome(LedgerResult("busy", "independent_order_unavailable"), None, None)
         return (result,) * len(offers), records
+
     outcomes: list[QueuedOutcome | None] = [None] * len(offers)
     uncertain = False
 
@@ -206,7 +227,7 @@ def readiness_wave(
         records[index].setdefault(
             "initial_submission_delay_ns", records[index]["submission_delay_ns"]
         )
-        if streaming:
+        if streaming and not guarded:
             state = caches[keys[index]].current(original.request.session.account)
             if state is None or state.version != plan.versions:
                 incremental_started = perf_counter_ns()
@@ -226,7 +247,7 @@ def readiness_wave(
                     records[index]["invalidated_before_submit"] = True
                     return False
         records[index]["ready_to_submit_ns"] = perf_counter_ns() - original_started
-        if ledger._account_portfolios((keys[index],)) != (mapping[index],):
+        if not guarded and ledger._account_portfolios((keys[index],)) != (mapping[index],):
             outcomes[index] = QueuedOutcome(
                 LedgerResult("denied", "benchmark_portfolio_changed"), None, None
             )
@@ -241,6 +262,10 @@ def readiness_wave(
             )
             return True
 
+        # A maintenance job can publish between submission and writer pickup.
+        # Only this private sentinel means no authorization was attempted.
+        stale = LedgerResult("busy", "benchmark_projection_superseded")
+
         def commit(
             candidate: PolicyAdmission = candidate, plan: Any = plan, index: int = index
         ) -> LedgerResult:
@@ -250,6 +275,7 @@ def readiness_wave(
             ):
                 return LedgerResult("denied", "benchmark_readiness_expired")
             with (
+                projection_guard(mapping[index], keys[index], plan.versions, stale, guarded),
                 patch.object(
                     ledger, "_integrated_authorization", wraps=ledger._integrated_authorization
                 ) as integrated,
@@ -273,6 +299,11 @@ def readiness_wave(
                 return result
 
         note = writer._submit(commit, protective=False, timeout=min(remaining, 5))
+        if note.result is stale:
+            records[index].setdefault("superseded_jobs", []).append(
+                {"queue_ns": note.queue_ns, "operation_ns": note.operation_ns}
+            )
+            return False
         records[index]["submitted"] = True
         records[index]["plan_supplied"] = True
         records[index]["invalidated"] = note.result.reason == "preflight_invalidated"
@@ -296,8 +327,27 @@ def readiness_wave(
         )
         return item
 
-    with ThreadPoolExecutor(max_workers=min(len(offers), 8)) as workers:
-        futures = {workers.submit(prepare, index): index for index in range(len(offers))}
+    # Avoid speculative plans that a prior shared reservation will invalidate.
+    # Only the first pending member of each portfolio may consume a worker.
+    successors: dict[int, int] = {}
+    heads: dict[str | None, int] = {}
+    if guarded:
+        for index in reversed(range(len(offers))):
+            domain = mapping[index]
+            if domain in heads:
+                successors[index] = heads[domain]
+            heads[domain] = index
+        if len(heads) == 1:
+            for index in range(len(offers)):
+                item = None if uncertain else prepare(index)
+                while not submit(index, item):
+                    item = refresh(index)
+            assert all(outcome is not None for outcome in outcomes)
+            return tuple(outcome for outcome in outcomes if outcome is not None), records
+
+    with ThreadPoolExecutor(max_workers=min(len(offers), 2 if guarded else 8)) as workers:
+        starts = sorted(heads.values()) if guarded else list(range(len(offers)))
+        futures = {workers.submit(prepare, index): index for index in starts}
         if not streaming:
             prepared = {index: future.result() for future, index in futures.items()}
             for index in range(len(offers)):
@@ -328,6 +378,14 @@ def readiness_wave(
                         future = workers.submit(refresh, index)
                         futures[future] = index
                         pending.add(future)
+                    elif index in successors:
+                        following = successors[index]
+                        if uncertain:
+                            ready[following] = None
+                        else:
+                            future = workers.submit(prepare, following)
+                            futures[future] = following
+                            pending.add(future)
     assert all(outcome is not None for outcome in outcomes)
     return tuple(outcome for outcome in outcomes if outcome is not None), records
 
@@ -436,6 +494,51 @@ class ScopedLedger(GuardianLedger):
         finally:
             _read_witness.reset(witness)
             _ready.reset(token)
+
+
+_ProjectionGuard = tuple[str, str, tuple[int, int, int], LedgerResult]
+_projection_guard: ContextVar[_ProjectionGuard | None] = ContextVar(
+    "benchmark_projection_guard", default=None
+)
+
+
+@contextmanager
+def projection_guard(
+    portfolio: str | None,
+    key: str,
+    expected: tuple[int, int, int],
+    stale: LedgerResult,
+    enabled: bool,
+) -> Iterator[None]:
+    if not enabled:
+        yield
+        return
+    assert portfolio is not None
+    token = _projection_guard.set((portfolio, key, expected, stale))
+    try:
+        yield
+    finally:
+        _projection_guard.reset(token)
+
+
+class GuardedLedger(ScopedLedger):
+    """Check the prepared version after BEGIN IMMEDIATE, before authorization."""
+
+    def _write(self, operation: Callable[[sqlite3.Connection], LedgerResult]) -> LedgerResult:
+        guard = _projection_guard.get()
+        if guard is None:
+            return super()._write(operation)
+        portfolio, key, expected, stale = guard
+
+        def checked(db: sqlite3.Connection) -> LedgerResult:
+            row = db.execute("SELECT portfolio_id FROM accounts WHERE id=?", (key,)).fetchone()
+            if row is None or row[0] != portfolio:
+                return LedgerResult("denied", "benchmark_portfolio_changed")
+            if versions(db, key, portfolio) != expected:
+                return stale
+            return operation(db)
+
+        return super()._write(checked)
 
 
 @contextmanager

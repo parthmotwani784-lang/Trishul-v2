@@ -672,6 +672,16 @@ def exercise(
                 claim_wall.clear()
                 batch_commit.clear()
                 writer_samples.clear()
+            warm_owner = env.get("p77_warm_owner", False)
+            preparation: dict[str, Any] | None = None
+            if warm_owner:
+                assert owner is not None and readiness_run is not None
+                warm_started = perf_counter_ns()
+                refreshed = sum(owner.register(item.request.session.account) for item in ready)
+                preparation = {
+                    "before_signal_ns": perf_counter_ns() - warm_started,
+                    "ready": refreshed,
+                }
             evidence = None
             matched = None
             if matched_offset is not None:
@@ -722,14 +732,13 @@ def exercise(
                 matched["protective_payloads"] = [
                     record_digest(action) for _, _, action, _ in protective
                 ]
-            preparation: dict[str, Any] | None = None
             if prepared is not None:
                 warm_started = perf_counter_ns()
                 refreshed = sum(
                     prepared.refresh(item.request.session.account) for item in candidates
                 )
                 preparation = {"refresh_ns": perf_counter_ns() - warm_started, "ready": refreshed}
-            if owner is not None:
+            if owner is not None and not warm_owner:
                 warm_started = perf_counter_ns()
                 refreshed = sum(owner.register(item.request.session.account) for item in candidates)
                 preparation = {"refresh_ns": perf_counter_ns() - warm_started, "ready": refreshed}
@@ -990,6 +999,7 @@ def exercise(
                                         candidates,
                                         wait_seconds=5,
                                         started_ns=started_ns,
+                                        **({"warm": owner._states} if warm_owner else {}),
                                     )
                                     group_blocked = any(
                                         item.result.status == "unknown" for item in notes
