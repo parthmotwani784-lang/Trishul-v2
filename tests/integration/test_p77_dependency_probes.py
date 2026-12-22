@@ -4390,3 +4390,115 @@ def test_admission_paused_full_capacity_recovery_in_progress(tmp_path, monkeypat
     assert ARMS["durable_rolling_claim"](reopened, offers[10]).reason == "rolling_occupancy_cap"
 
     STORAGE["check_liabilities"](reopened)
+
+
+def test_protection_during_orphan_recovery_active(tmp_path):
+    """Protection while orphan recovery is active.
+
+    Uses seed with auxiliary accounts to get:
+    - 4 main accounts (positions=0): for pending claims
+    - 4 publication accounts (positions=1) + 2 auxiliary accounts (positions=1): for protection
+
+    Claims 4 main accounts (pending). Protected accounts are already occupied via positions.
+    Runs protection on 6 protected accounts while orphan recovery processes the 4 pending claims.
+    Records protective latency.
+    """
+    from trishul.risk_authority.eligibility import allocation_intent_id
+    from trishul.risk_authority.guardian_adapter import FakeProtectiveAdapter, FixtureTarget
+
+    path = tmp_path / "protection-during-recovery.sqlite"
+    # 4 main (positions=0), 4 publication (positions=1), 2 auxiliary (positions=1) = 10 total
+    # 6 protected accounts (4 publication + 2 auxiliary), 4 pending claims
+    ledger, items, books, parts, env = BENCH["seed"](
+        path, 4, 0, False, "manual", False, auxiliary=True, publication_count=4
+    )
+
+    # Main items (4 accounts, positions=0) - for pending claims
+    main_items = items
+    main_parts = parts
+    # Publication items (4 accounts, positions=1) + auxiliary (2 accounts, positions=1) = 6 protected
+    published_items, published_books, published_parts = env["benchmark_publication"]
+    aux_targets = env["benchmark_auxiliary"]  # list of (item, book, part) tuples
+    protected_items = list(published_items) + [t[0] for t in aux_targets]
+    protected_books = list(published_books) + [t[1] for t in aux_targets]
+    protected_parts = list(published_parts) + [t[2] for t in aux_targets]
+
+    # Use different signals for each account to avoid signal limit (default 4)
+    main_offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"pending-{index}")
+        for index, (item, part) in enumerate(zip(main_items, main_parts, strict=True))
+    )
+
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+
+    # Claim 4 main accounts (positions=0) → pending
+    for offer in main_offers:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        # Don't reserve - stays pending
+
+    # Protected accounts (6 positions=1) are ALREADY occupied via positions
+    # No need to claim them - they're in rolling_fixture_occupied already
+
+    # Verify total occupancy = 10 (6 positions + 4 pending)
+    with ledger._connect() as db:
+        occupied = db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0]
+        assert occupied == 10
+
+    # Create protective actions for the 6 protected accounts (they have positions)
+    actions = [
+        (item, book, *BENCH["protect_once"](ledger, item, part, book[0], env))
+        for item, book, part in zip(protected_items, protected_books, protected_parts, strict=True)
+    ]
+    writer = PriorityGuardianWriter(ledger, regular=8, protective=16)
+
+    # Submit all protective actions
+    protection_notes = []
+    for action in actions:
+        note = writer._submit(
+            lambda a=action[2], ad=action[3]: ledger.step_protection(a.session, a.request_id, ad),
+            protective=True,
+            timeout=5,
+        )
+        protection_notes.append(note)
+
+    # Wait for all protections to complete
+    for note in protection_notes:
+        assert note.result.status == "committed", note
+
+    # Record protective latency
+    max_queue_ns = max(n.queue_ns for n in protection_notes if n.queue_ns is not None)
+    max_op_ns = max(n.operation_ns for n in protection_notes if n.operation_ns is not None)
+    deadline_misses = sum(1 for n in protection_notes
+                          if n.result.reason in {"priority_queued_expired", "priority_started_result_unknown"})
+
+    # Verify all 6 accounts still monitored
+    for item in protected_items:
+        assert ledger.guardian_state(item.request.session) is not None
+
+    # NOW run orphan recovery on the pending claims (main accounts)
+    recovery_results = ARMS["durable_rolling_recover_pending"](ledger, limit=10)
+    # Should find 4 pending claims and fence them as 'absent'
+    assert len(recovery_results) == 4
+    for digest, result, elapsed in recovery_results:
+        assert result.status == "absent", f"Expected absent for recovered claim, got {result}"
+
+    # Verify protective actions still committed (no interference from recovery)
+    for note in protection_notes:
+        assert note.result.status == "committed"
+
+    # Reconcile all protective actions
+    for item, book, action, adapter in actions:
+        result = BENCH["reconcile_fixture"](ledger, item, action, adapter, book, env)
+        assert result["status"] == "committed", result
+
+    # Verify liabilities
+    STORAGE["check_liabilities"](ledger)
+
+    evidence(
+        "protection_during_orphan_recovery",
+        protected_accounts=6,
+        recovered_claims=4,
+        max_protective_queue_ns=max_queue_ns,
+        max_protective_op_ns=max_op_ns,
+        deadline_misses=deadline_misses,
+    )

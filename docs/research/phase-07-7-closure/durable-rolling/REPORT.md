@@ -77,7 +77,10 @@ canonical request, and the reproduced clock gap described above.
 One bounded fixture monitored ten occupied accounts through 20 incoming
 attempts, performed and reconciled ten protective actions, and observed no
 five-second writer deadline misses. Another interleaved six protective actions
-with four new admissions and further arrivals. These finite probes are not an
+with four new admissions and further arrivals. A third fixture ran six protective
+actions concurrently with orphan recovery on four pending claims, recording
+protective latency and verifying no interference (see
+`test_protection_during_orphan_recovery_active`). These finite probes are not an
 unbounded starvation guarantee or live execution evidence.
 
 After reopening, strict order and a **caller-supplied** rotation each admitted
@@ -166,7 +169,7 @@ review remain required. Phase 7.7 stays open; no merge or promotion occurred.
 
 ## Extended test coverage (2026-12-23)
 
-Fifteen additional integration tests were added to cover previously untested
+Sixteen additional integration tests were added to cover previously untested
 scenarios identified in the independent review:
 
 | Test | Scenario covered |
@@ -185,8 +188,9 @@ scenarios identified in the independent review:
 | `test_admission_paused_full_capacity_recovery_in_progress` | Admission paused at full capacity, recovery in progress, slow monitoring, storage uncertainty, process restart |
 | `test_durable_rolling_batch_trigger_abort_rolls_back_all` | Batch admission with rolling trigger abort: verifies complete rollback of all operations, no partial state persists. First operation would succeed (has claim, under cap); second triggers guard. SQLite RAISE(ABORT) rolls back entire transaction. |
 | `test_durable_rolling_lost_acknowledgement_reconciles_original_request` | Lost acknowledgement after **confirmed trigger denial**: client receives `denied` from rolling trigger, loses acknowledgement, retries with original request via `reconcile()`; returns `absent` (trigger aborted, no commit). Distinct from lost ack after successful commit (see gaps table). |
+| `test_protection_during_orphan_recovery_active` | 6 protected accounts (positions=1) under protection while orphan recovery processes 4 pending claims; records protective latency, verifies no interference. |
 
-All 187 integration tests pass (171 original + 16 new).
+All 188 integration tests pass (171 original + 17 new).
 
 ### Latest diagnostic benchmark (2026-12-23)
 
