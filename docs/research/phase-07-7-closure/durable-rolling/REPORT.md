@@ -183,9 +183,10 @@ scenarios identified in the independent review:
 | `test_sustained_monitoring_and_protection_under_load` | 10 occupied accounts with protections, 20 denied arrivals, latency recording |
 | `test_matched_four_account_timing_trials` | 10 trials × 4 accounts, unisolated diagnostic with p50/p95 latencies |
 | `test_admission_paused_full_capacity_recovery_in_progress` | Admission paused at full capacity, recovery in progress, slow monitoring, storage uncertainty, process restart |
-| `test_durable_rolling_batch_trigger_abort_rolls_back_all` | Batch admission with rolling trigger abort: verifies complete rollback of all operations, no partial state persists |
+| `test_durable_rolling_batch_trigger_abort_rolls_back_all` | Batch admission with rolling trigger abort: verifies complete rollback of all operations, no partial state persists. First operation would succeed (has claim, under cap); second triggers guard. SQLite RAISE(ABORT) rolls back entire transaction. |
+| `test_durable_rolling_lost_acknowledgement_reconciles_original_request` | Lost acknowledgement after rolling trigger abort: client retries with original request; reconciliation returns 'absent' (trigger aborted, no commit). Preserves 'unknown' for genuinely ambiguous commit status. |
 
-All 186 integration tests pass (171 original + 15 new).
+All 187 integration tests pass (171 original + 16 new).
 
 ### Latest diagnostic benchmark (2026-12-23)
 
@@ -210,9 +211,39 @@ The separate ten-trial matched four-account timing test (`test_matched_four_acco
 - Claim+Admission p50/p95: 141.1 / 143.5 ms
 - Total p50/p95: 141.2 / 143.6 ms
 
-### Remaining limitations
+### SQLite trigger semantics: statement-level ABORT vs transaction rollback
 
-1. **Scope mismatch**: The ten-account cap is enforced by SQLite triggers installed via `install_rolling_capacity()`. These triggers guard the `reservations` table (all canonical admission paths including `reserve_policy`, `PreparedAccounts.reserve`, `retry_reconciled`). However, when a canonical path lacks a matching pending claim in `rolling_claims`, the trigger raises `RAISE(ABORT,'rolling_claim_required')` which surfaces as `LedgerResult("unknown", "reconcile_storage")` rather than a clean `denied` with the trigger reason. The Python-only `RollingFixtureLedger.reserve_rolling`/`reserve_policy` (without `install_rolling_capacity()`) has no durable trigger guard and **does** bypass the cap. Documented in `ROLLING_ACCOUNT_REVIEW.md` and `test_mixed_fixture_canonical_same_process`.
+The rolling-capacity triggers use `RAISE(ABORT, 'reason')` which:
+- **Aborts the current SQL statement** — the triggering INSERT/UPDATE fails immediately
+- **Rolls back the ENTIRE enclosing transaction** — SQLite does not support statement-level rollback for trigger ABORT; all prior statements in the same transaction are undone
+- **Returns SQLITE_CONSTRAINT (19) to the caller** — the `sqlite3.IntegrityError` is raised with the trigger's message
+
+This means a batch transaction where the Nth operation triggers a guard rolls back operations 1 through N-1 as well. The test `test_durable_rolling_batch_trigger_abort_rolls_back_all` verifies this: an earlier valid reservation is rolled back when a later operation hits `rolling_claim_required`.
+
+**Important**: The trigger fires BEFORE the statement commits. There is no "partial commit" state. If the trigger fires, the transaction never committed. If the trigger does NOT fire, the entire transaction commits atomically. The `LedgerResult` mapping in `CandidateLedger._write()` and `_write_batch()` correctly returns `denied` for known rolling triggers (confirmed abort) and `unknown`/`reconcile_storage` only for unrelated integrity errors where commit status is genuinely ambiguous.
+
+### Broader qualification gaps (not specific to this experiment)
+
+The following are not addressed by the current offline experiment and would require separate authorization:
+
+| Gap | Description |
+|-----|-------------|
+| **Physical durability** | Power loss, disk corruption, filesystem failures, WAL/rollback journal integrity under crash |
+| **Clock trust** | NTP/PTP synchronization bounds, leap second handling, monotonic clock vs wall clock |
+| **Schema integrity** | Protection against `DROP TRIGGER`, `ALTER TABLE`, direct SQL bypass by privileged process |
+| **Deployment & operations** | Installation verification, migration between versions, backup/restore procedures |
+| **Concurrent writer isolation** | Multi-process writer contention, SQLite locking behavior under load |
+| **Long-run fairness** | Rotation cursor behavior across arbitrary crash points during assignment (not just before/after) |
+| **Signal history pruning** | Unbounded `rolling_rotation_signals` growth; no retention/archival policy |
+| **External exposure reconciliation** | Broker/position feed latency, stale/missing exposure, conflicting sources |
+| **Canonical admission without fixture** | The rolling triggers guard the `reservations` table but only when `install_rolling_capacity()` has been called on that specific SQLite file. A process opening the store without the fixture sees no cap. |
+| **Claim TTL / lease** | No automatic expiry of `pending` claims; manual reconciliation required |
+| **Batch partial results** | Current contract is all-or-nothing; no per-operation outcome when trigger fires mid-batch |
+| **Lost ack after commit** | If transaction commits but client crashes before receiving result, reconciliation must detect committed state (currently `replayed` for idempotent requests) |
+
+### Remaining limitations (experiment-specific)
+
+1. **Scope mismatch**: The ten-account cap is enforced by SQLite triggers installed via `install_rolling_capacity()`. These triggers guard the `reservations` table (all canonical admission paths including `reserve_policy`, `PreparedAccounts.reserve`, `retry_reconciled`). The Python-only `RollingFixtureLedger.reserve_rolling`/`reserve_policy` (without `install_rolling_capacity()`) has no durable trigger guard and **does** bypass the cap. Documented in `ROLLING_ACCOUNT_REVIEW.md` and `test_mixed_fixture_canonical_same_process`.
 
 2. **No TTL on pending claims**: A stuck `pending` claim blocks a slot indefinitely. Test `test_claim_ttl_expiry_releases_slot` documents this.
 

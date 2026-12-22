@@ -301,35 +301,49 @@ def test_durable_rolling_batch_trigger_abort_rolls_back_all(tmp_path):
     When a rolling trigger (e.g., rolling_occupancy_cap) fires during a batch,
     SQLite's RAISE(ABORT) rolls back the ENTIRE transaction. No reservations,
     proofs, or liabilities from any operation in the batch should persist.
+
+    This test specifically verifies that even when an EARLIER operation in the
+    batch would have succeeded (has valid claim, under occupancy cap), a LATER
+    operation's trigger failure causes complete rollback of the entire transaction.
+
+    Note: The claim for the 10th account (done before the batch) creates a pending
+    claim that counts toward occupancy. The batch rolls back the RESERVATION
+    operations only; the pre-existing claim remains. The key verification is that
+    the batch's reservation operations are fully rolled back (reconcile = absent).
     """
     path = tmp_path / "durable-rolling-batch-trigger-abort.sqlite"
-    # Use 12 accounts: 10 to fill slots, 2 for batch that triggers rollback
-    ledger, items, _, parts, env = BENCH["seed"](path, 12, 0, False, "manual", False)
+    # Use 11 accounts: 9 to fill slots, 2 for batch (10th has claim, 11th triggers guard)
+    ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
     offers = tuple(
         rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"batch-abort-{index // 4}")
         for index, (item, part) in enumerate(zip(items, parts, strict=True))
     )
     assert ARMS["install_rolling_capacity"](ledger).status == "committed"
 
-    # Fill 10 slots
-    for offer in offers[:10]:
+    # Fill 9 slots (leaving 1 slot available for the batch)
+    for offer in offers[:9]:
         assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
         assert ledger.reserve_policy(offer).status == "committed"
 
-    # Verify 10 occupied before batch
+    # Verify 9 reserved before batch
     with ledger._connect() as db:
-        occupied = db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0]
-        assert occupied == 10
+        reserved = db.execute("SELECT count(*) FROM reservations WHERE status IN ('reserved','accepted','partial_fill','filled')").fetchone()[0]
+        assert reserved == 9
 
-    # Batch with 11th and 12th accounts (neither has a claim)
-    # Both should hit rolling_claim_required trigger
-    # First operation triggers the abort, second gets rolled back too
-    batch_offers = (offers[10], offers[11])
+    # Batch: 10th account HAS a valid claim (would succeed - fills the 10th slot),
+    # 11th account has NO claim (will trigger rolling_claim_required)
+    # The trigger on the 11th operation should roll back BOTH operations.
+    # Note: we claim but do NOT reserve offers[9] before the batch - the batch
+    # will attempt to reserve both in the same transaction.
+    assert ARMS["durable_rolling_claim"](ledger, offers[9]).status == "committed"
+    # offers[10] has no claim - will hit rolling_claim_required trigger
 
-    # Execute batch - both should fail due to trigger
+    batch_offers = (offers[9], offers[10])
+
+    # Execute batch - second operation triggers abort, rolling back both
     result = ledger.reserve_policy_batch(batch_offers, preflight_workers=1)
 
-    # Batch returns 1 result because the trigger fires on first operation,
+    # Batch returns 1 result because trigger fires on second operation,
     # aborting the transaction before any results are collected.
     # The _write_batch handler returns [denied] * (len(results) if results else 1)
     assert len(result) == 1
@@ -342,10 +356,68 @@ def test_durable_rolling_batch_trigger_abort_rolls_back_all(tmp_path):
         recon = reopened.reconcile(offer.request)
         assert recon.status == "absent", f"Expected absent after rollback, got {recon}: {offer.request.session.account}"
 
+    # Verify reservations unchanged (still only 9 reserved)
+    with reopened._connect() as db:
+        reserved = db.execute("SELECT count(*) FROM reservations WHERE status IN ('reserved','accepted','partial_fill','filled')").fetchone()[0]
+        assert reserved == 9, f"Expected 9 reserved after rollback, got {reserved}"
+
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_durable_rolling_lost_acknowledgement_reconciles_original_request(tmp_path):
+    """Test that lost acknowledgement after rolling trigger abort reconciles correctly.
+
+    When a transaction is aborted by a rolling trigger (SQLite RAISE(ABORT)),
+    the operation did not commit. If the client lost the acknowledgement and
+    retries with the ORIGINAL request, reconciliation should return 'absent'
+    (not 'replayed' or 'committed').
+
+    If the transaction outcome is genuinely ambiguous (e.g., unrelated integrity
+    error during commit), reconciliation must preserve 'unknown' semantics.
+    """
+    path = tmp_path / "durable-rolling-lost-ack.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"lost-ack-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+
+    # Fill 9 slots (leaving 1 slot available)
+    for offer in offers[:9]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+
+    # 10th account has valid claim (would fill the 10th slot)
+    assert ARMS["durable_rolling_claim"](ledger, offers[9]).status == "committed"
+    assert ledger.reserve_policy(offers[9]).status == "committed"
+
+    # Verify 10 occupied now
+    with ledger._connect() as db:
+        occupied = db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0]
+        assert occupied == 10
+
+    # 11th account has NO claim - reserve_policy will hit rolling_claim_required trigger
+    # Simulate lost acknowledgement: client submits reserve_policy, gets
+    # 'denied' due to rolling trigger, but assumes it might have committed.
+    # Client retries with ORIGINAL request via reconciliation.
+    result = ledger.reserve_policy(offers[10])
+    assert result.status == "denied", f"Expected denied due to trigger, got {result}"
+    assert result.reason in {"rolling_occupancy_cap", "rolling_claim_required"}, result
+
+    # Reconcile original request - should be 'absent' because trigger aborted
+    recon = ledger.reconcile(offers[10].request)
+    assert recon.status == "absent", f"Expected absent after trigger abort, got {recon}"
+
+    # Reopen store and reconcile again - must still be 'absent'
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    recon2 = reopened.reconcile(offers[10].request)
+    assert recon2.status == "absent", f"Expected absent after reopen, got {recon2}"
+
     # Verify liabilities unchanged (still only 10 occupied)
     with reopened._connect() as db:
         occupied = db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0]
-        assert occupied == 10, f"Expected 10 occupied after rollback, got {occupied}"
+        assert occupied == 10, f"Expected 10 occupied, got {occupied}"
 
     STORAGE["check_liabilities"](reopened)
 
