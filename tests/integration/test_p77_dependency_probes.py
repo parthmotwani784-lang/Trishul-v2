@@ -295,6 +295,61 @@ def test_durable_rolling_partial_batch_failure_rolls_back_reservations(tmp_path)
     STORAGE["check_liabilities"](reopened)
 
 
+def test_durable_rolling_batch_trigger_abort_rolls_back_all(tmp_path):
+    """Test that batch admission with rolling trigger abort rolls back all operations.
+
+    When a rolling trigger (e.g., rolling_occupancy_cap) fires during a batch,
+    SQLite's RAISE(ABORT) rolls back the ENTIRE transaction. No reservations,
+    proofs, or liabilities from any operation in the batch should persist.
+    """
+    path = tmp_path / "durable-rolling-batch-trigger-abort.sqlite"
+    # Use 12 accounts: 10 to fill slots, 2 for batch that triggers rollback
+    ledger, items, _, parts, env = BENCH["seed"](path, 12, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"batch-abort-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+
+    # Fill 10 slots
+    for offer in offers[:10]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+
+    # Verify 10 occupied before batch
+    with ledger._connect() as db:
+        occupied = db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0]
+        assert occupied == 10
+
+    # Batch with 11th and 12th accounts (neither has a claim)
+    # Both should hit rolling_claim_required trigger
+    # First operation triggers the abort, second gets rolled back too
+    batch_offers = (offers[10], offers[11])
+
+    # Execute batch - both should fail due to trigger
+    result = ledger.reserve_policy_batch(batch_offers, preflight_workers=1)
+
+    # Batch returns 1 result because the trigger fires on first operation,
+    # aborting the transaction before any results are collected.
+    # The _write_batch handler returns [denied] * (len(results) if results else 1)
+    assert len(result) == 1
+    assert result[0].status == "denied"
+    assert result[0].reason in {"rolling_claim_required", "rolling_occupancy_cap"}, f"Unexpected reason: {result[0].reason}"
+
+    # Reopen and verify NO new reservations were created (complete rollback)
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    for offer in batch_offers:
+        recon = reopened.reconcile(offer.request)
+        assert recon.status == "absent", f"Expected absent after rollback, got {recon}: {offer.request.session.account}"
+
+    # Verify liabilities unchanged (still only 10 occupied)
+    with reopened._connect() as db:
+        occupied = db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0]
+        assert occupied == 10, f"Expected 10 occupied after rollback, got {occupied}"
+
+    STORAGE["check_liabilities"](reopened)
+
+
 def test_durable_rolling_prepared_entry_requires_claim(tmp_path):
     path = tmp_path / "durable-rolling-prepared.sqlite"
     ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)

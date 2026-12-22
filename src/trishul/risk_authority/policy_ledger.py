@@ -2028,12 +2028,25 @@ class PolicyLedger(CandidateLedger):
                 return result
         except sqlite3.IntegrityError as error:
             # SQLite trigger RAISE(ABORT, 'reason') raises IntegrityError with reason in message.
+            # BEFORE triggers fire during the operation (before commit).
+            # Known experimental rolling triggers from install_rolling_capacity():
+            ROLLING_TRIGGERS = {
+                "rolling_clock_missing",
+                "rolling_account_occupied",
+                "rolling_occupancy_cap",
+                "rolling_claim_state",
+                "rolling_signal_conflict",
+                "rolling_signal_limit",
+                "rolling_claim_required",
+                "rolling_reservation_identity_immutable",
+            }
             msg = str(error)
-            if "rolling_" in msg:
-                import re
-                match = re.search(r"rolling_[a-z_]+", msg)
-                reason = match.group(0) if match else "rolling_trigger_abort"
-                return LedgerResult("denied", reason)
+            import re
+            match = re.search(r"rolling_[a-z_]+", msg)
+            if match and match.group(0) in ROLLING_TRIGGERS:
+                # Guarded operation did not commit (trigger aborted the transaction).
+                return LedgerResult("denied", match.group(0))
+            # Unrelated integrity error or unknown trigger: commit status ambiguous.
             return LedgerResult("unknown", "reconcile_storage")
         except sqlite3.Error as error:
             code = getattr(error, "sqlite_errorcode", 0) & 255

@@ -166,14 +166,14 @@ review remain required. Phase 7.7 stays open; no merge or promotion occurred.
 
 ## Extended test coverage (2026-12-23)
 
-Fourteen additional integration tests were added to cover previously untested
+Fifteen additional integration tests were added to cover previously untested
 scenarios identified in the independent review:
 
 | Test | Scenario covered |
 |------|------------------|
-| `test_canonical_bypass_under_concurrent_load` | Concurrent `durable_rolling_claim` vs `reserve_policy` race for final slot; trigger blocks 11th admission (surfaces as `unknown`/`reconcile_storage`) |
-| `test_prepared_accounts_bypass_rolling_cap` | `PreparedAccounts.reserve()` without claim blocked by trigger (surfaces as `unknown`/`reconcile_storage`); with claim denied by occupancy cap |
-| `test_retry_reconciled_bypass_rolling_cap` | `retry_reconciled()` without claim blocked by trigger (surfaces as `unknown`/`reconcile_storage`); with claim denied by occupancy cap |
+| `test_canonical_bypass_under_concurrent_load` | Concurrent `durable_rolling_claim` vs `reserve_policy` race for final slot; trigger blocks 11th admission (now returns clean `denied` with trigger reason) |
+| `test_prepared_accounts_bypass_rolling_cap` | `PreparedAccounts.reserve()` without claim blocked by trigger (returns clean `denied` with `rolling_claim_required`); with claim denied by occupancy cap |
+| `test_retry_reconciled_bypass_rolling_cap` | `retry_reconciled()` without claim blocked by trigger (returns clean `denied` with `rolling_claim_required`); with claim denied by occupancy cap |
 | `test_signal_limit_rotation_interaction_after_restart` | Signal limit from `rolling_rotation_signals` persists and is enforced after restart |
 | `test_horizon_check_clock_skew_backward` | Clock skew (backward NTP adjustment) is detected and fenced |
 | `test_mixed_fixture_canonical_same_process` | Python-level fixture bypass in same process (without durable triggers) |
@@ -182,8 +182,10 @@ scenarios identified in the independent review:
 | `test_signal_history_unbounded_growth` | `rolling_rotation_signals` grows unbounded with each unique signal (no pruning) |
 | `test_sustained_monitoring_and_protection_under_load` | 10 occupied accounts with protections, 20 denied arrivals, latency recording |
 | `test_matched_four_account_timing_trials` | 10 trials × 4 accounts, unisolated diagnostic with p50/p95 latencies |
+| `test_admission_paused_full_capacity_recovery_in_progress` | Admission paused at full capacity, recovery in progress, slow monitoring, storage uncertainty, process restart |
+| `test_durable_rolling_batch_trigger_abort_rolls_back_all` | Batch admission with rolling trigger abort: verifies complete rollback of all operations, no partial state persists |
 
-All 185 integration tests pass (171 original + 14 new).
+All 186 integration tests pass (171 original + 15 new).
 
 ### Latest diagnostic benchmark (2026-12-23)
 
