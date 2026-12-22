@@ -74,6 +74,13 @@ def rolling_occupied(db: sqlite3.Connection, now: datetime) -> set[str]:
     occupied.update(row[0] for row in db.execute("SELECT DISTINCT account FROM internal_exposure"))
     occupied.update(row[0] for row in db.execute("SELECT DISTINCT account FROM conflicts"))
     occupied.update(
+        row[0]
+        for row in db.execute(
+            "SELECT DISTINCT account FROM guardian_protective "
+            "WHERE status NOT IN ('reconciled','expired')"
+        )
+    )
+    occupied.update(
         row[0] for row in db.execute("SELECT DISTINCT account FROM terminal_exposure_reviews")
     )
     occupied.update(
@@ -158,6 +165,7 @@ def install_rolling_capacity(ledger: GuardianLedger, *, signal_limit: int = 4) -
             UNION SELECT account FROM reservations WHERE status IN ('reserved','accepted','partial_fill','unknown')
             UNION SELECT account FROM internal_exposure
             UNION SELECT account FROM conflicts
+            UNION SELECT account FROM guardian_protective WHERE status NOT IN ('reconciled','expired')
             UNION SELECT account FROM terminal_exposure_reviews
             UNION SELECT account FROM verified_exposure_groups WHERE kind='kind' AND label IN ('position','reservation') AND count>0
             UNION SELECT account FROM rolling_claims WHERE state IN ('pending','committed')""")

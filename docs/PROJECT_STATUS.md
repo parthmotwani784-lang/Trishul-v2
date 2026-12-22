@@ -1,5 +1,30 @@
 # Project status
 
+## Phase 7.7 rolling review comparison and protective release correction
+
+Claude's `ROLLING_ACCOUNT_REVIEW.md` identifies `d1e581a` as its reviewed
+commit; this follow-up started from `58b2447` on the local research branch.
+The [comparison](research/phase-07-7-closure/durable-rolling/CLAUDE_REVIEW_COMPARISON.md)
+classifies its entry-path, durable rotation, recovery, monitoring and timing
+claims. The Python-only bypass reproduces without SQLite guard installation;
+single, batch, prepared and reconciliation-retry paths did not bypass the
+installed synthetic guard in full-capacity probes. The experiment remains
+limited to cooperative clients of that guarded SQLite file.
+
+The existing cancellation test was strengthened to cover flat exposure
+publication before protective reconciliation: it exposed premature fixture
+slot release. The Python and SQLite occupied sets now include unresolved
+protective actions until reconciled or expired. An orphan pending claim remains
+occupied despite elapsed time and an uncertain recovery; successful serialized
+absence reconciliation fences late inserts. The focused durable selection
+passed 53 tests and the broader related suite passed 293. Ruff, formatting and
+Linux-targeted mypy passed. Changed files: the experimental benchmark arms,
+dependency probes, this status and the research comparison and report notice.
+The original review file remains untracked and unchanged. No benchmark, live
+connectivity, main change, merge or promotion occurred; Phase 7.7 remains open.
+The next gate is independent review and production-wide authority, monitoring,
+fairness and durability qualification, not TTL-based release.
+
 ## Phase 7.7 durable rolling rotation follow-up
 
 On local research branch `research/p77-rolling-routing`, based on `d1e581a`,

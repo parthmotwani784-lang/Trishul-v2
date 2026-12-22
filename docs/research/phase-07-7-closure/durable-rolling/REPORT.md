@@ -1,5 +1,10 @@
 # Durable rolling-capacity experiment
 
+**Subsequent correction:** the [review comparison](CLAUDE_REVIEW_COMPARISON.md)
+documents a protective-reconciliation boundary that the original release test
+missed and the fixture correction. Earlier performance observations below
+predate that correction.
+
 This synthetic, offline SQLite experiment continues branch
 `research/p77-rolling-routing` from `1c056a869508d9e36a76e2bd9779ca0146240cdb`.
 It does not change canonical modules, main, production behavior or approved

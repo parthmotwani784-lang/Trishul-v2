@@ -331,6 +331,45 @@ def test_durable_rolling_reconciliation_retry_requires_exact_claim(tmp_path):
     STORAGE["check_liabilities"](reopened)
 
 
+@pytest.mark.parametrize("path_name", ["single", "batch", "prepared", "reconciliation_retry"])
+def test_installed_guard_blocks_unclaimed_entry_at_full_capacity(tmp_path, path_name):
+    from trishul.risk_authority.ledger import LedgerResult
+
+    path = tmp_path / "rolling-installed-entry-full.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"full-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    for offer in offers[:10]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+    candidate = offers[10]
+    assert ARMS["durable_rolling_claim"](ledger, candidate).reason == "rolling_occupancy_cap"
+    if path_name == "single":
+        result = ledger.reserve_policy(candidate)
+    elif path_name == "batch":
+        result = ledger.reserve_policy_batch((candidate,), preflight_workers=1)[0]
+    elif path_name == "prepared":
+        cache = PreparedAccounts(ledger)
+        assert cache.refresh(candidate.request.session.account)
+        result = cache.reserve(candidate)
+    else:
+        result = ledger.retry_reconciled(
+            candidate,
+            LedgerResult("busy", "reconciliation_pending"),
+            candidate,
+            candidate.request.expires_at,
+        )
+    assert result.status != "committed", result
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert reopened.reconcile(candidate.request).status == "absent"
+    with reopened._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 10
+    STORAGE["check_liabilities"](reopened)
+
+
 def test_durable_rolling_signal_limit_survives_restart(tmp_path):
     path = tmp_path / "durable-rolling-signal.sqlite"
     ledger, items, _, parts, env = BENCH["seed"](path, 5, 0, False, "manual", False)
@@ -635,6 +674,34 @@ def test_uncertain_tenth_claim_blocks_eleventh_until_fenced(tmp_path, monkeypatc
     STORAGE["check_liabilities"](reopened)
 
 
+def test_orphan_claim_reconciliation_storage_uncertainty_never_frees_slot(tmp_path, monkeypatch):
+    path = tmp_path / "rolling-orphan-recovery-unknown.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    ledger._clock.at += timedelta(days=2)
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    with reopened._connect() as db:
+        assert db.execute("SELECT state FROM rolling_claims").fetchone()[0] == "pending"
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 1
+
+    def failed_commit(_db):
+        raise sqlite3.OperationalError("synthetic reconciliation storage failure")
+
+    with monkeypatch.context() as context:
+        context.setattr(ledger_storage, "_commit", failed_commit)
+        unresolved = ARMS["durable_rolling_resolve_absent"](reopened, offer)
+    assert unresolved.status == "unknown", unresolved
+    with reopened._connect() as db:
+        assert db.execute("SELECT state FROM rolling_claims").fetchone()[0] == "pending"
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 1
+    assert reopened.reconcile(offer.request).status == "absent"
+    assert ARMS["durable_rolling_resolve_absent"](reopened, offer).status == "absent"
+    assert reopened.reserve_policy(offer).status != "committed"
+    STORAGE["check_liabilities"](reopened)
+
+
 def test_durable_rolling_veto_requires_explicit_absence_resolution(tmp_path):
     path = tmp_path / "durable-rolling-veto.sqlite"
     ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
@@ -736,6 +803,14 @@ def test_durable_rolling_release_after_confirmed_protective_cancel(tmp_path):
         }
     )
     pair = env["FIXTURE"]["observations"](ledger, ready, seq=3)
+    assert (
+        ARMS["durable_rolling_release"](ledger, admission).reason == "rolling_not_reconciled_flat"
+    )
+    with ledger._connect() as db:
+        assert _account_key(request.session.account) in ARMS["rolling_occupied"](
+            db, ledger._clock.now_utc()
+        )
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 1
     resolution = env["GuardianResolution"](
         schema_version=1,
         intent=record_digest(intent),
