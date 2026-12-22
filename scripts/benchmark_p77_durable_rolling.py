@@ -7,9 +7,12 @@ import json
 import os
 import platform
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -67,6 +70,7 @@ def main() -> None:
 
     from trishul.contracts.rule_evidence import record_digest
     from trishul.risk_authority.guardian import GuardianLedger
+    from trishul.risk_authority.ledger import LedgerResult
     from trishul.risk_authority.priority_writer import PriorityGuardianWriter
 
     warm_ns = perf_counter_ns() - warm_start
@@ -133,36 +137,99 @@ def main() -> None:
                         started = perf_counter_ns()
                         cpu_started = process_time_ns()
                         memory_started = process_memory()
-                        selected = router.select(ledger, limit, "fill", 0)
-                        selected_at = perf_counter_ns()
-                        offers = [
+                        roster_offers = tuple(
                             lab.f["admission"](lab.roster[index], lab.parts[index][1])
-                            for index in selected
-                        ]
+                            for index in range(100)
+                        )
+                        rotation_result, ordered = lab.A["durable_rolling_order"](
+                            ledger, roster_offers
+                        )
+                        if rotation_result.status not in {"committed", "replayed"}:
+                            raise RuntimeError(
+                                f"rotation: {rotation_result.status}:{rotation_result.reason}"
+                            )
+                        eligible_indices = set(router.select(ledger, 100, "fill", 0))
+                        index_by_account = {
+                            lab.A["_account_key"](offer.request.session.account): index
+                            for index, offer in enumerate(roster_offers)
+                        }
+                        selected = [
+                            index_by_account[lab.A["_account_key"](offer.request.session.account)]
+                            for offer in ordered
+                            if index_by_account[
+                                lab.A["_account_key"](offer.request.session.account)
+                            ]
+                            in eligible_indices
+                        ][:limit]
+                        selected_at = perf_counter_ns()
+                        offers = [roster_offers[index] for index in selected]
                         writer_started = perf_counter_ns()
                         writer = PriorityGuardianWriter(ledger, regular=16, protective=4)
                         writer_ready = perf_counter_ns()
+                        local = threading.local()
+                        claim_elapsed: list[int | None] = [None] * len(protections)
+                        original_write = ledger._write
+
+                        def traced_write(
+                            operation: Callable[[sqlite3.Connection], LedgerResult],
+                            write: Callable[
+                                [Callable[[sqlite3.Connection], LedgerResult]], LedgerResult
+                            ] = original_write,
+                            thread_state: Any = local,
+                            claims: Any = claim_elapsed,
+                        ) -> LedgerResult:
+                            result = write(operation)
+                            if (
+                                result.reason == "guardian_protection_claimed"
+                                and getattr(thread_state, "index", None) is not None
+                            ):
+                                claims[thread_state.index] = (
+                                    perf_counter_ns() - thread_state.started
+                                )
+                            return result
+
+                        setattr(ledger, "_write", traced_write)  # noqa: B010
+
+                        def protection_job(
+                            index: int,
+                            action: Any,
+                            adapter: Any,
+                            thread_state: Any = local,
+                            current: GuardianLedger = ledger,
+                        ) -> LedgerResult:
+                            thread_state.index, thread_state.started = index, perf_counter_ns()
+                            try:
+                                return current.step_protection(
+                                    action.session, action.request_id, adapter
+                                )
+                            finally:
+                                thread_state.index = None
+
                         outcomes = []
                         try:
                             with ThreadPoolExecutor(max_workers=2) as pool:
                                 jobs = [
                                     pool.submit(
                                         writer._submit,
-                                        partial(
-                                            ledger.step_protection,
-                                            action.session,
-                                            action.request_id,
-                                            adapter,
-                                        ),
+                                        partial(protection_job, index, action, adapter),
                                         protective=True,
                                         timeout=5,
                                     )
-                                    for _, _, action, adapter in protections
+                                    for index, (_, _, action, adapter) in enumerate(protections)
                                 ]
                                 for offer in offers:
                                     offer_start = perf_counter_ns()
+                                    preflight_started = perf_counter_ns()
+                                    plan = ledger._prepare_admission(offer)
+                                    preflight_ns = perf_counter_ns() - preflight_started
+                                    claim_audit: list[dict[str, Any]] = []
                                     claim = writer._submit(
-                                        partial(lab.A["durable_rolling_claim"], ledger, offer),
+                                        partial(
+                                            lab.A["durable_rolling_claim"],
+                                            ledger,
+                                            offer,
+                                            audit=claim_audit,
+                                        ),
                                         protective=False,
                                         timeout=5,
                                     )
@@ -181,6 +248,9 @@ def main() -> None:
                                             "status": result.status,
                                             "reason": result.reason,
                                             "elapsed_ns": perf_counter_ns() - offer_start,
+                                            "preflight_ns": preflight_ns,
+                                            "preflight_plan_available": plan is not None,
+                                            "claim_audit": claim_audit,
                                         }
                                     )
                                     if result.status == "unknown":
@@ -222,6 +292,12 @@ def main() -> None:
                                         "reason": note.result.reason,
                                         "queue_ns": note.queue_ns,
                                         "operation_ns": note.operation_ns,
+                                        "durable_claim_elapsed_ns": (
+                                            note.queue_ns + (claim_elapsed[index] or 0)
+                                            if note.queue_ns is not None
+                                            and claim_elapsed[index] is not None
+                                            else None
+                                        ),
                                         "writer_deadline_missed": note.result.reason
                                         == "priority_queued_expired",
                                         "writer_deadline_unknown": note.result.reason
@@ -229,8 +305,8 @@ def main() -> None:
                                         "fixture_deadline_missed": ledger._clock.now_utc()
                                         >= action.expires_at,
                                     }
-                                    for note, (_, _, action, _) in zip(
-                                        notes, protections, strict=True
+                                    for index, (note, (_, _, action, _)) in enumerate(
+                                        zip(notes, protections, strict=True)
                                     )
                                 ],
                                 "recovery": [

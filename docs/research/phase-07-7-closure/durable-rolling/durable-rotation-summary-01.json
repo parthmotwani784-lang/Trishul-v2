@@ -1,0 +1,615 @@
+{
+  "environment": {
+    "arms_sha256": "6a4c1ac1f079c910a53fee070d962c9e92fbea248f1bc22b577353ba70588e41",
+    "benchmark_sha256": "6ea60ed36d9037cd5f7414a6ebb3347c4889e5090a313b614945b7083d43be4c",
+    "cpu_count": 8,
+    "kind": "environment",
+    "lab_sha256": {
+      "lab.py": "063529faba992072992c6a9de248cd2eaaa73de0d334fac4e0ebf45b58a6088e",
+      "router.py": "0ccb3090d2001b19c02779b156850163f6d0275012ada088e81ee886c5d01bf0"
+    },
+    "label": "unisolated diagnostic; not acceptance evidence",
+    "lock_sha256": "474d78cc31ef24773d83d8ad8c53033919221a1624859a4f5d730e35e8154c47",
+    "note": "Two auxiliary occupied protection accounts count toward the ten-account cap. No maintenance; fresh synthetic stores. Selection and candidate construction included in signal time.",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]",
+    "repetitions": 4,
+    "source": "d1e581ae0e7e2fe5cd44f0bb05feed9287f2e661",
+    "source_dirty": true,
+    "warm_seed_ns": 19917689400
+  },
+  "groups": [
+    {
+      "scenario": "clear",
+      "size": 1,
+      "selected": 4,
+      "committed": 4,
+      "complete": 4,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 189.048,
+        "p95": 223.57,
+        "max": 223.57
+      },
+      "complete_signal_ms": {
+        "n": 4,
+        "p50": 293.313,
+        "p95": 391.919,
+        "max": 391.919
+      },
+      "incomplete_terminal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "all_offer_ms": {
+        "n": 4,
+        "p50": 85.108,
+        "p95": 167.105,
+        "max": 167.105
+      },
+      "success_offer_ms": {
+        "n": 4,
+        "p50": 85.108,
+        "p95": 167.105,
+        "max": 167.105
+      },
+      "preflight_ms": {
+        "n": 4,
+        "p50": 18.802,
+        "p95": 24.848,
+        "max": 24.848
+      },
+      "refusals": {}
+    },
+    {
+      "scenario": "clear",
+      "size": 2,
+      "selected": 8,
+      "committed": 8,
+      "complete": 4,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 208.734,
+        "p95": 234.323,
+        "max": 234.323
+      },
+      "complete_signal_ms": {
+        "n": 4,
+        "p50": 357.06,
+        "p95": 396.606,
+        "max": 396.606
+      },
+      "incomplete_terminal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "all_offer_ms": {
+        "n": 8,
+        "p50": 68.845,
+        "p95": 105.658,
+        "max": 105.658
+      },
+      "success_offer_ms": {
+        "n": 8,
+        "p50": 68.845,
+        "p95": 105.658,
+        "max": 105.658
+      },
+      "preflight_ms": {
+        "n": 8,
+        "p50": 15.319,
+        "p95": 19.905,
+        "max": 19.905
+      },
+      "refusals": {}
+    },
+    {
+      "scenario": "clear",
+      "size": 3,
+      "selected": 12,
+      "committed": 12,
+      "complete": 4,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 141.588,
+        "p95": 241.297,
+        "max": 241.297
+      },
+      "complete_signal_ms": {
+        "n": 4,
+        "p50": 340.613,
+        "p95": 442.395,
+        "max": 442.395
+      },
+      "incomplete_terminal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "all_offer_ms": {
+        "n": 12,
+        "p50": 56.992,
+        "p95": 126.875,
+        "max": 126.875
+      },
+      "success_offer_ms": {
+        "n": 12,
+        "p50": 56.992,
+        "p95": 126.875,
+        "max": 126.875
+      },
+      "preflight_ms": {
+        "n": 12,
+        "p50": 14.002,
+        "p95": 21.767,
+        "max": 21.767
+      },
+      "refusals": {}
+    },
+    {
+      "scenario": "clear",
+      "size": 4,
+      "selected": 16,
+      "committed": 16,
+      "complete": 4,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 171.059,
+        "p95": 231.368,
+        "max": 231.368
+      },
+      "complete_signal_ms": {
+        "n": 4,
+        "p50": 422.791,
+        "p95": 453.623,
+        "max": 453.623
+      },
+      "incomplete_terminal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "all_offer_ms": {
+        "n": 16,
+        "p50": 54.886,
+        "p95": 105.725,
+        "max": 105.725
+      },
+      "success_offer_ms": {
+        "n": 16,
+        "p50": 54.886,
+        "p95": 105.725,
+        "max": 105.725
+      },
+      "preflight_ms": {
+        "n": 16,
+        "p50": 13.358,
+        "p95": 23.802,
+        "max": 23.802
+      },
+      "refusals": {}
+    },
+    {
+      "scenario": "clear",
+      "size": 5,
+      "selected": 20,
+      "committed": 20,
+      "complete": 4,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 160.51,
+        "p95": 204.849,
+        "max": 204.849
+      },
+      "complete_signal_ms": {
+        "n": 4,
+        "p50": 455.378,
+        "p95": 513.077,
+        "max": 513.077
+      },
+      "incomplete_terminal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "all_offer_ms": {
+        "n": 20,
+        "p50": 49.915,
+        "p95": 94.943,
+        "max": 100.399
+      },
+      "success_offer_ms": {
+        "n": 20,
+        "p50": 49.915,
+        "p95": 94.943,
+        "max": 100.399
+      },
+      "preflight_ms": {
+        "n": 20,
+        "p50": 10.957,
+        "p95": 17.676,
+        "max": 19.969
+      },
+      "refusals": {}
+    },
+    {
+      "scenario": "clear",
+      "size": 10,
+      "selected": 40,
+      "committed": 32,
+      "complete": 0,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 203.793,
+        "p95": 260.51,
+        "max": 260.51
+      },
+      "complete_signal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "incomplete_terminal_ms": {
+        "n": 4,
+        "p50": 788.618,
+        "p95": 817.884,
+        "max": 817.884
+      },
+      "all_offer_ms": {
+        "n": 40,
+        "p50": 61.612,
+        "p95": 100.968,
+        "max": 114.202
+      },
+      "success_offer_ms": {
+        "n": 32,
+        "p50": 64.415,
+        "p95": 101.639,
+        "max": 114.202
+      },
+      "preflight_ms": {
+        "n": 40,
+        "p50": 14.726,
+        "p95": 19.765,
+        "max": 20.943
+      },
+      "refusals": {
+        "rolling_occupancy_cap": 8
+      }
+    },
+    {
+      "scenario": "mixed",
+      "size": 1,
+      "selected": 4,
+      "committed": 4,
+      "complete": 4,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 162.458,
+        "p95": 219.361,
+        "max": 219.361
+      },
+      "complete_signal_ms": {
+        "n": 4,
+        "p50": 254.91,
+        "p95": 332.619,
+        "max": 332.619
+      },
+      "incomplete_terminal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "all_offer_ms": {
+        "n": 4,
+        "p50": 91.45,
+        "p95": 112.094,
+        "max": 112.094
+      },
+      "success_offer_ms": {
+        "n": 4,
+        "p50": 91.45,
+        "p95": 112.094,
+        "max": 112.094
+      },
+      "preflight_ms": {
+        "n": 4,
+        "p50": 15.658,
+        "p95": 20.271,
+        "max": 20.271
+      },
+      "refusals": {}
+    },
+    {
+      "scenario": "mixed",
+      "size": 2,
+      "selected": 8,
+      "committed": 8,
+      "complete": 4,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 173.172,
+        "p95": 203.958,
+        "max": 203.958
+      },
+      "complete_signal_ms": {
+        "n": 4,
+        "p50": 329.83,
+        "p95": 342.555,
+        "max": 342.555
+      },
+      "incomplete_terminal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "all_offer_ms": {
+        "n": 8,
+        "p50": 53.885,
+        "p95": 114.819,
+        "max": 114.819
+      },
+      "success_offer_ms": {
+        "n": 8,
+        "p50": 53.885,
+        "p95": 114.819,
+        "max": 114.819
+      },
+      "preflight_ms": {
+        "n": 8,
+        "p50": 13.623,
+        "p95": 27.07,
+        "max": 27.07
+      },
+      "refusals": {}
+    },
+    {
+      "scenario": "mixed",
+      "size": 3,
+      "selected": 12,
+      "committed": 12,
+      "complete": 4,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 160.148,
+        "p95": 209.992,
+        "max": 209.992
+      },
+      "complete_signal_ms": {
+        "n": 4,
+        "p50": 400.676,
+        "p95": 407.626,
+        "max": 407.626
+      },
+      "incomplete_terminal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "all_offer_ms": {
+        "n": 12,
+        "p50": 51.726,
+        "p95": 103.972,
+        "max": 103.972
+      },
+      "success_offer_ms": {
+        "n": 12,
+        "p50": 51.726,
+        "p95": 103.972,
+        "max": 103.972
+      },
+      "preflight_ms": {
+        "n": 12,
+        "p50": 11.556,
+        "p95": 18.664,
+        "max": 18.664
+      },
+      "refusals": {}
+    },
+    {
+      "scenario": "mixed",
+      "size": 4,
+      "selected": 16,
+      "committed": 16,
+      "complete": 4,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 166.582,
+        "p95": 269.588,
+        "max": 269.588
+      },
+      "complete_signal_ms": {
+        "n": 4,
+        "p50": 429.608,
+        "p95": 665.609,
+        "max": 665.609
+      },
+      "incomplete_terminal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "all_offer_ms": {
+        "n": 16,
+        "p50": 58.785,
+        "p95": 120.086,
+        "max": 120.086
+      },
+      "success_offer_ms": {
+        "n": 16,
+        "p50": 58.785,
+        "p95": 120.086,
+        "max": 120.086
+      },
+      "preflight_ms": {
+        "n": 16,
+        "p50": 13.299,
+        "p95": 46.794,
+        "max": 46.794
+      },
+      "refusals": {}
+    },
+    {
+      "scenario": "mixed",
+      "size": 5,
+      "selected": 20,
+      "committed": 20,
+      "complete": 4,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 150.593,
+        "p95": 206.525,
+        "max": 206.525
+      },
+      "complete_signal_ms": {
+        "n": 4,
+        "p50": 486.829,
+        "p95": 530.936,
+        "max": 530.936
+      },
+      "incomplete_terminal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "all_offer_ms": {
+        "n": 20,
+        "p50": 54.93,
+        "p95": 106.962,
+        "max": 126.638
+      },
+      "success_offer_ms": {
+        "n": 20,
+        "p50": 54.93,
+        "p95": 106.962,
+        "max": 126.638
+      },
+      "preflight_ms": {
+        "n": 20,
+        "p50": 11.587,
+        "p95": 21.075,
+        "max": 22.237
+      },
+      "refusals": {}
+    },
+    {
+      "scenario": "mixed",
+      "size": 10,
+      "selected": 40,
+      "committed": 20,
+      "complete": 0,
+      "waves": 4,
+      "selection_ms": {
+        "n": 4,
+        "p50": 163.127,
+        "p95": 316.957,
+        "max": 316.957
+      },
+      "complete_signal_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "incomplete_terminal_ms": {
+        "n": 4,
+        "p50": 600.664,
+        "p95": 808.462,
+        "max": 808.462
+      },
+      "all_offer_ms": {
+        "n": 40,
+        "p50": 41.08,
+        "p95": 95.712,
+        "max": 103.557
+      },
+      "success_offer_ms": {
+        "n": 20,
+        "p50": 57.358,
+        "p95": 98.677,
+        "max": 103.557
+      },
+      "preflight_ms": {
+        "n": 40,
+        "p50": 12.185,
+        "p95": 18.689,
+        "max": 47.721
+      },
+      "refusals": {
+        "rolling_occupancy_cap": 20
+      }
+    }
+  ],
+  "cap_refusals": 28,
+  "bad_cap_snapshots": [],
+  "matched_digest_mismatches": [],
+  "preflight": {
+    "True": 200
+  },
+  "protection_claim_ms": {
+    "n": 96,
+    "p50": 38.381,
+    "p95": 57.814,
+    "max": 65.992
+  },
+  "protection_claim_missing": 0,
+  "protection_queue_ms": {
+    "n": 96,
+    "p50": 0.383,
+    "p95": 47.987,
+    "max": 50.319
+  },
+  "protection_misses": 0,
+  "protection_unknown": 0,
+  "recovery": {
+    "replayed": 172,
+    "absent": 28
+  },
+  "protective_reconciliation": {
+    "committed": 96
+  },
+  "startup_ms": {
+    "n": 48,
+    "p50": 0.336,
+    "p95": 0.42,
+    "max": 0.564
+  },
+  "cpu_ms": {
+    "n": 48,
+    "p50": 437.5,
+    "p95": 796.875,
+    "max": 828.125
+  },
+  "memory_min_max_mib": [
+    88.65625,
+    125.6171875
+  ],
+  "sqlite_min_max_mib": [
+    4.9765625,
+    5.10546875
+  ]
+}

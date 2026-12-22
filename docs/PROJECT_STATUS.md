@@ -1,5 +1,25 @@
 # Project status
 
+## Phase 7.7 durable rolling rotation follow-up
+
+On local research branch `research/p77-rolling-routing`, based on `d1e581a`,
+experimental SQLite rotation stores each signal's order and advances a durable
+cursor once. Concurrent assignments, lost acknowledgement and process crashes
+were tested; independent roster migration and long-run fairness remain open.
+The previous 14 cap refusals reconstruct to ten occupied accounts, but their
+raw records lacked transaction-time snapshots. The new unisolated 48-cell
+diagnostic recorded ten occupied accounts for all 28 new cap refusals; 172/200
+selected offers committed and replayed, and 96/96 protective actions reconciled.
+One mixed four-account wave took 665.61 ms. The [report](research/phase-07-7-closure/durable-rolling/ROTATION_FOLLOWUP.md)
+retains outcomes, tests reused and added, raw evidence and limitations. A related
+282-test suite passed; four subsequent claim/release crash cases and the all-ten
+paused and uncertain-tenth cases passed separately. Ruff and Linux-targeted
+mypy passed. No controlled performance qualification, broker connectivity,
+production enforcement, main change, merge or promotion. Changes are limited
+to benchmark arms and runner, dependency probes, report, audit and checksummed
+diagnostic evidence, and this status. Next gate: independent review and wider
+monitoring, durability and fairness qualification; Phase 7.7 remains open.
+
 ## Phase 7.7 durable rolling-capacity experiment
 
 On research branch `research/p77-rolling-routing`, fixture-only SQLite claims

@@ -2,3 +2,4 @@
 *.json binary
 *.py binary
 SHA256SUMS.txt text eol=lf
+FOLLOWUP_SHA256SUMS.txt text eol=lf

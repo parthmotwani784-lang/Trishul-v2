@@ -1,5 +1,6 @@
 """Opt-in experimental treatments for the focused synthetic benchmark."""
 
+import json
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -136,6 +137,13 @@ def install_rolling_capacity(ledger: GuardianLedger, *, signal_limit: int = 4) -
             request BLOB NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','committed','absent','released')),
             PRIMARY KEY(account,intent), FOREIGN KEY(account) REFERENCES accounts(id)
         ) STRICT""")
+        db.execute("""CREATE TABLE rolling_rotation (
+            id INTEGER PRIMARY KEY CHECK(id=1), roster TEXT NOT NULL, next_index INTEGER NOT NULL
+        ) STRICT""")
+        db.execute("""CREATE TABLE rolling_rotation_signals (
+            signal_id TEXT PRIMARY KEY, signal_digest TEXT NOT NULL, roster TEXT NOT NULL,
+            start_index INTEGER NOT NULL
+        ) STRICT""")
         # All SQLite connections see this view and trigger; a caller cannot
         # obtain a second slot by merely bypassing the Python precheck.
         # Nonstandard decimal spellings conservatively count as nonzero.
@@ -202,7 +210,65 @@ def install_rolling_capacity(ledger: GuardianLedger, *, signal_limit: int = 4) -
     return ledger._write(install)
 
 
-def durable_rolling_claim(ledger: GuardianLedger, admission: PolicyAdmission) -> LedgerResult:
+def durable_rolling_order(
+    ledger: GuardianLedger, offers: tuple[PolicyAdmission, ...]
+) -> tuple[LedgerResult, tuple[PolicyAdmission, ...]]:
+    """Persist each signal's rotation once; never advance again on retry."""
+    if not offers or len(offers) > 100:
+        return LedgerResult("denied", "rolling_invalid_roster"), ()
+    signal = offers[0].request.signal
+    digest = record_digest(signal)
+    keys = tuple(_account_key(item.request.session.account) for item in offers)
+    if len(set(keys)) != len(keys) or any(
+        record_digest(item.request.signal) != digest for item in offers
+    ):
+        return LedgerResult("denied", "rolling_invalid_roster"), ()
+    roster = json.dumps(keys, separators=(",", ":"))
+    start: list[int] = []
+
+    def assign(db: sqlite3.Connection) -> LedgerResult:
+        placeholders = ",".join("?" for _ in keys)
+        count = db.execute(
+            f"SELECT count(*) FROM accounts WHERE id IN ({placeholders})", keys
+        ).fetchone()[0]
+        if count != len(keys):
+            return LedgerResult("denied", "rolling_unknown_account")
+        previous = db.execute(
+            "SELECT signal_digest,roster,start_index FROM rolling_rotation_signals WHERE signal_id=?",
+            (signal.signal_id,),
+        ).fetchone()
+        if previous is not None:
+            if previous[0] != digest or previous[1] != roster:
+                return LedgerResult("conflict", "rolling_rotation_identity_changed")
+            start.append(previous[2])
+            return LedgerResult("replayed", "rolling_rotation_replayed")
+        row = db.execute("SELECT roster,next_index FROM rolling_rotation WHERE id=1").fetchone()
+        if row is None:
+            db.execute("INSERT INTO rolling_rotation VALUES(1,?,0)", (roster,))
+            current = 0
+        elif row[0] != roster:
+            return LedgerResult("denied", "rolling_roster_changed")
+        else:
+            current = row[1]
+        db.execute(
+            "INSERT INTO rolling_rotation_signals VALUES(?,?,?,?)",
+            (signal.signal_id, digest, roster, current),
+        )
+        db.execute(
+            "UPDATE rolling_rotation SET next_index=? WHERE id=1", ((current + 1) % len(keys),)
+        )
+        start.append(current)
+        return LedgerResult("committed", "rolling_rotation_assigned")
+
+    result = ledger._write(assign)
+    if result.status not in {"committed", "replayed"} or not start:
+        return result, ()
+    return result, offers[start[0] :] + offers[: start[0]]
+
+
+def durable_rolling_claim(
+    ledger: GuardianLedger, admission: PolicyAdmission, *, audit: list[dict[str, Any]] | None = None
+) -> LedgerResult:
     """Durably hold one slot before any canonical admission entry point."""
     request = admission.request
     key = _account_key(request.session.account)
@@ -236,6 +302,15 @@ def durable_rolling_claim(ledger: GuardianLedger, admission: PolicyAdmission) ->
         if len(signal_accounts) >= row[1]:
             return LedgerResult("denied", "rolling_signal_limit")
         occupied = rolling_horizon_occupied(db, request)
+        if audit is not None:
+            audit.append(
+                {
+                    "occupied_count": len(occupied),
+                    "candidate_occupied": key in occupied,
+                    "occupied_accounts": sorted(occupied),
+                    "clock": stamp(ledger._clock.now_utc()),
+                }
+            )
         if key in occupied:
             return LedgerResult("denied", "rolling_account_occupied_or_uncertain")
         if len(occupied) >= 10:
