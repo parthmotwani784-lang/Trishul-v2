@@ -1,0 +1,16 @@
+{
+  "cell": {
+    "accounts": 10,
+    "order": "postgresql-first",
+    "portfolio": "shared",
+    "repetition": 2
+  },
+  "sha256": {
+    "cluster/server.log": "456b00f64d475dd2c6f63e6ee9a901de2961f1d13d3030092e0b111edd225fbe",
+    "cluster/sqlite-fixtures/seed-10-1.sqlite": "621bce689268ee9f658f70628ce3edf78515a831a7fb5a52c142304aef448849",
+    "monitor-stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "result.jsonl": "2466d656f71c409e1bbf74d220f13d2437c923c6d6133ca6fa3e126fb3106f22",
+    "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "telemetry.jsonl": "844aacb01702c782c2f4c48029e7ce040be99d9d03d4c989f5620b5e23bb1559"
+  }
+}

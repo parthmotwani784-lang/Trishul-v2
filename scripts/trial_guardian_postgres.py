@@ -174,6 +174,12 @@ def translated_table(name: str, ddl: str) -> tuple[str, list[str]]:
     return ddl, serial
 
 
+def translated_trigger_body(body: str) -> str:
+    return body.replace(
+        "DO UPDATE SET value=value+1", "DO UPDATE SET value=admission_versions.value+1"
+    )
+
+
 def migrate(sqlite: Path, conn: Any, schema: str) -> int:
     # Only trusted fixture DDL. The trial never accepts a production database.
     if not re.fullmatch(r"trial_[a-z0-9_]+", schema):
@@ -226,7 +232,7 @@ def migrate(sqlite: Path, conn: Any, schema: str) -> int:
             if pieces is None:
                 raise ValueError("Unsupported trigger in trial fixture")
             trigger, event, table, body = pieces.groups()
-            body = body.replace("SET value=value+1", "SET value=admission_versions.value+1")
+            body = translated_trigger_body(body)
             conn.execute(
                 f"CREATE FUNCTION {trigger}() RETURNS trigger LANGUAGE plpgsql "
                 f"AS $$ BEGIN {body} RETURN NULL; END $$"
@@ -264,6 +270,255 @@ def bind_ledger(pool: Pool, path: Path, parent: Any) -> Any:
     return ledger
 
 
+def phase(name: str, backend: str | None = None) -> None:
+    """Emit timing anchors, not a safety or isolation decision."""
+    import json
+    import time
+
+    before = time.perf_counter_ns()
+    wall = time.time_ns()
+    after = time.perf_counter_ns()
+    print(
+        json.dumps(
+            {
+                "kind": "phase",
+                "phase": name,
+                "backend": backend,
+                "unix_ms": wall // 1_000_000,
+                "monotonic_ns": (before + after) // 2,
+                "anchor_uncertainty_ns": after - before,
+            }
+        ),
+        flush=True,
+    )
+
+
+def matched_correctness(
+    trial: Any,
+    driver: Any,
+    bench: Any,
+    trace: Any,
+    fixture: Path,
+    accounts: list[int],
+    *,
+    portfolio: str = "both",
+    order: str = "sqlite-first",
+) -> None:
+    """Run bounded current workload probes; output is diagnostic, never qualification."""
+    import hashlib
+    import json
+    import subprocess
+    from contextlib import nullcontext
+    from copy import copy
+    from decimal import Decimal
+
+    from trishul.contracts.rule_evidence import record_digest
+
+    fixture = fixture.resolve(strict=True)
+    revision = subprocess.check_output(["git", "-C", str(fixture), "rev-parse", "HEAD"], text=True)
+    status = subprocess.check_output(
+        ["git", "-C", str(fixture), "status", "--porcelain"], text=True
+    )
+    if revision.strip() != "e3514c79cfa668af520a775876745d43460fc594" or status.strip():
+        raise ValueError("Matched correctness requires the clean pinned P7.6 fixture")
+    bench["seed"].__globals__["ROOT"] = fixture
+    retained_fixtures = trial.scratch / "sqlite-fixtures"
+    retained_fixtures.mkdir(exist_ok=False)
+    with nullcontext(str(retained_fixtures)) as temporary:
+        for count in accounts:
+            portfolios = (False, True) if count > 1 else (False,)
+            if portfolio != "both":
+                portfolios = (portfolio == "shared",)
+                if count == 1 and portfolio == "shared":
+                    raise ValueError("Singleton cohort must be independent")
+            for shared in portfolios:
+                path = Path(temporary) / f"seed-{count}-{int(shared)}.sqlite"
+                phase("fixture_setup_start")
+                parent, ready, books, heads, env = bench["seed"](
+                    path, count, 0, shared, "manual", False, auxiliary=True
+                )
+                schema = f"trial_matched_{count}_{int(shared)}"
+                with catalog(trial, driver) as admin:
+                    imported = migrate(path, admin, schema)
+                phase("fixture_setup_end")
+                pool = Pool(driver, trial, schema, "SERIALIZABLE", 8)
+                postgres = bind_ledger(pool, path, parent)
+                original_time = parent._clock.at
+                compared = []
+                try:
+                    backends = (("sqlite", parent), ("postgresql", postgres))
+                    if order == "postgresql-first":
+                        backends = tuple(reversed(backends))
+                    for name, ledger in backends:
+                        parent._clock.at = original_time
+                        case_env = dict(env)
+                        case_env.update(
+                            coherent_fixture=True,
+                            matched_offset_ns=1_000_000,
+                            capture_matched_payloads=True,
+                            recorded_offers=[],
+                            portfolio_publication=None,
+                            benchmark_auxiliary=tuple(
+                                (copy(item), book, state)
+                                for item, book, state in env["benchmark_auxiliary"]
+                            ),
+                        )
+                        phase("backend_workload_start", name)
+                        waves = bench["exercise"](
+                            ledger,
+                            [copy(item) for item in ready],
+                            books,
+                            list(heads),
+                            case_env,
+                            trace,
+                            waves=1,
+                            path=path,
+                            writer="coordinated",
+                            traffic="burst",
+                            maintenance=True,
+                            profile=False,
+                        )
+                        phase("backend_workload_end", name)
+                        phase("backend_audit_start", name)
+                        trace["check_liabilities"](ledger)
+                        audit = []
+                        for index, (request, row) in enumerate(case_env["recorded_offers"]):
+                            original = env["FIXTURE"]["admission"](
+                                ready[index], heads[index][1]
+                            ).model_copy(update={"request": request})
+                            if record_digest(original) != row["admission_digest"]:
+                                raise AssertionError("Original admission payload changed")
+                            outcome = ledger.reconcile(request)
+                            row["recovery"] = outcome.status
+                            if row["status"] == "committed" and outcome.status != "replayed":
+                                raise AssertionError(
+                                    "Committed original identity did not reconcile"
+                                )
+                            if (
+                                row["status"] in {"denied", "expired"}
+                                and outcome.status != "absent"
+                            ):
+                                raise AssertionError("Refused original identity appeared durable")
+                            key = record_digest(request.session.account)
+                            with ledger._connect() as db:
+                                proof = db.execute(
+                                    "SELECT p.admission_digest,p.payload,g.state,g.expires "
+                                    "FROM policy_admission_proofs p JOIN guardian_admission_proofs g "
+                                    "ON p.account=g.account AND p.intent=g.intent "
+                                    "WHERE p.account=? AND p.intent=?",
+                                    (key, request.intent_id),
+                                ).fetchone()
+                            if row["status"] == "committed" and proof is None:
+                                raise AssertionError("Committed original is missing durable proofs")
+                            duplicate = None
+                            if row["status"] == "committed":
+                                replay = ledger.reserve_policy(original)
+                                duplicate = {"status": replay.status, "reason": replay.reason}
+                                if replay.status != "replayed" or replay.intent is not None:
+                                    raise AssertionError(
+                                        "Committed original replay is not idempotent"
+                                    )
+                            audit.append(
+                                {
+                                    "request_digest": record_digest(request),
+                                    "intent_id": request.intent_id,
+                                    "requested_at": request.requested_at.isoformat(),
+                                    "expires_at": request.expires_at.isoformat(),
+                                    "admission": original.model_dump(mode="json"),
+                                    "proof": None
+                                    if proof is None
+                                    else {
+                                        "admission_digest": proof[0],
+                                        "payload_sha256": hashlib.sha256(
+                                            bytes(proof[1])
+                                        ).hexdigest(),
+                                        "guardian_state": proof[2],
+                                        "expiry": proof[3],
+                                    },
+                                    "duplicate": duplicate,
+                                }
+                            )
+                        trace["check_liabilities"](ledger)
+                        with ledger._connect() as db:
+                            liabilities = {
+                                name: [
+                                    [
+                                        row[0],
+                                        str(Decimal(row[1]).normalize()),
+                                        str(Decimal(row[2]).normalize()),
+                                    ]
+                                    for row in db.execute(sql)
+                                ]
+                                for name, sql in (
+                                    (
+                                        "accounts",
+                                        "SELECT id,reserved,committed FROM accounts ORDER BY id",
+                                    ),
+                                    (
+                                        "portfolios",
+                                        "SELECT id,reserved,committed FROM portfolios ORDER BY id",
+                                    ),
+                                )
+                            }
+                        waves[0]["durable_audit"] = audit
+                        waves[0]["liabilities"] = liabilities
+                        phase("backend_audit_end", name)
+                        compared.append((name, waves[0]))
+                        print(
+                            json.dumps(
+                                {
+                                    "kind": "backend-attempt",
+                                    "accounts": count,
+                                    "shared": shared,
+                                    "backend": name,
+                                    "wave": waves[0],
+                                }
+                            ),
+                            flush=True,
+                        )
+                    if compared[0][1]["matched_inputs"] != compared[1][1]["matched_inputs"]:
+                        raise AssertionError("Matched workload inputs differ")
+                    backend_results = dict(compared)
+                    first, second = backend_results["sqlite"], backend_results["postgresql"]
+                    comparison = []
+                    for left, right, left_audit, right_audit in zip(
+                        first["calls"],
+                        second["calls"],
+                        first["durable_audit"],
+                        second["durable_audit"],
+                        strict=True,
+                    ):
+                        comparison.append(
+                            {
+                                "intent_id": left_audit["intent_id"],
+                                "sqlite": [left["status"], left["reason"], left["recovery"]],
+                                "postgresql": [right["status"], right["reason"], right["recovery"]],
+                                "proof_equal": left_audit["proof"] == right_audit["proof"],
+                                "duplicate_equal": left_audit["duplicate"]
+                                == right_audit["duplicate"],
+                            }
+                        )
+                    print(
+                        json.dumps(
+                            {
+                                "kind": "non-qualifying-matched-correctness",
+                                "accounts": count,
+                                "shared": shared,
+                                "fixture_revision": revision.strip(),
+                                "fixture_rows": imported,
+                                "backend_order": order,
+                                "matched_inputs": compared[0][1]["matched_inputs"],
+                                "backends": backend_results,
+                                "per_request_comparison": comparison,
+                                "liabilities_equal": first["liabilities"] == second["liabilities"],
+                            }
+                        ),
+                        flush=True,
+                    )
+                finally:
+                    pool.close()
+
+
 def main() -> None:
     import argparse
     import importlib
@@ -284,7 +539,15 @@ def main() -> None:
         "--accounts", type=int, nargs="+", choices=(1, 5, 8, 10, 25), default=[1, 5]
     )
     parser.add_argument("--repetitions", type=int, choices=(1, 2, 3), default=3)
+    parser.add_argument("--matched-correctness", action="store_true")
+    parser.add_argument("--fixture-root", type=Path)
+    parser.add_argument("--portfolio", choices=("both", "independent", "shared"), default="both")
+    parser.add_argument(
+        "--backend-order", choices=("sqlite-first", "postgresql-first"), default="sqlite-first"
+    )
     args = parser.parse_args()
+    if args.matched_correctness and (args.fixture_root is None or args.repetitions != 1):
+        parser.error("Matched correctness needs --fixture-root and --repetitions 1")
     sys.path.insert(0, str(args.driver.resolve(strict=True)))
     driver = importlib.import_module("psycopg")
     if driver.__version__ != "3.3.10" or driver.pq.__impl__ != "binary":
@@ -299,7 +562,11 @@ def main() -> None:
         raise ValueError("Trial scratch must be a new disposable directory")
     last_seed: tuple[Any, ...] | None = None
     try:
+        if args.matched_correctness:
+            phase("cluster_setup_start")
         trial.initialize()
+        if args.matched_correctness:
+            phase("cluster_setup_end")
         print(
             json.dumps(
                 {
@@ -307,6 +574,13 @@ def main() -> None:
                         "SELECT version(),current_setting('listen_addresses'),current_setting('fsync'),"
                         "current_setting('synchronous_commit'),current_setting('full_page_writes')"
                     ),
+                    "server_settings": trial.query(
+                        "SELECT current_setting('max_connections'),current_setting('shared_buffers'),"
+                        "current_setting('max_wal_size'),current_setting('statement_timeout'),"
+                        "current_setting('lock_timeout'),current_setting('default_transaction_isolation')"
+                    ),
+                    "trial_transaction_isolation": "SERIALIZABLE",
+                    "sqlite_journal": "DELETE/EXTRA",
                     "driver": driver.__version__,
                     "pool_capacity": 8,
                     "libpq": driver.pq.version(),
@@ -314,6 +588,18 @@ def main() -> None:
             ),
             flush=True,
         )
+        if args.matched_correctness:
+            matched_correctness(
+                trial,
+                driver,
+                bench,
+                trace,
+                args.fixture_root,
+                args.accounts,
+                portfolio=args.portfolio,
+                order=args.backend_order,
+            )
+            return
         with tempfile.TemporaryDirectory(prefix="trishul-pg-guardian-") as temp:
             for n in args.accounts:
                 for i in range(args.repetitions):

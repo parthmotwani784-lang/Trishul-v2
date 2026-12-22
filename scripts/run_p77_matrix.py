@@ -5,6 +5,7 @@ import hashlib
 import itertools
 import json
 import os
+import runpy
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -19,6 +20,17 @@ TRAFFIC = ("normal", "burst")
 POLICIES = ("manual", "automatic", "hybrid", "news")
 JOURNALS = ("delete", "wal")
 BASELINE = "e3514c79cfa668af520a775876745d43460fc594"
+FOCUSED_RUNTIME = "dd23844cbd771d2708f196fd2c12f061f3ac1940"
+FOCUSED = tuple(
+    (count, 0, portfolio, traffic, "manual", "delete", 3, 4)
+    for count, portfolio, traffic in (
+        (1, "independent", "normal"),
+        (5, "independent", "burst"),
+        (5, "shared", "burst"),
+        (10, "independent", "burst"),
+        (10, "shared", "burst"),
+    )
+)
 TAIL_CASES = (
     (1, 0, "independent", "normal", "manual", "delete"),
     (100, 0, "shared", "burst", "manual", "delete"),
@@ -111,6 +123,27 @@ def checkpoint_json(path: Path, value: dict[str, Any]) -> None:
     temporary.replace(path)
 
 
+def treatments(
+    focused: bool, index: int, count: int, portfolio: str
+) -> tuple[tuple[str, str, int, bool], ...]:
+    if not focused:
+        old = (("p76", "baseline", 0, False), ("p77", "baseline", 0, False))
+        return tuple(reversed(old)) if index % 2 else old
+    cap = count if portfolio == "shared" else 2
+    arms: tuple[tuple[str, int], ...] = (
+        ("baseline", 0),
+        ("scoped", 0),
+        ("shadow", 0),
+        ("grouped", cap),
+    )
+    if portfolio == "shared":
+        arms += (("grouped", 2),)
+    rotated = arms[index % len(arms) :] + arms[: index % len(arms)]
+    return tuple(
+        ("p77", arm, bound, uncontended) for uncontended in (False, True) for arm, bound in rotated
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline-root", type=Path, required=True)
@@ -119,9 +152,15 @@ def main() -> None:
     parser.add_argument("--output", type=Path)
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--focused-comparison", action="store_true")
+    parser.add_argument("--isolation-confirmed", action="store_true")
     parser.add_argument("--stage", choices=("A", "B", "C", "D", "E", "all"), default="all")
     parser.add_argument("--cell-timeout-seconds", type=int, default=7200)
     args = parser.parse_args()
+    if args.focused_comparison and args.stage != "all":
+        parser.error("The focused comparison has a fixed cohort list")
+    if args.focused_comparison and args.execute and not args.isolation_confirmed:
+        parser.error("Controlled execution requires explicit isolation confirmation")
     if sys.version_info[:3] != (3, 14, 11):
         raise ValueError("Expected the approved standard CPython 3.14.11 interpreter")
     if not 60 <= args.cell_timeout_seconds <= 14400:
@@ -132,14 +171,14 @@ def main() -> None:
     if runner_root != candidate:
         raise ValueError("Run the matrix from the candidate checkout")
     worker = runner_root / "scripts" / "benchmark_p77_cell.py"
-    baseline_lock = hashlib.sha256((baseline / "uv.lock").read_bytes()).hexdigest()
+    fixture_lock = hashlib.sha256((baseline / "uv.lock").read_bytes()).hexdigest()
     candidate_lock = hashlib.sha256((candidate / "uv.lock").read_bytes()).hexdigest()
-    if baseline_lock != candidate_lock:
+    if not args.focused_comparison and fixture_lock != candidate_lock:
         raise ValueError("Matched workloads require identical locked dependencies")
     combinations = tuple(
         itertools.product(COUNTS, POSITIONS, PORTFOLIOS, TRAFFIC, POLICIES, JOURNALS)
     )
-    cells = stage_cells(args.stage)
+    cells = FOCUSED if args.focused_comparison else stage_cells(args.stage)
     harness = tuple(
         runner_root / "scripts" / name
         for name in (
@@ -149,13 +188,19 @@ def main() -> None:
             "benchmark_policy_integration.py",
         )
     )
+    if args.focused_comparison:
+        harness += (
+            runner_root / "scripts" / "benchmark_p77_arms.py",
+            runner_root / "scripts" / "p77_guardian_shadow.py",
+            runner_root / "scripts" / "summarize_p77_matrix.py",
+        )
     harness_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in harness}
     plan = {
-        "stage": args.stage,
+        "stage": "focused-comparison" if args.focused_comparison else args.stage,
         "workloads": cells,
         "harness_sha256": harness_hashes,
         "baseline": BASELINE,
-        "lockfile_sha256": baseline_lock,
+        "lockfile_sha256": candidate_lock,
         "matrix_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "worker_sha256": hashlib.sha256(worker.read_bytes()).hexdigest(),
         "driver_sha256": hashlib.sha256(
@@ -183,8 +228,9 @@ def main() -> None:
     }
     manifest = []
     for idx, workload in enumerate(cells):
-        phase_names = ("p77", "p76") if idx % 2 else ("p76", "p77")
-        for phase in phase_names:
+        for phase, arm, cap, uncontended in treatments(
+            args.focused_comparison, idx, workload[0], workload[2]
+        ):
             manifest.append(
                 {
                     **dict(
@@ -207,14 +253,42 @@ def main() -> None:
                     "revision": BASELINE if phase == "p76" else args.candidate_revision,
                     "isolation": "controlled",
                     "fixture_revision": BASELINE,
-                    "lockfile_sha256": baseline_lock,
+                    "lockfile_sha256": candidate_lock,
                     "harness_revision": args.candidate_revision,
                     "driver_sha256": plan["driver_sha256"],
                     "cell_runner_sha256": plan["worker_sha256"],
-                    "workload": "sustained" if args.stage == "D" else "matrix",
+                    "workload": "sustained"
+                    if args.stage == "D"
+                    else "uncontended"
+                    if uncontended
+                    else "matrix",
                 }
             )
+            if args.focused_comparison:
+                manifest[-1].update(
+                    {
+                        "arm": arm,
+                        "group_cap": cap,
+                        "fixture_timing": "coherent",
+                        "arms_sha256": harness_hashes["benchmark_p77_arms.py"],
+                        "shadow_sha256": harness_hashes["p77_guardian_shadow.py"],
+                    }
+                )
     plan["manifest"] = manifest
+    plan["cells"] = len(manifest)
+    if args.focused_comparison:
+        plan.update(
+            {
+                "runtime_anchor": FOCUSED_RUNTIME,
+                "fixture_lockfile_sha256": fixture_lock,
+                "account_counts": (1, 5, 10),
+                "positions": (0,),
+                "policies": ("manual",),
+                "journals": ("delete",),
+                "variants_per_phase": len(cells),
+                "tail_cases_per_phase": (),
+            }
+        )
     print(json.dumps(plan), flush=True)
     if not args.execute:
         return
@@ -237,6 +311,15 @@ def main() -> None:
         ).strip()
         if current != revision or status:
             raise ValueError("Controlled execution requires the exact clean source revisions")
+    if args.focused_comparison:
+        trees = [
+            subprocess.check_output(
+                ["git", "-C", str(candidate), "rev-parse", f"{revision}:src"], text=True
+            ).strip()
+            for revision in (FOCUSED_RUNTIME, args.candidate_revision)
+        ]
+        if trees[0] != trees[1]:
+            raise ValueError("The focused arms require the reviewed runtime source tree")
     plan_file = output / "plan.json"
     if args.resume:
         previous = json.loads(plan_file.read_text(encoding="utf-8"))
@@ -245,6 +328,12 @@ def main() -> None:
     else:
         output.mkdir(parents=True, exist_ok=False)
         checkpoint_json(plan_file, plan)
+    summarize = (
+        runpy.run_path(str(worker.with_name("summarize_p77_matrix.py")))["summarize"]
+        if args.focused_comparison
+        else None
+    )
+    summaries = []
     index = 0
     for cell, (
         count,
@@ -256,10 +345,12 @@ def main() -> None:
         repetitions,
         waves,
     ) in enumerate(cells):
-        phases = (("p76", baseline, BASELINE), ("p77", candidate, args.candidate_revision))
-        if cell % 2:
-            phases = tuple(reversed(phases))
-        for phase, source, revision in phases:
+        for phase, arm, cap, uncontended in treatments(
+            args.focused_comparison, cell, count, portfolio
+        ):
+            source, revision = (
+                (baseline, BASELINE) if phase == "p76" else (candidate, args.candidate_revision)
+            )
             index += 1
             if (output / "PAUSE").exists():
                 print(json.dumps({"paused_before_cell": index}), flush=True)
@@ -267,10 +358,18 @@ def main() -> None:
             prefix = f"cell-{index:04d}-{phase}-attempt-"
             attempts = sorted(output.glob(prefix + "*.jsonl"))
             prior = next(
-                (path for path in attempts if verified_rows(path, manifest[index - 1])), None
+                (
+                    (path, rows)
+                    for path in attempts
+                    if (rows := verified_rows(path, manifest[index - 1])) is not None
+                ),
+                None,
             )
             if prior is not None:
-                print(json.dumps({"cell": index, "phase": phase, "reused": prior.name}), flush=True)
+                path, rows = prior
+                if summarize is not None:
+                    summaries.append({"cell": index, **summarize(path, rows)})
+                print(json.dumps({"cell": index, "phase": phase, "reused": path.name}), flush=True)
                 continue
             if (
                 hashlib.sha256(worker.read_bytes()).hexdigest() != plan["worker_sha256"]
@@ -283,10 +382,9 @@ def main() -> None:
                     hashlib.sha256(path.read_bytes()).hexdigest() != harness_hashes[path.name]
                     for path in harness
                 )
-                or any(
-                    hashlib.sha256((root / "uv.lock").read_bytes()).hexdigest() != baseline_lock
-                    for root in (baseline, candidate)
-                )
+                or hashlib.sha256((candidate / "uv.lock").read_bytes()).hexdigest()
+                != candidate_lock
+                or hashlib.sha256((baseline / "uv.lock").read_bytes()).hexdigest() != fixture_lock
             ):
                 raise RuntimeError("The benchmark harness changed during the run")
             attempt = max((int(path.stem.rsplit("-", 1)[1]) for path in attempts), default=0) + 1
@@ -328,6 +426,14 @@ def main() -> None:
             ]
             if args.stage == "D":
                 command.append("--sustained")
+            if args.focused_comparison:
+                command.extend(
+                    ("--fixture-timing", "coherent", "--arm", arm, "--isolation-confirmed")
+                )
+                if cap:
+                    command.extend(("--group-cap", str(cap)))
+                if uncontended:
+                    command.append("--uncontended")
             print(
                 json.dumps(
                     {
@@ -382,9 +488,14 @@ def main() -> None:
                     "sha256": hashlib.sha256(result.read_bytes()).hexdigest(),
                 },
             )
-            if verified_rows(result, manifest[index - 1]) is None:
+            rows = verified_rows(result, manifest[index - 1])
+            if rows is None:
                 marker.rename(marker.with_suffix(".invalid"))
                 raise RuntimeError(f"Cell {index} returned invalid evidence")
+            if summarize is not None:
+                summaries.append({"cell": index, **summarize(result, rows)})
+    if summarize is not None:
+        checkpoint_json(output / "summary.json", {"cells": summaries})
 
 
 if __name__ == "__main__":

@@ -1,0 +1,11 @@
+{"candidate_reads": 0, "case": "scoped_independent", "reference_reads": 1, "target_ready": true}
+{"candidate_reads": 1, "case": "scoped_shared", "reference_reads": 1, "target_ready": false}
+{"canonical_preflight": false, "case": "regressed_clock", "cold_context": false, "reservation": "guardian_stale_evidence", "warm_derived_context": true}
+{"case": "preflight", "expired_withheld": true, "peer_rebuilt": true, "reference": {"authorize_integrated": 1, "canonical_bytes": 16, "portfolio_exposure": 1, "record_digest": 11, "selects": 21}, "reuse": {"authorize_integrated": 1, "canonical_bytes": 13, "portfolio_exposure": 0, "record_digest": 8, "selects": 15}}
+{"case": "portfolio_member_rule", "peer_added": true, "refusal": "no_discrete_profile_satisfies_policy", "stale_witness_rejected": true}
+{"case": "bounded_shared", "groups": [[0, 2], [1]], "shared_exact": 10, "statuses": ["committed", "committed", "denied"]}
+{"case": "group_kill", "reasons": ["reserved", "guardian_kill", "reserved", "reserved"], "recovery": ["replayed", "absent", "replayed", "replayed"]}
+{"case": "group_expiry", "reasons": ["reserved", "stale_fence", "stale_fence", "stale_fence"], "recovery": ["replayed", "absent", "absent", "absent"]}
+{"case": "group_lost_ack", "reasons": ["reserved", "reconcile_storage", "reconcile_storage", "probe_unattempted"], "recovery": ["replayed", "replayed", "replayed", "absent"]}
+{"case": "expiry_inside_group", "reasons": ["reserved", "policy_batch_expired", "policy_batch_expired"], "recovery": ["replayed", "absent", "absent"]}
+{"case": "protection", "ordering": ["batch_2", "protection", "batch_1"]}

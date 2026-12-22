@@ -33,6 +33,101 @@ COUNTS = (1, 5, 8, 10, 25, 32, 50, 100)
 LOCAL = threading.local()
 CONNECT = sqlite3.connect
 POOLED = False
+SQL_PROFILES: list[Counter[str]] | None = None
+
+
+@contextmanager
+def matrix_profile() -> Any:
+    """Profile the main thread and each benchmark worker for one repetition."""
+    global SQL_PROFILES
+    profiles: list[tuple[str, dict[tuple[str, str], list[int]]]] = []
+    SQL_PROFILES = []
+    profile_sql = SQL_PROFILES
+    before = threading.getprofile()
+    result: dict[str, Any] = {}
+
+    def make_hook() -> Any:
+        stats: dict[tuple[str, str], list[int]] = {}
+        profiles.append((threading.current_thread().name, stats))
+        stack: list[tuple[Any, str, tuple[str, str], int, int]] = []
+        overhead = 0
+
+        def hook(frame: Any, event: str, arg: Any) -> None:
+            nonlocal overhead
+            entered = perf_counter_ns()
+            clock = entered - overhead
+            if event in {"call", "c_call"}:
+                key = (
+                    (frame.f_code.co_filename, frame.f_code.co_name)
+                    if event == "call"
+                    else ("native", arg.__qualname__)
+                )
+                stack.append((frame, event, key, clock, 0))
+            elif stack:
+                owner, kind, key, start, children = stack[-1]
+                expected = "return" if kind == "call" else "c_return"
+                if owner is frame and (
+                    event == expected or event == "c_exception" and kind == "c_call"
+                ):
+                    stack.pop()
+                    elapsed = clock - start
+                    counters = stats.setdefault(key, [0, 0, 0])
+                    counters[0] += 1
+                    counters[1] += elapsed - children
+                    counters[2] += elapsed
+                    if stack:
+                        parent, kind, key, start, children = stack[-1]
+                        stack[-1] = parent, kind, key, start, children + elapsed
+            overhead += perf_counter_ns() - entered
+
+        return hook
+
+    def start_profile(frame: Any, event: str, arg: Any) -> None:
+        hook = make_hook()
+        sys.setprofile(hook)
+        hook(frame, event, arg)
+
+    threading.setprofile(start_profile)
+    main_profile = sys.getprofile()
+    sys.setprofile(make_hook())
+    try:
+        yield result
+    finally:
+        sys.setprofile(main_profile)
+        threading.setprofile(before)
+        SQL_PROFILES = None
+        sql: Counter[str] = Counter()
+        for counters in profile_sql:
+            sql.update(counters)
+        result["sql"] = dict(sql)
+        result["threads"] = []
+        for name, profile in profiles:
+            rows = [
+                (Path(file).name, function, calls, exclusive, inclusive)
+                for (file, function), (calls, exclusive, inclusive) in profile.items()
+            ]
+            result["threads"].append({"thread": name, "functions": rows})
+
+
+def profile_statement(
+    profiles: list[Counter[str]], sql: str, before: int, *, many: bool = False
+) -> None:
+    now = perf_counter_ns()
+    entry = getattr(LOCAL, "sql_profile", None)
+    if entry is None or entry[0] is not profiles:
+        counts: Counter[str] = Counter()
+        LOCAL.sql_profile = profiles, counts
+        profiles.append(counts)
+    else:
+        counts = entry[1]
+    verb = sql.split(None, 1)[0].lower()
+    if sql == "BEGIN IMMEDIATE":
+        verb = "acquire"
+    if many:
+        verb += "_many"
+    region = "outside" if getattr(LOCAL, "metrics", None) is None else "sampled"
+    counts[f"{region}_{verb}_calls"] += 1
+    counts[f"{region}_{verb}_ns"] += now - before
 
 
 class TimedConnection(sqlite3.Connection):
@@ -41,18 +136,40 @@ class TimedConnection(sqlite3.Connection):
         try:
             return super().execute(sql, parameters)
         finally:
+            if SQL_PROFILES is not None:
+                profile_statement(SQL_PROFILES, sql, before)
             metrics = getattr(LOCAL, "metrics", None)
             if metrics is not None:
                 now = perf_counter_ns()
+                if getattr(LOCAL, "count_sql", False):
+                    metrics[f"sql_{sql.split(None, 1)[0].lower()}"] += 1
                 if sql == "BEGIN IMMEDIATE":
                     metrics["lock_ns"] += now - before
                     LOCAL.lock_at = now if self.in_transaction else None
+                    LOCAL.changes_at = self.total_changes
                 elif sql == "COMMIT":
                     metrics["commit_ns"] += now - before
                     acquired = getattr(LOCAL, "lock_at", None)
                     if acquired is not None:
                         metrics["write_hold_ns"] += now - acquired
+                        metrics["write_transactions"] += 1
+                        metrics["write_changes"] += self.total_changes - LOCAL.changes_at
                     LOCAL.lock_at = None
+                elif sql == "ROLLBACK":
+                    acquired = getattr(LOCAL, "lock_at", None)
+                    if acquired is not None:
+                        metrics["rollback_hold_ns"] += now - acquired
+                    LOCAL.lock_at = None
+
+    def executemany(self, sql: str, parameters: Any, /) -> sqlite3.Cursor:
+        profiles = SQL_PROFILES
+        if profiles is None:
+            return super().executemany(sql, parameters)
+        before = perf_counter_ns()
+        try:
+            return super().executemany(sql, parameters)
+        finally:
+            profile_statement(profiles, sql, before, many=True)
 
 
 def connector(*args: Any, **kwargs: Any) -> sqlite3.Connection:

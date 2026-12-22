@@ -75,6 +75,16 @@ def summarize(path: Path, rows: list[dict[str, Any]]) -> dict[str, Any]:
             durable_skew.append(max(timestamps) - min(timestamps))
     first_seed = repetitions[0]["seed_ns"]
     elapsed = sum(rep["elapsed_ns"] for rep in repetitions)
+    shadow = [call["shadow"]["comparison"] for call in calls if "shadow" in call]
+    scoped: Counter[str] = Counter()
+    for repetition in repetitions:
+        scoped.update(repetition.get("scoped_preflight", {}))
+    writes = [
+        sample["write_hold_ns"]
+        for wave in waves
+        for sample in wave.get("writer_samples", [])
+        if "write_hold_ns" in sample
+    ]
     return {
         "file": path.name,
         "configuration": meta,
@@ -114,6 +124,20 @@ def summarize(path: Path, rows: list[dict[str, Any]]) -> dict[str, Any]:
         "durable_commit_skew_samples": len(durable_skew),
         "durable_commits_observed": sum("offer_to_commit_ns" in call for call in committed),
         "signal_ms": percentiles(signal),
+        "complete_durable_signal_ms": percentiles(
+            [
+                wave["complete_signal_commit_ns"]
+                for wave in waves
+                if wave.get("complete_signal_commit_ns") is not None
+            ]
+        ),
+        "complete_durable_waves": sum(
+            wave.get("complete_signal_commit_ns") is not None for wave in waves
+        ),
+        "writer_hold_ms": percentiles(writes),
+        "scoped_preflight": dict(scoped),
+        "shadow_outcomes": dict(Counter(item["outcome"] for item in shadow)),
+        "shadow_reasons": dict(Counter(item["reason"] for item in shadow)),
         "signal_window_commits_per_second": (
             len(eligible_committed) * 1_000_000_000 / sum(signal) if sum(signal) else None
         ),

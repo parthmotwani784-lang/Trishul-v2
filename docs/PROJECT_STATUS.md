@@ -1,5 +1,145 @@
 # Project status
 
+## Phase 7.7 diagnostic writer reuse after 76765f3
+
+The optional --reuse-writer in scripts/benchmark_p77_cell.py selects a
+thread-owned connection in benchmark_p77_arms.py via benchmark_integrated_guardian.py.
+The tests in test_p77_benchmark.py and test_p77_dependency_probes.py cover
+input parity, invalid settings, rollback, discarded connections and safety
+interleavings. 29 direct checks passed using a compatibility harness.
+See docs/research/phase-07-7-closure/scoped-revalidation/WRITER_REUSE.md.
+All 1,600 reservations replayed. All 16 waves missed 500 ms. No promotion.
+Pinned isolated timing, sustained protection and physical recovery remain open.
+
+## Phase 7.7 encoded diagnostic after 356da7e
+
+scripts/benchmark_p77_arms.py prepares exact immutable records before the
+writer and rejects superseded authority. test_p77_dependency_probes.py covers
+reader corruption and rollback. 19 local direct cases passed. See
+docs/research/phase-07-7-closure/scoped-revalidation/FUSED.md and
+fused-observations.csv. In the unpinned encoded trial 1,000/1,000 singleton
+offers committed and replayed at 19.01 ms offer p95. Concurrent waves replayed
+310/310 with 100 protections. Independent and shared 100-account waves each
+replayed 100/100 but needed 2.76 s and 4.69 s. The 500 ms gate is missed.
+Next gates include pinned repeatability, sustained protection, recovery and
+durability. This remains a benchmark-only draft.
+
+## Phase 7.7 offline eligibility reuse after 5115c8a
+
+The fused benchmark in scripts/benchmark_p77_arms.py, benchmark_p77_cell.py and
+benchmark_integrated_guardian.py can consume one exact eligibility plan at the
+same simulated instant. Optional spawned readers are restricted to a single
+uninstrumented diagnostic wave. The existing locked writer remains authoritative.
+Tests in test_p77_benchmark.py and test_p77_dependency_probes.py exercise
+matched inputs, proof and liability parity, invalidation, recovery and reader scope.
+18 focused direct cases passed in a Python 3.12 compatibility harness. Portable
+eight-reader smoke waves each committed and replayed 100/100, taking 4.72 s
+independent and 5.39 s shared. These are unpinned diagnostics. The 500 ms
+signal and 20 ms singleton targets, sustained protection, pinned acceptance
+and physical durability remain open. No production change or promotion.
+
+## Phase 7.7 guarded diagnostic after 46c974c
+
+Fixed the warm-owner closure lint error in scripts/benchmark_integrated_guardian.py.
+scripts/benchmark_p77_cell.py now records restart reason and checks guarded
+fresh-intent outcomes after writer close. Unknown can resolve to absent or
+replayed, never to conflict or continued uncertainty. Nine direct outcome
+checks passed. Regression added in tests/integration/test_p77_benchmark.py.
+
+[Non-isolated diagnostic rows](research/phase-07-7-closure/scoped-revalidation/guarded-diagnostic.jsonl)
+are from direct exercise() calls on the same guarded implementation with
+the closure binding moved outside the loop. Python 3.12.16, Pydantic 2.13.4,
+syntax adaptation for deferred annotations and exception groups of types,
+repository SQLite trace connector, fresh file copy per trial, same injected
+clock for ledger and fixture, zero positions, manual policy, coherent burst,
+one wave per copy. First 20 rows are uncontended singleton controls (offset
+-1 means disabled); subsequent rows use offset zero, ten repeats per shape,
+auxiliary protection and segmented maintenance. Times in ns. All 310 eligible
+requests committed and replayed across 50 complete waves, all 100 protections
+applied once and reconciled with zero observed deadline misses. Exact
+liability checks passed after reopening. Singleton nearest-rank p95 was
+32.016437 ms. These are local observations, not a matched baseline comparison
+or controlled qualification. An earlier discarded harness attempt used
+separate clocks and failed protective reconciliation. No production change.
+Original gates remain open. See PR 28 for this commit and pinned CI.
+
+## Phase 7.7 guarded admission experiment (draft PR 28, base 38dc01d)
+
+Only the offline benchmark changes. In scripts/benchmark_p77_cell.py select
+--arm guarded with the existing coherent P7.7 burst, DELETE/EXTRA, one wave,
+zero positions and --matched-offset-ms 0. Use --uncontended without an offset
+for the singleton control. Account counts 1, 5, 10 and 100 are supported.
+scripts/benchmark_integrated_guardian.py records account registration before
+signal generation in preparation.before_signal_ns. Eligibility, signal-specific
+preparation, waiting and refresh remain timed. scripts/benchmark_p77_arms.py
+uses up to two preparation workers, or inline preparation for one portfolio. Inside
+BEGIN IMMEDIATE, portfolio membership and prepared versions are checked before
+the original reservation operation. Only a confirmed superseded projection
+before authorization returns to preparation under the original deadline.
+A Guardian veto is terminal. An unknown commit still fences further intake.
+No ledger, protection, retry policy or production backend change.
+
+Local non-isolated diagnostics used Python 3.12 with syntax adaptation and
+direct invocation of 69 dependency probe cases, including guarded child exits,
+duplicate, expiry, veto, publication during queueing, lost acknowledgement,
+capacity and bounded protection. All passed across runs. This is not locked
+wheel acceptance. tests/integration/test_p77_dependency_probes.py contains
+the new probes. tests/integration/test_p77_benchmark.py compares the guarded
+cell's matched inputs with baseline and scoped on the pinned CI runtime.
+
+A first cold trial returned one unknown protective result with ten shared
+accounts. An early 100 independent trial expired 32 offers. After revisions,
+one zero-offset wave per 1/5/10 cohort shape reserved 31/31 with ten single
+protective effects. A 100 independent wave reserved 100/100 in 5596.81 ms,
+including 1941.85 ms for offer construction and eligibility. Uncontended
+singleton offer-to-commit was 64.33 ms in one sample. These results are
+diagnostic only. A 100 shared trial expired 15 of 100. The follow-up
+schedules one head per portfolio and refreshes peer data on demand. Fourteen
+guarded probe invocations passed after the change. A subsequent shared
+100-account diagnostic failed a local assertion that assumed every non-success
+was absent, including uncertain outcomes. Its exact status pair was not
+captured. Keep this unresolved until independently reproduced with explicit
+reconciliation by outcome. A subsequent direct rerun with reopened ledgers
+reserved and replayed 100/100 shared (6451.16 ms) and 100/100 independent
+(4308.61 ms), each with two single protective effects. No unknown was
+observed in that rerun. Next gates are repeated pinned safety and admission,
+20 ms singleton p95, 500 ms complete 100-account signal, sustained protection
+and physical durability. Phase stays open. Commit and CI status on PR 28.
+
+## Phase 7.7: benchmark-only preparation lane correction
+
+The existing readiness experiment now isolates cache refresh lanes by account,
+preventing unrelated hashed-lane collisions from blocking preparation while
+retaining canonical authorization and shared portfolio coordination. The forced
+collision failed on the prior source and passed after this correction; the 59
+dependency probes and 129 benchmark, Guardian shadow and unit regressions
+passed against the current worktree. Ruff and Linux-targeted mypy passed. The
+[research note](research/phase-07-7-closure/scoped-revalidation/CACHE_LANE_COORDINATION.md)
+records scope and limitations. Changed files: `scripts/benchmark_p77_arms.py`,
+`tests/integration/test_p77_dependency_probes.py`, the research note,
+`HANDOFF.md` and this status. This experimental fix is not activated in the
+canonical ledger. It has no controlled performance evidence and does not
+explain the baseline's observed refusals. SQLite and all risk and protection
+checks remain authoritative. Phase 7.7 and all original acceptance gates
+remain open; controlled timing requires owner confirmation of a new window.
+
+## Phase 7.7: monitored matched database comparison, 2026-12-21
+
+Owner-approved source `e2ceee9` completed 50 balanced paired cells; all
+workload envelopes were classified disturbed. Both backends admitted 240/310
+eligible offers and completed 0/50 waves. Original intent decisions, proof,
+duplicate and liability comparisons matched; 100 protective requests per
+backend committed without recorded fixture deadline misses. PostgreSQL had
+higher measured latencies in this particular disturbed workload. Independent
+checks verified all cell integrity markers and all 457 archived file hashes.
+The [evidence report](research/phase-07-7-closure/postgres-approved-window-20261221/REPORT.md)
+records preflight, results, recovery, resource-sampling limitations and prior
+attempts. Changed files are this status, `HANDOFF.md` and the new report,
+checksums and evidence archive. No execution code, production authority or
+dependencies changed. Windows and Ubuntu hosted checks passed on the measured
+source. SQLite remains authoritative; Phase 7.7 and the uncontended singleton,
+100-account, sustained-protection and physical-durability gates remain open.
+
 ## Current status - accepted consolidated offline baseline
 
 The owner accepted [PR #25](https://github.com/parthmotwani784-lang/Trishul-v2/pull/25)
@@ -1307,3 +1447,697 @@ The existing foundation workflow's pull-request branch filter also includes
 the frozen P7.7 branch so the stacked Phase 8 draft receives the same offline
 Windows/Linux checks. The acceptance commands and isolation controls are
 unchanged.
+
+## P7.7 performance closure, focused experiment
+
+Based on eb60f493. The archived diagnostic costs probe on the consolidated manual
+one-account fixture committed the offer and refused its stale successor with
+guardian_evidence_changed before and after the runtime change. The liability
+check passed. Instrumented successful reserve fell from 104 to 93 SELECTs and
+six to five BEGINs, with ten INSERTs, fifteen UPDATEs and one COMMIT both times.
+See docs/research/phase-07-7-closure for the raw profiles. The runner subsequently
+passed the same cost probe with the pinned P7.6 fixture after repairing the
+checkpoint keyword incompatibility and duplicate maintenance feed writes.
+These are shared-host operation counts. Latency, eligible admission, protection,
+storage selection and the complete qualification matrix remain open.
+
+## Matched non-isolated cells, candidate c6ce238
+
+Six raw JSONL files under docs/research/phase-07-7-closure retain every outcome.
+Both source revisions ran sequentially with the c6ce238 harness, clean P7.6
+fixtures, CPython 3.14.11, manual policy and DELETE/EXTRA. Each file records
+its environment, hashes, resource counters, queue times and reopen checks.
+Use scripts/benchmark_p77_cell.py with the source and fixture pins in the header,
+--phase p77 --repetitions 1 --label non-isolated and its recorded cell settings
+(--sustained for the protect files). Each run used one fresh copied store.
+
+| Workload | eb60f493 | c6ce238 |
+| --- | --- | --- |
+| 1 account, 4 normal waves, eligible commits | 0/2 | 0/2 |
+| 5 accounts, 2 shared bursts, eligible commits | 4/10 | 3/10 |
+| Complete five-account wave times, ms | 1170, 1095 | 1140, 647 |
+| 2 paced bursts, protective claims applied and reconciled | 16/16 | 16/16 |
+| Longest protective claim, ms | 210.3 | 362.3 |
+| Regular commits during paced bursts | 2/2 | 2/2 |
+
+All six runs passed their liability and reopen assertions. The 85 focused
+Guardian, A24 and benchmark tests passed locally with the source tree on the
+import path. The older profiling environment lacks the repository asyncio
+pytest configuration, so the focused run used -c NUL (four marker warnings).
+In the one-account candidate cell sampled peak RSS was 89,112,576 bytes.
+These samples cannot size the 100-account service or establish sustained
+starvation bounds. Historical PostgreSQL trials are summarized in
+docs/specifications/PHASE_07_5_INTEGRATED_PERFORMANCE.md. Retain SQLite as
+the offline reference. A backend change cannot resolve the measured stale
+Guardian predecessor. Full matrix remains gated on a representative admission
+improvement. No eligible successful single-account latency sample was obtained.
+
+Follow-up to c6ce238: policy_ledger reuses the versions, Guardian head and
+watcher revisions read within one preflight read transaction and the digest
+of its immutable checkpoint. The matched manual cost probe now uses 91 SELECTs
+and five BEGINs; writes and both terminal reasons match the baseline.
+Profile: docs/research/phase-07-7-closure/after-snapshot-reuse.json. The paired
+wave and protective JSONL files above identify the earlier candidate explicitly.
+Hosted Windows and Linux passed the first implementation commit in run 50327464223.
+
+Final focused measurements on b520d62 are in the three JSONL files bearing
+that revision. One-account maintenance admitted 0/2 eligible; shared five
+admitted 4/10 versus baseline 4/10. Two paced protective bursts reconciled
+16/16, committed 2/2 regular offers and reached 414.898 ms maximum claim.
+Reopen assertions passed. Candidate peak RSS for the one-account cell
+was 88,416,256 bytes. Refused offers retain their original predecessor.
+The 99% gate failed in the focused workload; successful single-account p95,
+100-account completion, sustained bounds and isolated capacity remain open.
+Keep SQLite for offline use. Hardware sizing is unqualified.
+
+Reproduce the SQL comparison with the pinned interpreter, using the extended
+docs/research/phase-07-7-diagnostics/diagnose.py --cost-revision <full-commit>
+--candidate <clean-source-at-commit> --fixture <clean-eb60f493-worktree>
+--archive docs/research/phase-07-7-interim-6581aa8/raw-evidence.tar.gz
+--out <external-json>. This mode uses the original costs() probe and verifies
+both source pins and the historical archive. Baseline is eb60f493, final
+runtime is b520d62. Focused timings include profiler and trace overhead.
+
+### P7.7 concurrent maintenance focused follow-up
+
+Runtime correction 554bdff on draft PR #28. Revalidate once under the write
+lock for independent prepared admissions, with the original offer and
+current Guardian clearance. Preserve committed evidence and distinguish
+obsolete offers from current risk holds. Added seven forced-race cases.
+Local targeted validation passed 14 selected tests on the corrected head.
+The initial broad fallback failed two hosted regressions and was narrowed.
+The matched synthetic cells and protective probes passed exact liability
+and reopen assertions. Eligible commits at 1/5/10 accounts were 0/6, 11/30,
+and 27/60 on the candidate. Current contract rejects mixed portfolio event
+times. No capacity gate passed. See docs/research/phase-07-7-maintenance
+for raw outcomes, timings, and the decision required for coherent
+portfolio publication. Final hosted results are linked in PR #28.
+
+### P7.7 complete portfolio publication experiment
+
+Runtime and benchmark commits 0e5a5d0 and 66cde41 on draft PR #28.
+Reused equity, exposure and Guardian validation in one bounded SQLite
+write for a complete same-time portfolio. The opt-in path preserves
+immediate individual ingestion, original admission evidence and
+protection. Seven deterministic publication cases cover cohort visibility,
+material drawdown, missing/mismatched inputs, invalid feed, interruption,
+lost acknowledgement and duplicate handling. Focused comparison against
+d31626e admitted 5/5, 5/25 and 5/50 on the candidate versus 5/5, 15/25 and
+35/50 segmented. The paced ten-account writer held the lock up to 459.3 ms
+versus 42.2 ms segmented, with 144/144 protective reconciliations each.
+The larger matrix remains paused. No batching bound is qualified.
+Raw evidence, reproduction, and the next upstream ordering question:
+docs/research/phase-07-7-publication/REPORT.md. Hosted CI is linked in PR #28.
+
+## 2026-12-19 — Phase 7.7 independent verification on draft PR #28
+
+Scope and provenance. This report supersedes the unexecuted research
+handoff at `6dfdb8c`. It changes the existing experiment driver and the
+research and evidence files in `docs/research/phase-07-7-closure/`, plus
+`HANDOFF.md` and this status entry. The commit introducing these results
+descends directly from `6dfdb8c`. No runtime, schema, dependency, frozen V11
+or other workstream changes are included.
+
+Executed evidence. On standard CPython 3.14.11 and SQLite 3.55.0 the corrected
+driver ran six domain controls, twelve maintenance/clock arms with isolated
+offer counterfactuals, ten stable cache comparisons and eight transaction
+profiles. Exact liabilities and reconciliation were checked after reopen in
+the transaction probes. Five reference and five candidate diagnostic cells
+ran three stores of four waves each. The replay of the archived singleton on
+`6581aa8` with `e3514c7` fixtures reproduced 0/6. The current normal singleton
+also recorded 0/6 with different refusals. Both focused burst matrices
+recorded 30/30 fake protective effects and 30/30 reconciliations each. No
+focused cell reached 99% or produced a complete signal.
+
+The current fixture synchronizes checkpoint and exposure, yet the request
+snapshot and operational frame can still lag. The current singleton
+measurement also contains genuine original-offer evidence conflicts.
+Shared INSERTs preserve verified exposure state and advance preparation
+revisions. Ordinary per-account writes and existing grouped writes both
+preserved exact liabilities. The grouped public API ignored the requested
+bound of two and committed five offers in one transaction.
+
+Verification. The existing offline wheel bundle verified 25 wheel hashes
+and licenses. Ruff format and lint passed for the corrected driver. The local checkout regression passed 753 tests, and the frozen V11 suite passed 187 tests with pytest-asyncio loaded. Evidence validation checked 12 raw benchmark cells, their terminal and durable timestamps, and the experiment driver hash.
+Hosted installed-wheel acceptance is tracked for the exact head of
+[draft PR #28](https://github.com/parthmotwani784-lang/Trishul-v2/pull/28).
+
+Limits and next gate. No dedicated benchmark window was established for
+these diagnostics. Records preserve prospective eligibility, terminal and
+durable timing, refusals, and retained adverse maintenance and protection.
+Regular queue residence is available in the normal singleton and protection
+rows. Native flush timing, physical durability, sustained protective
+starvation and hundred-account performance remain open. Keep every gate
+open. Review the fixture and cache controls with the owner before setting
+a dedicated focused window and advancing scope.
+
+[Source audit](research/phase-07-7-closure/REUSE_MATRIX.md) ·
+[Executed controls](research/phase-07-7-closure/ROOT_CAUSE_REPORT.md) ·
+[Raw performance](research/phase-07-7-closure/LATENCY_BREAKDOWN.md) ·
+[Owner decisions](research/phase-07-7-closure/IMPLEMENTATION_SEQUENCE.md)
+
+## 2026-12-19 Phase 7.7 fixture timing and preparation follow-up
+
+**Scope and source.** Draft PR #28 was recovered with clean local and remote
+head `3cc2389`. Runtime commit `754a7b5` changes
+`src/trishul/risk_authority/policy_ledger.py`, the synthetic benchmark drivers
+`scripts/benchmark_integrated_guardian.py`, `scripts/benchmark_p77_cell.py`,
+`scripts/benchmark_p77_protection.py`, `scripts/benchmark_risk_storage.py`,
+and `tests/integration/test_p77_benchmark.py`. Commit `1eb9a20` tightens the
+unpaced probe's harness only. This entry, `HANDOFF.md`, and the follow-up
+research directory record the evidence. The accepted source comparator is
+`eb60f493` and the canonical V11 source at `16150c3` is preserved.
+
+**Verification.** On locked CPython 3.14.11 the local focused Guardian,
+policy integration and benchmark suite passed 117 tests. After the unpaced
+feeder change, the local harness suite passed 9 tests. Ruff formatting
+and lint, strict mypy and import-boundary checks passed. An initial attempt
+with an older local virtual environment lacked required locked packages and
+was rerun with the consolidated pinned environment. The
+[hosted runtime run](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50487106660)
+passed 755 installed-wheel tests and 187 frozen V11 tests per platform, with
+two identical builds on each OS. The draft PR tracks the exact final evidence
+head's separate CI run.
+
+**Evidence and limits.** All 20 cells ran on the shared host under the same
+focused harness and preserved all 1,488 original offers. The optimized arm
+committed 0/12 singleton, 108/120 ten-account independent and 22/60 ten-account
+shared eligible offers. Zero complete waves and no 99% cohort qualified.
+Focused restart reconciliation found all 762 reported commits and observed
+no additional durable reservation for definitively denied requests. All 120
+protective effects applied and reconciled. Five successful profile trials per
+runtime retained writes and commit count. SELECTs fell from 91 to 82 and
+canonical serialization calls from 53 to 46. A separate probe demonstrated
+one repeated exposure read on a fresh preparation after unrelated maintenance,
+while the ready snapshot stayed current. These are diagnostic and logical
+reopen results. Physical durability and a continuous protective starvation
+bound remain open.
+
+**Next gate.** Agree an isolated focused window with the owner. Review the
+existing collective batch's ineffective `max_group_size` and the bounded
+grouping proposal before any activation. Keep the 1/5/10-account scope until
+the focused gate supports expansion. Maintain the current freshness, portfolio,
+protection and authoritative transaction checks. Phase acceptance and promotion
+remain open.
+
+[Report and reproducible raw evidence](research/phase-07-7-closure/follow-up/REPORT.md)
+
+## 2026-12-20 Phase 7.7 current-state Guardian research
+
+**Scope and source.** This draft PR #28 follow-up starts from `baa6731`. It adds
+`scripts/p77_guardian_shadow.py`, the independent uncontended mode in
+`scripts/benchmark_p77_cell.py`, and deterministic integration cases in
+`tests/integration/test_p77_guardian_shadow.py` and
+`tests/integration/test_p77_benchmark.py`. This commit also updates
+`HANDOFF.md`, this status and the scoped-revalidation research directory with
+the emitted evidence, replay driver, safety contract, grouping proposal and
+isolated runbook. Production source and frozen V11 at `16150c3` are preserved.
+
+**Executed verification.** On locked CPython 3.14.11, 44 local focused tests
+passed across the shadow, benchmark, collective allocation/recovery and
+simulated dispatch suites. Ruff format and lint, strict mypy and import
+boundaries passed. The deterministic runner recorded 15 scenarios, including
+two positive same-effect comparisons and 13 withheld comparisons. All tests
+of read-only shadow evaluation preserved the original durable state. The
+current strict path still refused both complete-cut originals. The existing
+public group bound of two committed three shared offers in one transaction.
+The independent control used three transactions, with exact liabilities and
+reopening verified for both. Earlier shared-host occupancy remains
+diagnostic. Exact-head hosted Windows and Ubuntu acceptance is tracked on
+draft PR #28.
+
+**Limits and next gate.** The owner confirmed that HistData and simulator work
+prevented an isolated window. Controlled benchmarking remains deferred until
+explicit confirmation that competing workloads have stopped. This iteration
+ran deterministic tests and a one-offer harness check and did not run a heavy
+matrix. The new uncontended mode and the concurrent maintenance arm preserve
+their own original-offer denominators. The 99%, 20 ms and 500 ms targets stay
+open. The comparison confers no authority and does not establish a full
+material-history witness, performance qualification or physical durability.
+Grouping, domain-scoped cache invalidation and scoped authority remain
+research proposals for review. Phase 7.7 remains open.
+
+[Shadow report, deterministic evidence and proposed contracts](research/phase-07-7-closure/scoped-revalidation/REPORT.md)
+
+## 2026-12-20 Phase 7.7 scoped-cache and bounded-group probes
+
+**Scope and source.** Draft PR #28 research starts at `a3de50f`. This commit
+adds `tests/integration/test_p77_dependency_probes.py` and the scoped-revalidation
+dependency report, four-arm controlled comparison protocol and raw JSONL.
+It also updates `HANDOFF.md` and this entry. The probes compose the existing
+risk authority, SQLite transactions and priority writer. The Guardian shadow
+continues to carry no authorization. The source tree and frozen V11 remain
+at their accepted implementations.
+
+**Executed evidence.** The locked CPython 3.14.11 focused suite passed 45 tests
+covering dependency probes, shadow cases, collective recovery, and simulated
+execution. Eleven probe records were archived. A scoped witness skipped the
+single exposure reload after unrelated maintenance and preserved refusal
+after a shared peer published a half pair. Same-snapshot context reuse
+matched the canonical prepared plan while reducing SELECTs from 21 to 15,
+canonical serialization calls from 16 to 13, and record digest calls from 11
+to eight. Both paths ran the canonical evaluator once. After a shared member
+reserved, the exact member-policy limit still blocked new risk. The warm
+context/cold reader disagreed following a clock regression, and both canonical
+preflight and transactional Guardian still withheld the effect.
+
+The bounded composition kept whole represented shared cohorts, preserved
+original outcome order, and exercised protective priority, group expiry with
+rollback, a material kill, post-commit acknowledgement loss, and exact
+liabilities after reopening. The group with an uncertain outcome stopped the
+later group. Ruff format and lint, strict mypy, import boundaries, and frozen
+source diff checks passed. Hosted Windows and Ubuntu acceptance is tracked on
+the exact draft PR head.
+
+**Limits and next gate.** The counts cover deterministic work and outcomes,
+without qualifying latency or capacity. The existing runtime scheduling and
+collective APIs are the reference. Cache activation requires dependency,
+publication-time and storage provenance coverage. Timing the proposed
+treatments requires a pinned benchmark-only integration and explicit owner
+confirmation of isolation. No heavy performance matrix was run. The 99%,
+20 ms and 500 ms acceptance targets and Phase 7.7 remain open.
+
+[Dependency evidence and controlled comparison protocol](research/phase-07-7-closure/scoped-revalidation/DEPENDENCY_AND_GROUPING.md)
+
+## 2026-12-20 Phase 7.7 four-arm harness ready
+
+**Scope and source.** Draft PR #28 continues from `dd23844`. The benchmark
+adapter in `scripts/benchmark_p77_arms.py` is wired through
+`benchmark_integrated_guardian.py`, `benchmark_p77_cell.py`,
+`run_p77_matrix.py`, and `summarize_p77_matrix.py`. Deterministic coverage is
+in `tests/integration/test_p77_benchmark.py` and
+`tests/integration/test_p77_dependency_probes.py`. This entry, `HANDOFF.md`
+and the controlled comparison plan record the command and evidence. Production
+source, the existing read-only shadow implementation, and frozen V11 at
+`16150c3` retain their pinned source.
+
+**Correctness evidence.** The scoped adapter uses the canonical exposure
+builder and validates the common cut and half-open publication windows. It
+rejects cached exposure before publication and rebuilds on a backwards clock
+read inside a valid window. Prepared-context reuse requires a valid time
+floor and matching scoped inputs. The tests compare exact plans, proofs,
+expiry, liability and original-request reopen outcomes. An unrelated-domain
+rebase was reproduced in the existing mixed collective batch. The opt-in
+grouped arm checks original membership under the existing SQLite write lock,
+keeps shared cohorts intact, and reuses the current priority writer. Protective
+priority was observed across real commits, and expiry and a lost acknowledgement
+were tested with original-key recovery. The shadow evaluates saved database
+cuts outside offer windows and contributes no admission result.
+
+The harness plans 44 focused cells, including the oversized cap controls, and
+writes a resumable manifest, raw per-offer records and a summary. The local
+focused suite passed 65 correctness tests on locked CPython 3.14.11, including
+one-cell functional checks and a stubbed full manifest and resume check. Ruff,
+strict mypy and import boundaries passed. Hosted Windows and Ubuntu checks are
+tracked on the final draft head.
+
+**Next gate.** The harness is ready. Controlled measurements were deferred
+pending explicit owner confirmation that competing workloads are paused.
+The harness-only treatments do not change collective semantics, Guardian
+authority or scheduling in production. The 99%, 20 ms and 500 ms acceptance
+targets and Phase 7.7 remain open.
+
+[Controlled command and harness evidence](research/phase-07-7-closure/scoped-revalidation/CONTROLLED_COMPARISON.md)
+
+The exact historical fixture worktree produced the 44-cell dry plan. All four
+arms passed one-offer functional and reopen checks against that fixture. Five
+matrix tests passed again after separating the fixture's lockfile provenance
+from the common P7.7 runtime lock.
+
+## 2026-12-20 Phase 7.7 focused benchmark evidence at `2e44fc6`
+
+**Scope and files.** The existing draft PR #28 harness ran all 44 focused
+cells on pinned CPython 3.14.11 and SQLite 3.55.0. This evidence commit adds
+`docs/research/phase-07-7-closure/controlled-2e44fc6/` with the report,
+per-cell metrics, hash manifest and raw archive. It updates this status and
+`HANDOFF.md`.
+
+**Execution.** The serial benchmark ran 03:11:43–03:21:41 IST. Elapsed wall
+time was 9m 57.9s, including two monitored pauses. The same manifest resumed
+twice. The contended attempts for cells 9 and 33 were preserved and rerun.
+There were 3,336 original offers, 2,886 eligible offers, 2,241 commits and
+241 complete durable waves. No concurrent cell met the 99% eligible target.
+Uncontended singleton p95 ranged from 31.5 to 50.6 ms. The fitting ten-shared
+grouped arm increased protective claim p95 from 143.5 to 323.7 ms. The
+read-only shadow recorded 46 same-effect comparisons without adding any
+authorized outcomes.
+
+**Checks and limitations.** All 44 cells passed exact liability and reopen
+checks. All 132 synthetic protective actions committed and reconciled. The
+65 focused regression tests passed after measurement, including injected
+lost acknowledgement, cache publication and clock checks, group controls,
+the shadow and simulated dispatch. Source, dependency and V11 paths were
+verified against the reviewed head. Original intent IDs and eligibility
+counts matched across paired cells. Later concurrent maintenance produced
+151 differing offer payload digests. The pinned harness traces writer-path
+SQL and omits matrix-wide serialization, digest and protective-deadline
+counters. These limitations and the adverse samples remain in the report.
+
+**Next gate.** Review a focused replay with matched maintenance evidence
+and exact offer payloads before selecting an optimization. The 99%, 20 ms,
+500 ms complete 100-account, protective starvation and promotion gates
+remain open.
+
+[Controlled comparison evidence](research/phase-07-7-closure/controlled-2e44fc6/REPORT.md)
+
+## 2026-12-20 Phase 7.7 matched replay and singleton diagnosis
+
+**Scope and files.** Draft PR #28 follow-up df6ce4c updates the integrated
+Guardian driver, focused cell, benchmark arms and SQLite probe. The two
+integration test files cover fixed replay and scoped preflight parity. The
+scoped-revalidation report and diagnostic archive record the results.
+Production source, the dependency lock and frozen V11 remain unchanged.
+
+**Evidence.** The 44 completed-cell hashes verified. Across 2,592 original
+offer pairs, all 151 payload differences appeared on the maintained account
+in later concurrent waves with differing preceding maintenance histories.
+The fixed replay uses one frozen maintenance arrival per fresh fixture
+copy. Closed-loop offers continue to follow actual durable outcomes.
+
+**Measurements and limitations.** All 48 non-isolated singleton diagnostic
+offers committed with exact liability and restart reconciliation. Baseline
+unprofiled offer-to-commit p95 was 47.10 ms. The p95 remainder after removing
+write acquisition and hold was 35.09 ms. Scoped reuse reduced SELECTs from
+164 to 159 per profiled repetition. Scoped timing showed no improvement on
+this host. The opt-in profiler materially increased latency. Its attribution
+and the original controlled results are available in the report.
+
+**Checks.** 68 focused tests passed. The two matched replay scenario tests
+passed again after the final benchmark-only adjustment. Ruff lint and format,
+mypy, import boundaries, diagnostic archive integrity and PowerShell runbook
+parsing passed.
+
+**Next gate.** Run the eight-cell matched comparison in a newly confirmed
+isolated window. Preserve all original denominators and 99%, 20 ms and
+500 ms targets, protective safety and starvation, exact liability and durable
+recovery. The full 100-account gate and Phase 7.7 promotion remain open.
+
+[Matched replay and diagnostic evidence](research/phase-07-7-closure/scoped-revalidation/MATCHED_REPLAY_AND_PROFILE.md)
+
+## 2026-12-20 Guardian diagnostic instrumentation in progress
+
+The benchmark-only Guardian diagnostic reports session, enrollment, checkpoint,
+registry, reconciliation, margin and connectivity mismatches in the snapshot
+where the existing guard returned guardian_evidence_changed. Protective test
+failures now include the observed status, reason, maintenance, call and writer
+records. Source authorization and dependencies remain unchanged.
+
+The benchmark integration suite passed 24 tests. The diagnostic matched replay
+and mismatch subset passed nine tests. Two reconciliation retry boundary tests,
+the duplicate retry probe, the changed-risk-ceiling probe and the two existing
+maintenance successor cases passed. Ruff, mypy and import-boundary checks passed.
+
+Full publication-boundary cases, wrong-account evidence, broader economic
+changes and fault-injected retry recovery remain open. Phase 7.7 acceptance
+gates and the authorization review remain open. No controlled benchmark ran.
+
+## 2026-12-20 Guardian boundary and retry follow-up
+
+An instrumented, non-isolated matched diagnostic used three repetitions in
+each five-account independent/shared baseline/scoped cell. All 12 Guardian
+evidence-change refusals reported checkpoint, registry and reconciliation
+mismatches in the guard snapshot. All 60 original offers remain represented.
+The raw JSONL and boundary report are under scoped-revalidation.
+
+Four rotated two-account cases exercise checkpoint, registry, reconciliation
+and Guardian publication with independent and shared portfolios. They test a
+benchmark-only pre-submission coherent candidate using the unchanged original
+request, canonical fixture construction and existing Guardian and ledger.
+They reopen the store and check exact liabilities and original identity.
+
+The retry cases cover actual incomplete-pair reconciliation, expiry, unknown
+outcome, duplicate requests, wrong account, risk ceiling, quantity, entry,
+stop, strategy and synthetic discarded commit acknowledgement. Revalidation
+of an already refused stale offer remains an unapproved semantic change.
+Original Phase 7.7 targets and all broader recovery and performance gates
+remain open. No controlled timing was performed.
+
+Focused regression run passed 100 tests across the P7.7 benchmark, dependency
+probes, Guardian shadow, risk storage, integrated performance and SHIVA tests.
+The strengthened lost-acknowledgement replay passed separately. Ruff lint and
+format, mypy and import-boundary checks passed.
+
+## 2026-12-20 Benchmark-only readiness prototype
+
+The opt-in readiness arm uses existing scoped projections, prepares outside the
+priority writer and submits prepared authorization through the canonical
+Guardian and ledger. It preserves the original request and tracks attempts,
+locked plan consumption and canonical recalculation. Unknown results fence
+the remaining benchmark wave and later waves. No operational path changed.
+
+One non-isolated trial per arm found the same admission yield across baseline,
+scoped and readiness, with readiness consuming 1/1 singleton, 4/5 independent
+and 1/5 shared prepared plans. Diagnostic samples are not timing qualification.
+The raw attempts and controlled 1/5/10 plan are in READINESS_PROTOTYPE.md.
+Original Phase 7.7 gates, sustained protection, wider crash and contention
+coverage and owner review remain open.
+
+The focused benchmark, dependency, Guardian shadow, risk storage, integrated
+performance and SHIVA regression suite passed 112 tests. Later readiness
+boundary and duplicate tests passed separately. Ruff, mypy and import-boundary
+checks passed. The runbook parsed successfully. The evidence remains
+synthetic and non-isolated.
+
+## 2026-12-20 Streaming readiness experiment
+
+The benchmark-only streaming arm removes the all-account preparation barrier,
+retains input order within each portfolio and refreshes changed projections
+before first submission. It uses the existing priority writer, Guardian and
+ledger. Unknown outcomes fence subsequent submissions. The delayed independent
+account, shared order and injected lost acknowledgement cases passed.
+
+Two non-isolated five-account trials per arm recorded 8/10 versus 10/10
+independent admissions for readiness and streaming, and 10/10 for both shared
+arms. The raw records and limitations are in STREAMING_READINESS.md. Baseline,
+scoped and streaming are the proposed controlled comparison candidates.
+Original Phase 7.7 gates remain open.
+
+The focused benchmark, dependency, Guardian shadow, risk storage, integrated
+performance and SHIVA suite passed 116 tests. Seven additional streaming,
+Guardian veto and protective-priority cases passed after the parameter update.
+Ruff, mypy and import-boundary checks passed. The diagnostic run predates the
+final test-only changes. No controlled timing was performed.
+
+## 2026-12-20 Controlled streaming comparison at 2a54f9c
+
+The owner confirmed an isolated window. The 15 serial cells compared baseline,
+scoped and streaming across singleton and five/ten account independent/shared
+cohorts. Streaming admitted 299/300 concurrent eligible offers, versus 240/300
+for each reference arm. Streaming singleton p95 was 42.31 ms and protective
+claim p95 increased in each concurrent cohort. All 240 protective actions
+committed and reconciled. All 809 committed originals replayed after reopen
+and all 121 noncommitted originals were absent.
+
+A resident Hermes process accumulated 5.67 CPU seconds over the 145-second run.
+Host activity, matching inputs, raw cell outputs and checksums are retained in
+the controlled report. The 20 ms singleton, 100-account, sustained protection,
+physical durability and Phase 7.7 acceptance gates remain open. The benchmark
+did not inject a process crash or lost acknowledgement.
+
+Post-comparison Guardian, dependency and risk-storage regression checks passed
+147 tests. Ruff lint and format, mypy, import-boundary checks and evidence
+archive integrity passed. The retained raw archive includes a preliminary
+report with incorrect aggregate arithmetic; the checked summary and current
+report contain the corrected totals. Further streaming-specific process-crash
+and sustained-starvation qualification remain open.
+
+## 2026-12-20 Readiness notification experiment
+
+The benchmark-only notified arm adds publication wakeups with a bounded fallback
+to the existing streaming path. Readiness telemetry retains original submission
+delay and separates preparation from waiting, including refreshed attempts.
+Two non-isolated five-account trials per arm admitted every offer. Independent
+attempts fell from 65 to 13, while shared attempts remained 11. The diagnostic
+does not qualify latency. Raw records and caveats are in NOTIFIED_READINESS.md.
+
+Streaming-specific separate-process crash and sustained protective-starvation
+qualification, incremental shared refresh, detailed writer-cost attribution
+and the original Phase 7.7 performance gates remain open.
+
+The focused benchmark, dependency, Guardian shadow, risk storage, integrated
+performance and SHIVA regression suite passed 119 tests. Three subsequent
+notification and refresh-telemetry cases passed. Ruff, mypy and import
+boundaries passed. The notification diagnostics predate the final counter
+accumulation correction, as recorded in the research report.
+
+## 2026-12-20 Scoped wakeups and incremental preparation
+
+The benchmark-only notification uses account and portfolio generations and
+committed fixture publication signals. The incremental arm reuses prior account
+state only through canonical account preparation and final locked checks.
+The two-trial non-isolated shared diagnostic admitted 10/10 streaming and 9/10
+each notified and incremental. Raw adverse results and earlier attempts are
+retained in SCOPED_WAKEUP_INCREMENTAL.md.
+
+Separate-process pre-commit and post-commit crashes passed for streaming and
+notified arms. A ten-action protective queue test passed for both. A shared
+capacity test admitted one of two competitors and verified exact liabilities.
+The finite protection test does not prove a sustained starvation bound. No
+canonical writer optimization was justified by the overlapping diagnostic
+profile. Controlled qualification and original Phase 7.7 gates remain open.
+
+The focused regression suite passed 132 tests during implementation. The
+latest dependency-probe file passed 52 tests, and the subsequently added
+mixed-portfolio capacity case passed separately. These include four actual
+child-process crashes and finite ten-action protective queues in streaming
+and notified modes. Ruff, mypy and import-boundary checks passed. The final
+diagnostics were non-isolated and overlapped regression tests.
+
+Ubuntu hosted acceptance at 537ae06 failed the mixed-portfolio independence
+test when a shared refresh blocked the coordinator. The refresh now runs on
+the existing bounded preparation pool. A held-refresh regression verifies the
+unrelated portfolio commits before release. The post-fix focused suite passed
+134 tests, and the additional held-refresh case passed separately. The
+post-fix non-isolated diagnostic retained 9/10 shared admissions for notified
+and incremental versus 10/10 streaming. The original failed CI evidence and
+all diagnostic attempts remain available.
+
+## 2026-12-20 Five-arm comparison preparation
+
+The two retained shared refusals reached canonical recalculation and returned
+reconciliation pending. Exact publication interleaving was not recorded.
+Incremental separate-process crashes before and after commit recovered the
+original request with exact liabilities. Existing account membership is pinned,
+so successful portfolio-transfer wakeups remain untestable through that path.
+A finite ten-action protective fixture had no observed deadline misses in one
+run per experimental arm. The non-isolated profiled singleton sample does not
+establish a latency cause. FOLLOWUP_23C8FFD.md prepares the 25-cell run for a
+new owner-confirmed isolated window. All Phase 7.7 gates remain open.
+
+The focused benchmark, dependency, Guardian shadow, risk-storage, integrated
+performance and SHIVA suite passed 138 tests. Ruff, mypy, formatting and
+import-boundary checks passed. The finite protective-queue results and the
+profiled singleton evidence are diagnostic. Membership transfer and a
+continuous protective starvation bound remain open.
+
+## 2026-12-21 Five-arm matched comparison at f779a32
+
+The owner-confirmed window produced 25 serial cells with ten fresh stores each.
+All original offer and fixture input digests matched across arms. All singleton
+p95 values exceeded 20 ms. Ten-shared streaming, notified and incremental
+admitted 98/100, 99/100 and 98/100, with offer-to-commit p95 819.05, 752.08
+and 656.50 ms and protective claim p95 120.39, 96.51 and 88.67 ms. Baseline
+admitted 80/100, with p95 414.16 and 47.63 ms respectively.
+
+All 400 protections applied once and reconciled. All 1,424 committed original
+requests replayed and 126 others were absent on reopen, with exact liability
+checks. Hermes accumulated 8.91 CPU seconds during the window. The host and
+raw evidence are retained. No lost acknowledgement or process crash was
+injected. The 100-account, sustained protection, physical durability and
+Phase 7.7 acceptance gates remain open.
+
+## 2026-12-21 Operational architecture feasibility
+
+The study compares existing incremental SQLite, WAL/FULL, independent
+constraint-domain stores, scoped PostgreSQL transactions and account lanes.
+It records transaction and recovery contracts, earlier P6.6B/P7.5/P7.6/P7.7
+evidence, migration and rollback requirements and operational costs. No
+equivalent current PostgreSQL environment was verified in PATH or the checked
+foundation directories. The existing disposable full-Guardian trial is a
+prototype, but not a matched implementation of the latest workload.
+
+Ten selected offline protective, capacity and crash cases passed. Two Guardian
+priority and sustained-protection tests separately passed; their finite scope
+does not establish an indefinite starvation bound. No timing qualification,
+production backend choice, membership migration or phase promotion is established.
+
+Local validation: 10 selected recovery, contention and protection cases and
+two additional Guardian priority tests passed. Ruff format and lint, mypy,
+import boundaries and git diff whitespace checks passed. No canonical runtime
+files or dependency locks changed. Commit and hosted acceptance: see PR #28.
+
+## 2026-12-21 Offline PostgreSQL Guardian prototype
+
+Changed files: scripts/trial_guardian_postgres.py,
+tests/integration/test_p77_postgres_trial.py, the feasibility report, the
+PostgreSQL trial runbook, two raw JSONL files, HANDOFF.md and this file.
+Eleven opt-in PostgreSQL synthetic tests passed, including exact liability parity,
+shared contention, priority, lost acknowledgement and server crash recovery.
+The matched one/five-account wave used identical recorded inputs; sample
+outcomes matched but do not qualify performance or complete safety. The
+PostgreSQL trial adapter trigger translation was corrected. SQLite authority,
+locked dependencies and frozen V11 remain unchanged. Actual Guardian client
+crashes around COMMIT, complete evidence parity and controlled 10-account
+comparisons remain open. No backend selection or phase promotion. Next gate:
+complete correctness gaps and obtain explicit isolated-window confirmation.
+Commit and hosted acceptance: see PR #28.
+
+Validation: 11 opt-in PostgreSQL tests and 171 Guardian/dependency/benchmark
+regression tests passed. Ruff format/lint, mypy, import boundaries and diff
+whitespace checks passed. Hosted acceptance runs on the pushed PR commit.
+
+## 2026-12-21 PostgreSQL ten-account correctness
+
+Ten-account independent and shared matched diagnostic inputs and sampled
+per-request outcomes matched across SQLite and PostgreSQL, including proof
+digests, duplicate replay and exact liabilities. Both protections per wave
+applied and reconciled. Client processes crashed immediately before and after
+Guardian COMMIT; original identity reconciliation passed. Thirteen opt-in
+PostgreSQL tests and nine focused recovery/priority tests passed. One-second
+client/server CPU, memory and I/O samples and all diagnostic attempts are
+retained in docs/research/phase-07-7-closure/postgres-ten-account/. This is not
+controlled performance evidence; a complete repeatable controlled runner,
+sustained protection and 100-account qualification remain open. No authority
+or dependency change. Next gate: controlled runner readiness and a newly
+owner-confirmed isolated window. Commit and hosted checks: see PR #28.
+
+## 2026-12-21 Serial PostgreSQL comparison runner
+
+Prepared a serial five-cohort SQLite/PostgreSQL baseline runner with alternating
+backend order, fresh synthetic stores, input and recovery checks, separate
+client/server telemetry, hashes, retained attempts and resumable checkpoints.
+Controlled execution requires a new owner-confirmed isolation window and
+retained host evidence; no controlled timing was run. The runner report at
+docs/research/phase-07-7-closure/postgres-runner-validation/REPORT.md records
+commands, bounded diagnostics and limitations. SQLite remains authoritative;
+100-account, sustained-protection and Phase 7.7 gates remain open.
+Changed files include the trial and comparison scripts, runner tests, this
+status/handoff and research reports and diagnostic evidence. Commit and hosted
+acceptance: see PR #28.
+
+Validation: 16 PostgreSQL and runner tests, and 25 existing P7.7 benchmark
+regressions passed. Both backend orders completed real one-account diagnostic
+cells with original admissions, maintenance/protection inputs, telemetry and
+verified checkpoints. No controlled window was used. Hosted acceptance: PR #28.
+
+Hosted Linux acceptance at 533fd30 failed its type check because the runner
+referenced a Windows-only subprocess constant. The reference was corrected;
+local Linux-targeted mypy and runner regression tests passed. Hosted acceptance
+on the correction remains the next check.
+
+Hosted Windows acceptance at 02d8dbb recorded 856 passed, 12 skipped and
+two failures: a notification test raced its fallback poll, and a bounded
+protective scheduling test timed out waiting for its first protection. The
+notification test now gates publication at the captured wait boundary while
+retaining the same readiness and safety assertions. Both notification cases
+passed locally; the unchanged protective test passed three isolated reruns.
+The original Windows result is retained and the protective timeout remains
+a finding until the new hosted acceptance completes.
+
+The completed comparison runner also passed bounded non-isolated checks for
+five independent/shared and ten independent/shared accounts; raw paired input,
+proof, recovery and telemetry evidence is retained in the runner report.
+These diagnostic cells are not performance qualification.
+
+## 2026-12-21 Revised disturbance handling
+
+The two interrupted comparison attempts and their checksums are preserved in
+docs/research/phase-07-7-closure/postgres-disturbance-evidence/. Their affected
+cells are non-qualifying for a strictly isolated timing claim. Defender activity
+coincided with broad cluster startup in both; sampled diagnostics also overlapped
+fixture and workload phases, without identifying file access or proving cause.
+The revised runner classifies setup, workloads and offer windows separately,
+continues through screened disturbances, retains all results and distinguishes
+integrity-only markers from host classification. Unsafe resources, sampler
+failure, integrity failures and malfunction retain safe-boundary stops. A
+300-second watchdog requests a boundary stop without killing an uncertain
+transaction. The proposed revised plan and a new window require owner approval;
+no new controlled timing was run. SQLite remains authoritative and Phase 7.7
+and all original acceptance targets remain open.
+
+Changed files: benchmark trial, comparison runner and Windows sampler scripts;
+runner regression tests; this status and handoff; the prior runner report; and
+the disturbance plan, retained synthetic evidence and checksums. Tests: 23
+focused PostgreSQL/runner tests and 25 benchmark regression tests passed;
+final runner-specific tests and static checks rerun after minor follow-ups.
+Hosted acceptance and commit: see draft PR #28.

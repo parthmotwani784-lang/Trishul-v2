@@ -1,0 +1,1343 @@
+{
+  "start": "2026-12-20T18:26:07.0882624+05:30",
+  "end": "2026-12-20T18:28:32.1388035+05:30",
+  "elapsed_s": 145.050541,
+  "host": {
+    "CPU": [
+      10,
+      37
+    ],
+    "AvailableMiB": [
+      7469,
+      7575
+    ],
+    "PageIn": [
+      0,
+      139
+    ],
+    "PageOut": [
+      0,
+      0
+    ],
+    "DiskBytesSec": [
+      0,
+      13109393
+    ],
+    "Queue": [
+      0,
+      1
+    ]
+  },
+  "hermes_cpu_s": 5.671875,
+  "cells": {
+    "1-independent-baseline": {
+      "offered": 10,
+      "eligible": 10,
+      "admitted": 10,
+      "outcomes": {
+        "committed": 10
+      },
+      "reasons": {
+        "reserved": 10
+      },
+      "complete": 10,
+      "offer_commit_ms": {
+        "0.5": 25.872,
+        "0.95": 35.516,
+        "1": 35.516
+      },
+      "terminal_ms": {
+        "0.5": 34.936,
+        "0.95": 46.462,
+        "1": 46.462
+      },
+      "signal_commit_ms": {
+        "0.5": 48.067,
+        "0.95": 62.078,
+        "1": 62.078
+      },
+      "queue_ms": {
+        "0.5": 0.047,
+        "0.95": 0.146,
+        "1": 0.146
+      },
+      "hold_ms": {
+        "0.5": 8.407,
+        "0.95": 10.271,
+        "1": 10.271
+      },
+      "acquire_ms": {
+        "0.5": 0.111,
+        "0.95": 0.268,
+        "1": 0.268
+      },
+      "protect_status": {},
+      "protect_reason": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_writer_deadline": {},
+      "protect_fixture_deadline": {},
+      "protect_arrival": {},
+      "protect_reconcile": {},
+      "protect_effect": {},
+      "restart": {
+        "replayed": 10
+      },
+      "prep_consumed": {},
+      "prep_invalidated": {},
+      "prep_attempts": 0,
+      "prep_recalculations": 0,
+      "prep_completion_ms": null,
+      "prep_submit_delay_ms": null,
+      "cpu_ns": 578125000,
+      "rss": 106590208,
+      "sha256": "9093af7a92289426da476c2c0bd700c176d5d9fb7d1de796efde84baf4b8151a"
+    },
+    "1-independent-scoped": {
+      "offered": 10,
+      "eligible": 10,
+      "admitted": 10,
+      "outcomes": {
+        "committed": 10
+      },
+      "reasons": {
+        "reserved": 10
+      },
+      "complete": 10,
+      "offer_commit_ms": {
+        "0.5": 25.281,
+        "0.95": 35.548,
+        "1": 35.548
+      },
+      "terminal_ms": {
+        "0.5": 34.126,
+        "0.95": 46.435,
+        "1": 46.435
+      },
+      "signal_commit_ms": {
+        "0.5": 50.08,
+        "0.95": 72.971,
+        "1": 72.971
+      },
+      "queue_ms": {
+        "0.5": 0.051,
+        "0.95": 0.122,
+        "1": 0.122
+      },
+      "hold_ms": {
+        "0.5": 8.031,
+        "0.95": 11.522,
+        "1": 11.522
+      },
+      "acquire_ms": {
+        "0.5": 0.095,
+        "0.95": 0.764,
+        "1": 0.764
+      },
+      "protect_status": {},
+      "protect_reason": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_writer_deadline": {},
+      "protect_fixture_deadline": {},
+      "protect_arrival": {},
+      "protect_reconcile": {},
+      "protect_effect": {},
+      "restart": {
+        "replayed": 10
+      },
+      "prep_consumed": {},
+      "prep_invalidated": {},
+      "prep_attempts": 0,
+      "prep_recalculations": 0,
+      "prep_completion_ms": null,
+      "prep_submit_delay_ms": null,
+      "cpu_ns": 625000000,
+      "rss": 107462656,
+      "sha256": "da7177125a4ac015d9f61c9483c0f6a65092e4175cd4e5c87f6717289ea8228f"
+    },
+    "1-independent-streaming": {
+      "offered": 10,
+      "eligible": 10,
+      "admitted": 10,
+      "outcomes": {
+        "committed": 10
+      },
+      "reasons": {
+        "reserved": 10
+      },
+      "complete": 10,
+      "offer_commit_ms": {
+        "0.5": 34.946,
+        "0.95": 42.307,
+        "1": 42.307
+      },
+      "terminal_ms": {
+        "0.5": 35.002,
+        "0.95": 42.373,
+        "1": 42.373
+      },
+      "signal_commit_ms": {
+        "0.5": 59.101,
+        "0.95": 75.677,
+        "1": 75.677
+      },
+      "queue_ms": {
+        "0.5": 0.053,
+        "0.95": 0.082,
+        "1": 0.082
+      },
+      "hold_ms": {
+        "0.5": 9.675,
+        "0.95": 11.403,
+        "1": 11.403
+      },
+      "acquire_ms": {
+        "0.5": 0.085,
+        "0.95": 0.151,
+        "1": 0.151
+      },
+      "protect_status": {},
+      "protect_reason": {},
+      "protect_queue_ms": null,
+      "protect_claim_ms": null,
+      "protect_writer_deadline": {},
+      "protect_fixture_deadline": {},
+      "protect_arrival": {},
+      "protect_reconcile": {},
+      "protect_effect": {},
+      "restart": {
+        "replayed": 10
+      },
+      "prep_consumed": {
+        "True": 10
+      },
+      "prep_invalidated": {
+        "None": 10
+      },
+      "prep_attempts": 10,
+      "prep_recalculations": 0,
+      "prep_completion_ms": {
+        "0.5": 16.322,
+        "0.95": 22.237,
+        "1": 22.237
+      },
+      "prep_submit_delay_ms": {
+        "0.5": 0.072,
+        "0.95": 0.103,
+        "1": 0.103
+      },
+      "cpu_ns": 609375000,
+      "rss": 99012608,
+      "sha256": "b5536ab0dcfad200d6f4ee3f62a2541667d2f131fdff8da5624401319d87f283"
+    },
+    "10-independent-baseline": {
+      "offered": 100,
+      "eligible": 100,
+      "admitted": 90,
+      "outcomes": {
+        "committed": 90,
+        "denied": 10
+      },
+      "reasons": {
+        "reserved": 90,
+        "guardian_evidence_changed": 10
+      },
+      "complete": 0,
+      "offer_commit_ms": {
+        "0.5": 221.753,
+        "0.95": 343.063,
+        "1": 396.573
+      },
+      "terminal_ms": {
+        "0.5": 246.892,
+        "0.95": 373.837,
+        "1": 426.142
+      },
+      "signal_commit_ms": {
+        "0.5": 486.726,
+        "0.95": 693.726,
+        "1": 797.48
+      },
+      "queue_ms": {
+        "0.5": 0.056,
+        "0.95": 39.789,
+        "1": 47.329
+      },
+      "hold_ms": {
+        "0.5": 7.128,
+        "0.95": 12.413,
+        "1": 16.318
+      },
+      "acquire_ms": {
+        "0.5": 0.101,
+        "0.95": 0.202,
+        "1": 0.527
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 20.282,
+        "0.95": 35.621,
+        "1": 36.119
+      },
+      "protect_claim_ms": {
+        "0.5": 28.174,
+        "0.95": 45.987,
+        "1": 47.072
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "replayed": 90,
+        "absent": 10
+      },
+      "prep_consumed": {},
+      "prep_invalidated": {},
+      "prep_attempts": 0,
+      "prep_recalculations": 0,
+      "prep_completion_ms": null,
+      "prep_submit_delay_ms": null,
+      "cpu_ns": 7484375000,
+      "rss": 94617600,
+      "sha256": "9a340e50e38250af1d1ba4b5fddc5619de09aca45f9f94ded1ab800146e17afe"
+    },
+    "10-independent-scoped": {
+      "offered": 100,
+      "eligible": 100,
+      "admitted": 90,
+      "outcomes": {
+        "committed": 90,
+        "denied": 10
+      },
+      "reasons": {
+        "reserved": 90,
+        "guardian_evidence_changed": 10
+      },
+      "complete": 0,
+      "offer_commit_ms": {
+        "0.5": 214.873,
+        "0.95": 343.991,
+        "1": 381.2
+      },
+      "terminal_ms": {
+        "0.5": 245.388,
+        "0.95": 380.453,
+        "1": 416.647
+      },
+      "signal_commit_ms": {
+        "0.5": 473.09,
+        "0.95": 613.898,
+        "1": 677.778
+      },
+      "queue_ms": {
+        "0.5": 0.05,
+        "0.95": 40.919,
+        "1": 57.201
+      },
+      "hold_ms": {
+        "0.5": 7.184,
+        "0.95": 12.239,
+        "1": 15.397
+      },
+      "acquire_ms": {
+        "0.5": 0.105,
+        "0.95": 0.21,
+        "1": 0.733
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 21.047,
+        "0.95": 38.235,
+        "1": 39.754
+      },
+      "protect_claim_ms": {
+        "0.5": 30.183,
+        "0.95": 49.371,
+        "1": 53.834
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "replayed": 90,
+        "absent": 10
+      },
+      "prep_consumed": {},
+      "prep_invalidated": {},
+      "prep_attempts": 0,
+      "prep_recalculations": 0,
+      "prep_completion_ms": null,
+      "prep_submit_delay_ms": null,
+      "cpu_ns": 7734375000,
+      "rss": 94371840,
+      "sha256": "7ceae7ba1e4c835e1a266d3babfba4fef3d6ed17b971b41125d3a71f7ebf9e3a"
+    },
+    "10-independent-streaming": {
+      "offered": 100,
+      "eligible": 100,
+      "admitted": 100,
+      "outcomes": {
+        "committed": 100
+      },
+      "reasons": {
+        "reserved": 100
+      },
+      "complete": 10,
+      "offer_commit_ms": {
+        "0.5": 411.673,
+        "0.95": 502.257,
+        "1": 578.531
+      },
+      "terminal_ms": {
+        "0.5": 411.776,
+        "0.95": 502.295,
+        "1": 578.59
+      },
+      "signal_commit_ms": {
+        "0.5": 657.67,
+        "0.95": 771.976,
+        "1": 820.276
+      },
+      "queue_ms": {
+        "0.5": 0.059,
+        "0.95": 15.436,
+        "1": 50.236
+      },
+      "hold_ms": {
+        "0.5": 7.955,
+        "0.95": 36.525,
+        "1": 80.035
+      },
+      "acquire_ms": {
+        "0.5": 0.108,
+        "0.95": 0.222,
+        "1": 1.179
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 0.286,
+        "0.95": 110.187,
+        "1": 161.708
+      },
+      "protect_claim_ms": {
+        "0.5": 43.785,
+        "0.95": 119.437,
+        "1": 169.111
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "replayed": 100
+      },
+      "prep_consumed": {
+        "True": 100
+      },
+      "prep_invalidated": {
+        "None": 100
+      },
+      "prep_attempts": 607,
+      "prep_recalculations": 0,
+      "prep_completion_ms": {
+        "0.5": 237.785,
+        "0.95": 383.455,
+        "1": 430.864
+      },
+      "prep_submit_delay_ms": {
+        "0.5": 139.263,
+        "0.95": 220.732,
+        "1": 272.7
+      },
+      "cpu_ns": 13046875000,
+      "rss": 122122240,
+      "sha256": "6ee4d97b441c6d41289e4483090e8c8a868dab589581fa89983d3a6952716193"
+    },
+    "10-shared-baseline": {
+      "offered": 100,
+      "eligible": 100,
+      "admitted": 80,
+      "outcomes": {
+        "committed": 80,
+        "busy": 10,
+        "denied": 10
+      },
+      "reasons": {
+        "reserved": 80,
+        "reconciliation_pending": 10,
+        "guardian_evidence_changed": 10
+      },
+      "complete": 0,
+      "offer_commit_ms": {
+        "0.5": 267.298,
+        "0.95": 418.363,
+        "1": 460.515
+      },
+      "terminal_ms": {
+        "0.5": 275.585,
+        "0.95": 421.233,
+        "1": 470.125
+      },
+      "signal_commit_ms": {
+        "0.5": 490.491,
+        "0.95": 671.118,
+        "1": 695.246
+      },
+      "queue_ms": {
+        "0.5": 0.052,
+        "0.95": 40.965,
+        "1": 49.081
+      },
+      "hold_ms": {
+        "0.5": 6.849,
+        "0.95": 10.905,
+        "1": 15.669
+      },
+      "acquire_ms": {
+        "0.5": 0.099,
+        "0.95": 0.187,
+        "1": 0.501
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 21.181,
+        "0.95": 38.153,
+        "1": 38.156
+      },
+      "protect_claim_ms": {
+        "0.5": 29.963,
+        "0.95": 47.204,
+        "1": 49.628
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "replayed": 80,
+        "absent": 20
+      },
+      "prep_consumed": {},
+      "prep_invalidated": {},
+      "prep_attempts": 0,
+      "prep_recalculations": 0,
+      "prep_completion_ms": null,
+      "prep_submit_delay_ms": null,
+      "cpu_ns": 7765625000,
+      "rss": 94474240,
+      "sha256": "57b22851844e6a175ad4e29693f71724535aa8ed5c592cc942a116743122de0a"
+    },
+    "10-shared-scoped": {
+      "offered": 100,
+      "eligible": 100,
+      "admitted": 80,
+      "outcomes": {
+        "committed": 80,
+        "busy": 10,
+        "denied": 10
+      },
+      "reasons": {
+        "reserved": 80,
+        "reconciliation_pending": 10,
+        "guardian_evidence_changed": 10
+      },
+      "complete": 0,
+      "offer_commit_ms": {
+        "0.5": 256.999,
+        "0.95": 411.18,
+        "1": 444.241
+      },
+      "terminal_ms": {
+        "0.5": 266.16,
+        "0.95": 417.624,
+        "1": 453.172
+      },
+      "signal_commit_ms": {
+        "0.5": 513.908,
+        "0.95": 690.341,
+        "1": 733.99
+      },
+      "queue_ms": {
+        "0.5": 0.052,
+        "0.95": 42.095,
+        "1": 51.833
+      },
+      "hold_ms": {
+        "0.5": 6.905,
+        "0.95": 11.61,
+        "1": 15.836
+      },
+      "acquire_ms": {
+        "0.5": 0.102,
+        "0.95": 0.179,
+        "1": 0.781
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 24.494,
+        "0.95": 41.252,
+        "1": 44.061
+      },
+      "protect_claim_ms": {
+        "0.5": 33.312,
+        "0.95": 51.821,
+        "1": 54.855
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "replayed": 80,
+        "absent": 20
+      },
+      "prep_consumed": {},
+      "prep_invalidated": {},
+      "prep_attempts": 0,
+      "prep_recalculations": 0,
+      "prep_completion_ms": null,
+      "prep_submit_delay_ms": null,
+      "cpu_ns": 8109375000,
+      "rss": 94867456,
+      "sha256": "e1875e12f6ac933f86eff5e59a6fa2e8b59fc5d985a35ada66ae164b8dd8b250"
+    },
+    "10-shared-streaming": {
+      "offered": 100,
+      "eligible": 100,
+      "admitted": 99,
+      "outcomes": {
+        "committed": 99,
+        "busy": 1
+      },
+      "reasons": {
+        "reserved": 99,
+        "reconciliation_pending": 1
+      },
+      "complete": 9,
+      "offer_commit_ms": {
+        "0.5": 523.737,
+        "0.95": 819.467,
+        "1": 1126.193
+      },
+      "terminal_ms": {
+        "0.5": 522.835,
+        "0.95": 766.998,
+        "1": 1126.263
+      },
+      "signal_commit_ms": {
+        "0.5": 773.025,
+        "0.95": 1084.798,
+        "1": 1392.869
+      },
+      "queue_ms": {
+        "0.5": 0.06,
+        "0.95": 0.156,
+        "1": 30.599
+      },
+      "hold_ms": {
+        "0.5": 7.927,
+        "0.95": 36.351,
+        "1": 69.839
+      },
+      "acquire_ms": {
+        "0.5": 0.112,
+        "0.95": 0.422,
+        "1": 1.04
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 0.234,
+        "0.95": 49.78,
+        "1": 53.736
+      },
+      "protect_claim_ms": {
+        "0.5": 44.047,
+        "0.95": 114.75,
+        "1": 127.52
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "replayed": 99,
+        "absent": 1
+      },
+      "prep_consumed": {
+        "False": 4,
+        "True": 96
+      },
+      "prep_invalidated": {
+        "None": 6,
+        "True": 94
+      },
+      "prep_attempts": 212,
+      "prep_recalculations": 4,
+      "prep_completion_ms": {
+        "0.5": 509.796,
+        "0.95": 744.221,
+        "1": 1103.831
+      },
+      "prep_submit_delay_ms": {
+        "0.5": 0.362,
+        "0.95": 0.814,
+        "1": 0.814
+      },
+      "cpu_ns": 17312500000,
+      "rss": 121344000,
+      "sha256": "015146d94fdd21ace66b2c9a73514f8d1311cf9662b2b4a8ccea95297da64e41"
+    },
+    "5-independent-baseline": {
+      "offered": 50,
+      "eligible": 50,
+      "admitted": 40,
+      "outcomes": {
+        "committed": 40,
+        "denied": 10
+      },
+      "reasons": {
+        "reserved": 40,
+        "guardian_evidence_changed": 10
+      },
+      "complete": 0,
+      "offer_commit_ms": {
+        "0.5": 123.909,
+        "0.95": 213.461,
+        "1": 268.714
+      },
+      "terminal_ms": {
+        "0.5": 153.613,
+        "0.95": 250.231,
+        "1": 349.238
+      },
+      "signal_commit_ms": {
+        "0.5": 267.491,
+        "0.95": 397.513,
+        "1": 403.962
+      },
+      "queue_ms": {
+        "0.5": 9.996,
+        "0.95": 44.522,
+        "1": 48.989
+      },
+      "hold_ms": {
+        "0.5": 6.403,
+        "0.95": 11.795,
+        "1": 16.115
+      },
+      "acquire_ms": {
+        "0.5": 0.103,
+        "0.95": 0.19,
+        "1": 0.433
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 24.066,
+        "0.95": 37.559,
+        "1": 41.423
+      },
+      "protect_claim_ms": {
+        "0.5": 31.853,
+        "0.95": 49.498,
+        "1": 51.382
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "replayed": 40,
+        "absent": 10
+      },
+      "prep_consumed": {},
+      "prep_invalidated": {},
+      "prep_attempts": 0,
+      "prep_recalculations": 0,
+      "prep_completion_ms": null,
+      "prep_submit_delay_ms": null,
+      "cpu_ns": 4890625000,
+      "rss": 92086272,
+      "sha256": "b5ec225306aa073fe5e16aadb8c0da9946ccabf78a5fb3e133d54264cb88dac8"
+    },
+    "5-independent-scoped": {
+      "offered": 50,
+      "eligible": 50,
+      "admitted": 40,
+      "outcomes": {
+        "committed": 40,
+        "denied": 10
+      },
+      "reasons": {
+        "reserved": 40,
+        "guardian_evidence_changed": 10
+      },
+      "complete": 0,
+      "offer_commit_ms": {
+        "0.5": 129.97,
+        "0.95": 209.962,
+        "1": 232.976
+      },
+      "terminal_ms": {
+        "0.5": 166.96,
+        "0.95": 241.096,
+        "1": 274.52
+      },
+      "signal_commit_ms": {
+        "0.5": 276.63,
+        "0.95": 385.136,
+        "1": 413.351
+      },
+      "queue_ms": {
+        "0.5": 9.581,
+        "0.95": 48.638,
+        "1": 50.523
+      },
+      "hold_ms": {
+        "0.5": 6.688,
+        "0.95": 12.108,
+        "1": 33.036
+      },
+      "acquire_ms": {
+        "0.5": 0.108,
+        "0.95": 0.228,
+        "1": 0.624
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 26.025,
+        "0.95": 43.857,
+        "1": 46.879
+      },
+      "protect_claim_ms": {
+        "0.5": 37.206,
+        "0.95": 54.364,
+        "1": 56.908
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "replayed": 40,
+        "absent": 10
+      },
+      "prep_consumed": {},
+      "prep_invalidated": {},
+      "prep_attempts": 0,
+      "prep_recalculations": 0,
+      "prep_completion_ms": null,
+      "prep_submit_delay_ms": null,
+      "cpu_ns": 4859375000,
+      "rss": 91746304,
+      "sha256": "79953eff023b3893274c5cc29f6d55426ecc6ed0c1d81807cdc7965329598d83"
+    },
+    "5-independent-streaming": {
+      "offered": 50,
+      "eligible": 50,
+      "admitted": 50,
+      "outcomes": {
+        "committed": 50
+      },
+      "reasons": {
+        "reserved": 50
+      },
+      "complete": 10,
+      "offer_commit_ms": {
+        "0.5": 247.355,
+        "0.95": 305.084,
+        "1": 345.006
+      },
+      "terminal_ms": {
+        "0.5": 247.408,
+        "0.95": 305.13,
+        "1": 345.044
+      },
+      "signal_commit_ms": {
+        "0.5": 385.005,
+        "0.95": 443.399,
+        "1": 479.854
+      },
+      "queue_ms": {
+        "0.5": 0.06,
+        "0.95": 16.392,
+        "1": 24.435
+      },
+      "hold_ms": {
+        "0.5": 7.455,
+        "0.95": 27.151,
+        "1": 42.697
+      },
+      "acquire_ms": {
+        "0.5": 0.108,
+        "0.95": 0.254,
+        "1": 0.924
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 0.192,
+        "0.95": 61.288,
+        "1": 69.556
+      },
+      "protect_claim_ms": {
+        "0.5": 46.258,
+        "0.95": 79.652,
+        "1": 79.795
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "replayed": 50
+      },
+      "prep_consumed": {
+        "True": 50
+      },
+      "prep_invalidated": {
+        "None": 48,
+        "True": 2
+      },
+      "prep_attempts": 148,
+      "prep_recalculations": 0,
+      "prep_completion_ms": {
+        "0.5": 164.832,
+        "0.95": 261.84,
+        "1": 330.868
+      },
+      "prep_submit_delay_ms": {
+        "0.5": 55.722,
+        "0.95": 101.803,
+        "1": 106.617
+      },
+      "cpu_ns": 6968750000,
+      "rss": 119934976,
+      "sha256": "b2aae6f54b66a92b3e9304f0acd7038a5ef33d7a070d7525d0dea6a6f9e12d08"
+    },
+    "5-shared-baseline": {
+      "offered": 50,
+      "eligible": 50,
+      "admitted": 30,
+      "outcomes": {
+        "busy": 10,
+        "committed": 30,
+        "denied": 10
+      },
+      "reasons": {
+        "reconciliation_pending": 10,
+        "reserved": 30,
+        "guardian_evidence_changed": 10
+      },
+      "complete": 0,
+      "offer_commit_ms": {
+        "0.5": 159.766,
+        "0.95": 286.272,
+        "1": 315.978
+      },
+      "terminal_ms": {
+        "0.5": 183.762,
+        "0.95": 323.82,
+        "1": 344.637
+      },
+      "signal_commit_ms": {
+        "0.5": 288.704,
+        "0.95": 500.128,
+        "1": 552.337
+      },
+      "queue_ms": {
+        "0.5": 10.431,
+        "0.95": 55.723,
+        "1": 58.669
+      },
+      "hold_ms": {
+        "0.5": 6.698,
+        "0.95": 12.484,
+        "1": 17.171
+      },
+      "acquire_ms": {
+        "0.5": 0.11,
+        "0.95": 0.265,
+        "1": 0.958
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 29.904,
+        "0.95": 52.41,
+        "1": 61.841
+      },
+      "protect_claim_ms": {
+        "0.5": 37.723,
+        "0.95": 62.298,
+        "1": 73.053
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "absent": 20,
+        "replayed": 30
+      },
+      "prep_consumed": {},
+      "prep_invalidated": {},
+      "prep_attempts": 0,
+      "prep_recalculations": 0,
+      "prep_completion_ms": null,
+      "prep_submit_delay_ms": null,
+      "cpu_ns": 5125000000,
+      "rss": 91426816,
+      "sha256": "67ce489636d4a37e5fb441e4696ceb6c43b4877630656d8b618653cc9a7fab5a"
+    },
+    "5-shared-scoped": {
+      "offered": 50,
+      "eligible": 50,
+      "admitted": 30,
+      "outcomes": {
+        "busy": 10,
+        "committed": 30,
+        "denied": 10
+      },
+      "reasons": {
+        "reconciliation_pending": 10,
+        "reserved": 30,
+        "guardian_evidence_changed": 10
+      },
+      "complete": 0,
+      "offer_commit_ms": {
+        "0.5": 151.443,
+        "0.95": 229.871,
+        "1": 231.999
+      },
+      "terminal_ms": {
+        "0.5": 159.689,
+        "0.95": 256.723,
+        "1": 272.869
+      },
+      "signal_commit_ms": {
+        "0.5": 296.937,
+        "0.95": 380.678,
+        "1": 383.055
+      },
+      "queue_ms": {
+        "0.5": 10.122,
+        "0.95": 45.272,
+        "1": 57.093
+      },
+      "hold_ms": {
+        "0.5": 6.409,
+        "0.95": 12.055,
+        "1": 15.164
+      },
+      "acquire_ms": {
+        "0.5": 0.102,
+        "0.95": 0.203,
+        "1": 0.449
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 27.256,
+        "0.95": 42.076,
+        "1": 52.438
+      },
+      "protect_claim_ms": {
+        "0.5": 38.955,
+        "0.95": 50.515,
+        "1": 64.639
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "absent": 20,
+        "replayed": 30
+      },
+      "prep_consumed": {},
+      "prep_invalidated": {},
+      "prep_attempts": 0,
+      "prep_recalculations": 0,
+      "prep_completion_ms": null,
+      "prep_submit_delay_ms": null,
+      "cpu_ns": 4921875000,
+      "rss": 92102656,
+      "sha256": "24a3e7e822130dd21659ebc660c6574bb5e7466583cc6da981f855bb02430b1d"
+    },
+    "5-shared-streaming": {
+      "offered": 50,
+      "eligible": 50,
+      "admitted": 50,
+      "outcomes": {
+        "committed": 50
+      },
+      "reasons": {
+        "reserved": 50
+      },
+      "complete": 10,
+      "offer_commit_ms": {
+        "0.5": 300.409,
+        "0.95": 374.61,
+        "1": 405.253
+      },
+      "terminal_ms": {
+        "0.5": 300.448,
+        "0.95": 374.65,
+        "1": 405.312
+      },
+      "signal_commit_ms": {
+        "0.5": 435.782,
+        "0.95": 530.005,
+        "1": 546.027
+      },
+      "queue_ms": {
+        "0.5": 0.06,
+        "0.95": 0.095,
+        "1": 5.947
+      },
+      "hold_ms": {
+        "0.5": 7.224,
+        "0.95": 23.223,
+        "1": 47.722
+      },
+      "acquire_ms": {
+        "0.5": 0.102,
+        "0.95": 0.236,
+        "1": 0.433
+      },
+      "protect_status": {
+        "committed": 20
+      },
+      "protect_reason": {
+        "guardian_protection_applied": 20
+      },
+      "protect_queue_ms": {
+        "0.5": 0.209,
+        "0.95": 59.192,
+        "1": 105.785
+      },
+      "protect_claim_ms": {
+        "0.5": 40.461,
+        "0.95": 82.178,
+        "1": 114.31
+      },
+      "protect_writer_deadline": {
+        "False": 20
+      },
+      "protect_fixture_deadline": {
+        "False": 20
+      },
+      "protect_arrival": {
+        "False": 20
+      },
+      "protect_reconcile": {
+        "committed": 20
+      },
+      "protect_effect": {
+        "1": 20
+      },
+      "restart": {
+        "replayed": 50
+      },
+      "prep_consumed": {
+        "False": 1,
+        "True": 49
+      },
+      "prep_invalidated": {
+        "None": 8,
+        "True": 42
+      },
+      "prep_attempts": 157,
+      "prep_recalculations": 1,
+      "prep_completion_ms": {
+        "0.5": 289.425,
+        "0.95": 361.71,
+        "1": 390.218
+      },
+      "prep_submit_delay_ms": {
+        "0.5": 0.121,
+        "0.95": 0.561,
+        "1": 0.561
+      },
+      "cpu_ns": 8078125000,
+      "rss": 121249792,
+      "sha256": "2521464c017fe305d244e3ec1f4b2f12fc8d803e62de4327be7b7d3ea9931ec7"
+    }
+  }
+}

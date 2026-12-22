@@ -1,0 +1,7 @@
+{
+  "classification": "non-qualifying for strictly isolated timing",
+  "scope": "entire prior paired cell",
+  "reason": "Defender CPU activity and host paging coincided with setup; request-window overlap cannot be resolved from the available clock anchors",
+  "integrity_marker_isolation_claim": false,
+  "retain_all_results": true
+}

@@ -1,0 +1,472 @@
+{
+  "backends": {
+    "postgresql": {
+      "audit": {
+        "coverage_complete": true,
+        "disturbances": [
+          {
+            "end_ms": 1797871965074,
+            "foreign": [
+              {
+                "core_percent": 64.94181213632585,
+                "io_bytes_per_sec": 0,
+                "name": "MsMpEng.exe",
+                "pid": 5196
+              },
+              {
+                "core_percent": 48.706359102244384,
+                "io_bytes_per_sec": 4342332.917705735,
+                "name": "SearchIndexer.exe",
+                "pid": 10768
+              },
+              {
+                "core_percent": 52.60286783042394,
+                "io_bytes_per_sec": 0,
+                "name": "SearchProtocolHost.exe",
+                "pid": 18208
+              }
+            ],
+            "reasons": [
+              "foreign_process_activity"
+            ],
+            "start_ms": 1797871961193
+          }
+        ],
+        "elapsed_monotonic_ms": 18.2755,
+        "end_ms": 1797871963504,
+        "start_ms": 1797871963486,
+        "status": "disturbed"
+      },
+      "offers": {
+        "coverage_complete": true,
+        "disturbances": [
+          {
+            "end_ms": 1797871965074,
+            "foreign": [
+              {
+                "core_percent": 64.94181213632585,
+                "io_bytes_per_sec": 0,
+                "name": "MsMpEng.exe",
+                "pid": 5196
+              },
+              {
+                "core_percent": 48.706359102244384,
+                "io_bytes_per_sec": 4342332.917705735,
+                "name": "SearchIndexer.exe",
+                "pid": 10768
+              },
+              {
+                "core_percent": 52.60286783042394,
+                "io_bytes_per_sec": 0,
+                "name": "SearchProtocolHost.exe",
+                "pid": 18208
+              }
+            ],
+            "reasons": [
+              "foreign_process_activity"
+            ],
+            "start_ms": 1797871961193
+          }
+        ],
+        "end_ms": 1797871963234,
+        "start_ms": 1797871963131,
+        "status": "disturbed"
+      },
+      "workload": {
+        "coverage_complete": true,
+        "disturbances": [
+          {
+            "end_ms": 1797871965074,
+            "foreign": [
+              {
+                "core_percent": 64.94181213632585,
+                "io_bytes_per_sec": 0,
+                "name": "MsMpEng.exe",
+                "pid": 5196
+              },
+              {
+                "core_percent": 48.706359102244384,
+                "io_bytes_per_sec": 4342332.917705735,
+                "name": "SearchIndexer.exe",
+                "pid": 10768
+              },
+              {
+                "core_percent": 52.60286783042394,
+                "io_bytes_per_sec": 0,
+                "name": "SearchProtocolHost.exe",
+                "pid": 18208
+              }
+            ],
+            "reasons": [
+              "foreign_process_activity"
+            ],
+            "start_ms": 1797871961193
+          }
+        ],
+        "elapsed_monotonic_ms": 501.86685,
+        "end_ms": 1797871963486,
+        "start_ms": 1797871962984,
+        "status": "disturbed"
+      }
+    },
+    "sqlite": {
+      "audit": {
+        "coverage_complete": true,
+        "disturbances": [
+          {
+            "end_ms": 1797871965074,
+            "foreign": [
+              {
+                "core_percent": 64.94181213632585,
+                "io_bytes_per_sec": 0,
+                "name": "MsMpEng.exe",
+                "pid": 5196
+              },
+              {
+                "core_percent": 48.706359102244384,
+                "io_bytes_per_sec": 4342332.917705735,
+                "name": "SearchIndexer.exe",
+                "pid": 10768
+              },
+              {
+                "core_percent": 52.60286783042394,
+                "io_bytes_per_sec": 0,
+                "name": "SearchProtocolHost.exe",
+                "pid": 18208
+              }
+            ],
+            "reasons": [
+              "foreign_process_activity"
+            ],
+            "start_ms": 1797871961193
+          },
+          {
+            "end_ms": 1797871967125,
+            "foreign": [
+              {
+                "core_percent": 28.3861526039564,
+                "io_bytes_per_sec": 0,
+                "name": "MsMpEng.exe",
+                "pid": 5196
+              },
+              {
+                "core_percent": 39.74061364553896,
+                "io_bytes_per_sec": 5169286.233346791,
+                "name": "SearchIndexer.exe",
+                "pid": 10768
+              },
+              {
+                "core_percent": 52.98748486071862,
+                "io_bytes_per_sec": 0,
+                "name": "SearchProtocolHost.exe",
+                "pid": 18208
+              }
+            ],
+            "reasons": [
+              "foreign_process_activity"
+            ],
+            "start_ms": 1797871963599
+          }
+        ],
+        "elapsed_monotonic_ms": 21.5058,
+        "end_ms": 1797871963859,
+        "start_ms": 1797871963838,
+        "status": "disturbed"
+      },
+      "offers": {
+        "coverage_complete": true,
+        "disturbances": [
+          {
+            "end_ms": 1797871965074,
+            "foreign": [
+              {
+                "core_percent": 64.94181213632585,
+                "io_bytes_per_sec": 0,
+                "name": "MsMpEng.exe",
+                "pid": 5196
+              },
+              {
+                "core_percent": 48.706359102244384,
+                "io_bytes_per_sec": 4342332.917705735,
+                "name": "SearchIndexer.exe",
+                "pid": 10768
+              },
+              {
+                "core_percent": 52.60286783042394,
+                "io_bytes_per_sec": 0,
+                "name": "SearchProtocolHost.exe",
+                "pid": 18208
+              }
+            ],
+            "reasons": [
+              "foreign_process_activity"
+            ],
+            "start_ms": 1797871961193
+          },
+          {
+            "end_ms": 1797871967125,
+            "foreign": [
+              {
+                "core_percent": 28.3861526039564,
+                "io_bytes_per_sec": 0,
+                "name": "MsMpEng.exe",
+                "pid": 5196
+              },
+              {
+                "core_percent": 39.74061364553896,
+                "io_bytes_per_sec": 5169286.233346791,
+                "name": "SearchIndexer.exe",
+                "pid": 10768
+              },
+              {
+                "core_percent": 52.98748486071862,
+                "io_bytes_per_sec": 0,
+                "name": "SearchProtocolHost.exe",
+                "pid": 18208
+              }
+            ],
+            "reasons": [
+              "foreign_process_activity"
+            ],
+            "start_ms": 1797871963599
+          }
+        ],
+        "end_ms": 1797871963613,
+        "start_ms": 1797871963557,
+        "status": "disturbed"
+      },
+      "workload": {
+        "coverage_complete": true,
+        "disturbances": [
+          {
+            "end_ms": 1797871965074,
+            "foreign": [
+              {
+                "core_percent": 64.94181213632585,
+                "io_bytes_per_sec": 0,
+                "name": "MsMpEng.exe",
+                "pid": 5196
+              },
+              {
+                "core_percent": 48.706359102244384,
+                "io_bytes_per_sec": 4342332.917705735,
+                "name": "SearchIndexer.exe",
+                "pid": 10768
+              },
+              {
+                "core_percent": 52.60286783042394,
+                "io_bytes_per_sec": 0,
+                "name": "SearchProtocolHost.exe",
+                "pid": 18208
+              }
+            ],
+            "reasons": [
+              "foreign_process_activity"
+            ],
+            "start_ms": 1797871961193
+          },
+          {
+            "end_ms": 1797871967125,
+            "foreign": [
+              {
+                "core_percent": 28.3861526039564,
+                "io_bytes_per_sec": 0,
+                "name": "MsMpEng.exe",
+                "pid": 5196
+              },
+              {
+                "core_percent": 39.74061364553896,
+                "io_bytes_per_sec": 5169286.233346791,
+                "name": "SearchIndexer.exe",
+                "pid": 10768
+              },
+              {
+                "core_percent": 52.98748486071862,
+                "io_bytes_per_sec": 0,
+                "name": "SearchProtocolHost.exe",
+                "pid": 18208
+              }
+            ],
+            "reasons": [
+              "foreign_process_activity"
+            ],
+            "start_ms": 1797871963599
+          }
+        ],
+        "elapsed_monotonic_ms": 332.98975,
+        "end_ms": 1797871963838,
+        "start_ms": 1797871963505,
+        "status": "disturbed"
+      }
+    }
+  },
+  "classification": "disturbed",
+  "host_clock_reliable": true,
+  "integrity_marker_isolation_claim": false,
+  "meaning": "sampled screening, not proof of strict isolation",
+  "setup": {
+    "cluster_setup": {
+      "coverage_complete": true,
+      "disturbances": [
+        {
+          "end_ms": 1797871955678,
+          "foreign": [
+            {
+              "core_percent": 71.47662293979145,
+              "io_bytes_per_sec": 0,
+              "name": "MsMpEng.exe",
+              "pid": 5196
+            }
+          ],
+          "reasons": [
+            "foreign_process_activity"
+          ],
+          "start_ms": 1797871951340
+        },
+        {
+          "end_ms": 1797871957956,
+          "foreign": [
+            {
+              "core_percent": 191.20584524810764,
+              "io_bytes_per_sec": 0,
+              "name": "MsMpEng.exe",
+              "pid": 5196
+            },
+            {
+              "core_percent": 79.50483599663582,
+              "io_bytes_per_sec": 3399671.5727502103,
+              "name": "SearchIndexer.exe",
+              "pid": 10768
+            }
+          ],
+          "reasons": [
+            "foreign_process_activity"
+          ],
+          "start_ms": 1797871954313
+        },
+        {
+          "end_ms": 1797871960178,
+          "foreign": [
+            {
+              "core_percent": 111.60714285714286,
+              "io_bytes_per_sec": 0,
+              "name": "MsMpEng.exe",
+              "pid": 5196
+            },
+            {
+              "core_percent": 68.4706397896582,
+              "io_bytes_per_sec": 5288082.822085889,
+              "name": "SearchIndexer.exe",
+              "pid": 10768
+            },
+            {
+              "core_percent": 26.018843120070112,
+              "io_bytes_per_sec": 0,
+              "name": "SearchProtocolHost.exe",
+              "pid": 18208
+            }
+          ],
+          "reasons": [
+            "foreign_process_activity",
+            "page_input_at_least_100_per_second"
+          ],
+          "start_ms": 1797871956691
+        },
+        {
+          "end_ms": 1797871962590,
+          "foreign": [
+            {
+              "core_percent": 105.57432432432432,
+              "io_bytes_per_sec": 0,
+              "name": "MsMpEng.exe",
+              "pid": 5196
+            },
+            {
+              "core_percent": 30.968468468468462,
+              "io_bytes_per_sec": 3627528.8288288284,
+              "name": "SearchIndexer.exe",
+              "pid": 10768
+            },
+            {
+              "core_percent": 53.49099099099098,
+              "io_bytes_per_sec": 0,
+              "name": "SearchProtocolHost.exe",
+              "pid": 18208
+            }
+          ],
+          "reasons": [
+            "foreign_process_activity"
+          ],
+          "start_ms": 1797871958973
+        }
+      ],
+      "elapsed_monotonic_ms": 7857.3161,
+      "end_ms": 1797871960287,
+      "start_ms": 1797871952429,
+      "status": "disturbed"
+    },
+    "fixture_setup": {
+      "coverage_complete": true,
+      "disturbances": [
+        {
+          "end_ms": 1797871962590,
+          "foreign": [
+            {
+              "core_percent": 105.57432432432432,
+              "io_bytes_per_sec": 0,
+              "name": "MsMpEng.exe",
+              "pid": 5196
+            },
+            {
+              "core_percent": 30.968468468468462,
+              "io_bytes_per_sec": 3627528.8288288284,
+              "name": "SearchIndexer.exe",
+              "pid": 10768
+            },
+            {
+              "core_percent": 53.49099099099098,
+              "io_bytes_per_sec": 0,
+              "name": "SearchProtocolHost.exe",
+              "pid": 18208
+            }
+          ],
+          "reasons": [
+            "foreign_process_activity"
+          ],
+          "start_ms": 1797871958973
+        },
+        {
+          "end_ms": 1797871965074,
+          "foreign": [
+            {
+              "core_percent": 64.94181213632585,
+              "io_bytes_per_sec": 0,
+              "name": "MsMpEng.exe",
+              "pid": 5196
+            },
+            {
+              "core_percent": 48.706359102244384,
+              "io_bytes_per_sec": 4342332.917705735,
+              "name": "SearchIndexer.exe",
+              "pid": 10768
+            },
+            {
+              "core_percent": 52.60286783042394,
+              "io_bytes_per_sec": 0,
+              "name": "SearchProtocolHost.exe",
+              "pid": 18208
+            }
+          ],
+          "reasons": [
+            "foreign_process_activity"
+          ],
+          "start_ms": 1797871961193
+        }
+      ],
+      "elapsed_monotonic_ms": 1690.20045,
+      "end_ms": 1797871962345,
+      "start_ms": 1797871960655,
+      "status": "disturbed"
+    }
+  }
+}

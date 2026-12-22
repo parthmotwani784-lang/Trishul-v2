@@ -1,0 +1,1007 @@
+"""Opt-in experimental treatments for the focused synthetic benchmark."""
+
+import sqlite3
+from collections import Counter
+from collections.abc import Callable, Iterator
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import ExitStack, closing, contextmanager
+from contextvars import ContextVar
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime
+from pathlib import Path
+from threading import Condition
+from time import perf_counter_ns, sleep
+from typing import Any
+from unittest.mock import patch
+
+from trishul.contracts.policy_integration import (
+    CompatibilityResult,
+    IntegrationTrust,
+    PolicyAdmission,
+)
+from trishul.contracts.rule_evidence import record_digest
+from trishul.contracts.rule_policy import MeasurementCheck
+from trishul.ports.clock import Clock
+from trishul.risk_authority import policy_ledger
+from trishul.risk_authority.authorization import PreparedAdmission, PreparedRecords
+from trishul.risk_authority.exposure_index import generation as canonical_generation
+from trishul.risk_authority.exposure_index import reconciliation_pending, stamp, versions
+from trishul.risk_authority.guardian import GuardianLedger
+from trishul.risk_authority.ledger import LedgerResult, _account_key
+from trishul.risk_authority.policy_checks import authorize_integrated as canonical_authorize
+from trishul.risk_authority.prepared_accounts import PreparedAccounts, _PreparedBatch
+from trishul.risk_authority.priority_writer import PriorityGuardianWriter, QueuedOutcome
+
+_scope: ContextVar[object | None] = ContextVar("benchmark_exposure_scope", default=None)
+_ready: ContextVar[policy_ledger._ReadyAccount | None] = ContextVar("benchmark_ready", default=None)
+_read_witness: ContextVar[tuple[sqlite3.Connection, str, str, tuple[int, int, int]] | None] = (
+    ContextVar("benchmark_read_witness", default=None)
+)
+_cohort: ContextVar[tuple[tuple[tuple[str, str], ...], int] | None] = ContextVar(
+    "benchmark_cohort", default=None
+)
+
+
+class ReadinessSignal:
+    """Wake benchmark waiters after a durable fixture publication."""
+
+    def __init__(self) -> None:
+        self.condition = Condition()
+        self.generations: Counter[tuple[str, str]] = Counter()
+        self.published_at: dict[tuple[str, str], int] = {}
+
+    def notify(self, account: str, portfolio: str) -> None:
+        with self.condition:
+            self.generations[("account", account)] += 1
+            self.generations[("portfolio", portfolio)] += 1
+            self.published_at[("account", account)] = perf_counter_ns()
+            self.published_at[("portfolio", portfolio)] = perf_counter_ns()
+            self.condition.notify_all()
+
+    def snapshot(self, account: str, portfolio: str) -> tuple[int, int]:
+        with self.condition:
+            return (
+                self.generations[("account", account)],
+                self.generations[("portfolio", portfolio)],
+            )
+
+    def wait(
+        self, account: str, portfolio: str, generation: tuple[int, int], timeout: float
+    ) -> int | None:
+        with self.condition:
+            changed = self.condition.wait_for(
+                lambda: (
+                    (
+                        self.generations[("account", account)],
+                        self.generations[("portfolio", portfolio)],
+                    )
+                    != generation
+                ),
+                timeout=timeout,
+            )
+            if not changed:
+                return None
+            return perf_counter_ns() - max(
+                self.published_at.get(("account", account), 0),
+                self.published_at.get(("portfolio", portfolio), 0),
+            )
+
+
+def readiness_wave(
+    ledger: GuardianLedger,
+    writer: PriorityGuardianWriter,
+    offers: tuple[PolicyAdmission, ...],
+    *,
+    wait_seconds: float,
+    started_ns: int | None = None,
+    streaming: bool = False,
+    signal: ReadinessSignal | None = None,
+    incremental: bool = False,
+    guarded: bool = False,
+    warm: PreparedAccounts | None = None,
+) -> tuple[tuple[QueuedOutcome, ...], list[dict[str, Any]]]:
+    """Prepare outside the writer and submit each unchanged request once."""
+    if warm is not None and (not guarded or warm._ledger is not ledger):
+        raise ValueError("Warm projections require the same guarded ledger")
+    if guarded and (not streaming or not isinstance(ledger, GuardedLedger)):
+        raise ValueError("Guarded preparation requires streaming and GuardedLedger")
+    keys = tuple(_account_key(offer.request.session.account) for offer in offers)
+    # A cache lane serializes refreshes even when distinct accounts hash to the
+    # same lane. Keep one existing cache per distinct account so an unrelated
+    # slow refresh cannot make another account wait for the fallback timer.
+    # Duplicate offers still share their account's cache and lane.
+    caches = {key: PreparedAccounts(ledger, capacity=1, lanes=1) for key in set(keys)}
+    original_started = perf_counter_ns() if started_ns is None else started_ns
+    records: list[dict[str, Any]] = [{} for _ in offers]
+    prepared_states: list[Any] = [None for _ in offers]
+
+    # Take validated warm snapshots before shared offers start consuming
+    # capacity. The canonical plan builder refreshes peer evidence on use.
+    snapshots: dict[str, policy_ledger._ReadyAccount | None] = {}
+    if warm is not None:
+        if isinstance(ledger, FusedLedger):
+            snapshots = ledger.take_snapshots(warm)
+        else:
+            snapshots = {
+                key: warm.current(offer.request.session.account)
+                for key, offer in zip(keys, offers, strict=True)
+            }
+
+    def prepare(index: int) -> tuple[PolicyAdmission, Any] | None:
+        offer = offers[index]
+        account = offer.request.session.account
+        cache = caches[keys[index]]
+        deadline = min(
+            original_started + int(wait_seconds * 1_000_000_000),
+            original_started
+            + max(
+                0, int((offer.request.expires_at - ledger._clock.now_utc()).total_seconds() * 1e9)
+            ),
+        )
+        attempts = 0
+        preparation_ns = 0
+        waiting_ns = 0
+        wake_delays: list[int] = []
+        last_notification_ns: int | None = None
+        while perf_counter_ns() < deadline and ledger._clock.now_utc() < offer.request.expires_at:
+            account_key = keys[index]
+            assert mapping is not None
+            portfolio = mapping[index]
+            assert portfolio is not None
+            generation = signal.snapshot(account_key, portfolio) if signal is not None else (0, 0)
+            attempts += 1
+            before = perf_counter_ns()
+            state = snapshots.get(account_key) if attempts == 1 and not records[index] else None
+            if state is not None:
+                records[index]["warm_hit"] = True
+            elif cache.refresh(account):
+                state = cache.current(account)
+            if state is not None:
+                candidate = offer.model_copy(
+                    update={
+                        "enrollment": state.enrollment_digest,
+                        "checkpoint": state.checkpoint_digest,
+                        "registry": state.exposure.own.digests[0],
+                        "reconciliation": state.exposure.own.digests[1],
+                    }
+                )
+                plan = None
+                if isinstance(ledger, FusedLedger) and guarded and index in first:
+                    plan = ledger.consume(candidate, state)
+                    if plan is not None:
+                        assert plan.records is not None
+                        candidate = plan.records.admission
+                        records[index]["eligibility_reused"] = True
+                if plan is None:
+                    plan = ledger._prepare_from_account(candidate, state)
+                if plan is not None:
+                    prepared_states[index] = state
+                    preparation_ns += perf_counter_ns() - before
+                    ready_at = perf_counter_ns()
+                    records[index].update(
+                        {
+                            "attempts": attempts,
+                            "prepared": True,
+                            "elapsed_ns": ready_at - original_started,
+                            "preparation_ns": preparation_ns,
+                            "waiting_ns": waiting_ns,
+                            "notification_wake_delay_ns": wake_delays,
+                            "notification_to_ready_ns": (
+                                ready_at - last_notification_ns
+                                if last_notification_ns is not None
+                                else None
+                            ),
+                        }
+                    )
+                    return candidate, plan
+            preparation_ns += perf_counter_ns() - before
+            before = perf_counter_ns()
+            if signal is None:
+                sleep(0.001)
+            else:
+                delay = signal.wait(
+                    account_key,
+                    portfolio,
+                    generation,
+                    min(0.05, max(0, (deadline - before) / 1e9)),
+                )
+                if delay is not None:
+                    wake_delays.append(delay)
+                    last_notification_ns = perf_counter_ns() - delay
+            waiting_ns += perf_counter_ns() - before
+        records[index].update(
+            {
+                "attempts": attempts,
+                "prepared": False,
+                "elapsed_ns": perf_counter_ns() - original_started,
+                "preparation_ns": preparation_ns,
+                "waiting_ns": waiting_ns,
+                "notification_wake_delay_ns": wake_delays,
+            }
+        )
+        return None
+
+    # Routing is speculative. GuardedLedger checks the actual binding under lock.
+    routes = tuple(
+        state.budget.portfolio_id for key in keys if (state := snapshots.get(key)) is not None
+    )
+    mapping = (
+        routes
+        if isinstance(ledger, FusedLedger) and len(routes) == len(keys)
+        else ledger._account_portfolios(keys)
+    )
+    if mapping is None or any(portfolio is None for portfolio in mapping):
+        result = QueuedOutcome(LedgerResult("busy", "independent_order_unavailable"), None, None)
+        return (result,) * len(offers), records
+
+    first: set[int] = set()
+    outcomes: list[QueuedOutcome | None] = [None] * len(offers)
+    uncertain = False
+
+    def submit(index: int, item: tuple[PolicyAdmission, Any] | None) -> bool:
+        nonlocal uncertain
+        if uncertain or item is None:
+            reason = "prior_commit_uncertain" if uncertain else "benchmark_readiness_expired"
+            outcomes[index] = QueuedOutcome(LedgerResult("busy", reason), None, None)
+            return True
+        candidate, plan = item
+        original = offers[index]
+        records[index]["submission_delay_ns"] = (
+            perf_counter_ns() - original_started - records[index]["elapsed_ns"]
+        )
+        records[index].setdefault(
+            "initial_submission_delay_ns", records[index]["submission_delay_ns"]
+        )
+        if streaming and not guarded:
+            state = caches[keys[index]].current(original.request.session.account)
+            if state is None or state.version != plan.versions:
+                incremental_started = perf_counter_ns()
+                updated = (
+                    ledger._prepare_from_account(candidate, prepared_states[index])
+                    if incremental and prepared_states[index] is not None
+                    else None
+                )
+                if incremental:
+                    records[index]["incremental_refresh_ns"] = (
+                        perf_counter_ns() - incremental_started
+                    )
+                if updated is not None:
+                    plan = updated
+                    records[index]["incremental_refresh"] = True
+                else:
+                    records[index]["invalidated_before_submit"] = True
+                    return False
+        records[index]["ready_to_submit_ns"] = perf_counter_ns() - original_started
+        if not guarded and ledger._account_portfolios((keys[index],)) != (mapping[index],):
+            outcomes[index] = QueuedOutcome(
+                LedgerResult("denied", "benchmark_portfolio_changed"), None, None
+            )
+            return True
+        remaining = min(
+            (original_started + int(wait_seconds * 1_000_000_000) - perf_counter_ns()) / 1e9,
+            (original.request.expires_at - ledger._clock.now_utc()).total_seconds(),
+        )
+        if remaining <= 0:
+            outcomes[index] = QueuedOutcome(
+                LedgerResult("denied", "benchmark_readiness_expired"), None, None
+            )
+            return True
+
+        # A maintenance job can publish between submission and writer pickup.
+        # Only this private sentinel means no authorization was attempted.
+        stale = LedgerResult("busy", "benchmark_projection_superseded")
+
+        def commit(
+            candidate: PolicyAdmission = candidate, plan: Any = plan, index: int = index
+        ) -> LedgerResult:
+            if (
+                perf_counter_ns() >= original_started + int(wait_seconds * 1_000_000_000)
+                or ledger._clock.now_utc() >= candidate.request.expires_at
+            ):
+                return LedgerResult("denied", "benchmark_readiness_expired")
+            if isinstance(ledger, FusedLedger) and guarded:
+                with projection_guard(mapping[index], keys[index], plan.versions, stale, True):
+                    return ledger.measured_reserve(candidate, plan, records[index])
+            with (
+                projection_guard(mapping[index], keys[index], plan.versions, stale, guarded),
+                patch.object(
+                    ledger, "_integrated_authorization", wraps=ledger._integrated_authorization
+                ) as integrated,
+                patch.object(
+                    ledger, "_evaluate_admission", wraps=ledger._evaluate_admission
+                ) as cold,
+            ):
+                result = ledger._reserve(
+                    candidate.request,
+                    require_managed=True,
+                    admission=candidate,
+                    prepared=plan,
+                    require_preflight=True,
+                    admission_deadline=candidate.request.expires_at,
+                )
+                records[index]["integrated_calls"] = integrated.call_count
+                records[index]["canonical_recalculations"] = cold.call_count
+                records[index]["prepared_consumed"] = (
+                    integrated.call_count == 1 and cold.call_count == 0
+                )
+                return result
+
+        note = writer._submit(commit, protective=False, timeout=min(remaining, 5))
+        if note.result is stale:
+            records[index].setdefault("superseded_jobs", []).append(
+                {"queue_ns": note.queue_ns, "operation_ns": note.operation_ns}
+            )
+            return False
+        records[index]["submitted"] = True
+        records[index]["plan_supplied"] = True
+        records[index]["invalidated"] = note.result.reason == "preflight_invalidated"
+        outcomes[index] = note
+        uncertain = note.result.status == "unknown"
+        return True
+
+    def refresh(index: int) -> tuple[PolicyAdmission, Any] | None:
+        first_elapsed = records[index]["elapsed_ns"]
+        first_attempts = records[index]["attempts"]
+        first_preparation = records[index]["preparation_ns"]
+        first_waiting = records[index]["waiting_ns"]
+        first_wakes = records[index]["notification_wake_delay_ns"]
+        item = prepare(index)
+        records[index].setdefault("initial_preparation_ns", first_elapsed)
+        records[index]["attempts"] += first_attempts
+        records[index]["preparation_ns"] += first_preparation
+        records[index]["waiting_ns"] += first_waiting
+        records[index]["notification_wake_delay_ns"] = (
+            first_wakes + records[index]["notification_wake_delay_ns"]
+        )
+        return item
+
+    # Avoid speculative plans that a prior shared reservation will invalidate.
+    # Only the first pending member of each portfolio may consume a worker.
+    successors: dict[int, int] = {}
+    heads: dict[str | None, int] = {}
+    if guarded:
+        for index in reversed(range(len(offers))):
+            domain = mapping[index]
+            if domain in heads:
+                successors[index] = heads[domain]
+            heads[domain] = index
+        first.update(heads.values())
+        if len(heads) == 1:
+            for index in range(len(offers)):
+                item = None if uncertain else prepare(index)
+                while not submit(index, item):
+                    item = refresh(index)
+            assert all(outcome is not None for outcome in outcomes)
+            return tuple(outcome for outcome in outcomes if outcome is not None), records
+
+    with ThreadPoolExecutor(max_workers=min(len(offers), 2 if guarded else 8)) as workers:
+        starts = sorted(heads.values()) if guarded else list(range(len(offers)))
+        futures = {workers.submit(prepare, index): index for index in starts}
+        if not streaming:
+            prepared = {index: future.result() for future, index in futures.items()}
+            for index in range(len(offers)):
+                submit(index, prepared[index])
+        else:
+            pending = set(futures)
+            ready: dict[int, tuple[PolicyAdmission, Any] | None] = {}
+            while pending or ready:
+                if pending:
+                    completed, pending = wait(pending, return_when=FIRST_COMPLETED)
+                    for future in completed:
+                        ready[futures[future]] = future.result()
+                while True:
+                    eligible = [
+                        index
+                        for index in ready
+                        if not any(
+                            earlier < index
+                            and mapping[earlier] == mapping[index]
+                            and outcomes[earlier] is None
+                            for earlier in range(index)
+                        )
+                    ]
+                    if not eligible:
+                        break
+                    index = min(eligible)
+                    if not submit(index, ready.pop(index)):
+                        future = workers.submit(refresh, index)
+                        futures[future] = index
+                        pending.add(future)
+                    elif index in successors:
+                        following = successors[index]
+                        if uncertain:
+                            ready[following] = None
+                        else:
+                            future = workers.submit(prepare, following)
+                            futures[future] = following
+                            pending.add(future)
+    assert all(outcome is not None for outcome in outcomes)
+    return tuple(outcome for outcome in outcomes if outcome is not None), records
+
+
+def scoped_witness(
+    db: sqlite3.Connection, key: str, portfolio: str, *, needs_members: bool
+) -> tuple[tuple[int, int, int], tuple[tuple[str, int], ...]]:
+    own = versions(db, key, portfolio)
+    if not needs_members:
+        return own, ()
+    members = tuple(
+        (str(row[0]), int(row[1]))
+        for row in db.execute(
+            """SELECT a.id,COALESCE(v.value,0) FROM accounts a
+               LEFT JOIN admission_versions v ON v.scope='account' AND v.key=a.id
+               WHERE a.portfolio_id=? ORDER BY a.id""",
+            (portfolio,),
+        )
+    )
+    return own, members
+
+
+class ScopedLedger(GuardianLedger):
+    """Use the canonical builder with a scoped, time-checked cache key."""
+
+    _benchmark_context_at: datetime | None = None
+    _benchmark_expiry_misses = 0
+
+    def _exposure_context_cached(
+        self,
+        db: sqlite3.Connection,
+        key: str,
+        enrollment: Any,
+        projection: Any,
+        checkpoint: Any,
+        budget: Any,
+        at: datetime,
+        evidence: Any,
+    ) -> tuple[Any, str]:
+        portfolio = budget.portfolio_id
+        # Check the same constituent scope and half-open publication windows
+        # before asking the canonical builder to reuse an immutable context.
+        invalid = db.execute(
+            """SELECT CASE WHEN e.state='ready' AND e.expires<=? THEN 1 ELSE 0 END AS expired
+               FROM accounts a LEFT JOIN verified_exposure e
+                 ON e.account=a.id AND e.portfolio=a.portfolio_id
+               WHERE a.portfolio_id=? AND
+                 (e.account IS NULL OR e.state<>'ready' OR e.as_of<>? OR e.currency<>?
+                  OR e.starts>? OR e.expires<=?) ORDER BY expired DESC LIMIT 1""",
+            (
+                stamp(at),
+                portfolio,
+                stamp(checkpoint.latest.observation.event_at),
+                budget.currency,
+                stamp(at),
+                stamp(at),
+            ),
+        ).fetchone()
+        if invalid is not None:
+            if invalid[0]:
+                with self._exposure_context_cache_lock:
+                    self._benchmark_expiry_misses += 1
+            return (
+                None,
+                "reconciliation_pending"
+                if reconciliation_pending(db, portfolio, at)
+                else "exposure_unreconciled",
+            )
+        needs_members = any(
+            isinstance(rule.claim.check, MeasurementCheck)
+            and rule.claim.check.topic == "portfolio_risk"
+            for rule in (*projection.policy.provider, *projection.policy.internal)
+        )
+        with self._exposure_context_cache_lock:
+            regressed = self._benchmark_context_at is not None and at < self._benchmark_context_at
+            if not regressed:
+                self._benchmark_context_at = at
+        scope = (
+            # A backwards read inside a valid publication window rebuilds
+            # canonically. It cannot hit a context validated at a later time.
+            object()
+            if regressed
+            else (
+                projection.policy.revision_digest,
+                budget.currency,
+                scoped_witness(db, key, portfolio, needs_members=needs_members),
+            )
+        )
+        token = _scope.set(scope)
+        try:
+            return super()._exposure_context_cached(
+                db, key, enrollment, projection, checkpoint, budget, at, evidence
+            )
+        finally:
+            _scope.reset(token)
+
+    def _prepare_from_account(
+        self, admission: PolicyAdmission, state: policy_ledger._ReadyAccount
+    ) -> Any:
+        with self._exposure_context_cache_lock:
+            latest = self._benchmark_context_at
+        token = _ready.set(state if latest is not None and state.at >= latest else None)
+        witness = _read_witness.set(None)
+        try:
+            return super()._prepare_from_account(admission, state)
+        finally:
+            _read_witness.reset(witness)
+            _ready.reset(token)
+
+
+_ProjectionGuard = tuple[str, str, tuple[int, int, int], LedgerResult]
+_projection_guard: ContextVar[_ProjectionGuard | None] = ContextVar(
+    "benchmark_projection_guard", default=None
+)
+
+
+@contextmanager
+def projection_guard(
+    portfolio: str | None,
+    key: str,
+    expected: tuple[int, int, int],
+    stale: LedgerResult,
+    enabled: bool,
+) -> Iterator[None]:
+    if not enabled:
+        yield
+        return
+    assert portfolio is not None
+    token = _projection_guard.set((portfolio, key, expected, stale))
+    try:
+        yield
+    finally:
+        _projection_guard.reset(token)
+
+
+class GuardedLedger(ScopedLedger):
+    """Check the prepared version after BEGIN IMMEDIATE, before authorization."""
+
+    def _write(self, operation: Callable[[sqlite3.Connection], LedgerResult]) -> LedgerResult:
+        guard = _projection_guard.get()
+        if guard is None:
+            return super()._write(operation)
+        portfolio, key, expected, stale = guard
+
+        def checked(db: sqlite3.Connection) -> LedgerResult:
+            row = db.execute("SELECT portfolio_id FROM accounts WHERE id=?", (key,)).fetchone()
+            if row is None or row[0] != portfolio:
+                return LedgerResult("denied", "benchmark_portfolio_changed")
+            if versions(db, key, portfolio) != expected:
+                return stale
+            return operation(db)
+
+        return super()._write(checked)
+
+
+_calls: ContextVar[Counter[str] | None] = ContextVar("offer_calls", default=None)
+_capture: ContextVar[list[PreparedAdmission] | None] = ContextVar("eligibility", default=None)
+_connection: ContextVar[tuple[GuardianLedger, sqlite3.Connection] | None] = ContextVar(
+    "writer_connection", default=None
+)
+
+
+class FusedWriter(PriorityGuardianWriter):
+    """Keep one writer connection on its owning thread until shutdown."""
+
+    def _run(self) -> None:
+        with ExitStack() as stack:
+            try:
+                db = stack.enter_context(self._ledger._connect())
+            except sqlite3.Error, ValueError:
+                # Normal submission still opens and checks its own connection.
+                super()._run()
+                return
+            token = _connection.set((self._ledger, db))
+            try:
+                super()._run()
+            finally:
+                _connection.reset(token)
+
+
+class FusedLedger(GuardedLedger):
+    """Reuse one canonical eligibility calculation within the same simulated instant."""
+
+    def __init__(
+        self, path: Path, clock: Clock, trust: IntegrationTrust, *, busy_ms: int = 200
+    ) -> None:
+        super().__init__(path, clock, trust, busy_ms=busy_ms)
+        self._offers: dict[str, PreparedAdmission] = {}
+        self._warm: PreparedAccounts | None = None
+        self._snapshots: dict[str, policy_ledger._ReadyAccount | None] = {}
+
+    def measured_reserve(
+        self, candidate: PolicyAdmission, plan: PreparedAdmission, record: dict[str, Any]
+    ) -> LedgerResult:
+        calls: Counter[str] = Counter()
+        token = _calls.set(calls)
+        try:
+            result = self._reserve(
+                candidate.request,
+                require_managed=True,
+                admission=candidate,
+                prepared=plan,
+                require_preflight=True,
+                admission_deadline=candidate.request.expires_at,
+            )
+        finally:
+            _calls.reset(token)
+        record["integrated_calls"] = calls["integrated"]
+        record["canonical_recalculations"] = calls["cold"]
+        record["prepared_consumed"] = calls["integrated"] == 1 and calls["cold"] == 0
+        return result
+
+    def _integrated_authorization(self, *args: Any, **kwargs: Any) -> Any:
+        calls = _calls.get()
+        if calls is not None:
+            calls["integrated"] += 1
+        result = super()._integrated_authorization(*args, **kwargs)
+        # The canonical writer passes prepared as its ninth argument. Refuse
+        # replacement authority if the transaction still owns pre-encoded bytes.
+        plan = args[8] if len(args) > 8 else kwargs.get("prepared")
+        if plan is not None and plan.records is not None and result[0] is not None:
+            if result[0] is not plan.authorization or result[1] is not plan.proof:
+                raise ValueError("Encoded authorization superseded")
+        return result
+
+    def _evaluate_admission(self, *args: Any, **kwargs: Any) -> Any:
+        calls = _calls.get()
+        if calls is not None:
+            calls["cold"] += 1
+        return super()._evaluate_admission(*args, **kwargs)
+
+    @contextmanager
+    def _connect(self, *, create: bool = False) -> Iterator[sqlite3.Connection]:
+        slot = _connection.get()
+        if create or slot is None or slot[0] is not self or _projection_guard.get() is None:
+            with super()._connect(create=create) as db:
+                yield db
+            return
+        # Nested operations and any job after an error use a fresh handle.
+        _connection.set(None)
+        db = slot[1]
+        try:
+            if (
+                db.in_transaction
+                or db.execute("PRAGMA journal_mode").fetchone()[0] != "delete"
+                or db.execute("PRAGMA synchronous").fetchone()[0] != 3
+                or db.execute("PRAGMA foreign_keys").fetchone()[0] != 1
+                or db.execute("PRAGMA trusted_schema").fetchone()[0] != 0
+            ):
+                raise sqlite3.OperationalError("Writer settings changed")
+            yield db
+        except BaseException:
+            db.close()
+            raise
+        if db.in_transaction:
+            db.close()
+            raise sqlite3.OperationalError("Unfinished admission transaction")
+        _connection.set(slot)
+
+    def prime(self, warm: PreparedAccounts, ready: list[Any]) -> None:
+        if warm._ledger is not self or len(ready) > 100:
+            raise ValueError("Expected a bounded local wave")
+        self._offers.clear()
+        self._warm = warm
+        self._snapshots = {
+            _account_key(item.request.session.account): warm.current(item.request.session.account)
+            for item in ready
+        }
+
+    def take_snapshots(
+        self, warm: PreparedAccounts
+    ) -> dict[str, policy_ledger._ReadyAccount | None]:
+        snapshots = self._snapshots if self._warm is warm else {}
+        self._snapshots = {}
+        self._warm = None
+        return snapshots
+
+    def compatibility(self, candidate: PolicyAdmission) -> CompatibilityResult:
+        captured: list[PreparedAdmission] = []
+        token = _capture.set(captured)
+        try:
+            result = super().compatibility(candidate)
+        finally:
+            _capture.reset(token)
+        if len(captured) == 1 and result.outcome in {"accept", "resize"}:
+            key = _account_key(candidate.request.session.account)
+            with self._exposure_context_cache_lock:
+                if len(self._offers) < 100 or key in self._offers:
+                    self._offers[key] = captured[0]
+        return result
+
+    def accept_reads(
+        self,
+        offers: list[PolicyAdmission],
+        results: list[tuple[bool, str, PreparedAdmission | None]],
+    ) -> None:
+        plans: dict[str, PreparedAdmission] = {}
+        for offer, (eligible, key, plan) in zip(offers, results, strict=True):
+            if key != _account_key(offer.request.session.account):
+                raise ValueError("Reader account mismatch")
+            if eligible and plan is not None:
+                if plan.proof.request_digest != record_digest(offer):
+                    raise ValueError("Reader admission mismatch")
+                commit = plan.authorization.commit
+                if (
+                    commit is None
+                    or plan.records is None
+                    or plan.records.admission != offer
+                    or plan.records != PreparedRecords.encode(offer, commit, plan.proof)
+                ):
+                    raise ValueError("Reader record mismatch")
+                plans[key] = plan
+        if len(offers) > 100:
+            raise ValueError("Reader capacity exceeded")
+        self._offers = plans
+
+    def consume(
+        self, admission: PolicyAdmission, state: policy_ledger._ReadyAccount
+    ) -> PreparedAdmission | None:
+        key = _account_key(admission.request.session.account)
+        with self._exposure_context_cache_lock:
+            entry = self._offers.pop(key, None)
+        if (
+            entry is not None
+            and entry.at == self._clock.now_utc()
+            and state.budget.session == admission.request.session
+            and entry.versions == state.version
+            and entry.guardian_state == state.guardian_state
+            and entry.account_used == state.account_used
+            and entry.portfolio_used == state.portfolio_used
+            and state.at <= entry.at < entry.proof.expires_at <= state.expires
+            and entry.proof.request_digest == record_digest(admission)
+        ):
+            # The digest above covers the whole validated admission. Keep the
+            # validated immutable copy as the owner of its encoded records.
+            return entry
+        return None
+
+
+@contextmanager
+def scoped_preflight() -> Iterator[Counter[str]]:
+    """Install hooks in the standalone cell process, with thread-local scope."""
+    counts: Counter[str] = Counter()
+
+    def generation(db: sqlite3.Connection) -> Any:
+        scope = _scope.get()
+        return canonical_generation(db) if scope is None else scope
+
+    def read_versions(db: sqlite3.Connection, key: str, portfolio: str) -> tuple[int, int, int]:
+        current = versions(db, key, portfolio)
+        if _ready.get() is not None:
+            _read_witness.set((db, key, portfolio, current))
+        return current
+
+    def evaluate(
+        db: sqlite3.Connection,
+        key: str,
+        admission: Any,
+        enrolled: Any,
+        projection: Any,
+        checkpoint: Any,
+        budget: Any,
+        account_used: Any,
+        portfolio_used: Any,
+        at: datetime,
+        lease: Any,
+        expiry: datetime,
+        **kwargs: Any,
+    ) -> Any:
+        state = _ready.get()
+        if state is not None:
+            # The ready state can only come from ScopedLedger's canonical
+            # builder, which checked publication bounds at state.at. The
+            # current preflight still checks the session, head and deadline.
+            witness = _read_witness.get()
+            if (
+                state.at <= at < state.expires
+                and witness == (db, key, budget.portfolio_id, state.version)
+                and account_used == state.account_used
+                and portfolio_used == state.portfolio_used
+                and budget == state.budget
+                and checkpoint == state.checkpoint
+            ):
+                kwargs["context"] = state.exposure
+                counts["context_reused"] += 1
+            else:
+                counts["canonical_fallback"] += 1
+        result = canonical_authorize(
+            db,
+            key,
+            admission,
+            enrolled,
+            projection,
+            checkpoint,
+            budget,
+            account_used,
+            portfolio_used,
+            at,
+            lease,
+            expiry,
+            **kwargs,
+        )
+        captured = _capture.get()
+        if (
+            captured is not None
+            and projection.mode == "manual"
+            and not enrolled.watcher_sources
+            and result.proof is not None
+            and result.authorization is not None
+            and result.authorization.commit is not None
+        ):
+            captured.append(
+                PreparedAdmission(
+                    versions=versions(db, key, budget.portfolio_id),
+                    watcher_sources=(),
+                    at=at,
+                    authorization=result.authorization,
+                    proof=result.proof,
+                    account_used=account_used,
+                    portfolio_used=portfolio_used,
+                    portfolio_external=result.portfolio_external,
+                    guardian_state=GuardianLedger._guardian_head(db, key),
+                    records=PreparedRecords.encode(
+                        admission, result.authorization.commit, result.proof
+                    ),
+                )
+            )
+            counts["eligibility_captured"] += 1
+        return result
+
+    with (
+        patch.object(policy_ledger, "generation", generation),
+        patch.object(policy_ledger, "versions", read_versions),
+        patch.object(policy_ledger, "authorize_integrated", evaluate),
+    ):
+        yield counts
+
+
+class GroupedLedger(GuardianLedger):
+    """Verify intended cohort membership in the existing write transaction."""
+
+    def _write_batch(
+        self, operation: Callable[[sqlite3.Connection], list[LedgerResult]]
+    ) -> list[LedgerResult]:
+        witness = _cohort.get()
+        if witness is None:
+            return super()._write_batch(operation)
+        expected, group_size = witness
+
+        def write(db: sqlite3.Connection) -> list[LedgerResult]:
+            keys = tuple(key for key, _ in expected)
+            placeholders = ",".join("?" for _ in keys)
+            actual = dict(
+                db.execute(
+                    f"SELECT id,portfolio_id FROM accounts WHERE id IN ({placeholders})", keys
+                )
+            )
+            if actual != dict(expected):
+                return [LedgerResult("denied", "benchmark_cohort_membership_changed")] * group_size
+            return operation(db)
+
+        return super()._write_batch(write)
+
+
+def cohorts(
+    keys: tuple[str, ...], portfolios: tuple[str | None, ...], cap: int
+) -> tuple[tuple[int, ...], ...] | None:
+    if None in portfolios or len(set(keys)) != len(keys):
+        return None
+    groups: dict[str | None, list[int]] = {}
+    for index, portfolio in enumerate(portfolios):
+        groups.setdefault(portfolio, []).append(index)
+    if any(len(group) > cap for group in groups.values()):
+        return None
+    return tuple(tuple(group) for group in groups.values())
+
+
+def reserve_cohorts(
+    ledger: GroupedLedger,
+    writer: PriorityGuardianWriter,
+    offers: tuple[PolicyAdmission, ...],
+    cap: int,
+    *,
+    before: Callable[[int], None] = lambda index: None,
+) -> tuple[QueuedOutcome, ...]:
+    keys = tuple(_account_key(offer.request.session.account) for offer in offers)
+    mapping = ledger._account_portfolios(keys)
+    groups = cohorts(keys, mapping, cap) if mapping is not None else None
+    if groups is None or mapping is None:
+        refused = QueuedOutcome(
+            LedgerResult("denied", "benchmark_cohort_outside_bound"), None, None
+        )
+        return (refused,) * len(offers)
+    results = [QueuedOutcome(LedgerResult("busy", "benchmark_unattempted"), None, None)] * len(
+        offers
+    )
+    cache = PreparedAccounts(ledger)
+    expected = tuple(
+        (key, portfolio)
+        for key, portfolio in zip(keys, mapping, strict=True)
+        if portfolio is not None
+    )
+    for number, indices in enumerate(groups):
+        before(number)
+        members = tuple(offers[index] for index in indices)
+        for member in members:
+            cache.refresh(member.request.session.account)
+        batch = cache.prepare(members)
+
+        def commit(
+            batch: _PreparedBatch = batch,
+        ) -> tuple[LedgerResult, ...]:
+            token = _cohort.set((expected, batch.size))
+            try:
+                return batch.commit()
+            finally:
+                _cohort.reset(token)
+
+        note = writer._submit(commit, protective=False, timeout=5, batch_size=len(indices))
+        outcome = note.batch or (note.result,) * len(indices)
+        if len(outcome) != len(indices):
+            if len(outcome) == 1 and outcome[0].reason in {
+                "policy_batch_expired",
+                "guardian_expired_at_commit",
+            }:
+                outcome *= len(indices)
+            else:
+                outcome = (LedgerResult("unknown", "benchmark_group_cardinality_uncertain"),) * len(
+                    indices
+                )
+        for index, result in zip(indices, outcome, strict=True):
+            results[index] = replace(
+                note, result=result, batch=(), completed_ns=note.completed_ns or perf_counter_ns()
+            )
+        if any(
+            result.status == "unknown" or result.reason == "benchmark_cohort_membership_changed"
+            for result in outcome
+        ):
+            break
+    return tuple(results)
+
+
+@dataclass(frozen=True)
+class ReplayClock:
+    at: datetime
+
+    def now_utc(self) -> datetime:
+        return self.at
+
+    def monotonic_ns(self) -> int:
+        return perf_counter_ns()
+
+
+class ShadowReplay:
+    """Capture immutable store cuts outside the offer windows and compare later."""
+
+    def __init__(self, path: Path, shadow: dict[str, Any]) -> None:
+        self.path = path
+        self.shadow = shadow
+        self.samples: list[tuple[GuardianLedger, GuardianLedger, Any, Any, Any]] = []
+        self.capture_ns = 0
+
+    def snapshot(self, ledger: GuardianLedger, label: str) -> GuardianLedger:
+        started = perf_counter_ns()
+        output = self.path.with_suffix(f".{label}.sqlite")
+        with ledger._connect() as source, closing(sqlite3.connect(output)) as snapshot:
+            source.backup(snapshot)
+        self.capture_ns += perf_counter_ns() - started
+        return GuardianLedger(output, ReplayClock(ledger._clock.now_utc()), ledger.trust)
+
+    def replay(self) -> int:
+        started = perf_counter_ns()
+        for before, after, original, successor, row in self.samples:
+            reference = self.shadow["capture"](before, original)
+            observation = self.shadow["compare"](after, original, successor, reference)
+            if row["status"] == "unknown":
+                observation = replace(
+                    observation,
+                    outcome="withheld",
+                    reason="original_terminal_uncertain",
+                    expires=None,
+                )
+            row["shadow"] = {
+                "original_terminal": {"status": row["status"], "reason": row["reason"]},
+                "original_capture": asdict(reference.decision),
+                "original_admission": reference.admission,
+                "successor_admission": self.shadow["record_digest"](successor),
+                "comparison": asdict(observation),
+            }
+        return perf_counter_ns() - started

@@ -1,0 +1,2 @@
+﻿{"utc":"2026-12-21T15:18:24.4658556Z","cpu_percent":2,"available_kib":8511856,"page_input_per_sec":582,"page_output_per_sec":0,"disk_bytes_per_sec":224549,"disk_queue":0,"foreign":[],"monitor_pid":18304}
+{"utc":"2026-12-21T15:18:30.8261841Z","cpu_percent":42,"available_kib":8337460,"page_input_per_sec":135,"page_output_per_sec":0,"disk_bytes_per_sec":293288,"disk_queue":0,"foreign":[{"pid":5196,"name":"MsMpEng.exe","cpu_seconds":4.234375,"io_bytes":0}],"monitor_pid":18304}

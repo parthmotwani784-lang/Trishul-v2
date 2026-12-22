@@ -1,0 +1,251 @@
+{
+  "register": {
+    "sql": {
+      "PRAGMA": 20,
+      "BEGIN": 2,
+      "SELECT": 41
+    },
+    "profile": {
+      "__init__.py:dumps": {
+        "calls": 27,
+        "self_ms": 0.17,
+        "inclusive_ms": 1.508
+      },
+      "policy_ledger.py:_projection": {
+        "calls": 1,
+        "self_ms": 0.11,
+        "inclusive_ms": 5.832
+      },
+      "continuous_state.py:_refresh": {
+        "calls": 1,
+        "self_ms": 0.02,
+        "inclusive_ms": 24.355
+      },
+      "main.py:model_dump": {
+        "calls": 27,
+        "self_ms": 0.04,
+        "inclusive_ms": 1.227
+      },
+      "main.py:model_validate": {
+        "calls": 28,
+        "self_ms": 0.057,
+        "inclusive_ms": 4.565
+      },
+      "main.py:model_validate_json": {
+        "calls": 8,
+        "self_ms": 0.021,
+        "inclusive_ms": 1.287
+      },
+      "types.py:decode_contract": {
+        "calls": 8,
+        "self_ms": 0.089,
+        "inclusive_ms": 1.958
+      },
+      "rule_evidence.py:record_digest": {
+        "calls": 18,
+        "self_ms": 0.118,
+        "inclusive_ms": 6.692
+      },
+      "policy_ledger.py:_enrollment": {
+        "calls": 1,
+        "self_ms": 0.022,
+        "inclusive_ms": 0.834
+      },
+      "policy_ledger.py:_ready_current": {
+        "calls": 1,
+        "self_ms": 0.047,
+        "inclusive_ms": 4.215
+      },
+      "integration_store.py:get": {
+        "calls": 6,
+        "self_ms": 0.04,
+        "inclusive_ms": 0.969
+      },
+      "policy_ledger.py:_prepare_account": {
+        "calls": 1,
+        "self_ms": 0.242,
+        "inclusive_ms": 19.825
+      },
+      "ledger.py:_budget_rows": {
+        "calls": 1,
+        "self_ms": 0.006,
+        "inclusive_ms": 0.162
+      }
+    },
+    "reason": "registered"
+  },
+  "reserve": {
+    "sql": {
+      "PRAGMA": 50,
+      "BEGIN": 5,
+      "SELECT": 91,
+      "INSERT": 10,
+      "UPDATE": 15,
+      "COMMIT": 1
+    },
+    "profile": {
+      "__init__.py:dumps": {
+        "calls": 53,
+        "self_ms": 0.472,
+        "inclusive_ms": 4.164
+      },
+      "policy_ledger.py:_projection": {
+        "calls": 1,
+        "self_ms": 0.116,
+        "inclusive_ms": 4.765
+      },
+      "continuous_state.py:_refresh": {
+        "calls": 1,
+        "self_ms": 0.018,
+        "inclusive_ms": 31.309
+      },
+      "main.py:model_dump": {
+        "calls": 53,
+        "self_ms": 0.127,
+        "inclusive_ms": 3.768
+      },
+      "main.py:model_validate": {
+        "calls": 57,
+        "self_ms": 0.159,
+        "inclusive_ms": 14.041
+      },
+      "main.py:model_validate_json": {
+        "calls": 13,
+        "self_ms": 0.04,
+        "inclusive_ms": 2.303
+      },
+      "types.py:decode_contract": {
+        "calls": 13,
+        "self_ms": 0.167,
+        "inclusive_ms": 3.489
+      },
+      "rule_evidence.py:record_digest": {
+        "calls": 27,
+        "self_ms": 0.253,
+        "inclusive_ms": 15.573
+      },
+      "policy_ledger.py:_prepare_from_account": {
+        "calls": 1,
+        "self_ms": 0.204,
+        "inclusive_ms": 22.044
+      },
+      "policy_ledger.py:_enrollment": {
+        "calls": 1,
+        "self_ms": 0.017,
+        "inclusive_ms": 0.768
+      },
+      "policy_ledger.py:_ready_current": {
+        "calls": 2,
+        "self_ms": 0.157,
+        "inclusive_ms": 12.137
+      },
+      "integration_store.py:get": {
+        "calls": 12,
+        "self_ms": 0.099,
+        "inclusive_ms": 2.455
+      },
+      "policy_ledger.py:_prepare_account": {
+        "calls": 1,
+        "self_ms": 0.206,
+        "inclusive_ms": 23.571
+      },
+      "ledger.py:_budget_rows": {
+        "calls": 2,
+        "self_ms": 0.013,
+        "inclusive_ms": 0.291
+      },
+      "guardian_store.py:record": {
+        "calls": 4,
+        "self_ms": 0.035,
+        "inclusive_ms": 0.359
+      }
+    },
+    "reason": "reserved"
+  },
+  "stale": {
+    "sql": {
+      "PRAGMA": 68,
+      "BEGIN": 7,
+      "SELECT": 107,
+      "COMMIT": 1
+    },
+    "profile": {
+      "__init__.py:dumps": {
+        "calls": 56,
+        "self_ms": 0.533,
+        "inclusive_ms": 4.828
+      },
+      "policy_ledger.py:_projection": {
+        "calls": 2,
+        "self_ms": 0.271,
+        "inclusive_ms": 14.28
+      },
+      "continuous_state.py:_refresh": {
+        "calls": 2,
+        "self_ms": 0.021,
+        "inclusive_ms": 57.418
+      },
+      "main.py:model_dump": {
+        "calls": 56,
+        "self_ms": 0.134,
+        "inclusive_ms": 3.993
+      },
+      "main.py:model_validate": {
+        "calls": 58,
+        "self_ms": 0.172,
+        "inclusive_ms": 15.763
+      },
+      "main.py:model_validate_json": {
+        "calls": 19,
+        "self_ms": 0.066,
+        "inclusive_ms": 3.534
+      },
+      "types.py:decode_contract": {
+        "calls": 19,
+        "self_ms": 0.277,
+        "inclusive_ms": 5.448
+      },
+      "rule_evidence.py:record_digest": {
+        "calls": 31,
+        "self_ms": 0.342,
+        "inclusive_ms": 19.907
+      },
+      "policy_ledger.py:_prepare_from_account": {
+        "calls": 1,
+        "self_ms": 0.103,
+        "inclusive_ms": 7.066
+      },
+      "policy_ledger.py:_enrollment": {
+        "calls": 2,
+        "self_ms": 0.051,
+        "inclusive_ms": 2.053
+      },
+      "policy_ledger.py:_ready_current": {
+        "calls": 3,
+        "self_ms": 0.211,
+        "inclusive_ms": 18.894
+      },
+      "integration_store.py:get": {
+        "calls": 13,
+        "self_ms": 0.124,
+        "inclusive_ms": 2.858
+      },
+      "policy_ledger.py:_prepare_account": {
+        "calls": 2,
+        "self_ms": 0.439,
+        "inclusive_ms": 44.509
+      },
+      "ledger.py:_budget_rows": {
+        "calls": 3,
+        "self_ms": 0.022,
+        "inclusive_ms": 0.564
+      },
+      "guardian_store.py:record": {
+        "calls": 3,
+        "self_ms": 0.017,
+        "inclusive_ms": 0.191
+      }
+    },
+    "reason": "guardian_evidence_changed"
+  }
+}

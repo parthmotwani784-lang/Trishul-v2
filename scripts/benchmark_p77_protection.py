@@ -23,6 +23,7 @@ def exercise(
     *,
     phase: str,
     rounds: int,
+    publication_trace: Any = None,
 ) -> dict[str, Any]:
     if phase == "p76":
         from trishul.risk_authority.prepared_accounts import PreparedAccounts
@@ -52,10 +53,14 @@ def exercise(
     claims: dict[int, int] = {}
     write: Callable[..., LedgerResult] = ledger._write
 
+    regular_commits: dict[str, int] = {}
+
     def measure_write(operation: Any) -> LedgerResult:
         result = write(operation)
         if result.status == "committed" and result.reason == "guardian_protection_claimed":
             claims[context.index] = perf_counter_ns()
+        if result.status == "committed" and result.intent is not None:
+            regular_commits[result.intent.intent_id] = perf_counter_ns()
         return result
 
     writer = PriorityGuardianWriter(ledger, regular=8, protective=32)
@@ -113,7 +118,7 @@ def exercise(
         else:
             (note,) = writer.reserve_wave(owner, (admission,), timeout=5)
             result, queue_ns = note.result, note.queue_ns
-        return {
+        row = {
             "offered_ns": offered,
             "submitted_ns": submit,
             "terminal_ns": perf_counter_ns(),
@@ -121,22 +126,64 @@ def exercise(
             "status": result.status,
             "reason": result.reason,
         }
+        committed_at = regular_commits.get(admission.request.intent_id)
+        if committed_at is not None:
+            row["durable_commit_ns"] = committed_at
+            row["offer_to_commit_ns"] = committed_at - offered
+        if "recorded_offers" in env:
+            env["recorded_offers"].append((admission.request, row))
+        return row
 
+    publication = env.get("benchmark_publication")
+    if publication is not None:
+        publication_items, publication_books, publication_parts = publication
+    maintenance_rows = []
+    maintenance_job = None
+    unpaced = env.get("unpaced", False)
     ledger._write = measure_write
     try:
-        with ThreadPoolExecutor(max_workers=48) as pool:
+        with (
+            ThreadPoolExecutor(max_workers=48) as pool,
+            ThreadPoolExecutor(max_workers=1) as maintenance_pool,
+            ThreadPoolExecutor(max_workers=1) as regular_feeder,
+        ):
             began = perf_counter_ns()
             regular_jobs = []
             protective_jobs: list[Future[dict[str, Any]]] = []
+            maintenance_jobs = []
             for i, (admission, batch) in enumerate(zip(admissions, actions, strict=True)):
-                scheduled = began + i * PERIOD_NS
-                sleep(max(0, (scheduled - perf_counter_ns()) / 1e9))
+                if not unpaced:
+                    scheduled = began + i * PERIOD_NS
+                    sleep(max(0, (scheduled - perf_counter_ns()) / 1e9))
                 offered = perf_counter_ns()
                 protective_jobs.extend(
                     pool.submit(protection, index, action, adapter, offered)
                     for index, action, adapter in batch
                 )
-                regular_jobs.append(pool.submit(regular, admission, offered))
+                if publication is not None:
+                    if maintenance_job is not None and not unpaced:
+                        maintenance_rows.append(maintenance_job.result())
+                    publisher = maintenance_pool if unpaced else pool
+                    maintenance_job = publisher.submit(
+                        bench["complete_maintenance"],
+                        ledger,
+                        publication_items,
+                        publication_books,
+                        publication_parts,
+                        env,
+                        writer,
+                        publication_trace,
+                    )
+                    if unpaced:
+                        maintenance_jobs.append(maintenance_job)
+                # Keep one regular caller feeding the writer under contention. The
+                # original offer time includes the wait for this caller to start.
+                feeder = regular_feeder if unpaced else pool
+                regular_jobs.append(feeder.submit(regular, admission, offered))
+            if unpaced:
+                maintenance_rows.extend(job.result() for job in maintenance_jobs)
+            elif maintenance_job is not None:
+                maintenance_rows.append(maintenance_job.result())
             regular_rows = [job.result() for job in regular_jobs]
             protections = [job.result() for job in protective_jobs]
     finally:
@@ -174,13 +221,14 @@ def exercise(
         streak = streak + 1 if lane == "protection" else 0
         longest = max(streak, longest)
     return {
-        "offer_span_ns": (rounds - 1) * PERIOD_NS,
+        "offer_span_ns": 0 if unpaced else (rounds - 1) * PERIOD_NS,
         "actual_offer_span_ns": regular_rows[-1]["offered_ns"] - began,
         "protections_started_with_regular_waiting": sum(
             bool(row["waiting_lanes_at_start"] and row["waiting_lanes_at_start"][0])
             for row in protections
         ),
         "regular": regular_rows,
+        "maintenance": maintenance_rows,
         "protections": protections,
         "reconciliations": reconciliations,
         "longest_protection_streak_between_regular_commits": longest,

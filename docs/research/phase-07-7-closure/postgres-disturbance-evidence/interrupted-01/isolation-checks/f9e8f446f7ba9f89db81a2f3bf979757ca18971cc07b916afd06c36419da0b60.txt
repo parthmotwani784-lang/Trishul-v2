@@ -1,0 +1,196 @@
+{
+  "owner_confirmed_window": true,
+  "hermes_gateway_stopped_with_explicit_owner_authorization": true,
+  "preflight_samples": {
+    "first": {
+      "time": "2026-12-21 20:06:54 +05:30",
+      "free_ram_kib": 8369184,
+      "total_ram_kib": 16610356,
+      "cpu": 5,
+      "pages_input_sec": 0,
+      "pages_output_sec": 0,
+      "disk_bytes_sec": 0,
+      "disk_queue": 0,
+      "free_disk_bytes": 138585739264
+    },
+    "last": {
+      "time": "2026-12-21 20:07:03 +05:30",
+      "free_ram_kib": 8355588,
+      "total_ram_kib": 16610356,
+      "cpu": 7,
+      "pages_input_sec": 3,
+      "pages_output_sec": 0,
+      "disk_bytes_sec": 374365,
+      "disk_queue": 0,
+      "free_disk_bytes": 138585210880
+    },
+    "interval_seconds": 9.4,
+    "processes": [
+      {
+        "pid": 600,
+        "parent": 2760,
+        "name": "Code.exe",
+        "cpu_s": 0.469,
+        "read_mib": 9.63,
+        "write_mib": 0.11,
+        "rss_mib": 171.9,
+        "module": null,
+        "script": null,
+        "type": "gpu-process",
+        "tags": []
+      },
+      {
+        "pid": 5196,
+        "parent": 1096,
+        "name": "MsMpEng.exe",
+        "cpu_s": 0.438,
+        "read_mib": 0.0,
+        "write_mib": 0.0,
+        "rss_mib": 300.6,
+        "module": null,
+        "script": null,
+        "type": null,
+        "tags": []
+      },
+      {
+        "pid": 18168,
+        "parent": 2760,
+        "name": "Code.exe",
+        "cpu_s": 0.312,
+        "read_mib": 0.11,
+        "write_mib": 9.63,
+        "rss_mib": 404.9,
+        "module": null,
+        "script": null,
+        "type": "renderer",
+        "tags": []
+      },
+      {
+        "pid": 9580,
+        "parent": 12684,
+        "name": "codex.exe",
+        "cpu_s": 0.016,
+        "read_mib": 4.69,
+        "write_mib": 0.94,
+        "rss_mib": 206.4,
+        "module": null,
+        "script": null,
+        "type": null,
+        "tags": [
+          "codex"
+        ]
+      },
+      {
+        "pid": 18708,
+        "parent": 15780,
+        "name": "pythonw.exe",
+        "cpu_s": 0.016,
+        "read_mib": 0.0,
+        "write_mib": 0.0,
+        "rss_mib": 37.9,
+        "module": null,
+        "script": null,
+        "type": null,
+        "tags": [
+          "claude"
+        ]
+      },
+      {
+        "pid": 15780,
+        "parent": 17672,
+        "name": "pythonw.exe",
+        "cpu_s": 0.0,
+        "read_mib": 0.0,
+        "write_mib": 0.0,
+        "rss_mib": 4.9,
+        "module": null,
+        "script": null,
+        "type": null,
+        "tags": [
+          "claude"
+        ]
+      },
+      {
+        "pid": 19364,
+        "parent": 9580,
+        "name": "codex-code-mode-host.exe",
+        "cpu_s": 0.0,
+        "read_mib": 0.0,
+        "write_mib": 0.0,
+        "rss_mib": 28.2,
+        "module": null,
+        "script": null,
+        "type": null,
+        "tags": [
+          "codex"
+        ]
+      },
+      {
+        "pid": 20520,
+        "parent": 9580,
+        "name": "powershell.exe",
+        "cpu_s": 0.0,
+        "read_mib": 0.0,
+        "write_mib": 0.0,
+        "rss_mib": 73.0,
+        "module": null,
+        "script": ".py",
+        "type": null,
+        "tags": [
+          "backtest",
+          "claude",
+          "codex",
+          "hermes",
+          "histdata",
+          "opencode",
+          "research",
+          "simulat",
+          "vishnu"
+        ]
+      }
+    ]
+  },
+  "latest": {
+    "time": "2026-12-21 20:08:53 +05:30",
+    "cpu": 2,
+    "ram_kib": 8330372,
+    "page_in": 0,
+    "page_out": 0,
+    "disk_bps": 0,
+    "disk_queue": 0
+  },
+  "environment": {
+    "source_revision": "aaabd734df0fa9a6cab71bdc18e139595cf1ca1b",
+    "fixture_revision": "e3514c79cfa668af520a775876745d43460fc594",
+    "fixture_path": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p76-delivery",
+    "binary_path": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-p77-performance\\.foundation\\p77-postgres-offline\\server\\pgsql\\bin",
+    "driver_path": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-p77-performance\\.foundation\\p77-postgres-offline\\driver",
+    "python": "3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]",
+    "python_executable": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-consolidated-offline\\.venv\\Scripts\\python.exe",
+    "python_sha256": "9fb70cbda6d7e018591f6cf434cf43b7005b4434d8605dbd0993820d13b88a52",
+    "python_base_executable": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\cpython-3.14.11-20261211\\python\\python.exe",
+    "python_base_sha256": "291a9e2f3a37f7cb5238ebd703b22afca5e0246b5f9fd8f6f2cd97e5346c1ca2",
+    "sqlite": "3.55.0",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 158 Stepping 13, GenuineIntel",
+    "logical_cpus": 8,
+    "power_scheme": "Power Scheme GUID: 0199527b-1010-421c-bdb8-3f8c82a87bc0  (Acer)",
+    "dependencies": {
+      "pydantic": "2.14.4",
+      "duckdb": "2.0.1",
+      "pyarrow": "26.0.1",
+      "tzdata": "2026.6"
+    },
+    "lock_sha256": "474d78cc31ef24773d83d8ad8c53033919221a1624859a4f5d730e35e8154c47",
+    "driver_tree_sha256": "8b54c12925f71aec3dac77ace20064dadf5fa1a3ce24321455e50e1db8723bad",
+    "server_sha256": {
+      "postgres.exe": "4e67c961ac182a36c44a18fefcb5548d1ad5b40b252abb9cfa1259112d7faf75",
+      "pg_ctl.exe": "5083fb9353a569ab00cefb8bee79f2e9b98b96ae527fdae2fb30a2737d11aff4",
+      "initdb.exe": "1bb6b320887e52e45d1cdf0e7db57aded35854992cabc31bdba525f774708483",
+      "psql.exe": "3b1dc3f517736ea9ecfc0a5609269e8d5661e98262c1f88e0d65d99175dc4b57"
+    },
+    "monitor_sha256": "a1335f71a192dee15333431389d8ceb56c04d2319c18d34a5600a1ceee2f0d9f"
+  },
+  "host_monitor_sha256": "bab3e7d0744ead61f8c3c14d9a8a9b632b758b5b4c01723aefc264f3b2d8d5ef",
+  "notes": "VS Code renderer and GPU process, Codex, Defender and idle Claude-related processes remained; no unrelated process was stopped. Host counters are samples, not proof that background activity cannot recur."
+}

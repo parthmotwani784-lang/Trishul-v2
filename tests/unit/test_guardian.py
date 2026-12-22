@@ -1496,3 +1496,235 @@ def test_priority_writer_bounds_repeated_regular_waits(tmp_path):
         finally:
             release.set()
             assert writer.close(timeout=5)
+
+
+@pytest.mark.parametrize("update", ["refresh", "checkpoint", "disconnect", "material_equity"])
+def test_independent_admission_revalidates_maintenance_before_write(tmp_path, monkeypatch, update):
+    kit = FIXTURE["prepare"]()
+    db, clock, (ready,) = use(tmp_path / "maintenance-race.sqlite", kit)
+    _, reports, previous = healthy(db, ready)
+    request = FIXTURE["admission"](ready, reports)
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    original = db._reserve
+    advanced = False
+
+    def advance_then_reserve(*args, **kwargs):
+        nonlocal advanced
+        assert not advanced
+        assert kwargs["prepared"] is not None
+        advanced = True
+        if update in {"checkpoint", "material_equity"}:
+            mark = FIXTURE["equity"](
+                ready.enrollment.scope,
+                ready.request.session,
+                ready.checkpoint.latest.observation.sequence + 1,
+                clock.at,
+                prior=ready.checkpoint.latest,
+                gross="8000" if update == "material_equity" else "10000",
+            )
+            assert db.append_equity(mark).status == "committed"
+        else:
+            successor = observation(
+                ready,
+                reports,
+                sequence=2,
+                predecessor=record_digest(previous),
+                connected=update != "disconnect",
+            )
+            assert db.observe_guardian(successor).status == "committed"
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(db, "_reserve", advance_then_reserve)
+    (result,) = owner.reserve((request,))
+    assert advanced
+    proof = db.proof(kit.scope, request.request.intent_id)
+    if update == "refresh":
+        assert result.status == "committed", result
+        assert proof is not None and proof.request_digest == record_digest(request)
+        assert db.reconcile(request.request).status == "replayed"
+    else:
+        assert (result.status, result.reason) == (
+            "denied",
+            {
+                "checkpoint": "admission_predecessor_changed",
+                "disconnect": "guardian_hold",
+                "material_equity": "new_risk_hold",
+            }[update],
+        )
+        assert proof is None
+        if update == "checkpoint":
+            assert db.hold(kit.scope) is None
+
+
+@pytest.mark.parametrize("phase", ["half_pair", "mixed_epoch", "complete_successor"])
+def test_independent_offer_refuses_incompatible_maintenance_evidence(tmp_path, monkeypatch, phase):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("maintained", "peer"))
+    db, clock, (left, right) = use(
+        tmp_path / "maintenance-shared.sqlite", *kits, portfolios=("shared", "shared")
+    )
+    _, left_pair, _ = healthy(db, left)
+    _, right_pair, prior = healthy(db, right)
+    request = FIXTURE["admission"](
+        right if phase == "complete_successor" else left,
+        right_pair if phase == "complete_successor" else left_pair,
+    )
+    owner = ContinuousRisk(db)
+    assert owner.register(request.request.session.account)
+    original = db._reserve
+
+    def advance_then_reserve(*args, **kwargs):
+        assert kwargs["prepared"] is not None
+        if phase == "mixed_epoch":
+            clock.at += timedelta(seconds=1)
+            mark = FIXTURE["equity"](
+                right.enrollment.scope,
+                right.request.session,
+                right.checkpoint.latest.observation.sequence + 1,
+                clock.at,
+                prior=right.checkpoint.latest,
+            )
+            assert db.append_equity(mark).status == "committed"
+            right.checkpoint = db.checkpoint(right.enrollment.scope)
+        pair = tuple(
+            feed.model_copy(
+                update={
+                    "sequence": feed.sequence + 1,
+                    "as_of": right.checkpoint.latest.observation.event_at,
+                    "received_at": clock.at,
+                }
+            )
+            for feed in right_pair
+        )
+        assert db.observe_exposure(pair[0]).status == "committed"
+        if phase != "half_pair":
+            assert db.observe_exposure(pair[1]).status == "committed"
+            evidence = observation(right, pair, sequence=2, predecessor=record_digest(prior))
+            assert db.observe_guardian(evidence).reason == "verified_observation"
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(db, "_reserve", advance_then_reserve)
+    (result,) = owner.reserve((request,))
+    assert (result.status, result.reason) == {
+        "half_pair": ("busy", "reconciliation_pending"),
+        "mixed_epoch": ("denied", "exposure_unreconciled"),
+        "complete_successor": ("denied", "guardian_evidence_changed"),
+    }[phase]
+    assert db.reconcile(request.request).status == "absent"
+
+
+def portfolio_publication_fixture(db, items, *, loss=False):
+    from trishul.risk_authority.checkpoints import advance
+
+    evidence = []
+    for i, (ready, pair, previous) in enumerate(items):
+        event = FIXTURE["equity"](
+            ready.enrollment.scope,
+            ready.request.session,
+            ready.checkpoint.latest.observation.sequence + 1,
+            ready.clock.at,
+            prior=ready.checkpoint.latest,
+            gross="8000" if loss and i == 0 else "10000",
+        )
+        with db._connect() as conn:
+            projected = db._projection(conn, ready.enrollment, ready.clock.at)
+        checkpoint = advance(projected[0], event, ready.checkpoint)
+        feeds = tuple(feed.model_copy(update={"sequence": feed.sequence + 1}) for feed in pair)
+        observation_record = observation(
+            ready,
+            feeds,
+            sequence=previous.sequence + 1,
+            predecessor=record_digest(previous),
+            checkpoint=record_digest(checkpoint),
+        )
+        evidence.append((event, *feeds, observation_record))
+    return tuple(evidence)
+
+
+@pytest.mark.parametrize(
+    "case", ["complete", "loss", "missing", "timestamp", "bad_feed", "interrupt", "lost_ack"]
+)
+def test_publish_complete_portfolio_uses_existing_lineage_and_vetoes(tmp_path, monkeypatch, case):
+    kits = tuple(FIXTURE["prepare"](name) for name in ("publish-a", "publish-b"))
+    path = tmp_path / "portfolio-publication.sqlite"
+    db, clock, items = use(path, *kits, portfolios=("publication", "publication"))
+    parts = [healthy(db, item) for item in items]
+    requests = tuple(FIXTURE["admission"](ready, parts[i][1]) for i, ready in enumerate(items))
+    evidence = portfolio_publication_fixture(
+        db,
+        [(ready, parts[i][1], parts[i][2]) for i, ready in enumerate(items)],
+        loss=case == "loss",
+    )
+    observer = GuardianLedger(path, clock, db.trust)
+    original = tuple(observer.guardian_state(item.request.session) for item in items)
+    if case == "missing":
+        evidence = evidence[:1]
+    elif case in {"timestamp", "bad_feed"}:
+        event, registry, reconciliation, obs = evidence[0]
+        changes = (
+            {"as_of": clock.at - timedelta(seconds=1)}
+            if case == "timestamp"
+            else {"authority": "untrusted-reconciliation"}
+        )
+        evidence = ((event, registry, reconciliation.model_copy(update=changes), obs), evidence[1])
+
+    observe = db._observe_guardian
+    seen = []
+
+    def inspect(conn, item):
+        seen.append(item.session.account)
+        assert tuple(observer.guardian_state(r.request.session) for r in items) == original
+        if case == "interrupt" and len(seen) == 2:
+            raise sqlite3.OperationalError("synthetic interruption before commit")
+        return observe(conn, item)
+
+    monkeypatch.setattr(db, "_observe_guardian", inspect)
+    if case == "lost_ack":
+        from trishul.risk_authority import ledger as ledger_storage
+
+        commit = ledger_storage._commit
+
+        def lose_ack(connection):
+            commit(connection)
+            raise sqlite3.OperationalError("synthetic lost publication acknowledgement")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(ledger_storage, "_commit", lose_ack)
+            result = db.publish_complete_portfolio(evidence)
+    else:
+        result = db.publish_complete_portfolio(evidence)
+    reopened = GuardianLedger(path, clock, db.trust)
+    if case in {"missing", "timestamp", "interrupt"}:
+        assert result.status == ("unknown" if case == "interrupt" else "denied")
+        assert tuple(reopened.guardian_state(r.request.session) for r in items) == original
+        if case == "missing":
+            # Separately arriving evidence follows the existing immediate path.
+            assert reopened.observe_exposure(evidence[0][1]).status == "committed"
+            assert reopened.reserve_policy(requests[0]).reason == "guardian_exposure_unavailable"
+        else:
+            assert reopened.reserve_policy(requests[0]).status == "committed"
+        return
+    if case == "bad_feed":
+        assert result.reason == "unverified_exposure_source"
+        assert reopened.reserve_policy(requests[0]).status != "committed"
+        assert reopened.reserve_policy(requests[1]).status != "committed"
+        return
+    assert result.status == ("unknown" if case == "lost_ack" else "committed")
+    assert len(seen) == 2
+    assert reopened.reserve_policy(requests[0]).reason == (
+        "guardian_breach" if case == "loss" else "guardian_evidence_changed"
+    )
+    assert tuple(reopened.balances(r.request.session.account)[0].total for r in items) == (0, 0)
+    assert reopened.publish_complete_portfolio(evidence).status == "replayed"
+    if case == "complete":
+        fresh = []
+        for ready, (_, registry, reconciliation, _) in zip(items, evidence, strict=True):
+            ready.checkpoint = reopened.checkpoint(ready.enrollment.scope)
+            fresh.append(FIXTURE["admission"](ready, (registry, reconciliation)))
+        assert all(reopened.reserve_policy(request).status == "committed" for request in fresh)
+        replay = reopened.reserve_policy(fresh[0])
+        assert replay.status == "replayed" and replay.intent is None
+        reopened = GuardianLedger(path, clock, db.trust)
+        account_a, portfolio = reopened.balances(items[0].request.session.account)
+        account_b, recovered = reopened.balances(items[1].request.session.account)
+        assert portfolio == recovered and portfolio.total == account_a.total + account_b.total
