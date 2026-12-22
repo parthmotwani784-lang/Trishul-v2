@@ -3795,8 +3795,8 @@ def test_canonical_bypass_under_concurrent_load(tmp_path, after_commit, monkeypa
 
 def test_prepared_accounts_bypass_rolling_cap(tmp_path):
     """Test that PreparedAccounts.reserve() cannot bypass the rolling cap
-    when no matching claim exists. The trigger blocks unclaimed INSERTs
-    but surfaces as storage failure rather than clean denial."""
+    when no matching claim exists. The trigger now returns clean denied
+    with the trigger reason."""
     path = tmp_path / "prepared-bypass.sqlite"
     # Use 11 accounts with different signals to avoid signal limit
     ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
@@ -3811,13 +3811,13 @@ def test_prepared_accounts_bypass_rolling_cap(tmp_path):
         assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
         assert ledger.reserve_policy(offer).status == "committed"
 
-    # Try to use PreparedAccounts to reserve the 11th - should be denied
+    # Try to use PreparedAccounts to reserve the 11th - should be denied by trigger
     cache = PreparedAccounts(ledger)
     assert cache.refresh(offers[10].request.session.account)
     result = cache.reserve(offers[10])
-    assert result.status != "committed", f"PreparedAccounts bypassed cap: {result}"
-    # Trigger blocks unclaimed INSERT but surfaces as reconcile_storage
-    assert result.reason == "reconcile_storage", result
+    assert result.status == "denied", f"PreparedAccounts bypassed cap: {result}"
+    # Trigger blocks unclaimed INSERT with proper denied reason
+    assert result.reason == "rolling_claim_required", result
 
     # With claim, it should be denied for occupancy cap
     assert ARMS["durable_rolling_claim"](ledger, offers[10]).reason == "rolling_occupancy_cap"
@@ -3843,12 +3843,12 @@ def test_retry_reconciled_bypass_rolling_cap(tmp_path):
         assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
         assert ledger.reserve_policy(offer).status == "committed"
 
-    # Try retry_reconciled for 11th account without claim - should be denied
+    # Try retry_reconciled for 11th account without claim - should be denied by trigger
     pending = LedgerResult("busy", "reconciliation_pending")
     result = ledger.retry_reconciled(offers[10], pending, offers[10], offers[10].request.expires_at)
-    assert result.status != "committed", f"retry_reconciled bypassed cap: {result}"
-    # Trigger blocks unclaimed INSERT but surfaces as reconcile_storage
-    assert result.reason == "reconcile_storage", result
+    assert result.status == "denied", f"retry_reconciled bypassed cap: {result}"
+    # Trigger blocks unclaimed INSERT with proper denied reason
+    assert result.reason == "rolling_claim_required", result
 
     # With claim, it should be denied for occupancy cap
     assert ARMS["durable_rolling_claim"](ledger, offers[10]).reason == "rolling_occupancy_cap"

@@ -2026,6 +2026,15 @@ class PolicyLedger(CandidateLedger):
                 # Commit the transaction since _reserve with transaction doesn't commit
                 db.execute("COMMIT")
                 return result
+        except sqlite3.IntegrityError as error:
+            # SQLite trigger RAISE(ABORT, 'reason') raises IntegrityError with reason in message.
+            msg = str(error)
+            if "rolling_" in msg:
+                import re
+                match = re.search(r"rolling_[a-z_]+", msg)
+                reason = match.group(0) if match else "rolling_trigger_abort"
+                return LedgerResult("denied", reason)
+            return LedgerResult("unknown", "reconcile_storage")
         except sqlite3.Error as error:
             code = getattr(error, "sqlite_errorcode", 0) & 255
             if code in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:

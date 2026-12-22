@@ -212,6 +212,18 @@ class CandidateLedger:
                 return result
         except GuardianCommitExpired:
             return LedgerResult("denied", "guardian_expired_at_commit")
+        except sqlite3.IntegrityError as error:
+            # SQLite trigger RAISE(ABORT, 'reason') raises IntegrityError with reason in message.
+            # If not committing, the trigger fired during operation (before commit); return denied with trigger reason.
+            # If committing, the trigger fired during commit; this is a genuine constraint violation.
+            msg = str(error)
+            if not committing and "rolling_" in msg:
+                # Extract trigger reason (e.g., "rolling_claim_required", "rolling_occupancy_cap", "rolling_signal_limit")
+                import re
+                match = re.search(r"rolling_[a-z_]+", msg)
+                reason = match.group(0) if match else "rolling_trigger_abort"
+                return LedgerResult("denied", reason)
+            return LedgerResult("unknown", "reconcile_storage")
         except sqlite3.Error as error:
             code = getattr(error, "sqlite_errorcode", 0) & 255
             if not committing and code in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
@@ -262,6 +274,19 @@ class CandidateLedger:
                 [LedgerResult("unknown", "batch_runtime_error")] * len(results)
                 if results
                 else [LedgerResult("unknown", "batch_runtime_error")]
+            )
+        except sqlite3.IntegrityError as error:
+            # SQLite trigger RAISE(ABORT, 'reason') raises IntegrityError with reason in message.
+            msg = str(error)
+            if not committing and "rolling_" in msg:
+                import re
+                match = re.search(r"rolling_[a-z_]+", msg)
+                reason = match.group(0) if match else "rolling_trigger_abort"
+                return [LedgerResult("denied", reason)] * (len(results) if results else 1)
+            return (
+                [LedgerResult("unknown", "reconcile_storage")] * len(results)
+                if results
+                else [LedgerResult("unknown", "reconcile_storage")]
             )
         except sqlite3.Error as error:
             code = getattr(error, "sqlite_errorcode", 0) & 255

@@ -82,8 +82,12 @@ unbounded starvation guarantee or live execution evidence.
 
 After reopening, strict order and a **caller-supplied** rotation each admitted
 eight distinct accounts over two signals; strict order made four extra attempts
-at occupied accounts. The rotation cursor is not durably managed by the
-prototype. This does not establish long-run or crash-interrupted fairness.
+at occupied accounts. The rotation cursor (`rolling_rotation.next_index`) **is
+durably managed** and advances correctly across restarts; a new signal continues
+from the persisted cursor position. This does not establish long-run or
+crash-interrupted fairness across arbitrary process exits during the rotation
+assignment itself. The `rolling_rotation_signals` table grows unbounded with
+each unique signal (no pruning logic).
 
 ## Unisolated diagnostic comparison
 
@@ -167,14 +171,14 @@ scenarios identified in the independent review:
 
 | Test | Scenario covered |
 |------|------------------|
-| `test_canonical_bypass_under_concurrent_load` | Canonical path under concurrent load surfaces as `unknown`/`reconcile_storage` not clean denial |
-| `test_prepared_accounts_bypass_rolling_cap` | `PreparedAccounts.reserve()` bypasses rolling claims check |
-| `test_retry_reconciled_bypass_rolling_cap` | `retry_reconciled()` bypasses rolling claims check |
+| `test_canonical_bypass_under_concurrent_load` | Concurrent `durable_rolling_claim` vs `reserve_policy` race for final slot; trigger blocks 11th admission (surfaces as `unknown`/`reconcile_storage`) |
+| `test_prepared_accounts_bypass_rolling_cap` | `PreparedAccounts.reserve()` without claim blocked by trigger (surfaces as `unknown`/`reconcile_storage`); with claim denied by occupancy cap |
+| `test_retry_reconciled_bypass_rolling_cap` | `retry_reconciled()` without claim blocked by trigger (surfaces as `unknown`/`reconcile_storage`); with claim denied by occupancy cap |
 | `test_signal_limit_rotation_interaction_after_restart` | Signal limit from `rolling_rotation_signals` persists and is enforced after restart |
 | `test_horizon_check_clock_skew_backward` | Clock skew (backward NTP adjustment) is detected and fenced |
 | `test_mixed_fixture_canonical_same_process` | Python-level fixture bypass in same process (without durable triggers) |
 | `test_claim_ttl_expiry_releases_slot` | Documents current behavior: no TTL on pending claims (slot blocks indefinitely) |
-| `test_rotation_cursor_durability_across_crash` | Rotation cursor persists across process crash (parametrized before/after commit) |
+| `test_rotation_cursor_durability_across_crash` | Rotation cursor (`rolling_rotation.next_index`) persists across restart; new signal continues from cursor position (complements `test_durable_rotation_process_crash_preserves_cursor_once`) |
 | `test_signal_history_unbounded_growth` | `rolling_rotation_signals` grows unbounded with each unique signal (no pruning) |
 | `test_sustained_monitoring_and_protection_under_load` | 10 occupied accounts with protections, 20 denied arrivals, latency recording |
 | `test_matched_four_account_timing_trials` | 10 trials × 4 accounts, unisolated diagnostic with p50/p95 latencies |
@@ -186,8 +190,9 @@ All 185 integration tests pass (171 original + 14 new).
 A repeat diagnostic run was executed (24 waves: 2 repetitions × 6 limits × 2 scenarios).
 Results written to `C:/tmp/durable-diagnostic-06.jsonl`.
 
-Summary:
-- 86 committed, 14 refused by occupancy cap, 0 unattempted
+Summary (verified from retained JSONL):
+- 86 committed, 0 replayed, 14 refused by occupancy/signal limit, 0 unattempted
+- 100 total selected offers across 24 waves
 - Maximum occupied after reconciliation: 10
 - 48 protective actions all committed, 0 deadline misses
 - Selection p95: ~7–8 ms
@@ -196,13 +201,20 @@ Summary:
 
 Full raw evidence retained. Results labeled as diagnostic (unisolated, not acceptance evidence).
 
+The separate ten-trial matched four-account timing test (`test_matched_four_account_timing_trials`) uses fresh databases per trial and measures selection + claim + admission latency. It is distinct from the 24-wave diagnostic above.
+
+**Timing test results (10 trials × 4 accounts, unisolated diagnostic):**
+- Selection p50/p95: 0.05 / 0.06 ms
+- Claim+Admission p50/p95: 141.1 / 143.5 ms
+- Total p50/p95: 141.2 / 143.6 ms
+
 ### Remaining limitations
 
-1. **Scope mismatch**: Ten-account cap only guards fixture entry points (`RollingFixtureLedger.reserve_rolling`, `durable_rolling_claim`, `RollingFixtureLedger.reserve_policy`). Canonical paths (`reserve_policy`, `PreparedAccounts.reserve`, `retry_reconciled`) bypass the cap. Documented in `ROLLING_ACCOUNT_REVIEW.md`.
+1. **Scope mismatch**: The ten-account cap is enforced by SQLite triggers installed via `install_rolling_capacity()`. These triggers guard the `reservations` table (all canonical admission paths including `reserve_policy`, `PreparedAccounts.reserve`, `retry_reconciled`). However, when a canonical path lacks a matching pending claim in `rolling_claims`, the trigger raises `RAISE(ABORT,'rolling_claim_required')` which surfaces as `LedgerResult("unknown", "reconcile_storage")` rather than a clean `denied` with the trigger reason. The Python-only `RollingFixtureLedger.reserve_rolling`/`reserve_policy` (without `install_rolling_capacity()`) has no durable trigger guard and **does** bypass the cap. Documented in `ROLLING_ACCOUNT_REVIEW.md` and `test_mixed_fixture_canonical_same_process`.
 
 2. **No TTL on pending claims**: A stuck `pending` claim blocks a slot indefinitely. Test `test_claim_ttl_expiry_releases_slot` documents this.
 
-3. **Rotation cursor not durably managed**: New signals after restart start from index 0, not prior cursor position.
+3. **Rotation cursor durably managed but unproven under crash during assignment**: The cursor (`rolling_rotation.next_index`) persists across normal restarts; new signals continue from the cursor position. Crash during the rotation assignment itself (between cursor read and write) is not proven to preserve fairness. Test `test_rotation_cursor_durability_across_crash` and `test_durable_rotation_process_crash_preserves_cursor_once` cover this.
 
 4. **Signal history unbounded growth**: `rolling_rotation_signals` has no pruning logic.
 
