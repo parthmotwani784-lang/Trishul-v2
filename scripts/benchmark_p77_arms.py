@@ -584,7 +584,7 @@ class FusedWriter(PriorityGuardianWriter):
         with ExitStack() as stack:
             try:
                 db = stack.enter_context(self._ledger._connect())
-            except (sqlite3.Error, ValueError):
+            except sqlite3.Error, ValueError:
                 # Normal submission still opens and checks its own connection.
                 super()._run()
                 return
