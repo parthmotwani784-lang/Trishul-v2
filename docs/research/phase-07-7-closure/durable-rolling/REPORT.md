@@ -211,22 +211,31 @@ The separate ten-trial matched four-account timing test (`test_matched_four_acco
 - Claim+Admission p50/p95: 141.1 / 143.5 ms
 - Total p50/p95: 141.2 / 143.6 ms
 
-### SQLite trigger semantics: statement-level ABORT and transaction rollback
+### SQLite trigger semantics: RAISE(ABORT) and application-level transaction rollback
 
-The rolling-capacity triggers use `RAISE(ABORT, 'reason')` which:
-- **Aborts and rolls back the failing statement** — the triggering INSERT/UPDATE fails immediately and its effects are undone
-- **Rolls back the enclosing transaction** — SQLite's `RAISE(ABORT)` rolls back the entire transaction; all prior statements in the same transaction are also undone. There is no statement-level rollback; the transaction is atomic.
-- **Returns SQLITE_CONSTRAINT (19) to the caller** — the `sqlite3.IntegrityError` is raised with the trigger's message
+The rolling-capacity triggers use `RAISE(ABORT, 'reason')` which, per SQLite documentation:
+- **Aborts the failing SQL statement** — the triggering INSERT/UPDATE fails immediately and its changes are undone
+- **Preserves prior statements' changes** — changes caused by prior SQL statements within the same transaction are **preserved**; the transaction **remains active**
+- **Returns SQLITE_CONSTRAINT (19)** — the `sqlite3.IntegrityError` is raised with the trigger's message to the application
 
-This means a batch transaction where the Nth operation triggers a guard rolls back operations 1 through N-1 as well. The test `test_durable_rolling_batch_trigger_abort_rolls_back_all` verifies this sequence:
-1. The batch processes accounts sequentially in a single transaction (9 reserved before batch)
-2. The 10th account's reservation INSERT executes first (it has a valid claim and would succeed)
-3. The 11th account's reservation INSERT fires the `rolling_claim_required` trigger
-4. `RAISE(ABORT)` rolls back the **entire transaction** — including the 10th account's INSERT
-5. Reopening the store confirms both accounts show `absent` via reconciliation
-6. Reservation count remains 9 (unchanged)
+**The transaction rollback is performed by application code**, not by the trigger itself. In `CandidateLedger._write_batch()`:
+1. The method opens a connection with `autocommit=True` and executes `BEGIN IMMEDIATE`
+2. Batch operations run sequentially in the same transaction
+3. When the Nth operation's trigger fires `RAISE(ABORT)`, SQLite rolls back **only that statement**; prior statements' changes remain pending in the active transaction
+4. The `sqlite3.IntegrityError` propagates to the `except sqlite3.IntegrityError` handler
+5. The `with self._connect() as db` context manager exits **with an exception**, which rolls back the **entire transaction** (including the preserved prior statements)
 
-**Important**: The trigger fires during the failing statement's execution, before commit. There is no "partial commit" state. If the trigger fires, the transaction never committed. If the trigger does NOT fire, the entire transaction commits atomically. The `LedgerResult` mapping in `CandidateLedger._write()` and `_write_batch()` correctly returns `denied` for known rolling triggers (confirmed abort) and `unknown`/`reconcile_storage` only for unrelated integrity errors where commit status is genuinely ambiguous.
+The test `test_durable_rolling_batch_trigger_abort_rolls_back_all` verifies this sequence:
+1. Batch processes accounts sequentially in a single transaction (9 reserved before batch)
+2. The 10th account's reservation INSERT executes first (it has a valid claim and would succeed) — its changes are **pending** in the transaction
+3. The 11th account's reservation INSERT fires the `rolling_claim_required` trigger → `RAISE(ABORT)` rolls back the 11th statement only; the 10th's changes remain pending
+4. `IntegrityError` propagates; context manager exits with exception → **application rolls back the entire transaction**
+6. Reopening the store confirms both accounts show `absent` via reconciliation
+7. Reservation count remains 9 (unchanged)
+
+**Important**: The trigger alone does not roll back the transaction. The application's exception handling (context manager exit) performs the full rollback. If the application caught the error and committed instead, the 10th account's reservation would persist. The current code correctly rolls back on any `IntegrityError`.
+
+**Test observation**: The test confirms the final state (both accounts `absent`, count = 9) but does not directly observe the 10th account's INSERT executing before the 11th fails. The sequence is inferred from the batch processing order in `_commit_policy_batch`.
 
 ### Broader qualification gaps (not specific to this experiment)
 
