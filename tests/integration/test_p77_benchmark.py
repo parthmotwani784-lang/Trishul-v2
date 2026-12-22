@@ -137,13 +137,14 @@ def test_matched_replay_fixes_inputs_and_retains_actual_outcomes(portfolio):
     assert pairs[0] == pairs[1] == pairs[2] == pairs[3]
 
     parallel = [x for x in command if x not in {"--instrument", "--guardian-diagnostics"}]
-    output = subprocess.check_output(
-        [*parallel, "fused", "--eligibility-workers", "2"], text=True, timeout=120, cwd=ROOT
-    )
-    meta, record = map(json.loads, output.splitlines())
-    assert record["reader_setup_ns"] > 0
-    assert record["exact_liability_checked_after_reopen"]
-    assert record["waves"][0]["matched_inputs"] == pairs[0]
+    for options in ([], ["--reuse-writer"]):
+        args = [*parallel, "fused", "--eligibility-workers", "2", *options]
+        output = subprocess.check_output(args, text=True, timeout=120, cwd=ROOT)
+        meta, record = map(json.loads, output.splitlines())
+        assert meta["reuse_writer"] is bool(options)
+        assert record["reader_setup_ns"] > 0
+        assert record["exact_liability_checked_after_reopen"]
+        assert record["waves"][0]["matched_inputs"] == pairs[0]
 
 
 @pytest.mark.integration

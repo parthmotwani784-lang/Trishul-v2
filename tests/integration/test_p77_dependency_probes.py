@@ -1555,7 +1555,7 @@ def test_protection_runs_between_existing_batch_commits(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("change", ["publish", "kill", "expire", "lost_ack", "duplicate"])
-@pytest.mark.parametrize("fused", [False, True])
+@pytest.mark.parametrize("fused", [False, True, "reuse"])
 def test_guarded_writer_rechecks_before_first_authorization(tmp_path, change, fused):
     path = tmp_path / "guarded.sqlite"
     base, items, books, parts, env = BENCH["seed"](path, 1, 0, False, "manual", False)
@@ -1567,7 +1567,8 @@ def test_guarded_writer_rechecks_before_first_authorization(tmp_path, change, fu
         ledger.prime(warm, items)
         with ARMS["scoped_preflight"]():
             assert BENCH["offered_eligible"](ledger, offer)
-    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    writer_type = ARMS["FusedWriter"] if fused == "reuse" else PriorityGuardianWriter
+    writer = writer_type(ledger, regular=4, protective=2)
     submit = writer._submit
     jobs = []
     commit = ledger_storage._commit
@@ -1633,7 +1634,8 @@ def test_guarded_writer_rechecks_before_first_authorization(tmp_path, change, fu
 
 
 @pytest.mark.parametrize("shared", [False, True])
-def test_fused_eligibility_matches_guarded_proof_and_balances(tmp_path, shared):
+@pytest.mark.parametrize("reuse", [False, True])
+def test_fused_eligibility_matches_guarded_proof_and_balances(tmp_path, shared, reuse):
     import shutil
 
     seed = tmp_path / "source.sqlite"
@@ -1651,7 +1653,9 @@ def test_fused_eligibility_matches_guarded_proof_and_balances(tmp_path, shared):
             assert warm.refresh(item.request.session.account)
         if kind == "FusedLedger":
             ledger.prime(warm, items)
-        writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+        retain = reuse and kind == "FusedLedger"
+        writer_type = ARMS["FusedWriter"] if retain else PriorityGuardianWriter
+        writer = writer_type(ledger, regular=4, protective=2)
         try:
             with ARMS["scoped_preflight"]():
                 assert all(BENCH["offered_eligible"](ledger, offer) for offer in offers)
@@ -1750,3 +1754,50 @@ def test_fused_rejects_replacement_authority_with_encoded_records(tmp_path):
     reopened = GuardianLedger(path, ledger._clock, ledger.trust)
     assert reopened.reconcile(offer.request).status == "absent"
     STORAGE["check_liabilities"](reopened)
+
+
+@pytest.mark.parametrize("fault", ["exception", "unfinished", "settings"])
+def test_fused_writer_discards_unsafe_handle(tmp_path, fault):
+    from trishul.risk_authority.ledger import LedgerResult
+
+    path = tmp_path / "retained.sqlite"
+    base, items, _, _, _ = BENCH["seed"](path, 1, 0, False, "manual", False)
+    ledger = ARMS["FusedLedger"](path, base._clock, base.trust)
+    key = _account_key(items[0].request.session.account)
+    (portfolio,) = ledger._account_portfolios((key,))
+    writer = ARMS["FusedWriter"](ledger, regular=4, protective=2)
+    seen = []
+    done = LedgerResult("committed", "fixture")
+
+    def probe(action):
+        with ARMS["projection_guard"](portfolio, key, (0, 0, 0), done, True):
+            with ledger._connect() as db:
+                seen.append(db)
+                if action == "exception":
+                    raise sqlite3.OperationalError("injected")
+                if action == "unfinished":
+                    db.execute("BEGIN IMMEDIATE")
+                    db.execute("CREATE TABLE must_rollback(x)")
+                if action == "settings":
+                    db.execute("PRAGMA foreign_keys=OFF")
+                if action == "fresh":
+                    assert db.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+                    sql = "SELECT 1 FROM sqlite_schema WHERE name='must_rollback'"
+                    assert db.execute(sql).fetchone() is None
+        return done
+
+    def submit(action):
+        return writer._submit(lambda: probe(action), protective=False, timeout=5).result
+
+    try:
+        assert submit("initial") == done
+        result = submit(fault)
+        assert seen[0] is seen[1]
+        if fault == "settings":
+            assert result == done
+            result = submit("changed")
+        assert result.status == "unknown"
+        assert submit("fresh") == done
+        assert seen[-1] is not seen[0]
+    finally:
+        assert writer.close()

@@ -307,7 +307,11 @@ def main() -> None:
         help="Run admissions without fixture maintenance or protection",
     )
     parser.add_argument("--eligibility-workers", type=int, choices=(1, 2, 4, 8), default=1)
+    parser.add_argument("--reuse-writer", action="store_true")
     args = parser.parse_args()
+    diagnostic = args.arm == "fused" and args.label == "non-isolated" and args.waves == 1
+    if args.reuse_writer and not diagnostic:
+        parser.error("Writer reuse requires a single diagnostic fused wave")
     if args.eligibility_workers > 1 and (
         args.arm != "fused"
         or args.waves != 1
@@ -532,6 +536,7 @@ def main() -> None:
                 "fixture_timing": args.fixture_timing,
                 "arm": args.arm,
                 "eligibility_workers": args.eligibility_workers,
+                "reuse_writer": args.reuse_writer,
                 "child_resources_included": False,
                 "group_cap": args.group_cap,
                 "arms_sha256": hashlib.sha256(arm_driver.read_bytes()).hexdigest(),
@@ -642,6 +647,8 @@ def main() -> None:
 
                 repetition_env["p77_warm_owner"] = guarded
                 repetition_env["p77_fused"] = args.arm == "fused"
+                if args.reuse_writer:
+                    repetition_env["p77_writer"] = arms["FusedWriter"]
                 signal = arms["ReadinessSignal"]()
                 repetition_env["readiness_signal"] = signal
                 repetition_env["readiness_wave"] = partial(

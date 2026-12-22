@@ -1,5 +1,16 @@
 # Project status
 
+## Phase 7.7 diagnostic writer reuse after 76765f3
+
+The optional --reuse-writer in scripts/benchmark_p77_cell.py selects a
+thread-owned connection in benchmark_p77_arms.py via benchmark_integrated_guardian.py.
+The tests in test_p77_benchmark.py and test_p77_dependency_probes.py cover
+input parity, invalid settings, rollback, discarded connections and safety
+interleavings. 29 direct checks passed using a compatibility harness.
+See docs/research/phase-07-7-closure/scoped-revalidation/WRITER_REUSE.md.
+All 1,600 reservations replayed. All 16 waves missed 500 ms. No promotion.
+Pinned isolated timing, sustained protection and physical recovery remain open.
+
 ## Phase 7.7 encoded diagnostic after 356da7e
 
 scripts/benchmark_p77_arms.py prepares exact immutable records before the

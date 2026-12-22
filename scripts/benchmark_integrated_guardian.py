@@ -653,7 +653,8 @@ def exercise(
     if writer in {"priority", "prepared-priority", "coordinated"}:
         from trishul.risk_authority.priority_writer import PriorityGuardianWriter
 
-        writer_api = PriorityGuardianWriter(ledger, regular=min(len(ready) + 2, 128), protective=2)
+        writer_type = env.get("p77_writer", PriorityGuardianWriter)
+        writer_api = writer_type(ledger, regular=min(len(ready) + 2, 128), protective=2)
     if writer.startswith("prepared"):
         from trishul.risk_authority.prepared_accounts import PreparedAccounts
 

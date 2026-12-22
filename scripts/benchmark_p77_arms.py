@@ -4,7 +4,7 @@ import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -572,6 +572,27 @@ class GuardedLedger(ScopedLedger):
 
 _calls: ContextVar[Counter[str] | None] = ContextVar("offer_calls", default=None)
 _capture: ContextVar[list[PreparedAdmission] | None] = ContextVar("eligibility", default=None)
+_connection: ContextVar[tuple[GuardianLedger, sqlite3.Connection] | None] = ContextVar(
+    "writer_connection", default=None
+)
+
+
+class FusedWriter(PriorityGuardianWriter):
+    """Keep one writer connection on its owning thread until shutdown."""
+
+    def _run(self) -> None:
+        with ExitStack() as stack:
+            try:
+                db = stack.enter_context(self._ledger._connect())
+            except (sqlite3.Error, ValueError):
+                # Normal submission still opens and checks its own connection.
+                super()._run()
+                return
+            token = _connection.set((self._ledger, db))
+            try:
+                super()._run()
+            finally:
+                _connection.reset(token)
 
 
 class FusedLedger(GuardedLedger):
@@ -624,6 +645,34 @@ class FusedLedger(GuardedLedger):
         if calls is not None:
             calls["cold"] += 1
         return super()._evaluate_admission(*args, **kwargs)
+
+    @contextmanager
+    def _connect(self, *, create: bool = False) -> Iterator[sqlite3.Connection]:
+        slot = _connection.get()
+        if create or slot is None or slot[0] is not self or _projection_guard.get() is None:
+            with super()._connect(create=create) as db:
+                yield db
+            return
+        # Nested operations and any job after an error use a fresh handle.
+        _connection.set(None)
+        db = slot[1]
+        try:
+            if (
+                db.in_transaction
+                or db.execute("PRAGMA journal_mode").fetchone()[0] != "delete"
+                or db.execute("PRAGMA synchronous").fetchone()[0] != 3
+                or db.execute("PRAGMA foreign_keys").fetchone()[0] != 1
+                or db.execute("PRAGMA trusted_schema").fetchone()[0] != 0
+            ):
+                raise sqlite3.OperationalError("Writer settings changed")
+            yield db
+        except BaseException:
+            db.close()
+            raise
+        if db.in_transaction:
+            db.close()
+            raise sqlite3.OperationalError("Unfinished admission transaction")
+        _connection.set(slot)
 
     def prime(self, warm: PreparedAccounts, ready: list[Any]) -> None:
         if warm._ledger is not self or len(ready) > 100:
