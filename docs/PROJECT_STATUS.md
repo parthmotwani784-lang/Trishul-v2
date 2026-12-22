@@ -1,5 +1,28 @@
 # Project status
 
+## Phase 7.7 durable rolling-capacity experiment
+
+On research branch `research/p77-rolling-routing`, fixture-only SQLite claims
+and triggers require a durable capacity claim for reservation inserts through
+the same guarded store. Separate-process and thread races, entry points,
+original identity, acknowledgement loss, crash/restart, partial fills and
+protective cancellation were tested. A stale-clock counterexample was found and
+fixed by requiring empty evidence across the original request window. A
+related suite passed 272 tests, plus one changed-identity test separately;
+Ruff and Linux-targeted mypy passed. The [report](research/phase-07-7-closure/durable-rolling/REPORT.md)
+and five raw diagnostics retain evidence and limitations. The latest
+unisolated 24-cell comparison selected 100 offers: 86 committed and 14 cap
+refusals, with all 48 auxiliary protections reconciled. No 100-account signal,
+production authority, independent review, sustained protection, physical
+durability or Phase 7.7 acceptance is claimed. The guard is only for
+cooperative clients sharing the disposable SQLite store; a process able to
+change its schema or claim records can bypass it. The rotation cursor remains
+caller-supplied and non-durable. SQLite remains authoritative. Changed files:
+benchmark arms, diagnostic runner, dependency probes, research report,
+checksummed diagnostic evidence, previous report link and this status. No
+main change, merge or promotion. Next gate: independent design review and
+completion of fairness, integration and durability qualification.
+
 ## Phase 7.7 offline rolling-account research
 
 Separate branch `research/p77-rolling-routing`, based on PR #28 at `3f520c6`,

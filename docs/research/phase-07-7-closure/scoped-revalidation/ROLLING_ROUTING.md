@@ -1,5 +1,9 @@
 # Rolling-account routing: offline correctness prototype
 
+**Historical prototype:** the later [durable SQLite experiment](../durable-rolling/REPORT.md)
+adds fixture-only claims and triggers, tests the bypass and records diagnostic
+results. The limitations and counterexample below describe the earlier guard.
+
 This is an incomplete synthetic experiment based on draft PR #28 source
 `3f520c6107c2aa5b8d96ce1b545c3c8b4815177c`. The current branch is
 `research/p77-rolling-routing`. The owner identified the earlier standalone

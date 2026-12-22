@@ -1,0 +1,737 @@
+{
+  "environment": {
+    "arms_sha256": "fb7550635ba4768144f945675611cf21e91677df093fef316950370667c80f32",
+    "benchmark_sha256": "a8c19d6a10ba985b294ae11b2621aac05e543dcd2a8873a0889e562385b864d4",
+    "cpu_count": 8,
+    "kind": "environment",
+    "lab_sha256": {
+      "lab.py": "063529faba992072992c6a9de248cd2eaaa73de0d334fac4e0ebf45b58a6088e",
+      "router.py": "0ccb3090d2001b19c02779b156850163f6d0275012ada088e81ee886c5d01bf0"
+    },
+    "label": "unisolated diagnostic; not acceptance evidence",
+    "lock_sha256": "474d78cc31ef24773d83d8ad8c53033919221a1624859a4f5d730e35e8154c47",
+    "note": "Two auxiliary occupied protection accounts count toward the ten-account cap. No maintenance; fresh synthetic stores. Selection and candidate construction included in signal time.",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]",
+    "repetitions": 2,
+    "source": "1c056a869508d9e36a76e2bd9779ca0146240cdb",
+    "source_dirty": true,
+    "warm_seed_ns": 18117337500
+  },
+  "matched_offer_digest_mismatches": [],
+  "groups": [
+    {
+      "scenario": "clear",
+      "limit": 1,
+      "waves": 2,
+      "selected": 2,
+      "committed": 2,
+      "complete_waves": 2,
+      "refusals": {},
+      "selection": {
+        "count": 2,
+        "p50_ms": 6.8587,
+        "p95_ms": 7.4113,
+        "max_ms": 7.4113
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 87.1196,
+        "p95_ms": 98.6954,
+        "max_ms": 98.6954
+      },
+      "successful_offer": {
+        "count": 2,
+        "p50_ms": 77.2725,
+        "p95_ms": 88.1845,
+        "max_ms": 88.1845
+      },
+      "all_offer": {
+        "count": 2,
+        "p50_ms": 77.2725,
+        "p95_ms": 88.1845,
+        "max_ms": 88.1845
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.209,
+        "p95_ms": 22.0433,
+        "max_ms": 22.0433
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 19.5753,
+        "p95_ms": 22.2094,
+        "max_ms": 22.2094
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        109375000,
+        93750000
+      ],
+      "memory_after_bytes": [
+        97644544,
+        132931584
+      ],
+      "storage_bytes": [
+        5197824,
+        5197824
+      ]
+    },
+    {
+      "scenario": "clear",
+      "limit": 2,
+      "waves": 2,
+      "selected": 4,
+      "committed": 4,
+      "complete_waves": 2,
+      "refusals": {},
+      "selection": {
+        "count": 2,
+        "p50_ms": 6.8098,
+        "p95_ms": 8.4008,
+        "max_ms": 8.4008
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 133.4521,
+        "p95_ms": 143.278,
+        "max_ms": 143.278
+      },
+      "successful_offer": {
+        "count": 4,
+        "p50_ms": 47.0502,
+        "p95_ms": 84.7362,
+        "max_ms": 84.7362
+      },
+      "all_offer": {
+        "count": 4,
+        "p50_ms": 47.0502,
+        "p95_ms": 84.7362,
+        "max_ms": 84.7362
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.2351,
+        "p95_ms": 22.4617,
+        "max_ms": 22.4617
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 19.6857,
+        "p95_ms": 22.7032,
+        "max_ms": 22.7032
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        140625000,
+        171875000
+      ],
+      "memory_after_bytes": [
+        102809600,
+        132931584
+      ],
+      "storage_bytes": [
+        5214208,
+        5214208
+      ]
+    },
+    {
+      "scenario": "clear",
+      "limit": 3,
+      "waves": 2,
+      "selected": 6,
+      "committed": 6,
+      "complete_waves": 2,
+      "refusals": {},
+      "selection": {
+        "count": 2,
+        "p50_ms": 7.5108,
+        "p95_ms": 7.6437,
+        "max_ms": 7.6437
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 170.7057,
+        "p95_ms": 182.2613,
+        "max_ms": 182.2613
+      },
+      "successful_offer": {
+        "count": 6,
+        "p50_ms": 38.985,
+        "p95_ms": 87.4331,
+        "max_ms": 87.4331
+      },
+      "all_offer": {
+        "count": 6,
+        "p50_ms": 38.985,
+        "p95_ms": 87.4331,
+        "max_ms": 87.4331
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.2314,
+        "p95_ms": 22.0366,
+        "max_ms": 22.0366
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 20.7707,
+        "p95_ms": 22.1612,
+        "max_ms": 22.1612
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        171875000,
+        187500000
+      ],
+      "memory_after_bytes": [
+        107589632,
+        132931584
+      ],
+      "storage_bytes": [
+        5238784,
+        5238784
+      ]
+    },
+    {
+      "scenario": "clear",
+      "limit": 4,
+      "waves": 2,
+      "selected": 8,
+      "committed": 8,
+      "complete_waves": 2,
+      "refusals": {},
+      "selection": {
+        "count": 2,
+        "p50_ms": 6.3953,
+        "p95_ms": 7.4795,
+        "max_ms": 7.4795
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 183.1484,
+        "p95_ms": 237.4417,
+        "max_ms": 237.4417
+      },
+      "successful_offer": {
+        "count": 8,
+        "p50_ms": 37.3003,
+        "p95_ms": 100.366,
+        "max_ms": 100.366
+      },
+      "all_offer": {
+        "count": 8,
+        "p50_ms": 37.3003,
+        "p95_ms": 100.366,
+        "max_ms": 100.366
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.1759,
+        "p95_ms": 20.9234,
+        "max_ms": 20.9234
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 16.774,
+        "p95_ms": 21.3295,
+        "max_ms": 21.3295
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        265625000,
+        218750000
+      ],
+      "memory_after_bytes": [
+        112398336,
+        132931584
+      ],
+      "storage_bytes": [
+        5259264,
+        5259264
+      ]
+    },
+    {
+      "scenario": "clear",
+      "limit": 5,
+      "waves": 2,
+      "selected": 10,
+      "committed": 10,
+      "complete_waves": 2,
+      "refusals": {},
+      "selection": {
+        "count": 2,
+        "p50_ms": 7.0144,
+        "p95_ms": 7.7066,
+        "max_ms": 7.7066
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 253.6404,
+        "p95_ms": 284.88,
+        "max_ms": 284.88
+      },
+      "successful_offer": {
+        "count": 10,
+        "p50_ms": 41.2846,
+        "p95_ms": 94.5747,
+        "max_ms": 94.5747
+      },
+      "all_offer": {
+        "count": 10,
+        "p50_ms": 41.2846,
+        "p95_ms": 94.5747,
+        "max_ms": 94.5747
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.1927,
+        "p95_ms": 22.4867,
+        "max_ms": 22.4867
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 20.6543,
+        "p95_ms": 22.7025,
+        "max_ms": 22.7025
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        312500000,
+        281250000
+      ],
+      "memory_after_bytes": [
+        116768768,
+        132820992
+      ],
+      "storage_bytes": [
+        5279744,
+        5279744
+      ]
+    },
+    {
+      "scenario": "clear",
+      "limit": 10,
+      "waves": 2,
+      "selected": 20,
+      "committed": 16,
+      "complete_waves": 0,
+      "refusals": {
+        "rolling_occupancy_cap": 4
+      },
+      "selection": {
+        "count": 2,
+        "p50_ms": 6.563,
+        "p95_ms": 7.5811,
+        "max_ms": 7.5811
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 415.8335,
+        "p95_ms": 437.2517,
+        "max_ms": 437.2517
+      },
+      "successful_offer": {
+        "count": 16,
+        "p50_ms": 43.3452,
+        "p95_ms": 85.4366,
+        "max_ms": 85.4366
+      },
+      "all_offer": {
+        "count": 20,
+        "p50_ms": 42.1374,
+        "p95_ms": 80.6608,
+        "max_ms": 85.4366
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.2547,
+        "p95_ms": 21.8956,
+        "max_ms": 21.8956
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 20.8479,
+        "p95_ms": 22.1326,
+        "max_ms": 22.1326
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        437500000,
+        468750000
+      ],
+      "memory_after_bytes": [
+        122556416,
+        132816896
+      ],
+      "storage_bytes": [
+        5332992,
+        5332992
+      ]
+    },
+    {
+      "scenario": "mixed",
+      "limit": 1,
+      "waves": 2,
+      "selected": 2,
+      "committed": 2,
+      "complete_waves": 2,
+      "refusals": {},
+      "selection": {
+        "count": 2,
+        "p50_ms": 6.6275,
+        "p95_ms": 7.7362,
+        "max_ms": 7.7362
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 87.0472,
+        "p95_ms": 104.4494,
+        "max_ms": 104.4494
+      },
+      "successful_offer": {
+        "count": 2,
+        "p50_ms": 77.5591,
+        "p95_ms": 93.5475,
+        "max_ms": 93.5475
+      },
+      "all_offer": {
+        "count": 2,
+        "p50_ms": 77.5591,
+        "p95_ms": 93.5475,
+        "max_ms": 93.5475
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.2015,
+        "p95_ms": 23.8993,
+        "max_ms": 23.8993
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 20.0499,
+        "p95_ms": 24.7819,
+        "max_ms": 24.7819
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        78125000,
+        109375000
+      ],
+      "memory_after_bytes": [
+        125440000,
+        133079040
+      ],
+      "storage_bytes": [
+        5238784,
+        5238784
+      ]
+    },
+    {
+      "scenario": "mixed",
+      "limit": 2,
+      "waves": 2,
+      "selected": 4,
+      "committed": 4,
+      "complete_waves": 2,
+      "refusals": {},
+      "selection": {
+        "count": 2,
+        "p50_ms": 7.3186,
+        "p95_ms": 8.007,
+        "max_ms": 8.007
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 113.3251,
+        "p95_ms": 160.873,
+        "max_ms": 160.873
+      },
+      "successful_offer": {
+        "count": 4,
+        "p50_ms": 44.8813,
+        "p95_ms": 102.7773,
+        "max_ms": 102.7773
+      },
+      "all_offer": {
+        "count": 4,
+        "p50_ms": 44.8813,
+        "p95_ms": 102.7773,
+        "max_ms": 102.7773
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.1746,
+        "p95_ms": 22.8616,
+        "max_ms": 22.8616
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 18.4586,
+        "p95_ms": 23.3127,
+        "max_ms": 23.3127
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        187500000,
+        109375000
+      ],
+      "memory_after_bytes": [
+        130228224,
+        133070848
+      ],
+      "storage_bytes": [
+        5255168,
+        5255168
+      ]
+    },
+    {
+      "scenario": "mixed",
+      "limit": 3,
+      "waves": 2,
+      "selected": 6,
+      "committed": 6,
+      "complete_waves": 2,
+      "refusals": {},
+      "selection": {
+        "count": 2,
+        "p50_ms": 7.0006,
+        "p95_ms": 7.5731,
+        "max_ms": 7.5731
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 153.9955,
+        "p95_ms": 174.7509,
+        "max_ms": 174.7509
+      },
+      "successful_offer": {
+        "count": 6,
+        "p50_ms": 36.2959,
+        "p95_ms": 79.5635,
+        "max_ms": 79.5635
+      },
+      "all_offer": {
+        "count": 6,
+        "p50_ms": 36.2959,
+        "p95_ms": 79.5635,
+        "max_ms": 79.5635
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.2123,
+        "p95_ms": 19.8624,
+        "max_ms": 19.8624
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 19.2298,
+        "p95_ms": 20.9717,
+        "max_ms": 20.9717
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        218750000,
+        156250000
+      ],
+      "memory_after_bytes": [
+        132624384,
+        132943872
+      ],
+      "storage_bytes": [
+        5279744,
+        5279744
+      ]
+    },
+    {
+      "scenario": "mixed",
+      "limit": 4,
+      "waves": 2,
+      "selected": 8,
+      "committed": 8,
+      "complete_waves": 2,
+      "refusals": {},
+      "selection": {
+        "count": 2,
+        "p50_ms": 6.4131,
+        "p95_ms": 7.7815,
+        "max_ms": 7.7815
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 190.0706,
+        "p95_ms": 242.1842,
+        "max_ms": 242.1842
+      },
+      "successful_offer": {
+        "count": 8,
+        "p50_ms": 42.3384,
+        "p95_ms": 89.1596,
+        "max_ms": 89.1596
+      },
+      "all_offer": {
+        "count": 8,
+        "p50_ms": 42.3384,
+        "p95_ms": 89.1596,
+        "max_ms": 89.1596
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.1799,
+        "p95_ms": 20.7709,
+        "max_ms": 20.7709
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 18.4998,
+        "p95_ms": 21.1463,
+        "max_ms": 21.1463
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        187500000,
+        265625000
+      ],
+      "memory_after_bytes": [
+        132702208,
+        132943872
+      ],
+      "storage_bytes": [
+        5300224,
+        5300224
+      ]
+    },
+    {
+      "scenario": "mixed",
+      "limit": 5,
+      "waves": 2,
+      "selected": 10,
+      "committed": 10,
+      "complete_waves": 2,
+      "refusals": {},
+      "selection": {
+        "count": 2,
+        "p50_ms": 6.7256,
+        "p95_ms": 7.2499,
+        "max_ms": 7.2499
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 232.2641,
+        "p95_ms": 267.0483,
+        "max_ms": 267.0483
+      },
+      "successful_offer": {
+        "count": 10,
+        "p50_ms": 36.9759,
+        "p95_ms": 89.1408,
+        "max_ms": 89.1408
+      },
+      "all_offer": {
+        "count": 10,
+        "p50_ms": 36.9759,
+        "p95_ms": 89.1408,
+        "max_ms": 89.1408
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.219,
+        "p95_ms": 20.4863,
+        "max_ms": 20.4863
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 20.2234,
+        "p95_ms": 20.8851,
+        "max_ms": 20.8851
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        234375000,
+        250000000
+      ],
+      "memory_after_bytes": [
+        132812800,
+        132943872
+      ],
+      "storage_bytes": [
+        5320704,
+        5320704
+      ]
+    },
+    {
+      "scenario": "mixed",
+      "limit": 10,
+      "waves": 2,
+      "selected": 20,
+      "committed": 10,
+      "complete_waves": 0,
+      "refusals": {
+        "rolling_occupancy_cap": 10
+      },
+      "selection": {
+        "count": 2,
+        "p50_ms": 6.6172,
+        "p95_ms": 6.6746,
+        "max_ms": 6.6746
+      },
+      "signal_terminal": {
+        "count": 2,
+        "p50_ms": 266.5321,
+        "p95_ms": 284.3557,
+        "max_ms": 284.3557
+      },
+      "successful_offer": {
+        "count": 10,
+        "p50_ms": 36.6127,
+        "p95_ms": 81.5931,
+        "max_ms": 81.5931
+      },
+      "all_offer": {
+        "count": 20,
+        "p50_ms": 8.063,
+        "p95_ms": 70.8447,
+        "max_ms": 81.5931
+      },
+      "protection_queue": {
+        "count": 4,
+        "p50_ms": 0.1546,
+        "p95_ms": 17.6618,
+        "max_ms": 17.6618
+      },
+      "protection_operation": {
+        "count": 4,
+        "p50_ms": 17.088,
+        "p95_ms": 22.4682,
+        "max_ms": 22.4682
+      },
+      "protection_deadline_misses": 0,
+      "client_cpu_ns": [
+        328125000,
+        328125000
+      ],
+      "memory_after_bytes": [
+        132812800,
+        132943872
+      ],
+      "storage_bytes": [
+        5320704,
+        5320704
+      ]
+    }
+  ],
+  "all_outcomes": {
+    "committed:reserved": 86,
+    "denied:rolling_occupancy_cap": 14
+  },
+  "all_recovery": {
+    "replayed": 86,
+    "absent": 14
+  },
+  "protective_recovery": {
+    "committed": 48
+  },
+  "max_occupied_after_reconciliation": 10,
+  "unattempted": 0
+}

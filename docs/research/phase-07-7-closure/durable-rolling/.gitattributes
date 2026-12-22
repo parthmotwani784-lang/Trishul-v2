@@ -1,0 +1,4 @@
+*.jsonl binary
+*.json binary
+*.py binary
+SHA256SUMS.txt text eol=lf

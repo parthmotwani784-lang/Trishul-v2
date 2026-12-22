@@ -19,6 +19,7 @@ import pytest
 
 from trishul.contracts.rule_evidence import record_digest
 from trishul.contracts.rule_policy import MeasurementCheck, Money
+from trishul.contracts.types import canonical_bytes
 from trishul.risk_authority import ledger as ledger_storage
 from trishul.risk_authority import policy_ledger
 from trishul.risk_authority.eligibility import allocation_intent_id
@@ -40,6 +41,878 @@ def evidence(case, **results):
 
 ARMS = runpy.run_path(str(ROOT / "scripts/benchmark_p77_arms.py"))
 scoped_witness = ARMS["scoped_witness"]
+
+
+def test_durable_rolling_guard_fences_all_unclaimed_reservations(tmp_path):
+    path = tmp_path / "durable-rolling-guard.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 2, 0, False, "manual", False)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    unclaimed = ledger.reserve_policy(offers[0])
+    assert unclaimed.status != "committed", unclaimed
+    assert ledger.reconcile(offers[0].request).status == "absent"
+    assert ARMS["durable_rolling_claim"](ledger, offers[0]).status == "committed"
+    assert ledger.reserve_policy(offers[0]).status == "committed"
+    assert ledger.reserve_policy(offers[0]).status == "replayed"
+    assert ARMS["durable_rolling_claim"](ledger, offers[1]).status == "committed"
+    assert ARMS["durable_rolling_resolve_absent"](ledger, offers[1]).status == "absent"
+    late = ledger.reserve_policy(offers[1])
+    assert late.status != "committed", late
+    assert ledger.reconcile(offers[1].request).status == "absent"
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert reopened.reconcile(offers[0].request).status == "replayed"
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_durable_rolling_duplicate_identity_with_changed_payload_is_refused(tmp_path):
+    path = tmp_path / "durable-rolling-identity.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    changed = offer.model_copy(
+        update={
+            "request": offer.request.model_copy(
+                update={"risk_ceiling": offer.request.risk_ceiling * 2}
+            )
+        }
+    )
+    assert changed.request.intent_id == offer.request.intent_id
+    assert ARMS["durable_rolling_claim"](ledger, changed).status == "conflict"
+    assert ledger.reserve_policy(changed).status != "committed"
+    assert ledger.reconcile(offer.request).status == "absent"
+    with ledger._connect() as db:
+        assert db.execute("SELECT state FROM rolling_claims").fetchone()[0] == "pending"
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_durable_rolling_pending_claim_blocks_final_slot_across_connections(tmp_path):
+    path = tmp_path / "durable-rolling-race.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"durable-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    for offer in offers[:9]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+    peer = GuardianLedger(path, ledger._clock, ledger.trust)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [
+            pool.submit(ARMS["durable_rolling_claim"], client, offer)
+            for client, offer in zip((ledger, peer), offers[9:], strict=True)
+        ]
+        results = [job.result(timeout=10) for job in jobs]
+    assert sorted(result.status for result in results) == ["committed", "denied"], results
+    winner = offers[
+        9 + next(index for index, result in enumerate(results) if result.status == "committed")
+    ]
+    loser = offers[
+        9 + next(index for index, result in enumerate(results) if result.status == "denied")
+    ]
+    assert ARMS["durable_rolling_claim"](peer, loser).reason == "rolling_occupancy_cap"
+    with (
+        ledger._connect() as db,
+        pytest.raises(sqlite3.IntegrityError, match="rolling_occupancy_cap"),
+    ):
+        db.execute(
+            "INSERT INTO rolling_claims VALUES(?,?,?,?,'pending')",
+            (
+                _account_key(loser.request.session.account),
+                loser.request.intent_id,
+                record_digest(loser.request),
+                canonical_bytes(loser.request),
+            ),
+        )
+    assert ARMS["durable_rolling_resolve_absent"](ledger, winner).status == "absent"
+    assert ARMS["durable_rolling_claim"](peer, loser).status == "committed"
+    assert peer.reserve_policy(loser).status == "committed"
+    assert ledger.reserve_policy(winner).status != "committed"
+    with ledger._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 10
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_durable_rolling_new_external_exposure_blocks_pending_admission(tmp_path):
+    path = tmp_path / "durable-rolling-external-exposure.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"external-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    for offer in offers[:9]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offers[9]).status == "committed"
+    env["FIXTURE"]["observations"](ledger, items[10], members=(env["position"](items[10]),), seq=2)
+    with ledger._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 11
+    assert ledger.reserve_policy(offers[9]).status != "committed"
+    assert ledger.reconcile(offers[9].request).status == "absent"
+    assert ARMS["durable_rolling_resolve_absent"](ledger, offers[9]).status == "absent"
+    with ledger._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 10
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_durable_rolling_clock_staleness_is_fenced_at_admission(tmp_path):
+    path = tmp_path / "durable-rolling-clock-gap.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"clock-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    for offer in offers[:9]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offers[9]).status == "committed"
+    with ledger._connect() as db:
+        db.execute(
+            "UPDATE verified_exposure SET expires=? WHERE account=?",
+            (
+                ledger_storage.stamp(ledger._clock.now_utc() + timedelta(seconds=1)),
+                _account_key(offers[10].request.session.account),
+            ),
+        )
+        db.commit()
+    ledger._clock.at += timedelta(seconds=2)
+    with ledger._connect() as db:
+        assert len(ARMS["rolling_occupied"](db, ledger._clock.now_utc())) == 10
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 10
+    result = ledger.reserve_policy(offers[9])
+    assert result.status != "committed", result
+    with ledger._connect() as db:
+        assert len(ARMS["rolling_occupied"](db, ledger._clock.now_utc())) == 10
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 10
+    assert ledger.reconcile(offers[9].request).status == "absent"
+    STORAGE["check_liabilities"](ledger)
+
+
+@pytest.mark.parametrize("boundary", ["start", "expiry"])
+def test_durable_rolling_horizon_checks_microsecond_boundaries(tmp_path, boundary):
+    path = tmp_path / "durable-rolling-horizon.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    start = offer.request.requested_at
+    expires = offer.request.expires_at
+    if boundary == "start":
+        start += timedelta(microseconds=1)
+    else:
+        expires -= timedelta(microseconds=1)
+    with ledger._connect() as db:
+        db.execute(
+            "UPDATE verified_exposure SET starts=?,expires=?",
+            (ledger_storage.stamp(start), ledger_storage.stamp(expires)),
+        )
+        db.commit()
+    assert (
+        ARMS["durable_rolling_claim"](ledger, offer).reason
+        == "rolling_account_occupied_or_uncertain"
+    )
+    with (
+        ledger._connect() as db,
+        pytest.raises(sqlite3.IntegrityError, match="rolling_account_occupied"),
+    ):
+        db.execute(
+            "INSERT INTO rolling_claims VALUES(?,?,?,?,'pending')",
+            (
+                _account_key(offer.request.session.account),
+                offer.request.intent_id,
+                record_digest(offer.request),
+                canonical_bytes(offer.request),
+            ),
+        )
+
+
+def test_durable_rolling_non_utc_exposure_fails_closed(tmp_path):
+    path = tmp_path / "durable-rolling-invalid-timezone.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    with ledger._connect() as db:
+        db.execute("UPDATE verified_exposure SET expires='2027-01-01T00:00:00+05:30'")
+        db.commit()
+    assert (
+        ARMS["durable_rolling_claim"](ledger, offer).reason
+        == "rolling_account_occupied_or_uncertain"
+    )
+    with (
+        ledger._connect() as db,
+        pytest.raises(sqlite3.IntegrityError, match="rolling_account_occupied"),
+    ):
+        db.execute(
+            "INSERT INTO rolling_claims VALUES(?,?,?,?,'pending')",
+            (
+                _account_key(offer.request.session.account),
+                offer.request.intent_id,
+                record_digest(offer.request),
+                canonical_bytes(offer.request),
+            ),
+        )
+
+
+def test_durable_rolling_batch_entry_point_requires_claims(tmp_path):
+    path = tmp_path / "durable-rolling-batch.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 2, 0, False, "manual", False)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    before = ledger.reserve_policy_batch(offers, preflight_workers=1)
+    assert all(result.status != "committed" for result in before), before
+    assert all(ledger.reconcile(item.request).status == "absent" for item in offers)
+    for offer in offers:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    result = ledger.reserve_policy_batch(offers, preflight_workers=1)
+    assert all(item.status == "committed" for item in result), result
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert all(reopened.reconcile(item.request).status == "replayed" for item in offers)
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_durable_rolling_partial_batch_failure_rolls_back_reservations(tmp_path):
+    path = tmp_path / "durable-rolling-partial-batch.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 2, 0, False, "manual", False)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offers[0]).status == "committed"
+    result = ledger.reserve_policy_batch(offers, preflight_workers=1)
+    assert all(item.status != "committed" for item in result), result
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert all(reopened.reconcile(item.request).status == "absent" for item in offers)
+    with reopened._connect() as db:
+        assert db.execute("SELECT state FROM rolling_claims").fetchone()[0] == "pending"
+    assert ARMS["durable_rolling_resolve_absent"](reopened, offers[0]).status == "absent"
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_durable_rolling_prepared_entry_requires_claim(tmp_path):
+    path = tmp_path / "durable-rolling-prepared.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    cache = PreparedAccounts(ledger)
+    assert cache.refresh(offer.request.session.account)
+    assert cache.reserve(offer).status != "committed"
+    assert ledger.reconcile(offer.request).status == "absent"
+    assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    assert cache.refresh(offer.request.session.account)
+    assert cache.reserve(offer).status == "committed"
+    assert ledger.reconcile(offer.request).status == "replayed"
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_durable_rolling_signal_limit_survives_restart(tmp_path):
+    path = tmp_path / "durable-rolling-signal.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 5, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), "durable-same-signal")
+        for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    for offer in offers[:4]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert ARMS["durable_rolling_claim"](reopened, offers[4]).reason == "rolling_signal_limit"
+    assert reopened.reserve_policy(offers[4]).status != "committed"
+    assert reopened.reconcile(offers[4].request).status == "absent"
+    STORAGE["check_liabilities"](reopened)
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3, 4, 5, 10])
+def test_durable_rolling_alternative_fixture_limits(tmp_path, limit):
+    path = tmp_path / "durable-rolling-alternatives.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 10, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), "alternative-signal")
+        for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger, signal_limit=limit).status == "committed"
+    for offer in offers[:limit]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+    with ledger._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == limit
+    if limit < 10:
+        assert ARMS["durable_rolling_claim"](ledger, offers[limit]).reason == "rolling_signal_limit"
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_durable_rolling_capacity_with_100_registered_accounts(tmp_path):
+    path = tmp_path / "durable-rolling-hundred.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 100, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"hundred-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    for offer in offers[:10]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offers[10]).reason == "rolling_occupancy_cap"
+    assert ledger.reserve_policy(offers[10]).status != "committed"
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    with reopened._connect() as db:
+        assert db.execute("SELECT count(*) FROM accounts").fetchone()[0] == 100
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 10
+    assert sum(reopened.reconcile(offer.request).status == "replayed" for offer in offers) == 10
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_durable_rolling_final_slot_race_across_processes(tmp_path):
+    path = tmp_path / "durable-rolling-process.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"process-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    for offer in offers[:9]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+    fixture = tmp_path / "process-claims.json"
+    fixture.write_text(
+        json.dumps(
+            {
+                "trust": ledger.trust.model_dump(mode="json"),
+                "offers": [offer.model_dump(mode="json") for offer in offers[9:]],
+                "at": ledger._clock.now_utc().isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    child = r"""
+import json, runpy, sys, time
+from datetime import datetime
+from pathlib import Path
+from trishul.contracts.policy_integration import IntegrationTrust, PolicyAdmission
+from trishul.risk_authority.guardian import GuardianLedger
+root, path, fixture, index, gate = sys.argv[1:]
+data = json.loads(Path(fixture).read_text(encoding="utf-8"))
+arms = runpy.run_path(str(Path(root) / "scripts/benchmark_p77_arms.py"))
+clock = arms["ReplayClock"](datetime.fromisoformat(data["at"]))
+ledger = GuardianLedger(Path(path), clock, IntegrationTrust.model_validate_json(json.dumps(data["trust"])))
+offer = PolicyAdmission.model_validate_json(json.dumps(data["offers"][int(index)]))
+Path(gate + "." + index).write_text("ready")
+deadline = time.monotonic() + 20
+while not Path(gate).exists():
+    if time.monotonic() >= deadline: raise RuntimeError("gate timeout")
+    time.sleep(0.01)
+r = arms["durable_rolling_claim"](ledger, offer)
+print(json.dumps([r.status, r.reason]))
+"""
+    process_env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+    gate = tmp_path / "go"
+    children = [
+        subprocess.Popen(
+            [
+                sys.executable,
+                "-B",
+                "-c",
+                child,
+                str(ROOT),
+                str(path),
+                str(fixture),
+                str(index),
+                str(gate),
+            ],
+            env=process_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for index in range(2)
+    ]
+    from time import monotonic, sleep
+
+    deadline = monotonic() + 20
+    try:
+        while not all(Path(str(gate) + f".{index}").exists() for index in range(2)):
+            assert monotonic() < deadline, "children failed to reach barrier"
+            sleep(0.01)
+        gate.write_text("go")
+        outputs = [child.communicate(timeout=30) for child in children]
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+    assert all(child.returncode == 0 for child in children), outputs
+    outcomes = [json.loads(stdout) for stdout, _ in outputs]
+    assert sorted(result[0] for result in outcomes) == ["committed", "denied"], outcomes
+    assert [result[1] for result in outcomes if result[0] == "denied"] == ["rolling_occupancy_cap"]
+    with ledger._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 10
+    STORAGE["check_liabilities"](ledger)
+
+
+@pytest.mark.parametrize("after_commit", [False, True])
+def test_durable_rolling_process_crash_retains_slot_until_reconciled(tmp_path, after_commit):
+    path = tmp_path / "durable-rolling-process-crash.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    fixture = tmp_path / "durable-crash.json"
+    fixture.write_text(
+        json.dumps(
+            {
+                "trust": ledger.trust.model_dump(mode="json"),
+                "offer": offer.model_dump(mode="json"),
+                "at": ledger._clock.now_utc().isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    child = r"""
+import json, os, runpy, sys
+from datetime import datetime
+from pathlib import Path
+from trishul.contracts.policy_integration import IntegrationTrust, PolicyAdmission
+from trishul.risk_authority import ledger as storage
+from trishul.risk_authority.guardian import GuardianLedger
+root, path, fixture, after = sys.argv[1:]
+data = json.loads(Path(fixture).read_text(encoding="utf-8"))
+arms = runpy.run_path(str(Path(root) / "scripts/benchmark_p77_arms.py"))
+ledger = GuardianLedger(Path(path), arms["ReplayClock"](datetime.fromisoformat(data["at"])), IntegrationTrust.model_validate_json(json.dumps(data["trust"])))
+offer = PolicyAdmission.model_validate_json(json.dumps(data["offer"]))
+commit = storage._commit
+def crash(connection):
+    if after == "1": commit(connection)
+    os._exit(71)
+storage._commit = crash
+ledger.reserve_policy(offer)
+raise RuntimeError("commit hook was not reached")
+"""
+    process_env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            "-c",
+            child,
+            str(ROOT),
+            str(path),
+            str(fixture),
+            str(int(after_commit)),
+        ],
+        env=process_env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 71, result.stderr
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    with reopened._connect() as db:
+        state = db.execute("SELECT state FROM rolling_claims").fetchone()[0]
+        assert state == ("committed" if after_commit else "pending")
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 1
+    resolved = ARMS["durable_rolling_resolve_absent"](reopened, offer)
+    assert resolved.status == ("replayed" if after_commit else "absent"), resolved
+    with reopened._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == int(
+            after_commit
+        )
+    if not after_commit:
+        assert reopened.reserve_policy(offer).status != "committed"
+    assert reopened.reconcile(offer.request).status == ("replayed" if after_commit else "absent")
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_durable_rolling_lost_ack_keeps_capacity_and_identity(tmp_path, monkeypatch):
+    path = tmp_path / "durable-rolling-lost-ack.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    commit = ledger_storage._commit
+
+    def lost_ack(db):
+        commit(db)
+        raise sqlite3.OperationalError("synthetic lost acknowledgement")
+
+    with monkeypatch.context() as context:
+        context.setattr(ledger_storage, "_commit", lost_ack)
+        unknown = ledger.reserve_policy(offer)
+    assert unknown.status == "unknown", unknown
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert ARMS["durable_rolling_resolve_absent"](reopened, offer).status == "replayed"
+    assert ARMS["durable_rolling_release"](reopened, offer).reason == "rolling_not_reconciled_flat"
+    with reopened._connect() as db:
+        assert db.execute("SELECT state FROM rolling_claims").fetchone()[0] == "committed"
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 1
+    assert reopened.reconcile(offer.request).status == "replayed"
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_durable_rolling_lost_claim_ack_keeps_slot_until_fenced(tmp_path, monkeypatch):
+    path = tmp_path / "durable-rolling-claim-ack.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    commit = ledger_storage._commit
+
+    def lost_ack(db):
+        commit(db)
+        raise sqlite3.OperationalError("synthetic claim acknowledgement loss")
+
+    with monkeypatch.context() as context:
+        context.setattr(ledger_storage, "_commit", lost_ack)
+        result = ARMS["durable_rolling_claim"](ledger, offer)
+    assert result.status == "unknown", result
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert ARMS["durable_rolling_claim"](reopened, offer).reason == "rolling_claim_pending"
+    with reopened._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 1
+    assert ARMS["durable_rolling_resolve_absent"](reopened, offer).status == "absent"
+    assert reopened.reserve_policy(offer).status != "committed"
+    assert reopened.reconcile(offer.request).status == "absent"
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_durable_rolling_veto_requires_explicit_absence_resolution(tmp_path):
+    path = tmp_path / "durable-rolling-veto.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    assert env["control"](ledger, item, "kill", "durable-rolling-veto").status == "committed"
+    result = ledger.reserve_policy(offer)
+    assert result.reason == "guardian_kill", result
+    with ledger._connect() as db:
+        assert db.execute("SELECT state FROM rolling_claims").fetchone()[0] == "pending"
+    assert ARMS["durable_rolling_resolve_absent"](ledger, offer).status == "absent"
+    assert ledger.reconcile(offer.request).status == "absent"
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_durable_rolling_nonzero_external_without_group_is_not_empty(tmp_path):
+    path = tmp_path / "durable-rolling-external-inconsistency.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    with ledger._connect() as db:
+        db.execute("UPDATE verified_exposure SET external='0.01'")
+        db.commit()
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 1
+    assert (
+        ARMS["durable_rolling_claim"](ledger, offer).reason
+        == "rolling_account_occupied_or_uncertain"
+    )
+
+
+def test_durable_rolling_release_after_confirmed_protective_cancel(tmp_path):
+    path = tmp_path / "durable-rolling-close.sqlite"
+    ledger, (ready,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    policy, reports, _ = part
+    admission = env["FIXTURE"]["admission"](ready, reports)
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, admission).status == "committed"
+    opened = ledger.reserve_policy(admission)
+    assert opened.status == "committed", opened
+    request = admission.request
+    member = env["ExposureMember"](
+        schema_version=1,
+        obligation=request.intent_id,
+        kind="reservation",
+        group="fixture-idea",
+        instrument_id=request.signal.instrument_id,
+        side="long",
+        quantity=opened.intent.quantity,
+        risk=ledger.balances(request.session.account)[0].total,
+    )
+    build_report = env["FIXTURE"]["_PHASE6"]["report_for"]
+    assert (
+        ledger.apply_report(
+            build_report(
+                request, "accepted", event_at=ledger._clock.at, received_at=ledger._clock.at
+            )
+        ).status
+        == "committed"
+    )
+    evidence = env["FIXTURE"]["observations"](ledger, ready, members=(member,), seq=2)
+    action = env["protection"](
+        ready,
+        policy,
+        evidence,
+        label="durable-cancel",
+        action="cancel",
+        quantity="0",
+        obligation=request.intent_id,
+        target_id="order",
+    )
+    assert (
+        ledger.queue_protection(
+            action, env["review"](ready, action, "durable-cancel"), env["OWNER"]
+        ).status
+        == "committed"
+    )
+    adapter = env["FakeProtectiveAdapter"](
+        (env["FixtureTarget"](request.session, "order", "cancel", "long", member.quantity),)
+    )
+    assert ledger.step_protection(request.session, action.request_id, adapter).status == "committed"
+    assert (
+        ARMS["durable_rolling_release"](ledger, admission).reason == "rolling_not_reconciled_flat"
+    )
+    intent = ledger.protective_intent(request.session, action.request_id)
+    receipt = adapter.lookup(record_digest(intent))
+    ledger._clock.at += timedelta(seconds=1)
+    assert (
+        ledger.apply_report(
+            build_report(
+                request, "canceled", event_at=ledger._clock.at, received_at=ledger._clock.at
+            )
+        ).status
+        == "committed"
+    )
+    ready.request = ready.request.model_copy(
+        update={
+            "snapshot": ready.request.snapshot.model_copy(update={"observed_at": ledger._clock.at})
+        }
+    )
+    pair = env["FIXTURE"]["observations"](ledger, ready, seq=3)
+    resolution = env["GuardianResolution"](
+        schema_version=1,
+        intent=record_digest(intent),
+        receipt=receipt,
+        registry=record_digest(pair[0]),
+        reconciliation=record_digest(pair[1]),
+    )
+    assert (
+        ledger.reconcile_protection(
+            resolution, env["review"](ready, resolution, "durable-close"), env["OWNER"]
+        ).status
+        == "committed"
+    )
+    assert ARMS["durable_rolling_release"](ledger, admission).status == "committed"
+    assert ARMS["durable_rolling_release"](ledger, admission).status == "replayed"
+    with ledger._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 0
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_durable_rolling_partial_fill_remains_occupied(tmp_path):
+    path = tmp_path / "durable-rolling-partial-fill.sqlite"
+    ledger, (ready,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    admission = env["FIXTURE"]["admission"](ready, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, admission).status == "committed"
+    assert ledger.reserve_policy(admission).status == "committed"
+    report = env["FIXTURE"]["_PHASE6"]["report_for"](
+        admission.request,
+        "partial_fill",
+        event_at=ledger._clock.at,
+        received_at=ledger._clock.at,
+        fill_quantity="0.5",
+        fill_price="100",
+        cumulative_quantity="0.5",
+    )
+    assert ledger.apply_report(report).status == "committed"
+    assert (
+        ARMS["durable_rolling_release"](ledger, admission).reason == "rolling_not_reconciled_flat"
+    )
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    with reopened._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 1
+    assert reopened.reconcile(admission.request).status == "replayed"
+    STORAGE["check_liabilities"](reopened)
+
+
+@pytest.mark.parametrize("rotation", [False, True])
+def test_durable_rolling_order_after_restart(tmp_path, rotation):
+    path = tmp_path / "durable-rolling-selection.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 10, 0, False, "manual", False)
+    raw = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    first = tuple(rolling_signal(offer, "restart-first") for offer in raw)
+    for offer in first[:4]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    second = tuple(rolling_signal(offer, "restart-second") for offer in raw)
+    order = list(range(4, 10)) + list(range(4)) if rotation else list(range(10))
+    attempted, admitted = [], []
+    for index in order:
+        attempted.append(index)
+        claim = ARMS["durable_rolling_claim"](reopened, second[index])
+        if claim.status == "committed":
+            assert reopened.reserve_policy(second[index]).status == "committed"
+            admitted.append(index)
+            if len(admitted) == 4:
+                break
+    assert admitted == [4, 5, 6, 7]
+    assert len(attempted) == (4 if rotation else 8)
+    with reopened._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 8
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_durable_rolling_protection_and_monitoring_during_arrivals(tmp_path):
+    path = tmp_path / "durable-rolling-protection.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](
+        path, 4, 0, False, "manual", False, auxiliary=True, publication_count=4
+    )
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    published_items, published_books, published_parts = env["benchmark_publication"]
+    targets = list(zip(published_items, published_books, published_parts, strict=True))
+    targets.extend(env["benchmark_auxiliary"])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    actions = [
+        (item, book, *BENCH["protect_once"](ledger, item, part, book[0], env))
+        for item, book, part in targets
+    ]
+    writer = PriorityGuardianWriter(ledger, regular=8, protective=8)
+    pulses = [Event() for _ in actions]
+
+    def protect(item, pulse):
+        assert pulse.wait(10)
+        action, adapter = item[2], item[3]
+        return writer._submit(
+            lambda: ledger.step_protection(action.session, action.request_id, adapter),
+            protective=True,
+            timeout=5,
+        )
+
+    def admit():
+        outcomes = []
+        for index, offer in enumerate(offers):
+            assert all(
+                ledger.guardian_state(item.request.session) is not None for item, _, _, _ in actions
+            )
+            claim = writer._submit(
+                lambda candidate=offer: ARMS["durable_rolling_claim"](ledger, candidate),
+                protective=False,
+                timeout=5,
+            )
+            assert claim.result.status == "committed", claim
+            outcomes.append(
+                writer._submit(
+                    lambda candidate=offer: ledger.reserve_policy(candidate),
+                    protective=False,
+                    timeout=5,
+                )
+            )
+            pulses[index].set()
+        for index in range(6):
+            for item in items:
+                assert ledger.guardian_state(item.request.session) is not None
+            candidate = rolling_signal(offers[index % len(offers)], f"load-{index}")
+            refusal = writer._submit(
+                lambda candidate=candidate: ARMS["durable_rolling_claim"](ledger, candidate),
+                protective=False,
+                timeout=5,
+            )
+            assert refusal.result.reason == "rolling_account_occupied_or_uncertain", refusal
+            if index < 2:
+                pulses[4 + index].set()
+        return outcomes
+
+    try:
+        with ThreadPoolExecutor(max_workers=7) as pool:
+            protections = [
+                pool.submit(protect, action, pulse)
+                for action, pulse in zip(actions, pulses, strict=True)
+            ]
+            admissions = pool.submit(admit)
+            notes = [future.result(timeout=10) for future in protections]
+            results = admissions.result(timeout=10)
+    finally:
+        assert writer.close()
+    assert all(note.result.status == "committed" for note in notes), notes
+    assert all(note.queue_ns is not None and note.queue_ns < 5_000_000_000 for note in notes)
+    evidence(
+        "durable_rolling_bounded_protection",
+        offered=len(notes),
+        max_queue_ns=max(note.queue_ns for note in notes),
+        deadline_misses=0,
+    )
+    assert all(note.result.status == "committed" for note in results), results
+    with ledger._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 10
+    for item, book, action, adapter in actions:
+        result = BENCH["reconcile_fixture"](ledger, item, action, adapter, book, env)
+        assert result["status"] == "committed", result
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert all(reopened.reconcile(offer.request).status == "replayed" for offer in offers)
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_durable_rolling_all_ten_occupied_protected_during_load(tmp_path):
+    path = tmp_path / "durable-rolling-protect-ten.sqlite"
+    ledger, items, books, parts, env = BENCH["seed"](path, 10, 1, False, "manual", False)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    actions = [
+        (item, book, *BENCH["protect_once"](ledger, item, part, book[0], env))
+        for item, book, part in zip(items, books, parts, strict=True)
+    ]
+    writer = PriorityGuardianWriter(ledger, regular=8, protective=16)
+    pulses = [Event() for _ in actions]
+
+    def protect(item, pulse):
+        assert pulse.wait(15)
+        action, adapter = item[2], item[3]
+        return writer._submit(
+            lambda: ledger.step_protection(action.session, action.request_id, adapter),
+            protective=True,
+            timeout=5,
+        )
+
+    def arrivals():
+        for index in range(20):
+            assert all(ledger.guardian_state(item.request.session) is not None for item in items)
+            candidate = rolling_signal(offers[index % 10], f"full-load-{index}")
+            result = writer._submit(
+                lambda candidate=candidate: ARMS["durable_rolling_claim"](ledger, candidate),
+                protective=False,
+                timeout=5,
+            )
+            assert result.result.reason == "rolling_account_occupied_or_uncertain", result
+            if index < len(pulses):
+                pulses[index].set()
+
+    try:
+        with ThreadPoolExecutor(max_workers=11) as pool:
+            protections = [
+                pool.submit(protect, action, pulse)
+                for action, pulse in zip(actions, pulses, strict=True)
+            ]
+            incoming = pool.submit(arrivals)
+            notes = [future.result(timeout=30) for future in protections]
+            incoming.result(timeout=30)
+    finally:
+        for pulse in pulses:
+            pulse.set()
+        assert writer.close()
+    assert all(note.result.status == "committed" for note in notes), notes
+    assert all(note.queue_ns is not None and note.queue_ns < 5_000_000_000 for note in notes)
+    evidence(
+        "durable_rolling_protect_all_ten",
+        offered=len(notes),
+        arrivals=20,
+        max_queue_ns=max(note.queue_ns for note in notes),
+        deadline_misses=0,
+    )
+    for item, book, action, adapter in actions:
+        result = BENCH["reconcile_fixture"](ledger, item, action, adapter, book, env)
+        assert result["status"] == "committed", result
+    STORAGE["check_liabilities"](ledger)
 
 
 def rolling_signal(offer, signal_id):

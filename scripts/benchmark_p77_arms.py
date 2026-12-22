@@ -7,7 +7,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack, closing, contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from threading import Condition, Event
@@ -23,7 +23,7 @@ from trishul.contracts.policy_integration import (
 from trishul.contracts.risk import RiskRequest
 from trishul.contracts.rule_evidence import record_digest
 from trishul.contracts.rule_policy import MeasurementCheck
-from trishul.contracts.types import decode_contract
+from trishul.contracts.types import canonical_bytes, decode_contract
 from trishul.ports.clock import Clock
 from trishul.risk_authority import policy_ledger
 from trishul.risk_authority.authorization import PreparedAdmission, PreparedRecords
@@ -48,14 +48,16 @@ _cohort: ContextVar[tuple[tuple[tuple[str, str], ...], int] | None] = ContextVar
 def rolling_occupied(db: sqlite3.Connection, now: datetime) -> set[str]:
     """Conservatively identify occupied or not provably empty fixture accounts."""
     occupied: set[str] = set()
-    for key, reserved, committed, state, start, expires in db.execute(
-        """SELECT a.id,a.reserved,a.committed,e.state,e.starts,e.expires
+    for key, reserved, committed, state, start, expires, external in db.execute(
+        """SELECT a.id,a.reserved,a.committed,e.state,e.starts,e.expires,e.external
            FROM accounts a LEFT JOIN verified_exposure e ON e.account=a.id"""
     ):
         if (
             Decimal(reserved) != 0
             or Decimal(committed) != 0
             or state != "ready"
+            or external is None
+            or Decimal(external) != 0
             or start is None
             or expires is None
             or not start <= stamp(now) < expires
@@ -81,6 +83,233 @@ def rolling_occupied(db: sqlite3.Connection, now: datetime) -> set[str]:
         )
     )
     return occupied
+
+
+def rolling_horizon_occupied(db: sqlite3.Connection, request: RiskRequest) -> set[str]:
+    """Count evidence not covering the entire original request window."""
+    occupied = {row[0] for row in db.execute("SELECT account FROM rolling_fixture_occupied")}
+    for key, start, expires in db.execute("SELECT account,starts,expires FROM verified_exposure"):
+        try:
+            start_at, expires_at = datetime.fromisoformat(start), datetime.fromisoformat(expires)
+            if (
+                start_at.utcoffset() != timedelta(0)
+                or expires_at.utcoffset() != timedelta(0)
+                or start_at > request.requested_at
+                or expires_at < request.expires_at
+            ):
+                occupied.add(key)
+        except TypeError, ValueError:
+            occupied.add(key)
+    return occupied
+
+
+def _rolling_sql_time(expression: str) -> str:
+    """Normalize canonical UTC strings to sortable six-digit precision."""
+    stripped = f"replace(replace({expression},'Z',''),'+00:00','')"
+    return (
+        f"(CASE WHEN substr({stripped},20,1)='.' THEN "
+        f"substr({stripped},1,19)||'.'||substr(substr({stripped},21)||'000000',1,6) "
+        f"ELSE substr({stripped},1,19)||'.000000' END)"
+    )
+
+
+def install_rolling_capacity(ledger: GuardianLedger, *, signal_limit: int = 4) -> LedgerResult:
+    """Install fixture-only durable guards in a disposable Guardian database."""
+    if type(signal_limit) is not int or signal_limit not in {1, 2, 3, 4, 5, 10}:
+        return LedgerResult("denied", "invalid_rolling_fixture_limit")
+
+    def install(db: sqlite3.Connection) -> LedgerResult:
+        if db.execute("SELECT 1 FROM sqlite_schema WHERE name='rolling_claims'").fetchone():
+            return LedgerResult("denied", "rolling_already_installed")
+        if len(rolling_occupied(db, ledger._clock.now_utc())) > 10:
+            return LedgerResult("denied", "rolling_initial_cap_exceeded")
+        db.execute(
+            "CREATE TABLE rolling_fixture_clock (id INTEGER PRIMARY KEY CHECK(id=1), at TEXT NOT NULL, "
+            "signal_limit INTEGER NOT NULL CHECK(signal_limit BETWEEN 1 AND 10)) STRICT"
+        )
+        db.execute(
+            "INSERT INTO rolling_fixture_clock VALUES(1,?,?)",
+            (stamp(ledger._clock.now_utc()), signal_limit),
+        )
+        db.execute("""CREATE TABLE rolling_claims (
+            account TEXT NOT NULL, intent TEXT NOT NULL, digest TEXT NOT NULL,
+            request BLOB NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','committed','absent','released')),
+            PRIMARY KEY(account,intent), FOREIGN KEY(account) REFERENCES accounts(id)
+        ) STRICT""")
+        # All SQLite connections see this view and trigger; a caller cannot
+        # obtain a second slot by merely bypassing the Python precheck.
+        # Nonstandard decimal spellings conservatively count as nonzero.
+        db.execute("""CREATE VIEW rolling_fixture_occupied AS
+            SELECT a.id AS account FROM accounts a LEFT JOIN verified_exposure e ON e.account=a.id
+            WHERE trim(replace(replace(a.reserved,'.',''),'0',''))<>''
+               OR trim(replace(replace(a.committed,'.',''),'0',''))<>''
+               OR e.external IS NULL OR trim(replace(replace(e.external,'.',''),'0',''))<>''
+               OR e.account IS NULL OR e.state<>'ready'
+               OR e.starts>(SELECT at FROM rolling_fixture_clock WHERE id=1)
+               OR e.expires<=(SELECT at FROM rolling_fixture_clock WHERE id=1)
+            UNION SELECT account FROM reservations WHERE status IN ('reserved','accepted','partial_fill','unknown')
+            UNION SELECT account FROM internal_exposure
+            UNION SELECT account FROM conflicts
+            UNION SELECT account FROM terminal_exposure_reviews
+            UNION SELECT account FROM verified_exposure_groups WHERE kind='kind' AND label IN ('position','reservation') AND count>0
+            UNION SELECT account FROM rolling_claims WHERE state IN ('pending','committed')""")
+        db.execute("""CREATE VIEW rolling_fixture_signal_history AS
+            SELECT account,request FROM rolling_claims WHERE state<>'absent'
+            UNION SELECT account,request FROM reservations""")
+        requested = "json_extract(CAST(NEW.request AS TEXT),'$.requested_at')"
+        expires = "json_extract(CAST(NEW.request AS TEXT),'$.expires_at')"
+        horizon = (
+            "SELECT account FROM rolling_fixture_occupied UNION SELECT account FROM verified_exposure e WHERE "
+            f"julianday(e.starts) IS NULL OR julianday(e.expires) IS NULL OR julianday({requested}) IS NULL OR julianday({expires}) IS NULL OR "
+            "(substr(e.starts,-1)<>'Z' AND substr(e.starts,-6)<>'+00:00') OR "
+            "(substr(e.expires,-1)<>'Z' AND substr(e.expires,-6)<>'+00:00') OR "
+            f"(substr({requested},-1)<>'Z' AND substr({requested},-6)<>'+00:00') OR "
+            f"(substr({expires},-1)<>'Z' AND substr({expires},-6)<>'+00:00') OR "
+            f"{_rolling_sql_time('e.starts')}>{_rolling_sql_time(requested)} OR "
+            f"{_rolling_sql_time('e.expires')}<{_rolling_sql_time(expires)}"
+        )
+        db.execute(f"""CREATE TRIGGER rolling_claim_guard BEFORE INSERT ON rolling_claims BEGIN
+            SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM rolling_fixture_clock WHERE id=1)
+                THEN RAISE(ABORT,'rolling_clock_missing') END;
+            SELECT CASE WHEN EXISTS(SELECT 1 FROM ({horizon}) WHERE account=NEW.account)
+                THEN RAISE(ABORT,'rolling_account_occupied') END;
+            SELECT CASE WHEN (SELECT count(*) FROM ({horizon}))>=10
+                THEN RAISE(ABORT,'rolling_occupancy_cap') END;
+            SELECT CASE WHEN NEW.state<>'pending' THEN RAISE(ABORT,'rolling_claim_state') END;
+            SELECT CASE WHEN EXISTS(
+                SELECT 1 FROM rolling_fixture_signal_history c WHERE 1=1
+                AND json_extract(CAST(c.request AS TEXT),'$.signal.signal_id')=json_extract(CAST(NEW.request AS TEXT),'$.signal.signal_id')
+                AND json_extract(CAST(c.request AS TEXT),'$.signal')<>json_extract(CAST(NEW.request AS TEXT),'$.signal')
+                ) THEN RAISE(ABORT,'rolling_signal_conflict') END;
+            SELECT CASE WHEN (SELECT count(DISTINCT account) FROM rolling_fixture_signal_history c WHERE 1=1
+                AND json_extract(CAST(c.request AS TEXT),'$.signal.signal_id')=json_extract(CAST(NEW.request AS TEXT),'$.signal.signal_id'))>=(SELECT signal_limit FROM rolling_fixture_clock WHERE id=1)
+                THEN RAISE(ABORT,'rolling_signal_limit') END;
+            END""")
+        db.execute(f"""CREATE TRIGGER rolling_admission_guard BEFORE INSERT ON reservations
+            WHEN NOT EXISTS(SELECT 1 FROM rolling_fixture_clock WHERE id=1)
+              OR (SELECT count(*) FROM ({horizon}))>10
+              OR NOT EXISTS (SELECT 1 FROM rolling_claims c WHERE c.account=NEW.account
+                 AND c.intent=NEW.intent AND c.digest=NEW.request_digest
+                 AND c.request=NEW.request AND c.state='pending')
+            BEGIN SELECT RAISE(ABORT,'rolling_claim_required'); END""")
+        db.execute("""CREATE TRIGGER rolling_admission_claim AFTER INSERT ON reservations
+            BEGIN UPDATE rolling_claims SET state='committed'
+                 WHERE account=NEW.account AND intent=NEW.intent AND state='pending'; END""")
+        db.execute("""CREATE TRIGGER rolling_reservation_identity BEFORE UPDATE OF account,intent,request_digest,request ON reservations
+            BEGIN SELECT RAISE(ABORT,'rolling_reservation_identity_immutable'); END""")
+        return LedgerResult("committed", "rolling_fixture_installed")
+
+    return ledger._write(install)
+
+
+def durable_rolling_claim(ledger: GuardianLedger, admission: PolicyAdmission) -> LedgerResult:
+    """Durably hold one slot before any canonical admission entry point."""
+    request = admission.request
+    key = _account_key(request.session.account)
+    payload = canonical_bytes(request)
+    digest = record_digest(request)
+
+    def claim(db: sqlite3.Connection) -> LedgerResult:
+        row = db.execute("SELECT at,signal_limit FROM rolling_fixture_clock WHERE id=1").fetchone()
+        if row is None or stamp(ledger._clock.now_utc()) < row[0]:
+            return LedgerResult("denied", "rolling_clock_unavailable_or_regressed")
+        db.execute(
+            "UPDATE rolling_fixture_clock SET at=? WHERE id=1", (stamp(ledger._clock.now_utc()),)
+        )
+        previous = db.execute(
+            "SELECT digest,request,state FROM rolling_claims WHERE account=? AND intent=?",
+            (key, request.intent_id),
+        ).fetchone()
+        if previous is not None:
+            if previous[0] != digest or previous[1] != payload:
+                return LedgerResult("conflict", "rolling_claim_payload_changed")
+            return LedgerResult("replayed", "rolling_claim_" + previous[2])
+        signal_accounts = set()
+        for account, prior in db.execute(
+            "SELECT account,request FROM rolling_fixture_signal_history"
+        ):
+            old = decode_contract(RiskRequest, prior)
+            if old.signal.signal_id == request.signal.signal_id:
+                if record_digest(old.signal) != record_digest(request.signal):
+                    return LedgerResult("denied", "rolling_signal_conflict")
+                signal_accounts.add(account)
+        if len(signal_accounts) >= row[1]:
+            return LedgerResult("denied", "rolling_signal_limit")
+        occupied = rolling_horizon_occupied(db, request)
+        if key in occupied:
+            return LedgerResult("denied", "rolling_account_occupied_or_uncertain")
+        if len(occupied) >= 10:
+            return LedgerResult("denied", "rolling_occupancy_cap")
+        db.execute(
+            "INSERT INTO rolling_claims VALUES(?,?,?,?,'pending')",
+            (key, request.intent_id, digest, payload),
+        )
+        return LedgerResult("committed", "rolling_claim_pending")
+
+    return ledger._write(claim)
+
+
+def durable_rolling_resolve_absent(
+    ledger: GuardianLedger, admission: PolicyAdmission
+) -> LedgerResult:
+    """Fence late inserts and resolve an original claim only when no reservation exists."""
+    request = admission.request
+    key = _account_key(request.session.account)
+    payload = canonical_bytes(request)
+
+    def resolve(db: sqlite3.Connection) -> LedgerResult:
+        row = db.execute(
+            "SELECT digest,request,state FROM rolling_claims WHERE account=? AND intent=?",
+            (key, request.intent_id),
+        ).fetchone()
+        if row is None or row[0] != record_digest(request) or row[1] != payload:
+            return LedgerResult("denied", "rolling_claim_identity_mismatch")
+        if db.execute(
+            "SELECT 1 FROM reservations WHERE account=? AND intent=?", (key, request.intent_id)
+        ).fetchone():
+            return LedgerResult("replayed", "rolling_reservation_exists")
+        if row[2] != "pending":
+            return LedgerResult("denied", "rolling_claim_not_pending")
+        db.execute(
+            "UPDATE rolling_claims SET state='absent' WHERE account=? AND intent=?",
+            (key, request.intent_id),
+        )
+        return LedgerResult("absent", "rolling_claim_fenced")
+
+    return ledger._write(resolve)
+
+
+def durable_rolling_release(ledger: GuardianLedger, admission: PolicyAdmission) -> LedgerResult:
+    """Release a committed claim only after canonical evidence proves flat."""
+    request = admission.request
+    key = _account_key(request.session.account)
+    payload = canonical_bytes(request)
+
+    def release(db: sqlite3.Connection) -> LedgerResult:
+        row = db.execute(
+            "SELECT digest,request,state FROM rolling_claims WHERE account=? AND intent=?",
+            (key, request.intent_id),
+        ).fetchone()
+        if row is None or row[0] != record_digest(request) or row[1] != payload:
+            return LedgerResult("denied", "rolling_claim_identity_mismatch")
+        if row[2] == "released":
+            return LedgerResult("replayed", "rolling_claim_released")
+        if row[2] != "committed":
+            return LedgerResult("denied", "rolling_claim_not_committed")
+        clock = db.execute("SELECT at FROM rolling_fixture_clock WHERE id=1").fetchone()
+        now = stamp(ledger._clock.now_utc())
+        if clock is None or now < clock[0]:
+            return LedgerResult("denied", "rolling_clock_unavailable_or_regressed")
+        db.execute("UPDATE rolling_fixture_clock SET at=? WHERE id=1", (now,))
+        if key in rolling_occupied(db, ledger._clock.now_utc()):
+            return LedgerResult("denied", "rolling_not_reconciled_flat")
+        db.execute(
+            "UPDATE rolling_claims SET state='released' WHERE account=? AND intent=?",
+            (key, request.intent_id),
+        )
+        return LedgerResult("committed", "rolling_claim_released")
+
+    return ledger._write(release)
 
 
 _rolling_offer: ContextVar[PolicyAdmission | None] = ContextVar("rolling_offer", default=None)
