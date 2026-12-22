@@ -1,5 +1,25 @@
 # Project status
 
+## Phase 7.7 offline rolling-account research
+
+Separate branch `research/p77-rolling-routing`, based on PR #28 at `3f520c6`,
+contains a synthetic guarded routing experiment and tests in
+`scripts/benchmark_p77_arms.py` and `tests/integration/test_p77_dependency_probes.py`.
+The owner-provided standalone archive and its prior unpinned results are
+retained alongside the [research report](research/phase-07-7-closure/scoped-revalidation/ROLLING_ROUTING.md).
+Original `limits.py` and `cap.py` correctness checks passed under Python 3.14.11;
+their output is retained. A related 238-test run passed, and the final
+rolling-specific tests passed separately; Ruff and Linux-targeted mypy passed.
+An explicit synthetic test proves another canonical admission entry point can
+exceed the fixture's ten-account guard. The writer's unknown fence is also
+process-local. The requested system-wide cap, durable coordination and complete
+protective/fairness qualification remain unproven. No performance matrix was
+run. The next gate is a reviewed design for global enforcement and remaining
+correctness cases; SQLite remains authoritative and Phase 7.7 remains open.
+Changed files are the two experiment/test files, this status, the report,
+source archive and two pinned reproduction outputs. No main or production
+behavior was changed; no merge or promotion was performed.
+
 ## Phase 7.7 diagnostic writer reuse after 76765f3
 
 The optional --reuse-writer in scripts/benchmark_p77_cell.py selects a

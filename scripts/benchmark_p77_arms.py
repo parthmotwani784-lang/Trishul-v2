@@ -8,8 +8,9 @@ from contextlib import ExitStack, closing, contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
-from threading import Condition
+from threading import Condition, Event
 from time import perf_counter_ns, sleep
 from typing import Any
 from unittest.mock import patch
@@ -19,8 +20,10 @@ from trishul.contracts.policy_integration import (
     IntegrationTrust,
     PolicyAdmission,
 )
+from trishul.contracts.risk import RiskRequest
 from trishul.contracts.rule_evidence import record_digest
 from trishul.contracts.rule_policy import MeasurementCheck
+from trishul.contracts.types import decode_contract
 from trishul.ports.clock import Clock
 from trishul.risk_authority import policy_ledger
 from trishul.risk_authority.authorization import PreparedAdmission, PreparedRecords
@@ -40,6 +43,166 @@ _read_witness: ContextVar[tuple[sqlite3.Connection, str, str, tuple[int, int, in
 _cohort: ContextVar[tuple[tuple[tuple[str, str], ...], int] | None] = ContextVar(
     "benchmark_cohort", default=None
 )
+
+
+def rolling_occupied(db: sqlite3.Connection, now: datetime) -> set[str]:
+    """Conservatively identify occupied or not provably empty fixture accounts."""
+    occupied: set[str] = set()
+    for key, reserved, committed, state, start, expires in db.execute(
+        """SELECT a.id,a.reserved,a.committed,e.state,e.starts,e.expires
+           FROM accounts a LEFT JOIN verified_exposure e ON e.account=a.id"""
+    ):
+        if (
+            Decimal(reserved) != 0
+            or Decimal(committed) != 0
+            or state != "ready"
+            or start is None
+            or expires is None
+            or not start <= stamp(now) < expires
+        ):
+            occupied.add(key)
+    occupied.update(
+        row[0]
+        for row in db.execute(
+            "SELECT DISTINCT account FROM reservations WHERE status IN "
+            "('reserved','accepted','partial_fill','unknown')"
+        )
+    )
+    occupied.update(row[0] for row in db.execute("SELECT DISTINCT account FROM internal_exposure"))
+    occupied.update(row[0] for row in db.execute("SELECT DISTINCT account FROM conflicts"))
+    occupied.update(
+        row[0] for row in db.execute("SELECT DISTINCT account FROM terminal_exposure_reviews")
+    )
+    occupied.update(
+        row[0]
+        for row in db.execute(
+            "SELECT account FROM verified_exposure_groups WHERE kind='kind' "
+            "AND label IN ('position','reservation') AND count>0"
+        )
+    )
+    return occupied
+
+
+_rolling_offer: ContextVar[PolicyAdmission | None] = ContextVar("rolling_offer", default=None)
+
+
+class RollingFixtureLedger(GuardianLedger):
+    """Experimental cap, checked in the same SQLite write as canonical admission."""
+
+    def reserve_rolling(self, admission: PolicyAdmission) -> LedgerResult:
+        token = _rolling_offer.set(admission)
+        try:
+            return super().reserve_policy(admission)
+        finally:
+            _rolling_offer.reset(token)
+
+    def _write(self, operation: Callable[[sqlite3.Connection], LedgerResult]) -> LedgerResult:
+        offer = _rolling_offer.get()
+        if offer is None:
+            return super()._write(operation)
+
+        def guarded(db: sqlite3.Connection) -> LedgerResult:
+            key = _account_key(offer.request.session.account)
+            existing = db.execute(
+                "SELECT request_digest FROM reservations WHERE account=? AND intent=?",
+                (key, offer.request.intent_id),
+            ).fetchone()
+            if existing is not None:
+                return operation(db)
+            signal_accounts = set()
+            for account, payload in db.execute("SELECT account,request FROM reservations"):
+                previous = decode_contract(RiskRequest, payload)
+                if previous.signal.signal_id == offer.request.signal.signal_id:
+                    if record_digest(previous.signal) != record_digest(offer.request.signal):
+                        return LedgerResult("denied", "rolling_signal_conflict")
+                    signal_accounts.add(account)
+            if len(signal_accounts) >= 4:
+                return LedgerResult("denied", "rolling_signal_limit")
+            occupied = rolling_occupied(db, self._clock.now_utc())
+            if key in occupied:
+                return LedgerResult("denied", "rolling_account_occupied_or_uncertain")
+            if len(occupied) >= 10:
+                return LedgerResult("denied", "rolling_occupancy_cap")
+            return operation(db)
+
+        return super()._write(guarded)
+
+
+def rolling_fixture_route(
+    ledger: RollingFixtureLedger,
+    writer: PriorityGuardianWriter,
+    offers: tuple[PolicyAdmission, ...],
+    *,
+    start: int = 0,
+    limit: int = 4,
+) -> list[tuple[str, LedgerResult]]:
+    """Try a deterministic rotation; stop at a cap, unknown outcome or limit."""
+    if not 1 <= limit <= 4 or not offers or not 0 <= start < len(offers):
+        raise ValueError("Invalid rolling fixture")
+    if any(
+        record_digest(item.request.signal) != record_digest(offers[0].request.signal)
+        for item in offers
+    ):
+        raise ValueError("Rolling fixture requires one identical signal")
+    ordered = offers[start:] + offers[:start]
+    if writer._ledger is not ledger:
+        raise ValueError("Rolling fixture writer mismatch")
+    if not writer._wave_lock.acquire(blocking=False):
+        return [(ordered[0].request.intent_id, LedgerResult("busy", "risk_wave_busy"))]
+    try:
+        if writer._uncertain_wave is not None:
+            return [
+                (ordered[0].request.intent_id, LedgerResult("busy", "risk_reconciliation_required"))
+            ]
+        results: list[tuple[str, LedgerResult]] = []
+        committed = 0
+        for offer in ordered:
+            finished = Event()
+
+            def commit(candidate: PolicyAdmission = offer, done: Event = finished) -> LedgerResult:
+                try:
+                    return ledger.reserve_rolling(candidate)
+                finally:
+                    done.set()
+
+            note = writer._submit(commit, protective=False, timeout=5)
+            results.append((offer.request.intent_id, note.result))
+            if note.result.status == "unknown":
+                writer._uncertain_wave = (offer, finished)
+            if note.result.status == "committed":
+                committed += 1
+            if (
+                committed == limit
+                or note.result.status in {"unknown", "replayed"}
+                or note.result.reason
+                in {"rolling_occupancy_cap", "rolling_signal_limit", "rolling_signal_conflict"}
+            ):
+                break
+        return results
+    finally:
+        writer._wave_lock.release()
+
+
+def rolling_fixture_reconcile(
+    ledger: RollingFixtureLedger, writer: PriorityGuardianWriter, admission: PolicyAdmission
+) -> LedgerResult:
+    """Clear the existing writer fence only after the original operation finishes."""
+    if writer._ledger is not ledger:
+        return LedgerResult("denied", "writer_ledger_mismatch")
+    if not writer._wave_lock.acquire(blocking=False):
+        return LedgerResult("busy", "risk_wave_busy")
+    try:
+        pending = writer._uncertain_wave
+        if pending is None or pending[0] != admission:
+            return LedgerResult("denied", "reconciliation_request_mismatch")
+        if not pending[1].is_set():
+            return LedgerResult("busy", "priority_operation_running")
+        result = ledger.reconcile(admission.request)
+        if result.status in {"absent", "replayed"}:
+            writer._uncertain_wave = None
+        return result
+    finally:
+        writer._wave_lock.release()
 
 
 class ReadinessSignal:

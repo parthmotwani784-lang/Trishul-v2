@@ -21,6 +21,7 @@ from trishul.contracts.rule_evidence import record_digest
 from trishul.contracts.rule_policy import MeasurementCheck, Money
 from trishul.risk_authority import ledger as ledger_storage
 from trishul.risk_authority import policy_ledger
+from trishul.risk_authority.eligibility import allocation_intent_id
 from trishul.risk_authority.exposure_index import generation, versions
 from trishul.risk_authority.guardian import GuardianLedger
 from trishul.risk_authority.ledger import _account_key
@@ -39,6 +40,444 @@ def evidence(case, **results):
 
 ARMS = runpy.run_path(str(ROOT / "scripts/benchmark_p77_arms.py"))
 scoped_witness = ARMS["scoped_witness"]
+
+
+def rolling_signal(offer, signal_id):
+    signal = offer.request.signal.model_copy(update={"signal_id": signal_id})
+    request = offer.request.model_copy(
+        update={
+            "signal": signal,
+            "intent_id": allocation_intent_id(signal, offer.request.session.account),
+        }
+    )
+    return offer.model_copy(update={"request": request})
+
+
+def test_rolling_fixture_cap_race_and_duplicate_reopen(tmp_path):
+    path = tmp_path / "rolling-cap.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"signal-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    for offer in offers[:9]:
+        result = ledger.reserve_rolling(offer)
+        assert (result.status, result.reason) == ("committed", "reserved")
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        results = list(workers.map(ledger.reserve_rolling, offers[9:]))
+    assert sorted(result.status for result in results) == ["committed", "denied"]
+    assert [r.reason for r in results if r.status == "denied"] == ["rolling_occupancy_cap"]
+    duplicate = ledger.reserve_rolling(offers[0])
+    assert duplicate.status == "replayed", duplicate
+    with ledger._connect() as db:
+        assert len(ARMS["rolling_occupied"](db, ledger._clock.now_utc())) == 10
+    reopened = GuardianLedger(path, base._clock, base.trust)
+    assert sum(reopened.reconcile(o.request).status == "replayed" for o in offers) == 10
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_rolling_fixture_does_not_fence_other_canonical_entry_points(tmp_path):
+    path = tmp_path / "rolling-bypass-counterexample.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"signal-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    for offer in offers[:10]:
+        assert ledger.reserve_rolling(offer).status == "committed"
+    assert ledger.reserve_rolling(offers[10]).reason == "rolling_occupancy_cap"
+    # Counterexample: an independent canonical caller does not use the
+    # benchmark-only guard. It must not be interpreted as a system-wide cap.
+    assert ledger.reserve_policy(offers[10]).status == "committed"
+    with ledger._connect() as db:
+        assert len(ARMS["rolling_occupied"](db, ledger._clock.now_utc())) == 11
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_rolling_fixture_100_accounts_and_partial_capacity(tmp_path):
+    path = tmp_path / "rolling-hundred.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 100, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    raw = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    offers = tuple(rolling_signal(offer, "signal-0") for offer in raw)
+    offers2 = tuple(rolling_signal(offer, "signal-1") for offer in raw)
+    offers3 = tuple(rolling_signal(offer, "signal-2") for offer in raw)
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    try:
+        first = ARMS["rolling_fixture_route"](ledger, writer, offers)
+        assert [item[1].status for item in first] == ["committed"] * 4
+        duplicate = ARMS["rolling_fixture_route"](ledger, writer, offers)
+        assert [item[1].status for item in duplicate] == ["replayed"]
+        second = ARMS["rolling_fixture_route"](ledger, writer, offers2, start=4)
+        third = ARMS["rolling_fixture_route"](ledger, writer, offers3, start=8)
+        assert [item[1].status for item in second] == ["committed"] * 4
+        assert [item[1].status for item in third] == ["committed", "committed", "denied"]
+        assert third[-1][1].reason == "rolling_occupancy_cap"
+    finally:
+        assert writer.close()
+    with ledger._connect() as db:
+        assert db.execute("SELECT count(*) FROM accounts").fetchone()[0] == 100
+        assert len(ARMS["rolling_occupied"](db, ledger._clock.now_utc())) == 10
+    reopened = GuardianLedger(path, base._clock, base.trust)
+    assert (
+        sum(
+            reopened.reconcile(offer.request).status == "replayed"
+            for offer in offers[:4] + offers2[4:8] + offers3[8:10]
+        )
+        == 10
+    )
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_rolling_open_position_releases_only_after_protection_reconciliation(tmp_path):
+    path = tmp_path / "rolling-closure.sqlite"
+    base, items, books, parts, env = BENCH["seed"](path, 2, 1, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    key = _account_key(items[0].request.session.account)
+    with ledger._connect() as db:
+        assert key in ARMS["rolling_occupied"](db, ledger._clock.now_utc())
+    action, adapter = BENCH["protect_once"](ledger, items[0], parts[0], books[0][0], env)
+    result = ledger.step_protection(action.session, action.request_id, adapter)
+    assert result.status == "committed", result
+    with ledger._connect() as db:
+        assert key in ARMS["rolling_occupied"](db, ledger._clock.now_utc())
+    reconciled = BENCH["reconcile_fixture"](ledger, items[0], action, adapter, books[0], env)
+    assert reconciled["status"] == "committed", reconciled
+    with ledger._connect() as db:
+        assert key not in ARMS["rolling_occupied"](db, ledger._clock.now_utc())
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_rolling_unknown_commit_stops_before_next_offer(tmp_path, monkeypatch):
+    path = tmp_path / "rolling-lost-ack.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 2, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    original_commit = ledger_storage._commit
+
+    def lost_ack(db):
+        original_commit(db)
+        raise sqlite3.OperationalError("synthetic lost acknowledgement")
+
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    try:
+        with monkeypatch.context() as context:
+            context.setattr(ledger_storage, "_commit", lost_ack)
+            result = ARMS["rolling_fixture_route"](ledger, writer, offers)
+        blocked = ARMS["rolling_fixture_route"](ledger, writer, offers)
+        assert blocked[0][1].reason == "risk_reconciliation_required"
+        wrong = ARMS["rolling_fixture_reconcile"](ledger, writer, offers[1])
+        assert wrong.reason == "reconciliation_request_mismatch"
+        resolved = ARMS["rolling_fixture_reconcile"](ledger, writer, offers[0])
+        assert resolved.status == "replayed", resolved
+    finally:
+        assert writer.close()
+    assert len(result) == 1 and result[0][1].status == "unknown", result
+    reopened = GuardianLedger(path, base._clock, base.trust)
+    assert reopened.reconcile(offers[0].request).status == "replayed"
+    assert reopened.reconcile(offers[1].request).status == "absent"
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_rolling_skips_guardian_kill_and_uses_next_account(tmp_path):
+    path = tmp_path / "rolling-kill.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 3, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    assert env["control"](ledger, items[0], "kill", "rolling-kill").status == "committed"
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    try:
+        results = ARMS["rolling_fixture_route"](ledger, writer, offers)
+    finally:
+        assert writer.close()
+    assert [(r.status, r.reason) for _, r in results] == [
+        ("denied", "guardian_kill"),
+        ("committed", "reserved"),
+        ("committed", "reserved"),
+    ]
+    reopened = GuardianLedger(path, base._clock, base.trust)
+    assert reopened.reconcile(offers[0].request).status == "absent"
+    assert all(reopened.reconcile(offer.request).status == "replayed" for offer in offers[1:])
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_rolling_no_eligible_accounts_preserves_liabilities(tmp_path):
+    path = tmp_path / "rolling-none-eligible.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 2, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    for index, item in enumerate(items):
+        result = env["control"](ledger, item, "kill", f"rolling-none-{index}")
+        assert result.status == "committed", result
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    try:
+        results = ARMS["rolling_fixture_route"](ledger, writer, offers)
+    finally:
+        assert writer.close()
+    assert [(result.status, result.reason) for _, result in results] == [
+        ("denied", "guardian_kill"),
+        ("denied", "guardian_kill"),
+    ]
+    assert all(ledger.reconcile(offer.request).status == "absent" for offer in offers)
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_rolling_skips_occupied_for_new_signal(tmp_path):
+    path = tmp_path / "rolling-occupied.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 3, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    raw = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    previous = rolling_signal(raw[0], "previous-signal")
+    offers = tuple(rolling_signal(offer, "new-signal") for offer in raw)
+    assert ledger.reserve_rolling(previous).status == "committed"
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    try:
+        results = ARMS["rolling_fixture_route"](ledger, writer, offers)
+    finally:
+        assert writer.close()
+    assert [(result.status, result.reason) for _, result in results] == [
+        ("denied", "rolling_account_occupied_or_uncertain"),
+        ("committed", "reserved"),
+        ("committed", "reserved"),
+    ]
+    assert ledger.reconcile(offers[0].request).status == "absent"
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_rolling_concurrent_same_signal_respects_four_account_limit(tmp_path):
+    path = tmp_path / "rolling-signal-race.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 8, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), "same-signal")
+        for item, part in zip(items, parts, strict=True)
+    )
+    writer = PriorityGuardianWriter(ledger, regular=8, protective=2)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [
+                pool.submit(ARMS["rolling_fixture_route"], ledger, writer, offers, start=start)
+                for start in (0, 4)
+            ]
+            results = [job.result(timeout=20) for job in jobs]
+    finally:
+        assert writer.close()
+    committed = sum(result.status == "committed" for row in results for _, result in row)
+    assert committed == 4, results
+    reopened = GuardianLedger(path, base._clock, base.trust)
+    assert sum(reopened.reconcile(offer.request).status == "replayed" for offer in offers) == 4
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_rolling_expired_exposure_is_not_assumed_empty(tmp_path):
+    path = tmp_path / "rolling-expired-evidence.sqlite"
+    base, items, _, _, _ = BENCH["seed"](path, 2, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    with ledger._connect() as db:
+        assert not ARMS["rolling_occupied"](db, ledger._clock.now_utc())
+        future = ledger._clock.now_utc() + timedelta(days=2)
+        assert ARMS["rolling_occupied"](db, future) == {
+            _account_key(item.request.session.account) for item in items
+        }
+
+
+def test_rolling_protection_during_admission_load(tmp_path):
+    path = tmp_path / "rolling-protection-load.sqlite"
+    base, items, _, parts, env = BENCH["seed"](
+        path, 4, 0, False, "manual", False, auxiliary=True, publication_count=4
+    )
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    published_items, published_books, published_parts = env["benchmark_publication"]
+    targets = list(zip(published_items, published_books, published_parts, strict=True))
+    targets.extend(env["benchmark_auxiliary"])
+    actions = [
+        (item, book, *BENCH["protect_once"](ledger, item, part, book[0], env))
+        for item, book, part in targets
+    ]
+    writer = PriorityGuardianWriter(ledger, regular=8, protective=8)
+
+    def protect(item):
+        action, adapter = item[2], item[3]
+        return writer._submit(
+            lambda: ledger.step_protection(action.session, action.request_id, adapter),
+            protective=True,
+            timeout=5,
+        )
+
+    try:
+        with ThreadPoolExecutor(max_workers=7) as pool:
+            protection = [pool.submit(protect, action) for action in actions]
+            admission = pool.submit(ARMS["rolling_fixture_route"], ledger, writer, offers)
+            notes = [future.result(timeout=10) for future in protection]
+            routed = admission.result(timeout=10)
+    finally:
+        assert writer.close()
+    assert all(note.result.status == "committed" for note in notes), notes
+    assert all(note.queue_ns is not None and note.queue_ns < 5_000_000_000 for note in notes)
+    assert [result.status for _, result in routed] == ["committed"] * 4, routed
+    for item, book, action, adapter in actions:
+        result = BENCH["reconcile_fixture"](ledger, item, action, adapter, book, env)
+        assert result["status"] == "committed", result
+    reopened = GuardianLedger(path, base._clock, base.trust)
+    assert all(reopened.reconcile(offer.request).status == "replayed" for offer in offers)
+    STORAGE["check_liabilities"](reopened)
+
+
+@pytest.mark.parametrize("rotate", [False, True])
+def test_rolling_selection_opportunities_are_deterministic(tmp_path, rotate):
+    path = tmp_path / "rolling-selection.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 10, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    raw = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    first = tuple(rolling_signal(offer, "opportunity-1") for offer in raw)
+    second = tuple(rolling_signal(offer, "opportunity-2") for offer in raw)
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    try:
+        one = ARMS["rolling_fixture_route"](ledger, writer, first)
+        two = ARMS["rolling_fixture_route"](ledger, writer, second, start=4 if rotate else 0)
+    finally:
+        assert writer.close()
+    assert sum(result.status == "committed" for _, result in one + two) == 8
+    assert len(two) == (4 if rotate else 8)
+    assert [intent for intent, result in one if result.status == "committed"] == [
+        offer.request.intent_id for offer in first[:4]
+    ]
+    assert [intent for intent, result in two if result.status == "committed"] == [
+        offer.request.intent_id for offer in second[4:8]
+    ]
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_rolling_duplicate_signal_with_new_rotation_cannot_add_accounts(tmp_path):
+    path = tmp_path / "rolling-duplicate-signal.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 8, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    offers = []
+    for item, part in zip(items, parts, strict=True):
+        original = env["FIXTURE"]["admission"](item, part[1])
+        signal = original.request.signal.model_copy(update={"signal_id": "same-synthetic-signal"})
+        request = original.request.model_copy(
+            update={
+                "signal": signal,
+                "intent_id": allocation_intent_id(signal, original.request.session.account),
+            }
+        )
+        offers.append(original.model_copy(update={"request": request}))
+    writer = PriorityGuardianWriter(ledger, regular=4, protective=2)
+    try:
+        first = ARMS["rolling_fixture_route"](ledger, writer, tuple(offers))
+        retry = ARMS["rolling_fixture_route"](ledger, writer, tuple(offers), start=4)
+    finally:
+        assert writer.close()
+    assert sum(result.status == "committed" for _, result in first + retry) == 4
+    assert len(retry) == 1 and retry[0][1].reason == "rolling_signal_limit", retry
+    reopened = GuardianLedger(path, base._clock, base.trust)
+    assert [reopened.reconcile(offer.request).status for offer in offers] == ["replayed"] * 4 + [
+        "absent"
+    ] * 4
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_rolling_reused_signal_identifier_with_changed_evidence_fails_closed(tmp_path):
+    path = tmp_path / "rolling-signal-conflict.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 2, 0, False, "manual", False)
+    ledger = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    first = env["FIXTURE"]["admission"](items[0], parts[0][1])
+    second = env["FIXTURE"]["admission"](items[1], parts[1][1])
+    assert ledger.reserve_rolling(first).status == "committed"
+    changed_signal = second.request.signal.model_copy(
+        update={"expires_at": second.request.signal.expires_at - timedelta(seconds=1)}
+    )
+    changed_request = second.request.model_copy(
+        update={
+            "signal": changed_signal,
+            "intent_id": allocation_intent_id(changed_signal, second.request.session.account),
+        }
+    )
+    result = ledger.reserve_rolling(second.model_copy(update={"request": changed_request}))
+    assert (result.status, result.reason) == ("denied", "rolling_signal_conflict")
+    assert ledger.reconcile(changed_request).status == "absent"
+    STORAGE["check_liabilities"](ledger)
+
+
+@pytest.mark.parametrize("after_commit", [False, True])
+def test_rolling_process_crash_reconciles_original(tmp_path, after_commit):
+    path = tmp_path / "rolling-crash.sqlite"
+    base, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    fixture = tmp_path / "rolling-crash.json"
+    fixture.write_text(
+        json.dumps(
+            {
+                "trust": base.trust.model_dump(mode="json"),
+                "offer": offer.model_dump(mode="json"),
+                "at": base._clock.now_utc().isoformat(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    child = r"""
+import json, os, runpy, sys
+from datetime import datetime
+from pathlib import Path
+from trishul.contracts.policy_integration import IntegrationTrust, PolicyAdmission
+from trishul.risk_authority import ledger as storage
+root, path, fixture, after = sys.argv[1:]
+data = json.loads(Path(fixture).read_text(encoding="utf-8"))
+arms = runpy.run_path(str(Path(root) / "scripts/benchmark_p77_arms.py"))
+clock = arms["ReplayClock"](datetime.fromisoformat(data["at"]))
+ledger = arms["RollingFixtureLedger"](Path(path), clock, IntegrationTrust.model_validate_json(json.dumps(data["trust"])))
+offer = PolicyAdmission.model_validate_json(json.dumps(data["offer"]))
+commit = storage._commit
+def crash(connection):
+    if after == "1":
+        commit(connection)
+    os._exit(71)
+storage._commit = crash
+ledger.reserve_rolling(offer)
+raise RuntimeError("commit hook was not reached")
+"""
+    process_env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            "-c",
+            child,
+            str(ROOT),
+            str(path),
+            str(fixture),
+            str(int(after_commit)),
+        ],
+        env=process_env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 71, result.stderr
+    reopened = GuardianLedger(path, base._clock, base.trust)
+    assert reopened.reconcile(offer.request).status == ("replayed" if after_commit else "absent")
+    with reopened._connect() as db:
+        assert len(ARMS["rolling_occupied"](db, reopened._clock.now_utc())) == int(after_commit)
+    STORAGE["check_liabilities"](reopened)
 
 
 def test_scoped_notification_tracks_only_account_or_portfolio_dependencies():
