@@ -1,5 +1,37 @@
 # Project status
 
+## Phase 7.7 bounded orphan-capacity recovery
+
+Local research branch `research/p77-rolling-routing`, based on `c38a8af`, now
+has a bounded explicit pending-claim recovery API. Original request identity is
+validated and canonical durable reconciliation precedes an atomic write-lock
+absence recheck and fence. Unknown outcomes retain occupancy; committed
+reservations retain canonical closure and protective-reconciliation requirements.
+No age-based release, canonical authorization change or background scheduler.
+
+Changed files: experimental benchmark arms, dependency probes, this status,
+durable-rolling report notice, ORPHAN_RECOVERY.md, checksummed regression output
+and evidence attributes. Reused final-slot, duplicate, partial-fill, crash,
+reconciliation and protection coverage; extended the existing process-crash test
+to recovery and added only recovery-specific concurrent, repeat, delayed-insert,
+lost-acknowledgement, stale-evidence and authoritative-state race scenarios.
+The selected regression run passed 60 tests (111 deselected) on Python 3.14.11.
+Ruff, formatting and Linux-targeted mypy passed. Early assertion failures exposed
+test assumptions about pending claims and fixture-clock views; corrected tests
+preserve conservative occupancy. Shared-host per-request recovery observations
+were 19.89-45.55 ms, not a controlled performance bound. A fresh original used
+capacity after fencing; repeated recovery was empty.
+
+See [recovery evidence and limitations](research/phase-07-7-closure/durable-rolling/ORPHAN_RECOVERY.md).
+Unknown/conflicting state, stale evidence and storage failures still need retry
+or investigation. Progress under indefinite lock contention is unverified.
+The original review remains unchanged and untracked. No controlled benchmark,
+push, main change, broker connection or production promotion. Phase 7.7 stays
+open; next gate is review of explicit recovery and unresolved authority,
+monitoring, fairness and physical-durability qualification. The local commit
+containing this entry records the verified change; no production enforcement.
+
+
 ## Phase 7.7 rolling review comparison and protective release correction
 
 Claude's `ROLLING_ACCOUNT_REVIEW.md` identifies `d1e581a` as its reviewed

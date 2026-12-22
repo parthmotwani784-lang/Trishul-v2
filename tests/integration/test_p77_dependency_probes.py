@@ -702,6 +702,106 @@ def test_orphan_claim_reconciliation_storage_uncertainty_never_frees_slot(tmp_pa
     STORAGE["check_liabilities"](reopened)
 
 
+def test_orphan_recovery_concurrent_repeat_and_delayed_admission(tmp_path):
+    path = tmp_path / "rolling-orphan-sweep.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 3, 0, False, "manual", False)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    for offer in offers:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    assert ledger.reserve_policy(offers[0]).status == "committed"
+    peer = GuardianLedger(path, ledger._clock, ledger.trust)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(ARMS["durable_rolling_recover_pending"], (ledger, peer)))
+    assert all(r.status == "absent" for group in results for _, r, _ in group), results
+    assert ARMS["durable_rolling_recover_pending"](peer) == ()
+    assert peer.reserve_policy(offers[1]).status != "committed"
+    assert peer.reserve_policy(offers[2]).status != "committed"
+    with peer._connect() as db:
+        assert db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0] == 1
+    assert peer.reconcile(offers[0].request).status == "replayed"
+    next_offer = rolling_signal(offers[1], "after-orphan-recovery")
+    assert ARMS["durable_rolling_claim"](peer, next_offer).status == "committed"
+    assert peer.reserve_policy(next_offer).status == "committed"
+    evidence("orphan_recovery", results=[(r.status, ns) for group in results for _, r, ns in group])
+    STORAGE["check_liabilities"](peer)
+
+
+@pytest.mark.parametrize("committed_ack", [False, True])
+def test_orphan_recovery_unknown_or_lost_ack_is_reconcilable(tmp_path, monkeypatch, committed_ack):
+    path = tmp_path / "rolling-orphan-unknown.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    commit = ledger_storage._commit
+
+    def fail(db):
+        if committed_ack:
+            commit(db)
+        raise sqlite3.OperationalError("synthetic recovery acknowledgement failure")
+
+    with monkeypatch.context() as context:
+        context.setattr(ledger_storage, "_commit", fail)
+        outcome = ARMS["durable_rolling_recover_pending"](ledger)
+    assert outcome[0][1].status == "unknown"
+    peer = GuardianLedger(path, ledger._clock, ledger.trust)
+    with peer._connect() as db:
+        assert db.execute("SELECT state FROM rolling_claims").fetchone()[0] == (
+            "absent" if committed_ack else "pending"
+        )
+    repeated = ARMS["durable_rolling_recover_pending"](peer)
+    assert not repeated if committed_ack else repeated[0][1].status == "absent"
+    assert peer.reserve_policy(offer).status != "committed"
+    STORAGE["check_liabilities"](peer)
+
+
+@pytest.mark.parametrize("outcome", ["uncertain", "late_commit", "stale"])
+def test_orphan_recovery_rechecks_authoritative_outcome(tmp_path, monkeypatch, outcome):
+    from trishul.risk_authority.ledger import LedgerResult
+
+    path = tmp_path / "rolling-orphan-recheck.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    reconcile = ledger.reconcile
+
+    def observed(request):
+        prior = reconcile(request)
+        if outcome == "uncertain":
+            return LedgerResult("unknown", "synthetic_unavailable_state")
+        assert ledger.reserve_policy(offer).status == "committed"
+        return prior
+
+    if outcome == "stale":
+        ledger._clock.at += timedelta(days=2)
+    else:
+        monkeypatch.setattr(ledger, "reconcile", observed)
+    result = ARMS["durable_rolling_recover_pending"](ledger)[0][1]
+    assert (
+        result.status
+        == {"uncertain": "unknown", "late_commit": "replayed", "stale": "absent"}[outcome]
+    )
+    with ledger._connect() as db:
+        assert (
+            db.execute("SELECT state FROM rolling_claims").fetchone()[0]
+            == {"uncertain": "pending", "late_commit": "committed", "stale": "absent"}[outcome]
+        )
+        current = ARMS["rolling_occupied"](db, ledger._clock.now_utc())
+        current.update(row[0] for row in db.execute("SELECT account FROM rolling_fixture_occupied"))
+        assert len(current) == 1
+    if outcome == "stale":
+        fresh_identity = rolling_signal(offer, "after-stale-recovery")
+        assert (
+            ARMS["durable_rolling_claim"](ledger, fresh_identity).reason
+            == "rolling_account_occupied_or_uncertain"
+        )
+    STORAGE["check_liabilities"](ledger)
+
+
 def test_durable_rolling_veto_requires_explicit_absence_resolution(tmp_path):
     path = tmp_path / "durable-rolling-veto.sqlite"
     ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
@@ -1055,14 +1155,14 @@ def test_durable_rotation_sees_account_reenter_after_reconciliation(tmp_path):
     STORAGE["check_liabilities"](reopened)
 
 
-@pytest.mark.parametrize("operation", ["claim", "resolve_absent"])
+@pytest.mark.parametrize("operation", ["claim", "resolve_absent", "recover_pending"])
 @pytest.mark.parametrize("after_commit", [False, True])
 def test_durable_claim_and_absent_release_process_crash(tmp_path, operation, after_commit):
     path = tmp_path / "durable-claim-release-crash.sqlite"
     ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
     offer = env["FIXTURE"]["admission"](item, part[1])
     assert ARMS["install_rolling_capacity"](ledger).status == "committed"
-    if operation == "resolve_absent":
+    if operation != "claim":
         assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
     fixture = tmp_path / "claim-release-crash.json"
     fixture.write_text(
@@ -1092,7 +1192,10 @@ def crash(connection):
     if after == "1": commit(connection)
     os._exit(71)
 storage._commit = crash
-arms["durable_rolling_claim" if operation == "claim" else "durable_rolling_resolve_absent"](ledger, offer)
+if operation == "recover_pending":
+    arms["durable_rolling_recover_pending"](ledger)
+else:
+    arms["durable_rolling_claim" if operation == "claim" else "durable_rolling_resolve_absent"](ledger, offer)
 raise RuntimeError("claim or release commit hook not reached")
 """
     result = subprocess.run(

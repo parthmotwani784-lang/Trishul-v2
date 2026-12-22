@@ -14,4 +14,6 @@
 /schemas/policy_integration/v1/*.json text eol=lf
 /tests/fixtures/policy_integration/v1/*.json text eol=lf
 /schemas/guardian/v1/*.json text eol=lf
+/docs/research/phase-07-7-closure/durable-rolling/ORPHAN_RECOVERY_TESTS.txt binary
+/docs/research/phase-07-7-closure/durable-rolling/ORPHAN_SHA256SUMS.txt text eol=lf
 /tests/fixtures/guardian/v1/*.json text eol=lf

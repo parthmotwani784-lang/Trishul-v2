@@ -352,6 +352,8 @@ def durable_rolling_resolve_absent(
         ).fetchone():
             return LedgerResult("replayed", "rolling_reservation_exists")
         if row[2] != "pending":
+            if row[2] == "absent":
+                return LedgerResult("absent", "rolling_claim_already_fenced")
             return LedgerResult("denied", "rolling_claim_not_pending")
         db.execute(
             "UPDATE rolling_claims SET state='absent' WHERE account=? AND intent=?",
@@ -360,6 +362,86 @@ def durable_rolling_resolve_absent(
         return LedgerResult("absent", "rolling_claim_fenced")
 
     return ledger._write(resolve)
+
+
+def durable_rolling_recover_pending(
+    ledger: GuardianLedger, *, limit: int = 100
+) -> tuple[tuple[str, LedgerResult, int], ...]:
+    """Bounded offline recovery; never release on owner age or evidence expiry."""
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("Expected one to 100 pending claims")
+    with ledger._connect() as db:
+        rows = db.execute(
+            "SELECT account,intent,digest,request FROM rolling_claims WHERE state='pending' "
+            "ORDER BY account,intent LIMIT ?",
+            (limit,),
+        ).fetchall()
+    outcomes = []
+    for account, intent, digest, payload in rows:
+        started = perf_counter_ns()
+        try:
+            request = decode_contract(RiskRequest, payload)
+        except ValueError:
+            outcomes.append(
+                (
+                    digest,
+                    LedgerResult("unknown", "rolling_claim_request_invalid"),
+                    perf_counter_ns() - started,
+                )
+            )
+            continue
+        if (_account_key(request.session.account), request.intent_id, record_digest(request)) != (
+            account,
+            intent,
+            digest,
+        ):
+            outcomes.append(
+                (
+                    digest,
+                    LedgerResult("unknown", "rolling_claim_identity_mismatch"),
+                    perf_counter_ns() - started,
+                )
+            )
+            continue
+        reconciled = ledger.reconcile(request)
+        if reconciled.status != "absent":
+            outcomes.append((digest, reconciled, perf_counter_ns() - started))
+            continue
+
+        def fence(
+            db: sqlite3.Connection,
+            key: str = account,
+            original: str = intent,
+            checksum: str = digest,
+            data: bytes = payload,
+        ) -> LedgerResult:
+            claim = db.execute(
+                "SELECT digest,request,state FROM rolling_claims WHERE account=? AND intent=?",
+                (key, original),
+            ).fetchone()
+            if claim is None or claim[0] != checksum or claim[1] != data:
+                return LedgerResult("unknown", "rolling_claim_identity_mismatch")
+            saved = db.execute(
+                "SELECT request_digest,request FROM reservations WHERE account=? AND intent=?",
+                (key, original),
+            ).fetchone()
+            if saved is not None:
+                if saved[0] != checksum or saved[1] != data:
+                    return LedgerResult("unknown", "rolling_reservation_identity_mismatch")
+                return LedgerResult("replayed", "rolling_reservation_exists")
+            if claim[2] == "absent":
+                return LedgerResult("absent", "rolling_claim_already_fenced")
+            if claim[2] != "pending":
+                return LedgerResult("unknown", "rolling_claim_state_changed")
+            db.execute(
+                "UPDATE rolling_claims SET state='absent' WHERE account=? AND intent=?",
+                (key, original),
+            )
+            return LedgerResult("absent", "rolling_claim_fenced")
+
+        resolved = ledger._write(fence)
+        outcomes.append((digest, resolved, perf_counter_ns() - started))
+    return tuple(outcomes)
 
 
 def durable_rolling_release(ledger: GuardianLedger, admission: PolicyAdmission) -> LedgerResult:

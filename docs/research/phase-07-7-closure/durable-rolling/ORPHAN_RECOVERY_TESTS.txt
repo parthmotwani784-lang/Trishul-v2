@@ -1,0 +1,5 @@
+...............................P77_EVIDENCE {"case": "orphan_recovery", "results": [["absent", 19892800], ["absent", 35070600], ["absent", 25155300], ["absent", 45548700]]}
+...........................P77_EVIDENCE {"case": "durable_rolling_bounded_protection", "deadline_misses": 0, "max_queue_ns": 46900, "offered": 6}
+.P77_EVIDENCE {"arrivals": 20, "case": "durable_rolling_protect_all_ten", "deadline_misses": 0, "max_queue_ns": 100400, "offered": 10}
+.
+60 passed, 111 deselected in 87.92s (0:01:27)

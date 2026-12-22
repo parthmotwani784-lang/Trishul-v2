@@ -1,5 +1,10 @@
 # Durable rolling-capacity experiment
 
+**Orphan recovery follow-up:** [bounded pending-claim recovery](ORPHAN_RECOVERY.md)
+adds explicit reconciliation and atomic absence fencing, including concurrent
+recovery, lost acknowledgement and process-crash tests. It is an offline caller
+API, not an automatic production recovery service.
+
 **Subsequent correction:** the [review comparison](CLAUDE_REVIEW_COMPARISON.md)
 documents a protective-reconciliation boundary that the original release test
 missed and the fixture correction. Earlier performance observations below
