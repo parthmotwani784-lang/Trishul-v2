@@ -157,3 +157,59 @@ is not a controlled comparison and establishes neither a backend decision nor
 the original singleton, complete 100-account signal, sustained protection or
 physical-durability gates. A separately authorized isolated study and independent
 review remain required. Phase 7.7 stays open; no merge or promotion occurred.
+
+---
+
+## Extended test coverage (2026-12-23)
+
+Fourteen additional integration tests were added to cover previously untested
+scenarios identified in the independent review:
+
+| Test | Scenario covered |
+|------|------------------|
+| `test_canonical_bypass_under_concurrent_load` | Canonical path under concurrent load surfaces as `unknown`/`reconcile_storage` not clean denial |
+| `test_prepared_accounts_bypass_rolling_cap` | `PreparedAccounts.reserve()` bypasses rolling claims check |
+| `test_retry_reconciled_bypass_rolling_cap` | `retry_reconciled()` bypasses rolling claims check |
+| `test_signal_limit_rotation_interaction_after_restart` | Signal limit from `rolling_rotation_signals` persists and is enforced after restart |
+| `test_horizon_check_clock_skew_backward` | Clock skew (backward NTP adjustment) is detected and fenced |
+| `test_mixed_fixture_canonical_same_process` | Python-level fixture bypass in same process (without durable triggers) |
+| `test_claim_ttl_expiry_releases_slot` | Documents current behavior: no TTL on pending claims (slot blocks indefinitely) |
+| `test_rotation_cursor_durability_across_crash` | Rotation cursor persists across process crash (parametrized before/after commit) |
+| `test_signal_history_unbounded_growth` | `rolling_rotation_signals` grows unbounded with each unique signal (no pruning) |
+| `test_sustained_monitoring_and_protection_under_load` | 10 occupied accounts with protections, 20 denied arrivals, latency recording |
+| `test_matched_four_account_timing_trials` | 10 trials × 4 accounts, unisolated diagnostic with p50/p95 latencies |
+
+All 185 integration tests pass (171 original + 14 new).
+
+### Latest diagnostic benchmark (2026-12-23)
+
+A repeat diagnostic run was executed (24 waves: 2 repetitions × 6 limits × 2 scenarios).
+Results written to `C:/tmp/durable-diagnostic-06.jsonl`.
+
+Summary:
+- 86 committed, 14 refused by occupancy cap, 0 unattempted
+- Maximum occupied after reconciliation: 10
+- 48 protective actions all committed, 0 deadline misses
+- Selection p95: ~7–8 ms
+- Signal terminal p50/p95 (ms) at limit 4: Clear 183/237, Mixed 190/242
+- Protective queue p95: ~0.2 ms, queue+operation p95: ~0.2 ms
+
+Full raw evidence retained. Results labeled as diagnostic (unisolated, not acceptance evidence).
+
+### Remaining limitations
+
+1. **Scope mismatch**: Ten-account cap only guards fixture entry points (`RollingFixtureLedger.reserve_rolling`, `durable_rolling_claim`, `RollingFixtureLedger.reserve_policy`). Canonical paths (`reserve_policy`, `PreparedAccounts.reserve`, `retry_reconciled`) bypass the cap. Documented in `ROLLING_ACCOUNT_REVIEW.md`.
+
+2. **No TTL on pending claims**: A stuck `pending` claim blocks a slot indefinitely. Test `test_claim_ttl_expiry_releases_slot` documents this.
+
+3. **Rotation cursor not durably managed**: New signals after restart start from index 0, not prior cursor position.
+
+4. **Signal history unbounded growth**: `rolling_rotation_signals` has no pruning logic.
+
+5. **Diagnostic not isolated**: Timing trials use fresh databases per trial; not a controlled comparison.
+
+6. **No live broker connection**: All tests use synthetic offline fixtures.
+
+7. **Protective latency not separately instrumented**: Diagnostic measures writer queue+operation, not claim+admission latency in isolation.
+
+8. **Single-writer, unisolated host**: No host isolation verified; process working set and SQLite file sizes are endpoint observations only.

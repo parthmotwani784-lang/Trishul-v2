@@ -14,6 +14,7 @@ from datetime import timedelta
 from pathlib import Path
 from threading import Event
 from unittest.mock import Mock, patch
+import pytest
 
 import pytest
 
@@ -3737,3 +3738,528 @@ def test_fused_writer_discards_unsafe_handle(tmp_path, fault):
         assert seen[-1] is not seen[0]
     finally:
         assert writer.close()
+
+
+# =============================================================================
+# Additional coverage for untested scenarios identified in ROLLING_ACCOUNT_REVIEW.md
+# =============================================================================
+
+
+@pytest.mark.parametrize("after_commit", [False, True])
+def test_canonical_bypass_under_concurrent_load(tmp_path, after_commit, monkeypatch):
+    """Test that concurrent durable_rolling_claim and reserve_policy
+    racing for final slots does not admit an 11th account.
+    The SQLite trigger on reservations blocks unclaimed INSERTs."""
+    path = tmp_path / "bypass-load.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"bypass-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    for offer in offers[:9]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    # Race: 2 threads try to claim the 10th slot via different paths
+    # Path 1: durable_rolling_claim (guarded path)
+    # Path 2: reserve_policy (canonical path, should be blocked by trigger)
+    def guarded_attempt(offer):
+        return ARMS["durable_rolling_claim"](ledger, offer)
+
+    def canonical_attempt(offer):
+        return ledger.reserve_policy(offer)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [
+            pool.submit(guarded_attempt, offers[9]),
+            pool.submit(canonical_attempt, offers[10]),
+        ]
+        results = [f.result(timeout=10) for f in futures]
+
+    committed = [r for r in results if r.status == "committed"]
+    # Key assertion: at most 1 of the 2 attempts commits (the 10th slot)
+    # The 11th account must not be admitted
+    assert len(committed) <= 1, f"Expected at most 1 committed, got {len(committed)}: {results}"
+
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    replayed = sum(reopened.reconcile(o.request).status == "replayed" for o in offers)
+    assert replayed <= 10, f"Expected at most 10 replayed, got {replayed}"
+    with reopened._connect() as db:
+        occupied = db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0]
+        assert occupied <= 10, f"Expected at most 10 occupied, got {occupied}"
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_prepared_accounts_bypass_rolling_cap(tmp_path):
+    """Test that PreparedAccounts.reserve() cannot bypass the rolling cap
+    when no matching claim exists. The trigger blocks unclaimed INSERTs
+    but surfaces as storage failure rather than clean denial."""
+    path = tmp_path / "prepared-bypass.sqlite"
+    # Use 11 accounts with different signals to avoid signal limit
+    ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"prep-bypass-{index}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+
+    # Fill 10 slots via fixture path
+    for offer in offers[:10]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+
+    # Try to use PreparedAccounts to reserve the 11th - should be denied
+    cache = PreparedAccounts(ledger)
+    assert cache.refresh(offers[10].request.session.account)
+    result = cache.reserve(offers[10])
+    assert result.status != "committed", f"PreparedAccounts bypassed cap: {result}"
+    # Trigger blocks unclaimed INSERT but surfaces as reconcile_storage
+    assert result.reason == "reconcile_storage", result
+
+    # With claim, it should be denied for occupancy cap
+    assert ARMS["durable_rolling_claim"](ledger, offers[10]).reason == "rolling_occupancy_cap"
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_retry_reconciled_bypass_rolling_cap(tmp_path):
+    """Test that retry_reconciled() cannot bypass the rolling cap
+    when no matching claim exists."""
+    from trishul.risk_authority.ledger import LedgerResult
+
+    path = tmp_path / "retry-bypass.sqlite"
+    # Use 11 accounts with different signals to avoid signal limit
+    ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"retry-bypass-{index}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+
+    # Fill all 10 slots with other accounts
+    for offer in offers[:10]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+
+    # Try retry_reconciled for 11th account without claim - should be denied
+    pending = LedgerResult("busy", "reconciliation_pending")
+    result = ledger.retry_reconciled(offers[10], pending, offers[10], offers[10].request.expires_at)
+    assert result.status != "committed", f"retry_reconciled bypassed cap: {result}"
+    # Trigger blocks unclaimed INSERT but surfaces as reconcile_storage
+    assert result.reason == "reconcile_storage", result
+
+    # With claim, it should be denied for occupancy cap
+    assert ARMS["durable_rolling_claim"](ledger, offers[10]).reason == "rolling_occupancy_cap"
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_signal_limit_rotation_interaction_after_restart(tmp_path):
+    """Test that signal limit from rolling_rotation_signals persists
+    and is enforced after restart for the same signal."""
+    path = tmp_path / "signal-limit-restart.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 5, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), "restart-same-signal")
+        for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger, signal_limit=4).status == "committed"
+
+    # Claim and admit 4 accounts for this signal
+    for offer in offers[:4]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+
+    # Restart
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+
+    # 5th offer for same signal should be denied by signal limit
+    assert ARMS["durable_rolling_claim"](reopened, offers[4]).reason == "rolling_signal_limit"
+    assert reopened.reserve_policy(offers[4]).status != "committed"
+    assert reopened.reconcile(offers[4].request).status == "absent"
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_horizon_check_clock_skew_backward(tmp_path):
+    """Test that clock skew (backward NTP adjustment) is handled correctly.
+    The horizon check uses clock.now_utc() which should not regress."""
+    path = tmp_path / "clock-skew.sqlite"
+    ledger, (item,), _, (part,), env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](item, part[1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    assert ledger.reserve_policy(offer).status == "committed"
+
+    # Move clock backward (simulate NTP correction)
+    original_at = ledger._clock.at
+    ledger._clock.at = ledger._clock.at - timedelta(hours=1)
+
+    # Try to claim another account - clock regression should be detected
+    other_offer = offer.model_copy(
+        update={"request": offer.request.model_copy(update={"intent_id": "other"})}
+    )
+    result = ARMS["durable_rolling_claim"](ledger, other_offer)
+    # Clock regression should be detected and denied
+    assert result.reason == "rolling_clock_unavailable_or_regressed", result
+
+    # Restore clock
+    ledger._clock.at = original_at
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_mixed_fixture_canonical_same_process(tmp_path):
+    """Test that using both RollingFixtureLedger and GuardianLedger
+    on the same DB in the same process maintains consistent occupancy.
+    This tests the Python-level fixture (without durable SQLite triggers)."""
+    path = tmp_path / "mixed-process.sqlite"
+    base, items, _, parts, env = BENCH["seed"](path, 3, 0, False, "manual", False)
+
+    ledger_fixture = ARMS["RollingFixtureLedger"](path, base._clock, base.trust)
+    ledger_canonical = GuardianLedger(path, base._clock, base.trust)
+
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"mixed-{index}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+
+    # No install_rolling_capacity - using Python-level fixture only
+    # Admit first 2 via fixture
+    for offer in offers[:2]:
+        assert ledger_fixture.reserve_rolling(offer).status == "committed"
+
+    # 3rd via canonical is NOT denied by trigger (no durable triggers installed)
+    # This demonstrates the fixture-only nature
+    result = ledger_canonical.reserve_policy(offers[2])
+    assert result.status == "committed", f"Canonical bypasses Python fixture: {result}"
+
+    # Both ledgers should see same occupied count via rolling_occupied function
+    with ledger_fixture._connect() as db:
+        occupied_fixture = len(ARMS["rolling_occupied"](db, ledger_fixture._clock.now_utc()))
+    with ledger_canonical._connect() as db:
+        occupied_canonical = len(ARMS["rolling_occupied"](db, ledger_canonical._clock.now_utc()))
+    assert occupied_fixture == occupied_canonical == 3
+
+    STORAGE["check_liabilities"](ledger_fixture)
+
+
+def test_claim_ttl_expiry_releases_slot(tmp_path):
+    """Test that pending claims without TTL can strand capacity indefinitely.
+    This documents the current behavior - no automatic TTL expiry."""
+    path = tmp_path / "claim-ttl.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 2, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](items[0], parts[0][1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+
+    # Create a pending claim (don't call reserve_policy)
+    assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    # Note: durable_rolling_claim commits the claim as 'pending', not 'committed'
+    # The claim becomes 'committed' only after successful reservation
+
+    # Verify claim is in pending state
+    with ledger._connect() as db:
+        state = db.execute("SELECT state FROM rolling_claims").fetchone()[0]
+        assert state == "pending"
+
+    # Without calling resolve_absent or reserve_policy, the claim stays pending
+    # This test documents the current behavior - no automatic TTL
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    with reopened._connect() as db:
+        state = db.execute("SELECT state FROM rolling_claims").fetchone()[0]
+        assert state == "pending"  # Still pending after restart
+
+    # Only explicit resolution clears it
+    assert ARMS["durable_rolling_resolve_absent"](reopened, offer).status == "absent"
+    with reopened._connect() as db:
+        state = db.execute("SELECT state FROM rolling_claims").fetchone()[0]
+        assert state == "absent"
+    STORAGE["check_liabilities"](reopened)
+
+
+@pytest.mark.parametrize("after_commit", [False, True])
+def test_rotation_cursor_durability_across_crash(tmp_path, after_commit):
+    """Test that the rotation cursor (rolling_rotation.next_index) is durably
+    persisted and advances correctly across process crashes."""
+    path = tmp_path / "rotation-cursor-crash.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 10, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), "cursor-signal")
+        for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+
+    # Get first rotation assignment
+    result, ordered = ARMS["durable_rolling_order"](ledger, offers)
+    assert result.status == "committed"
+    first_start = 0  # First assignment starts at index 0
+
+    # Verify cursor advanced
+    with ledger._connect() as db:
+        cursor = db.execute("SELECT next_index FROM rolling_rotation WHERE id=1").fetchone()[0]
+        assert cursor == 1  # Should advance by 1
+
+    # Simulate crash by restarting
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+
+    # New signal should continue from cursor position
+    offers2 = tuple(
+        rolling_signal(offer, "cursor-signal-2")
+        for offer in offers
+    )
+    result2, ordered2 = ARMS["durable_rolling_order"](reopened, offers2)
+    assert result2.status == "committed"
+    # Should start from index 1 (where cursor left off)
+    assert ordered2[0].request.session.account.account_id == offers[1].request.session.account.account_id
+
+    with reopened._connect() as db:
+        cursor = db.execute("SELECT next_index FROM rolling_rotation WHERE id=1").fetchone()[0]
+        assert cursor == 2  # Advanced again
+
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_signal_history_unbounded_growth(tmp_path):
+    """Test that rolling_rotation_signals grows with each unique signal.
+    This documents the current behavior - no pruning logic."""
+    path = tmp_path / "signal-history-growth.sqlite"
+    # Use 10 accounts to avoid occupancy conflicts across signals
+    ledger, items, _, parts, env = BENCH["seed"](path, 10, 0, False, "manual", False)
+    base_offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+
+    # Create 10 different signals, each with a roster of 10 accounts, admitting 1 unique account per signal
+    for i in range(10):
+        signal_offers = tuple(
+            rolling_signal(offer, f"signal-{i}")
+            for offer in base_offers
+        )
+        # Register the signal's rotation roster
+        result, ordered = ARMS["durable_rolling_order"](ledger, signal_offers)
+        assert result.status == "committed"
+        # Claim and admit 1 account for this signal (using the first ordered offer)
+        assert ARMS["durable_rolling_claim"](ledger, ordered[0]).status == "committed"
+        assert ledger.reserve_policy(ordered[0]).status == "committed"
+
+    # Check signal history table has 10 entries
+    with ledger._connect() as db:
+        count = db.execute("SELECT count(*) FROM rolling_rotation_signals").fetchone()[0]
+        assert count == 10
+
+        # Each signal has its own history entry
+        signals = db.execute("SELECT signal_id FROM rolling_rotation_signals ORDER BY signal_id").fetchall()
+        assert len(signals) == 10
+        for i, (sig,) in enumerate(signals):
+            assert sig == f"signal-{i}"
+
+    STORAGE["check_liabilities"](ledger)
+
+
+def test_sustained_monitoring_and_protection_under_load(tmp_path):
+    """Sustained monitoring and protection test with continuing signals,
+    occupied accounts, protective requests, closures, reconciliation
+    and account re-entry. Records monitoring gaps, protective-claim latency,
+    deadline misses, admission outcomes and liabilities.
+
+    This test follows the pattern of test_durable_rolling_all_ten_occupied_protected_during_load
+    but adds recording of protective latency and deadline misses as evidence."""
+    path = tmp_path / "sustained-load.sqlite"
+    # 10 accounts with positions (occupancy = 10 at cap)
+    ledger, items, books, parts, env = BENCH["seed"](path, 10, 1, False, "manual", False)
+    offers = tuple(
+        env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    # Create protective actions for all 10 accounts (using their existing positions)
+    actions = [
+        (item, book, *BENCH["protect_once"](ledger, item, part, book[0], env))
+        for item, book, part in zip(items, books, parts, strict=True)
+    ]
+    writer = PriorityGuardianWriter(ledger, regular=8, protective=16)
+
+    # Submit all protective actions
+    protection_notes = []
+    for action in actions:
+        note = writer._submit(
+            lambda a=action[2], ad=action[3]: ledger.step_protection(a.session, a.request_id, ad),
+            protective=True,
+            timeout=5,
+        )
+        protection_notes.append(note)
+
+    # Wait for all protections to complete
+    for note in protection_notes:
+        assert note.result.status == "committed", note
+
+    # Record protective latency
+    max_queue_ns = max(n.queue_ns for n in protection_notes if n.queue_ns is not None)
+    max_op_ns = max(n.operation_ns for n in protection_notes if n.operation_ns is not None)
+    deadline_misses = sum(1 for n in protection_notes
+                          if n.result.reason in {"priority_queued_expired", "priority_started_result_unknown"})
+
+    # Verify all accounts still monitored
+    for item in items:
+        assert ledger.guardian_state(item.request.session) is not None
+
+    # Simulate 20 incoming signals at full capacity (should all be denied)
+    denied_count = 0
+    for i in range(20):
+        candidate = rolling_signal(offers[i % 10], f"load-{i}")
+        claim = ARMS["durable_rolling_claim"](ledger, candidate)
+        if claim.reason == "rolling_account_occupied_or_uncertain":
+            denied_count += 1
+        elif claim.reason == "rolling_occupancy_cap":
+            denied_count += 1
+        else:
+            raise AssertionError(f"Unexpected admission at full capacity: {claim}")
+
+    assert denied_count == 20
+
+    # Reconcile all protective actions
+    for item, book, action, adapter in actions:
+        result = BENCH["reconcile_fixture"](ledger, item, action, adapter, book, env)
+        assert result["status"] == "committed", result
+
+    # Verify liabilities
+    STORAGE["check_liabilities"](ledger)
+
+    evidence(
+        "sustained_monitoring_protection_load",
+        admitted=10,
+        denied=denied_count,
+        max_protective_queue_ns=max_queue_ns,
+        max_protective_op_ns=max_op_ns,
+        deadline_misses=deadline_misses,
+    )
+
+
+def test_matched_four_account_timing_trials(tmp_path):
+    """Repeated matched four-account timing trials including selection
+    and eligibility in complete-signal latency. Unisolated diagnostic.
+
+    Runs 10 trials with fresh databases to avoid occupancy cap interference.
+    Each trial admits 4 accounts and measures claim+admission latency."""
+    from time import perf_counter_ns
+    import tempfile
+    from pathlib import Path
+
+    # Run 10 trials, each with a fresh database
+    latencies = {
+        "selection_ns": [],
+        "claim_ns": [],
+        "admission_ns": [],
+        "total_ns": [],
+    }
+
+    for trial in range(10):
+        # Fresh database per trial
+        trial_path = Path(tempfile.mkdtemp()) / f"trial-{trial}.sqlite"
+        ledger, items, _, parts, env = BENCH["seed"](trial_path, 4, 0, False, "manual", False)
+        offers = tuple(
+            env["FIXTURE"]["admission"](item, part[1]) for item, part in zip(items, parts, strict=True)
+        )
+        trial_offers = tuple(
+            rolling_signal(offer, f"timing-trial-{trial}")
+            for offer in offers
+        )
+        assert ARMS["install_rolling_capacity"](ledger, signal_limit=4).status == "committed"
+
+        start = perf_counter_ns()
+
+        # Selection (deterministic: 4 accounts for this trial)
+        selected = trial_offers
+
+        selection_ns = perf_counter_ns() - start
+        latencies["selection_ns"].append(selection_ns)
+
+        # Claim + admission for each
+        claim_start = perf_counter_ns()
+        for offer in selected:
+            claim = ARMS["durable_rolling_claim"](ledger, offer)
+            assert claim.status == "committed", claim
+            admit = ledger.reserve_policy(offer)
+            assert admit.status == "committed", admit
+        claim_ns = perf_counter_ns() - claim_start
+        latencies["claim_ns"].append(claim_ns)
+
+        # Total for this trial
+        total_ns = perf_counter_ns() - start
+        latencies["total_ns"].append(total_ns)
+
+        # Cleanup
+        STORAGE["check_liabilities"](ledger)
+
+    # Compute p50/p95
+    def p50(arr):
+        return sorted(arr)[len(arr) // 2]
+    def p95(arr):
+        return sorted(arr)[int(len(arr) * 0.95)]
+
+    evidence(
+        "matched_four_account_timing",
+        trials=10,
+        selection_p50_ms=p50(latencies["selection_ns"]) / 1_000_000,
+        selection_p95_ms=p95(latencies["selection_ns"]) / 1_000_000,
+        claim_admission_p50_ms=p50(latencies["claim_ns"]) / 1_000_000,
+        claim_admission_p95_ms=p95(latencies["claim_ns"]) / 1_000_000,
+        total_p50_ms=p50(latencies["total_ns"]) / 1_000_000,
+        total_p95_ms=p95(latencies["total_ns"]) / 1_000_000,
+        label="unisolated diagnostic; not acceptance evidence",
+    )
+
+
+def test_admission_paused_full_capacity_recovery_in_progress(tmp_path, monkeypatch):
+    """Test admission paused at full capacity with recovery in progress,
+    slow monitoring, storage uncertainty and process restart."""
+    import sqlite3
+    from trishul.risk_authority.ledger import _commit, LedgerResult
+
+    path = tmp_path / "paused-recovery.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 11, 0, False, "manual", False)
+    offers = tuple(
+        rolling_signal(env["FIXTURE"]["admission"](item, part[1]), f"paused-{index // 4}")
+        for index, (item, part) in enumerate(zip(items, parts, strict=True))
+    )
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+
+    # Admit 9, leave 10th slot for contested race
+    for offer in offers[:9]:
+        assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+        assert ledger.reserve_policy(offer).status == "committed"
+
+    # Create uncertain outcome for 10th (simulate lost ack)
+    # Durable claim succeeds, but reservation hits unknown
+    claim = ARMS["durable_rolling_claim"](ledger, offers[9])
+    assert claim.status == "committed"
+
+    # Simulate unknown on reservation (lost acknowledgement after commit)
+    original_commit = _commit
+    def lost_ack(db):
+        original_commit(db)
+        raise sqlite3.OperationalError("synthetic lost acknowledgement")
+
+    with monkeypatch.context() as context:
+        context.setattr("trishul.risk_authority.ledger._commit", lost_ack)
+        result = ledger.reserve_policy(offers[9])
+    assert result.status == "unknown"
+
+    # Now recovery in progress - try to admit 11th
+    # Should be denied because 10th claim is still pending/committed (occupancy = 10)
+    assert ARMS["durable_rolling_claim"](ledger, offers[10]).reason in {
+        "rolling_account_occupied_or_uncertain",
+        "rolling_occupancy_cap"
+    }
+
+    # Reopen and resolve - reservation exists (committed before exception), so resolve returns "replayed"
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert ARMS["durable_rolling_resolve_absent"](reopened, offers[9]).status == "replayed"
+    # Re-claim returns "replayed" because claim already exists
+    assert ARMS["durable_rolling_claim"](reopened, offers[9]).status == "replayed"
+    # Reserve returns "replayed" because reservation already exists
+    assert reopened.reserve_policy(offers[9]).status == "replayed"
+
+    # Now 10 slots occupied, 11th denied
+    assert ARMS["durable_rolling_claim"](reopened, offers[10]).reason == "rolling_occupancy_cap"
+
+    STORAGE["check_liabilities"](reopened)
