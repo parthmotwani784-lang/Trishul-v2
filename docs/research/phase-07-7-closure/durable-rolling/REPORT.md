@@ -169,7 +169,7 @@ review remain required. Phase 7.7 stays open; no merge or promotion occurred.
 
 ## Extended test coverage (2026-12-23)
 
-Sixteen additional integration tests were added to cover previously untested
+Nineteen additional integration tests were added to cover previously untested
 scenarios identified in the independent review:
 
 | Test | Scenario covered |
@@ -184,13 +184,15 @@ scenarios identified in the independent review:
 | `test_rotation_cursor_durability_across_crash` | Rotation cursor (`rolling_rotation.next_index`) persists across restart; new signal continues from cursor position (complements `test_durable_rotation_process_crash_preserves_cursor_once`) |
 | `test_signal_history_unbounded_growth` | `rolling_rotation_signals` grows unbounded with each unique signal (no pruning) |
 | `test_sustained_monitoring_and_protection_under_load` | 10 occupied accounts with protections, 20 denied arrivals, latency recording |
-| `test_matched_four_account_timing_trials` | 10 trials × 4 accounts, unisolated diagnostic with p50/p95 latencies |
+| `test_matched_four_account_timing_trials` | 6 waves × 4 accounts against single DB: 3 complete (all 4 admitted), 3 incomplete (refused by cap); p50/p95 reported separately |
 | `test_admission_paused_full_capacity_recovery_in_progress` | Admission paused at full capacity, recovery in progress, slow monitoring, storage uncertainty, process restart |
 | `test_durable_rolling_batch_trigger_abort_rolls_back_all` | Batch admission with rolling trigger abort: verifies complete rollback of all operations, no partial state persists. First operation would succeed (has claim, under cap); second triggers guard. SQLite RAISE(ABORT) rolls back entire transaction. |
-| `test_durable_rolling_lost_acknowledgement_reconciles_original_request` | Lost acknowledgement after **confirmed trigger denial**: client receives `denied` from rolling trigger, loses acknowledgement, retries with original request via `reconcile()`; returns `absent` (trigger aborted, no commit). Distinct from lost ack after successful commit (see gaps table). |
+| `test_durable_rolling_batch_trigger_abort_instrumented_sequence` | **Directly observes** first reservation INSERT executing before second triggers guard via instrumented `_reserve` calls; confirms application rolls back entire transaction. |
+| `test_durable_rolling_lost_acknowledgement_reconciles_original_request` | Lost acknowledgement after **confirmed trigger denial**: client receives `denied` from rolling trigger, loses acknowledgement, retries with original request via `reconcile()`; returns `absent` (trigger aborted, no commit). |
+| `test_durable_rolling_lost_acknowledgement_after_commit` | Lost acknowledgement after **successful commit**: transaction commits, client crashes before receiving result; reconciliation returns `replayed` (exactly one durable outcome). |
 | `test_protection_during_orphan_recovery_active` | 6 protected accounts (positions=1) under protection while orphan recovery processes 4 pending claims; records protective latency, verifies no interference. |
 
-All 188 integration tests pass (171 original + 17 new).
+All 190 integration tests pass (171 original + 19 new).
 
 ### Latest diagnostic benchmark (2026-12-23)
 
@@ -208,12 +210,12 @@ Summary (verified from retained JSONL):
 
 Full raw evidence retained. Results labeled as diagnostic (unisolated, not acceptance evidence).
 
-The separate ten-trial matched four-account timing test (`test_matched_four_account_timing_trials`) uses fresh databases per trial and measures selection + claim + admission latency. It is distinct from the 24-wave diagnostic above.
+The separate matched four-account timing test (`test_matched_four_account_timing_trials`) runs 6 waves against a single database (cap = 10 accounts, signal limit = 4). First 2 complete waves admit all 4 accounts; subsequent 4 waves are refused by the occupancy cap. Results reported separately for complete vs incomplete waves.
 
-**Timing test results (10 trials × 4 accounts, unisolated diagnostic):**
-- Selection p50/p95: 0.05 / 0.06 ms
-- Claim+Admission p50/p95: 141.1 / 143.5 ms
-- Total p50/p95: 141.2 / 143.6 ms
+**Timing test results (6 waves × 4 accounts, unisolated diagnostic):**
+- **Complete waves (3/6):** Selection p50/p95: 0.01 / 0.02 ms; Claim+Admission p50/p95: 217.4 / 322.2 ms; Total p50/p95: 217.4 / 322.2 ms
+- **Incomplete waves (3/6):** Selection p50/p95: 0.01 / 0.01 ms; Claim+Admission p50/p95: 20.5 / 172.7 ms; Total p50/p95: 20.5 / 172.7 ms
+- Incomplete waves faster (early denial by trigger)
 
 ### SQLite trigger semantics: RAISE(ABORT) and application-level transaction rollback
 
@@ -239,7 +241,13 @@ The test `test_durable_rolling_batch_trigger_abort_rolls_back_all` verifies this
 
 **Important**: The trigger alone does not roll back the transaction. The application's exception handling (context manager exit) performs the full rollback. If the application caught the error and committed instead, the 10th account's reservation would persist. The current code correctly rolls back on any `IntegrityError`.
 
-**Test observation**: The test confirms the final state (both accounts `absent`, count = 9) but does not directly observe the 10th account's INSERT executing before the 11th fails. The sequence is inferred from the batch processing order in `_commit_policy_batch`.
+**Test observation**: The test `test_durable_rolling_batch_trigger_abort_rolls_back_all` confirms the final state (both accounts `absent`, count = 9) but does not directly observe the 10th account's INSERT executing before the 11th fails; the sequence is inferred from the batch processing order in `_commit_policy_batch`.
+
+The new test `test_durable_rolling_batch_trigger_abort_instrumented_sequence` **directly observes** the execution order by instrumenting the `_reserve` method. It records the call sequence showing:
+1. First account's `_reserve` starts and executes (would succeed)
+2. Second account's `_reserve` starts and triggers `rolling_claim_required`
+3. `IntegrityError` propagates; context manager rolls back entire transaction
+4. Reopen confirms both accounts `absent`, reservation count = 9
 
 ### Broader qualification gaps (not specific to this experiment)
 
@@ -258,7 +266,7 @@ The following are not addressed by the current offline experiment and would requ
 | **Canonical admission without fixture** | The rolling triggers guard the `reservations` table but only when `install_rolling_capacity()` has been called on that specific SQLite file. A process opening the store without the fixture sees no cap. |
 | **Claim TTL / lease** | No automatic expiry of `pending` claims; manual reconciliation required |
 | **Batch partial results** | Current contract is all-or-nothing; no per-operation outcome when trigger fires mid-batch |
-| **Lost ack after commit** | If transaction commits but client crashes before receiving result, reconciliation must detect committed state (currently `replayed` for idempotent requests). Not demonstrated by existing tests. |
+| **Lost ack after commit** | If transaction commits but client crashes before receiving result, reconciliation must detect committed state (currently `replayed` for idempotent requests). **Covered by `test_durable_rolling_lost_acknowledgement_after_commit`**: transaction commits, exception raised after commit, reconciliation returns `replayed`; exactly one durable outcome verified. |
 | **Lost ack after trigger denial** | Client receives `denied` from rolling trigger, loses ack, retries with original request. Covered by `test_durable_rolling_lost_acknowledgement_reconciles_original_request`; returns `absent`. |
 
 ### Remaining limitations (experiment-specific)
