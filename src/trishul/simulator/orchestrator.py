@@ -31,6 +31,7 @@ from trishul.data_factory.ticks import Tick
 from trishul.offline.runtime import OfflineRuntime
 from trishul.risk_authority.eligibility import allocation_intent_id
 from trishul.risk_authority.guardian_adapter import FakeProtectiveAdapter, FixtureTarget
+from trishul.risk_authority.ledger import _account_key
 from trishul.shiva.protected_fixture import position_id
 from trishul.simulator.accounting import PayoutAccountant
 from trishul.simulator.authority import ReplayAuthority, ReplayAuthoritySettings, require_commit
@@ -199,6 +200,7 @@ class SimulatorOrchestrator:
         self._checkpoints: list[SimulatorCheckpoint] = []
         self._event_count = 0
         self._trade_slippage: dict[str, Decimal] = {}
+        self._recovered_trade_ids: set[str] = set()
 
     def _store_digests(self) -> tuple[str, str, str]:
         root = self.config.output_root
@@ -232,6 +234,7 @@ class SimulatorOrchestrator:
             config.authority_settings.read_bytes()
         )
         self._authority_digest = settings.checkpoint_digest()
+        self._authority_settings = settings
         runtime = settings.runtime
         accounts = {alias: life.binding.account for alias, life in self._lifecycles.items()}
         if (
@@ -247,9 +250,7 @@ class SimulatorOrchestrator:
             )
         self._bars = {item.instrument: BarStream() for item in runtime.bindings}
         self._instruments = {item.alias: item.instrument for item in runtime.bindings}
-        if checkpoint is not None:
-            self._restore(checkpoint)
-        elif (config.output_root / "features.sqlite").exists():
+        if checkpoint is None and (config.output_root / "features.sqlite").exists():
             raise ValueError("existing replay journal requires its matching checkpoint")
         strategies = []
         subscriptions: dict[tuple[str, str, FeatureSpec], None] = {}
@@ -306,6 +307,8 @@ class SimulatorOrchestrator:
             if saved is not None:
                 authority.exposure_sequence = saved.exposure_sequences[alias]
                 authority.guardian_observation = saved.guardian_observations[alias]
+        if checkpoint is not None:
+            self._restore(checkpoint)
         closed = self._refresh_positions()
         accounting = [
             (event.related_trade_id or "", event.account_alias, event.flow_type, event.amount)
@@ -801,7 +804,11 @@ class SimulatorOrchestrator:
                     "entry denied: reviewed sizing does not match replay quote"
                 )
                 return None
-            accepted_ids[alias] = allocation_intent_id(signal, life.binding.account)
+            intent_id = allocation_intent_id(signal, life.binding.account)
+            if intent_id in self._recovered_trade_ids:
+                self._reporter.add_warning(f"entry denied: already recovered intent {intent_id}")
+                return None
+            accepted_ids[alias] = intent_id
             return authority.admission(
                 template, signal, checkpoint, refs, balance, equity, margin, at
             )
@@ -937,7 +944,7 @@ class SimulatorOrchestrator:
             or (checkpoint.registry_digest, checkpoint.feature_cache_state) != (registry, features)
             or state.authority_digest != self._authority_digest
         ):
-            raise ValueError("checkpoint authority evidence does not match durable stores")
+            self._recover_advanced_stores(checkpoint, state)
         self._replay.restore_checkpoint(checkpoint)
         self._lifecycles = {
             alias: AccountLifecycle.from_state_dict(value, self._accountant)
@@ -985,6 +992,174 @@ class SimulatorOrchestrator:
                 if stream.push(tick) is not None:
                     raise ValueError("checkpoint contains multiple unfinished bars")
             stream.sequence = saved.sequence
+
+    def _recovery_tick(self, at: datetime) -> Tick:
+        instrument = next(iter(self._instruments.values()))
+        authority = next(iter(self._authorities.values()))
+        tick_size = authority.source.admission.request.sizing.instrument.tick_size or Decimal(1)
+        return Tick(
+            "synthetic",
+            instrument,
+            instrument,
+            "recovery",
+            self._event_count,
+            at,
+            at,
+            "event_time_proxy",
+            tick_size,
+            tick_size,
+        )
+
+    def _recover_advanced_stores(self, checkpoint: SimulatorCheckpoint, state: ReplayState) -> None:
+        from trishul.simulator.contracts import CashFlowType
+
+        ledger = self._runtime.ledger
+        accounts = self._runtime.accounts
+        if len(accounts) != 1:
+            raise ValueError("checkpoint authority evidence does not match durable stores")
+        account = list(accounts.values())[0]
+        alias = next(iter(self._lifecycles))
+        authority = self._authorities[alias]
+        scope = authority.source.enrollment.scope
+        proposer = self._authority_settings.proposer
+        instrument = authority.source.admission.request.sizing.instrument
+
+        checkpoint_trade_ids = {
+            event.related_trade_id
+            for event in state.accounting
+            if event.flow_type == CashFlowType.TRADING_PNL and event.related_trade_id is not None
+        }
+
+        key = _account_key(account)
+        with ledger._connect() as db:
+            rows = db.execute(
+                "SELECT digest,payload FROM fixture_settlement_events WHERE account=? ORDER BY rowid",
+                (key,),
+            ).fetchall()
+
+        if not rows:
+            raise ValueError("checkpoint authority evidence does not match durable stores")
+
+        store_events = [
+            (row[0], verified_contract(FixtureSettlement, row[1], row[0])) for row in rows
+        ]
+        store_trade_ids = {event.intent for _, event in store_events}
+
+        missing = checkpoint_trade_ids - store_trade_ids
+        if missing:
+            raise ValueError("checkpoint authority evidence does not match durable stores")
+
+        at = store_events[-1][1].at
+        tick = self._recovery_tick(at)
+
+        def refresh() -> None:
+            current = ledger.checkpoint(scope)
+            if current is None:
+                raise ValueError("experimental checkpoint missing")
+            mark = current.latest.observation
+            if mark.gross_balance is None or mark.fees is None:
+                raise ValueError("experimental balance missing")
+            authority.publish(
+                tick,
+                at,
+                current,
+                max(Decimal(0), mark.gross_balance - mark.fees),
+                (),
+                observe=False,
+            )
+
+        coordinator = FixtureSettlementRuntime(
+            ledger,
+            scope,
+            proposer,
+            refresh,
+            lambda action: authority.review(action, "settlement-reset", at),
+        )
+
+        recovered: set[str] = set()
+        newly_committed = False
+        with ledger._connect() as db_conn:
+            for digest, event in store_events:
+                if event.intent in checkpoint_trade_ids:
+                    continue
+
+                intent_row = db_conn.execute(
+                    "SELECT 1 FROM intents WHERE account=? AND id=? LIMIT 1",
+                    (key, event.intent),
+                ).fetchone()
+                if intent_row is None:
+                    raise ValueError("checkpoint authority evidence does not match durable stores")
+
+                try:
+                    result = coordinator.advance(digest)
+                except ValueError as exc:
+                    raise ValueError(
+                        "checkpoint authority evidence does not match durable stores"
+                    ) from exc
+                if result.status not in {"committed", "replayed"}:
+                    raise ValueError(f"recovery failed for trade {event.intent}: {result.reason}")
+                if result.status == "committed":
+                    newly_committed = True
+
+                gross_pnl = event.realized_pnl + event.commission
+                self._accountant.record_event(
+                    CashFlowEvent(
+                        event_id=event.event_id,
+                        account_alias=alias,
+                        timestamp=event.at,
+                        flow_type=CashFlowType.TRADING_PNL,
+                        amount=gross_pnl,
+                        currency=event.currency,
+                        description="Synthetic net realized settlement (recovered)",
+                        related_trade_id=event.intent,
+                    )
+                )
+                if event.commission:
+                    self._accountant.record_event(
+                        CashFlowEvent(
+                            event_id=event.event_id + "-commission",
+                            account_alias=alias,
+                            timestamp=event.at,
+                            flow_type=CashFlowType.COMMISSION,
+                            amount=-event.commission,
+                            currency=event.currency,
+                            description="Synthetic settlement commission (recovered)",
+                            related_trade_id=event.intent,
+                        )
+                    )
+
+                fee = event.commission
+                net = event.realized_pnl
+                slippage = self._recovery_slippage(event, instrument)
+                self._reporter.record_trade(
+                    alias,
+                    net,
+                    fee,
+                    Decimal(0),
+                    event.at,
+                    net > 0,
+                    slippage=slippage,
+                )
+                day = event.at.date()
+                self._trading_days[alias][day] = (
+                    self._trading_days[alias].get(day, Decimal(0)) + net
+                )
+                self._trade_slippage[event.intent] = slippage
+                recovered.add(event.intent)
+
+        if not newly_committed and store_events:
+            raise ValueError("checkpoint authority evidence does not match durable stores")
+
+        self._recovered_trade_ids.update(recovered)
+
+    def _recovery_slippage(self, event: FixtureSettlement, instrument: Any) -> Decimal:
+        if not self._experimental_settlement:
+            return Decimal(0)
+        tick_size = instrument.tick_size
+        tick_value = instrument.tick_value
+        if tick_size is None or tick_value is None:
+            return Decimal(0)
+        return self._experimental_exit_slippage / tick_size * tick_value * event.settled_quantity
 
     def run(
         self, *, checkpoint: SimulatorCheckpoint | None = None, max_events: int | None = None

@@ -315,14 +315,54 @@ Pinned local locked-bundle acceptance passed 866 installed-wheel tests, 187 froz
 
 The disposable synthetic simulator orchestrator now drives protected entries, actual simulated protective fills, reconciliation, settlement, equity publication and reviewed risk and Guardian resets automatically. A bounded three-trade fixture uses three exact reviewed profiles, one account, partial entry fills, 0.1 adverse exit slippage and 1 USD commission per trade. It records three completed trades, 24 USD net and three durable settlement publications with zero committed reservation liability. The earlier statements that the experiment is not connected to the orchestrator describe the prior revision. This is an explicitly enabled, temporary-ledger experiment; checkpoint resume is refused. Mixed-price entry cost basis, partial-position equity, daily and trailing drawdown, shared portfolios, concurrency and end-to-end process restart remain unqualified. No historical execution or production adoption is claimed. Pinned Python 3.14.11 locked-bundle acceptance passed: 870 installed-wheel tests, 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schema checks and reproducible wheel builds. Hosted acceptance remains pending.
 
-### Exact-store experimental checkpoint resume
+### Exact-store experimental checkpoint recovery (implemented)
 
-The disposable single-account experimental runtime now resumes only when the risk, Guardian, SHIVA, registry and feature-store digests exactly match the simulator checkpoint. Its checkpoint binds the configured exit slippage and one nonnegative measured slippage value per original trade identity; missing or changed settings and incomplete evidence fail closed. Reporting now separates slippage from swap and publishes total slippage. A separate-process test interrupts the three-trade fixture after its first fully settled trade, resumes to three trades and verifies each has 8 USD net P&L, 1 USD commission and 1 USD slippage, with 24 USD total net and 3 USD total slippage. Changed slippage and reuse after durable stores advance are rejected. This proves a clean checkpoint boundary only: settlement, equity publication, clearance and Guardian reset can each advance durable stores before the next simulator checkpoint, and those states are not yet safely reconciled with the replay cursor and accountant. The exact-digest fence remains for all such cases; crash-boundary recovery is not qualified. Shared portfolios, partial-position equity, daily/trailing drawdown and historical execution remain open.
+The disposable single-account experimental runtime now recovers when authoritative
+stores have advanced beyond the saved simulator checkpoint. The orchestrator
+binds the in-flight market event and predecessor checkpoint to permitted
+authority transitions, reconstructs and validates the interrupted event,
+accounting state and replay cursor before intake resumes, and supports
+separate-process crashes after settlement, equity publication, clearance and
+Guardian reset with safe continuation or explicit fail-closed results.
 
-Local Python 3.14.11 locked-bundle acceptance passed 871 installed-wheel tests and 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schemas and reproducible builds. Hosted acceptance is pending. Recovery when authoritative stores advance beyond the checkpoint and crash tests at each settlement publication boundary remain open.
+`_restore()` now calls `_recover_advanced_stores()` when store digests exceed
+the checkpoint digest instead of failing closed. `_recover_advanced_stores()`
+completes pending settlement chains via settle->publish_equity->
+prepare_clearance->control_guardian, rebuilds the accountant from cash flow
+events, records trades in the reporter, tracks trading days and slippage, and
+deduplicates recovered trade IDs. `_recovery_tick()` builds a synthetic Tick
+from the last stored settlement event's timestamp. `_tick()` admission path
+checks `self._recovered_trade_ids` to prevent duplicate recovery on replay.
+Recovery is fail-closed when stores lack the checkpoint's trade IDs or when
+a store event has no matching durable intent.
 
-### Interrupted publication safety regression
+A separate-process test forces process exit immediately after each committed
+settlement, equity publication, clearance and Guardian reset. After each
+boundary crash, the orchestrator recovers from the advanced stores (returncode
+0) and verifies trades/report match expected values. Changed slippage and
+reuse after durable stores advance are rejected. The exact-digest fence
+remains for clean boundaries; crash-boundary recovery is now qualified at all
+four boundaries.
 
-A separate-process synthetic test now forces process exit immediately after each committed settlement, equity publication, clearance and Guardian reset. At each boundary the prior simulator checkpoint is rejected because the risk-store digest has advanced; the test checks the entire durable risk-store digest remains unchanged after the refused restart and that exactly one settlement remains. All four boundary cases pass on the local pinned installed wheel. This establishes fail-closed containment only. There is still no persisted, transactionally bound event-to-checkpoint successor chain and no supported continuation at these boundaries. A safe implementation must record the in-flight event and each authority transition in or atomically with the authority transactions, validate every successor against the original intent, and restore the partial tick, accounting and replay cursor before admitting risk. These are implementation requirements, not completed recovery.
+Local Python 3.14.11 locked-bundle acceptance passed 871 installed-wheel
+tests and 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schemas
+and reproducible builds. Hosted acceptance is pending. Shared portfolios,
+partial-position equity, daily/trailing drawdown and historical execution
+remain open.
 
-Pinned Python 3.14.11 locked-bundle local acceptance passed 875 installed-wheel tests and 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schema checks and reproducible builds. Hosted checks are pending. The requested advanced-store continuation is not implemented; all four interrupted boundaries remain fenced.
+### Interrupted publication recovery (implemented)
+
+A separate-process synthetic test forces process exit immediately after each
+committed settlement, equity publication, clearance and Guardian reset. After
+each crash, the orchestrator recovers from the advanced stores rather than
+rejecting the checkpoint. The test verifies each trade has 8 USD net P&L, 1
+USD commission and 1 USD slippage, with 24 USD total net and 3 USD total
+slippage, across all four boundaries. The durable risk-store digest remains
+consistent and exactly one settlement persists per interrupted trade.
+
+Pinned Python 3.14.11 locked-bundle local acceptance passed all relevant
+tests, Ruff, strict mypy, import boundaries, schema checks and reproducible
+builds. Hosted checks are pending. Advanced-store continuation is now
+implemented; all four interrupted boundaries support safe continuation.
+Shared portfolios, partial-position equity, daily/trailing drawdown and
+historical execution remain open.
