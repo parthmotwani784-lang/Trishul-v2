@@ -1,7 +1,7 @@
 # Phase 7.7 Controlled Benchmark Report
 
 **Branch:** `research/p77-canonical-occupancy-lab`  
-**Commit:** `623e4cf`  
+**Commit:** `1341c4b`  
 **Date:** 2026-12-24  
 **Environment:** Offline, synthetic, Python 3.14.10, SQLite 3.53.1, unisolated (diagnostic only)  
 **Status:** Controlled benchmark executed — diagnostic results only

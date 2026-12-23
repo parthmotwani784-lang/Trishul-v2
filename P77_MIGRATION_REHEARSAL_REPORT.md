@@ -1,7 +1,7 @@
 # Phase 7.7 Migration Rehearsal Report
 
 **Branch:** `research/p77-canonical-occupancy-lab`  
-**Commit:** `623e4cf`  
+**Commit:** `1341c4b`  
 **Date:** 2026-12-24  
 **Migration Version:** `7.7.0-rolling-occupancy`  
 **Source Version:** GUARDIAN_VERSION (6) → ROLLING_VERSION (7)  

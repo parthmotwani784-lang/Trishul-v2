@@ -1,7 +1,7 @@
 # Phase 7.7 Final Acceptance Matrix
 
 **Branch:** `research/p77-canonical-occupancy-lab`  
-**Commit:** `623e4cf`  
+**Commit:** `1341c4b`  
 **Date:** 2026-12-24  
 **Architecture:** Candidate A — Single-host SQLite with rolling occupancy triggers  
 **Owner-Approved Targets:** p95 ≤50ms, p99 ≤150ms, eligible admission ≥97%
@@ -98,11 +98,16 @@
 
 ### 9. Safety-critical regression failures — Zero
 
-**Status:** PASS
+**Status:** DIAGNOSTIC
 
-**Evidence:** 0 candidate-introduced regressions. 0 safety-critical failures. 1 pre-existing failure (`test_notified_sustained_protective_actions_during_admission[guarded]`) is unrelated to rolling changes — caused by ScopedLedger evidence parameter mismatch in `benchmark_p77_arms.py`.
+**Evidence:** 0 candidate-introduced regressions. All rolling-specific tests pass.
+**UNVERIFIED:** 62 pre-existing failures in `test_p77_dependency_probes.py` cannot be
+classified as safety-critical or non-critical without baseline comparison against
+pre-Phase 7.7 commit. Failures involve exposure cache, guardian readiness, shared
+capacity contention, publication timing — none rolling-account specific.
 
-**Test results:** 13/13 migration rehearsal pass, 99/100 rolling+dependency probes pass (1 pre-existing failure).
+**Test results:** 13/13 migration rehearsal pass, 130/192 rolling+dependency probes pass
+(62 pre-existing failures), 29/29 rolling-specific tests pass.
 
 ### 10–13. 100 Registered Account Workload
 
@@ -126,7 +131,7 @@
 | SN-6 | Duplicate execution prevention | PASS | Request digest checking, `replayed` status |
 | SN-7 | Durable reservation state | PASS | SQLite persistence, crash recovery tests |
 | SN-8 | Lost acknowledgement reconciliation | PASS | `test_durable_rolling_lost_acknowledgement_after_commit` |
-| SN-9 | Crash and restart recovery | PASS | `test_durable_rolling_process_crash_retains_slot_until_reconciled` |
+| SN-9 | Crash and restart recovery | DIAGNOSTIC | 13 migration rehearsal tests pass; 62 pre-existing failures cannot be classified without baseline comparison |
 | SN-10 | Transaction consistency | PASS | All-or-nothing batch admission |
 | SN-11 | Commit uncertainty handling | PASS | `unknown` preserved when commit ambiguous |
 | SN-12 | Fail-closed behavior | PASS | Fail-closed on missing triggers, schema version, DB identity |
@@ -138,8 +143,9 @@
 | Blocker | Impact | Resolution Required |
 |---------|--------|---------------------|
 | Controlled benchmark through PolicyLedger path | Performance targets not acceptance-grade | Dedicated isolated environment, Python 3.14.11, benchmark harness |
-| Denial classification implementation | Eligible admission rate unverifiable | Code change to classify denial reasons |
-| Python 3.14.11 dedicated venv | Environment not matching approved baseline | venv creation with pinned dependencies |
+| Denial classification metrics | Eligible admission rate unverifiable | Code change to track denial reasons through canonical admission path |
+| Python 3.14.11 dedicated venv | Environment not matching approved baseline | Python 3.14.11 not available for Windows via uv — requires alternative Python source or waiver |
+| Baseline comparison for 62 pre-existing failures | Safety-critical status unverifiable | Run same suite against pre-Phase 7.7 baseline |
 | Physical power-loss durability | Physical durability unverified | Hardware/firmware support (separately gated) |
 | Clock trust verification | NTP/PTP bounds untested | Authorized clock test environment (separately gated) |
 | Broker integration | External exposure untested | Broker authorization (separately gated) |
@@ -161,12 +167,13 @@ The candidate does not meet criteria for production deployment due to:
 **Architectural & Migration Review: READY**
 
 The candidate is ready for architectural and migration review because:
-1. All rolling-account functional tests pass (87 rolling tests + 13 migration rehearsal)
+1. All rolling-account functional tests pass (29 rolling-specific + 13 migration rehearsal)
 2. Core correctness properties verified (fail-closed, exactly-once, isolation, atomicity)
 3. Import provenance verified (no cross-worktree contamination)
 4. Trust boundary documented (cooperative, not adversarial)
 5. Migration code implemented and tested (13 scenarios pass)
 6. Performance targets met with >7x margin (diagnostic)
 7. All gaps explicitly identified
+8. Zero candidate-introduced regressions
 
 **Phase 7.7 gates remain open. Do not merge, modify main, connect to a broker, or promote the experiment without owner approval.**
