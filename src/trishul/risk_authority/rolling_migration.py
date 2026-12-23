@@ -57,7 +57,7 @@ def check_migration_prerequisites(
     try:
         with ledger._connect() as db:
             version = ledger._version(db)[1]
-            if version != GUARDIAN_VERSION:
+            if version not in {GUARDIAN_VERSION, ROLLING_VERSION}:
                 return MigrationResult(
                     ok=False,
                     from_version=version,

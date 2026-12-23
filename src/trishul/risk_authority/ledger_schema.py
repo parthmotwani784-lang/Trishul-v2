@@ -121,6 +121,62 @@ MANAGED_SCHEMA = (
 )
 
 # F1/F2 Safety Remediation tables (added at INTEGRATED_VERSION = 5)
+F1_F2_SCHEMA = (
+    """
+    CREATE TABLE IF NOT EXISTS terminal_exposure_reviews (
+        review_id TEXT PRIMARY KEY,
+        account TEXT NOT NULL REFERENCES accounts(id),
+        portfolio_id TEXT NOT NULL,
+        portfolio_revision TEXT NOT NULL,
+        account_revision TEXT NOT NULL,
+        session BLOB NOT NULL,
+        strategy BLOB NOT NULL,
+        signal_id TEXT NOT NULL,
+        original_intent_id TEXT NOT NULL,
+        original_broker_order_id TEXT,
+        terminal_broker_order_id TEXT,
+        terminal_broker_event_id TEXT,
+        terminal_cumulative_quantity TEXT NOT NULL,
+        terminal_fill_price TEXT,
+        terminal_event_at TEXT NOT NULL,
+        reviewed_at TEXT NOT NULL,
+        reviewed_by TEXT NOT NULL,
+        liability_delta TEXT NOT NULL,
+        exposure_before TEXT NOT NULL,
+        exposure_after TEXT NOT NULL
+    ) STRICT
+    """,
+    "CREATE INDEX IF NOT EXISTS terminal_reviews_by_intent ON terminal_exposure_reviews(account, original_intent_id)",
+    """
+    CREATE TABLE IF NOT EXISTS broker_order_replacements (
+        replacement_id TEXT PRIMARY KEY,
+        account TEXT NOT NULL REFERENCES accounts(id),
+        original_broker_order_id TEXT NOT NULL,
+        replacement_broker_order_id TEXT NOT NULL,
+        original_broker_event_id TEXT,
+        replacement_reason TEXT NOT NULL CHECK (
+            replacement_reason IN ('retry', 'modify', 'cancel_replace', 'unknown')
+        ),
+        session BLOB NOT NULL,
+        strategy BLOB NOT NULL,
+        signal_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        approved_at TEXT,
+        approved_by TEXT
+    ) STRICT
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS broker_ownership (
+        account TEXT NOT NULL REFERENCES accounts(id),
+        intent TEXT NOT NULL,
+        broker_order_id TEXT NOT NULL,
+        registered_at TEXT NOT NULL,
+        PRIMARY KEY (account, broker_order_id),
+        FOREIGN KEY (account, intent) REFERENCES intents(account, id)
+    ) STRICT
+    """,
+)
+
 ROLLING_SCHEMA = (
     """
     CREATE TABLE rolling_fixture_clock (
@@ -191,11 +247,11 @@ ROLLING_TRIGGER_SQL = (
         SELECT CASE WHEN NEW.state<>'pending' THEN RAISE(ABORT,'rolling_claim_state') END;
         SELECT CASE WHEN EXISTS(
             SELECT 1 FROM rolling_fixture_signal_history c
-            AND json_extract(CAST(c.request AS TEXT),'$.signal.signal_id')=json_extract(CAST(NEW.request AS TEXT),'$.signal.signal_id')
+            WHERE json_extract(CAST(c.request AS TEXT),'$.signal.signal_id')=json_extract(CAST(NEW.request AS TEXT),'$.signal.signal_id')
             AND json_extract(CAST(c.request AS TEXT),'$.signal')<>json_extract(CAST(NEW.request AS TEXT),'$.signal')
         ) THEN RAISE(ABORT,'rolling_signal_conflict') END;
         SELECT CASE WHEN (SELECT count(DISTINCT account) FROM rolling_fixture_signal_history c
-            AND json_extract(CAST(c.request AS TEXT),'$.signal.signal_id')=json_extract(CAST(NEW.request AS TEXT),'$.signal.signal_id'))>=(SELECT signal_limit FROM rolling_fixture_clock WHERE id=1)
+            WHERE json_extract(CAST(c.request AS TEXT),'$.signal.signal_id')=json_extract(CAST(NEW.request AS TEXT),'$.signal.signal_id'))>=(SELECT signal_limit FROM rolling_fixture_clock WHERE id=1)
             THEN RAISE(ABORT,'rolling_signal_limit') END;
     END
     """,
