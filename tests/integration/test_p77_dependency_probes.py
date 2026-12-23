@@ -438,6 +438,12 @@ def test_durable_rolling_batch_trigger_abort_instrumented_sequence(tmp_path):
     acct1 = _account_key(batch_offers[1].request.session.account)
     assert any("reserve_start" in c and acct0 in c for c in reserve_call_order), "First account not attempted"
     assert any("reserve_start" in c and acct1 in c for c in reserve_call_order), "Second account not attempted"
+    assert reserve_call_order == [
+        f"reserve_start:{acct0}",
+        f"reserve_end:{acct0}:committed",
+        f"reserve_start:{acct1}",
+        f"reserve_error:{acct1}:IntegrityError",
+    ]
 
     # Verify batch result
     assert len(result) == 1
@@ -552,14 +558,6 @@ def test_durable_rolling_lost_acknowledgement_after_commit(tmp_path, monkeypatch
 
     # 10th account has valid claim (would fill the 10th slot)
     assert ARMS["durable_rolling_claim"](ledger, offers[9]).status == "committed"
-    # Now reserve - this should COMMIT successfully
-    reserve_result = ledger.reserve_policy(offers[9])
-    assert reserve_result.status == "committed", f"Expected committed, got {reserve_result}"
-
-    # Verify 10 occupied now
-    with ledger._connect() as db:
-        occupied = db.execute("SELECT count(*) FROM rolling_fixture_occupied").fetchone()[0]
-        assert occupied == 10
 
     # Simulate lost acknowledgement AFTER successful commit:
     # Client submits reserve_policy, it commits, but client crashes before receiving result.
@@ -579,9 +577,8 @@ def test_durable_rolling_lost_acknowledgement_after_commit(tmp_path, monkeypatch
         context.setattr("trishul.risk_authority.ledger._commit", lost_ack_after_commit)
         # This should return 'unknown' because exception raised after commit
         result = ledger.reserve_policy(offers[9])
-        # Note: The ledger may return 'unknown' here because the exception
-        # propagates, but the underlying transaction DID commit.
-        # The key test is what reconciliation returns.
+        assert result.status == "unknown"
+        assert commit_called["count"] == 1
 
     # Reconcile original request - should return 'replayed' because
     # reservation was committed before the exception
@@ -4719,3 +4716,48 @@ def test_protection_during_orphan_recovery_active(tmp_path):
         max_protective_op_ns=max_op_ns,
         deadline_misses=deadline_misses,
     )
+
+
+def test_rolling_commit_integrity_with_trigger_text_remains_unknown(tmp_path):
+    from trishul.risk_authority import ledger as storage
+
+    path = tmp_path / "first-commit-uncertain.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](path, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](items[0], parts[0][1])
+    assert ARMS["install_rolling_capacity"](ledger).status == "committed"
+    assert ARMS["durable_rolling_claim"](ledger, offer).status == "committed"
+    commit = storage._commit
+    calls = []
+
+    def committed_ack_lost(db):
+        commit(db)
+        calls.append(True)
+        error = sqlite3.IntegrityError("rolling_claim_required")
+        error.sqlite_errorcode = sqlite3.SQLITE_CONSTRAINT_TRIGGER
+        raise error
+
+    with patch.object(storage, "_commit", committed_ack_lost):
+        result = ledger.reserve_policy(offer)
+    assert calls == [True]
+    assert (result.status, result.reason) == ("unknown", "reconcile_storage")
+    reopened = GuardianLedger(path, ledger._clock, ledger.trust)
+    assert reopened.reconcile(offer.request).status == "replayed"
+    STORAGE["check_liabilities"](reopened)
+
+
+def test_rolling_rehearsal_guarded_copy_preserves_source(tmp_path):
+    migration = runpy.run_path(str(ROOT / "scripts/rolling_migration_rehearsal.py"))
+    source = tmp_path / "source.sqlite"
+    ledger, items, _, parts, env = BENCH["seed"](source, 1, 0, False, "manual", False)
+    offer = env["FIXTURE"]["admission"](items[0], parts[0][1])
+    destination = tmp_path / "guarded.sqlite"
+    copied = migration["rehearse_copy"](ledger, destination, ARMS["install_rolling_capacity"])
+    assert copied.reserve_policy(offer).reason == "rolling_claim_required"
+    assert ARMS["durable_rolling_claim"](copied, offer).status == "committed"
+    assert copied.reserve_policy(offer).status == "committed"
+    assert copied.reconcile(offer.request).status == "replayed"
+    assert ledger.reconcile(offer.request).status == "absent"
+    with pytest.raises(FileExistsError):
+        migration["rehearse_copy"](ledger, destination, ARMS["install_rolling_capacity"])
+    STORAGE["check_liabilities"](ledger)
+    STORAGE["check_liabilities"](copied)

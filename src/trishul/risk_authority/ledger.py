@@ -214,7 +214,6 @@ class CandidateLedger:
             return LedgerResult("denied", "guardian_expired_at_commit")
         except sqlite3.IntegrityError as error:
             # SQLite trigger RAISE(ABORT, 'reason') raises IntegrityError with reason in message.
-            # BEFORE triggers fire during the operation (before commit), so committing is always False here.
             # Known experimental rolling triggers from install_rolling_capacity():
             ROLLING_TRIGGERS = {
                 "rolling_clock_missing",
@@ -227,11 +226,10 @@ class CandidateLedger:
                 "rolling_reservation_identity_immutable",
             }
             msg = str(error)
-            # Extract exact trigger reason from message
             import re
             match = re.search(r"rolling_[a-z_]+", msg)
-            if match and match.group(0) in ROLLING_TRIGGERS:
-                # Guarded operation did not commit (trigger aborted the transaction).
+            if not committing and match and match.group(0) in ROLLING_TRIGGERS:
+                # Pre-commit trigger failure exits the uncommitted connection.
                 return LedgerResult("denied", match.group(0))
             # Unrelated integrity error or unknown trigger: commit status ambiguous.
             return LedgerResult("unknown", "reconcile_storage")
@@ -262,7 +260,33 @@ class CandidateLedger:
                 if results
                 else [LedgerResult("denied", "guardian_expired_at_commit")]
             )
-        except RuntimeError as error:
+        except sqlite3.IntegrityError as error:
+            # SQLite trigger RAISE(ABORT, 'reason') raises IntegrityError with reason in message.
+            # Known experimental rolling triggers from install_rolling_capacity():
+            ROLLING_TRIGGERS = {
+                "rolling_clock_missing",
+                "rolling_account_occupied",
+                "rolling_occupancy_cap",
+                "rolling_claim_state",
+                "rolling_signal_conflict",
+                "rolling_signal_limit",
+                "rolling_claim_required",
+                "rolling_reservation_identity_immutable",
+            }
+            msg = str(error)
+            import re
+            match = re.search(r"rolling_[a-z_]+", msg)
+            if not committing and match and match.group(0) in ROLLING_TRIGGERS:
+                # Pre-commit trigger failure exits the uncommitted connection.
+                reason = match.group(0)
+                return [LedgerResult("denied", reason)] * (len(results) if results else 1)
+            # Unrelated integrity error or unknown trigger: commit status ambiguous.
+            return (
+                [LedgerResult("unknown", "reconcile_storage")] * len(results)
+                if results
+                else [LedgerResult("unknown", "reconcile_storage")]
+            )
+        except sqlite3.Error as error:
             if "guardian_expired" in str(error):
                 return (
                     [LedgerResult("denied", "policy_batch_expired")] * len(results)
@@ -285,35 +309,6 @@ class CandidateLedger:
                 [LedgerResult("unknown", "batch_runtime_error")] * len(results)
                 if results
                 else [LedgerResult("unknown", "batch_runtime_error")]
-            )
-        except sqlite3.IntegrityError as error:
-            # SQLite trigger RAISE(ABORT, 'reason') raises IntegrityError with reason in message.
-            # BEFORE triggers fire during the operation (before commit), so committing is always False here.
-            # RAISE(ABORT) rolls back the ENTIRE transaction, so batch is all-or-nothing.
-            # Known experimental rolling triggers from install_rolling_capacity():
-            ROLLING_TRIGGERS = {
-                "rolling_clock_missing",
-                "rolling_account_occupied",
-                "rolling_occupancy_cap",
-                "rolling_claim_state",
-                "rolling_signal_conflict",
-                "rolling_signal_limit",
-                "rolling_claim_required",
-                "rolling_reservation_identity_immutable",
-            }
-            msg = str(error)
-            import re
-            match = re.search(r"rolling_[a-z_]+", msg)
-            if match and match.group(0) in ROLLING_TRIGGERS:
-                # Guarded operation did not commit (trigger aborted the transaction).
-                # All earlier operations in this batch were also rolled back.
-                reason = match.group(0)
-                return [LedgerResult("denied", reason)] * (len(results) if results else 1)
-            # Unrelated integrity error or unknown trigger: commit status ambiguous for all.
-            return (
-                [LedgerResult("unknown", "reconcile_storage")] * len(results)
-                if results
-                else [LedgerResult("unknown", "reconcile_storage")]
             )
         except sqlite3.Error as error:
             code = getattr(error, "sqlite_errorcode", 0) & 255

@@ -104,15 +104,6 @@ MAX_REBUILD_EVENTS = 50000
 
 
 @dataclass(frozen=True, slots=True)
-class _AccountEvidence:
-    enrollment: str
-    checkpoint: str | None
-    lease_fence: int | None
-    guardian_head: str | None
-    hold: str | None
-
-
-@dataclass(frozen=True, slots=True)
 class _ReadyAccount:
     budget: BudgetConfig
     version: tuple[int, int, int]
@@ -327,8 +318,6 @@ class PolicyLedger(CandidateLedger):
         db: sqlite3.Connection,
         enrollment: Enrollment,
         at: datetime,
-        *,
-        evidence: _AccountEvidence | None = None,
     ) -> tuple[Projection, datetime] | None:
         scope = enrollment.scope
         found = self.policies._lookup(db, scope, at, at)
@@ -348,22 +337,24 @@ class PolicyLedger(CandidateLedger):
         # because projection structure (compiled policy rules) does not depend on
         # watcher health; watcher health affects exposure context validity instead.
         key = _account_key(scope.binding.account)
-        if evidence is None:
-            checkpoint = self._read_checkpoint(db, key)
-            lease = self._lease(db, key)
-            hold = self._held(db, key)
-            head = (
-                self._guardian_head(db, key) if self._version(db)[1] == GUARDIAN_VERSION else None
-            )
-            evidence = _AccountEvidence(
-                record_digest(enrollment),
-                record_digest(checkpoint) if checkpoint else None,
-                lease[0].session.fencing_token if lease and not lease[1] else None,
-                head,
-                hold[0] if hold and hold[1] != "cleared" else None,
-            )
+        checkpoint = self._read_checkpoint(db, key)
+        lease = self._lease(db, key)
+        hold = self._held(db, key)
+        guardian_state_digest: str | None = None
+        if self._version(db)[1] == GUARDIAN_VERSION:
+            head = db.execute(
+                "SELECT digest FROM guardian_state WHERE account=?", (key,)
+            ).fetchone()
+            guardian_state_digest = head[0] if head is not None else None
 
-        cache_key = (policy_digest, evidence)
+        cache_key = (
+            policy_digest,
+            record_digest(enrollment),
+            record_digest(checkpoint) if checkpoint else None,
+            lease[0].session.fencing_token if lease and not lease[1] else None,
+            guardian_state_digest,
+            hold[0] if hold and hold[1] != "cleared" else None,
+        )
 
         with self._projection_cache_lock:
             cached = self._projection_cache.get(cache_key)
@@ -385,10 +376,11 @@ class PolicyLedger(CandidateLedger):
                 )
                 if choice is not None
             )
+            account = _account_key(scope.binding.account)
             future = db.execute(
                 "SELECT MIN(effective) FROM policy_lineage WHERE account=? AND effective>? AND known<=?",
                 (
-                    key,
+                    account,
                     at.isoformat(timespec="microseconds"),
                     at.isoformat(timespec="microseconds"),
                 ),
@@ -440,9 +432,10 @@ class PolicyLedger(CandidateLedger):
             )
             if choice is not None
         )
+        account = _account_key(scope.binding.account)
         future = db.execute(
             "SELECT MIN(effective) FROM policy_lineage WHERE account=? AND effective>? AND known<=?",
-            (key, at.isoformat(timespec="microseconds"), at.isoformat(timespec="microseconds")),
+            (account, at.isoformat(timespec="microseconds"), at.isoformat(timespec="microseconds")),
         ).fetchone()
         if future[0] is not None:
             expiry = min(expiry, utc_datetime(future[0]))
@@ -486,9 +479,9 @@ class PolicyLedger(CandidateLedger):
         checkpoint: Checkpoint,
         budget: BudgetConfig,
         at: datetime,
-        evidence: _AccountEvidence,
     ) -> tuple[ExposureContext | None, str]:
         """Cached exposure context lookup by checkpoint+enrollment+budget session+portfolio."""
+        from ..contracts.rule_evidence import record_digest
         from ..contracts.rule_policy import MeasurementCheck
         from .exposure_index import (
             reconciliation_pending,
@@ -508,18 +501,32 @@ class PolicyLedger(CandidateLedger):
         # NOTE: watcher health versions are NOT included because exposure context
         # computation (account_exposure, portfolio_exposure) does not depend on
         # watcher health; watcher health affects evidence validation at a different layer.
+        checkpoint_digest = record_digest(checkpoint)
+        enrollment_digest = record_digest(enrollment)
         budget_session = budget.session
         budget_portfolio = budget.portfolio_id
         exposure_gen = generation(db)
+        lease = self._lease(db, key)
+        hold = self._held(db, key)
+        guardian_state_digest: str | None = None
+        if self._version(db)[1] == GUARDIAN_VERSION:
+            head = db.execute(
+                "SELECT digest FROM guardian_state WHERE account=?", (key,)
+            ).fetchone()
+            guardian_state_digest = head[0] if head is not None else None
 
         # Reconciliation state for this portfolio
         reconciling = reconciliation_pending(db, budget_portfolio, at)
 
         cache_key = (
-            evidence,
+            checkpoint_digest,
+            enrollment_digest,
             budget_session,
             budget_portfolio,
             exposure_gen,
+            lease[0].session.fencing_token if lease and not lease[1] else None,
+            guardian_state_digest,
+            hold[0] if hold and hold[1] != "cleared" else None,
             reconciling,
         )
 
@@ -533,7 +540,11 @@ class PolicyLedger(CandidateLedger):
 
         # Cache miss: compute exposure context
         indexed = account_exposure(db, key, enrollment, budget_session, at)
-        unavailable = "reconciliation_pending" if reconciling else "exposure_unreconciled"
+        unavailable = (
+            "reconciliation_pending"
+            if reconciliation_pending(db, budget_portfolio, at)
+            else "exposure_unreconciled"
+        )
         if indexed is None or indexed.source.as_of != checkpoint.latest.observation.event_at:
             return None, unavailable
         local = internal_members(db, key)
@@ -699,18 +710,8 @@ class PolicyLedger(CandidateLedger):
                     or not (lease.issued_at <= at < lease.claim.expires_at)
                 ):
                     return None
-                held = self._held(db, key)
                 enrollment_digest = record_digest(enrolled)
-                checkpoint_digest = record_digest(checkpoint)
-                # These evidence identities were read in this same SQLite snapshot.
-                evidence = _AccountEvidence(
-                    enrollment_digest,
-                    checkpoint_digest,
-                    lease.session.fencing_token,
-                    head,
-                    held[0] if held and held[1] != "cleared" else None,
-                )
-                reviewed = self._projection(db, enrolled, at, evidence=evidence)
+                reviewed = self._projection(db, enrolled, at)
                 if (
                     reviewed is None
                     or checkpoint.enrollment_digest != enrollment_digest
@@ -719,6 +720,7 @@ class PolicyLedger(CandidateLedger):
                     or checkpoint.known_at > at
                 ):
                     return None
+                held = self._held(db, key)
                 if held is not None and held[1] != "cleared":
                     return None
                 budget = decode_contract(BudgetConfig, rows[0]["config"]).model_copy(
@@ -726,7 +728,7 @@ class PolicyLedger(CandidateLedger):
                 )
                 projection, expires = reviewed
                 exposure, _ = self._exposure_context_cached(
-                    db, key, enrolled, projection, checkpoint, budget, at, evidence
+                    db, key, enrolled, projection, checkpoint, budget, at
                 )
                 if exposure is None:
                     return None
@@ -748,7 +750,7 @@ class PolicyLedger(CandidateLedger):
                     expires,
                     enrollment_digest,
                     checkpoint,
-                    checkpoint_digest,
+                    record_digest(checkpoint),
                     projection,
                     exposure,
                     _exposure(rows[0]).total,
@@ -818,6 +820,9 @@ class PolicyLedger(CandidateLedger):
                     return None
                 head = self._guardian_head(db, key)
                 if head is None or head != state.guardian_state:
+                    return None
+                lease, _ = self._managed_eligibility(db, key, request, at)
+                if lease is None:
                     return None
                 expiry = state.expires
                 health: list[tuple[str, str]] = []
@@ -924,25 +929,30 @@ class PolicyLedger(CandidateLedger):
                     at,
                     lease,
                     expiry,
-                    checkpoint_digest=state.checkpoint_digest,
                 )
                 if plan.authorization is None or plan.proof is None:
                     return None
-                if state.projection.mode == "manual":
-                    health.extend(
-                        (source, self.watcher.health_version(db, source))
-                        for source in enrolled.watcher_sources
-                    )
+                # Build health tuple for watcher sources
+                health_tuple = tuple(
+                    (source, self.watcher.health_version(db, source))
+                    for source in enrolled.watcher_sources
+                )
+                guardian_state = None
+                if self._version(db)[1] == GUARDIAN_VERSION:
+                    head = db.execute(
+                        "SELECT digest FROM guardian_state WHERE account=?", (key,)
+                    ).fetchone()
+                    guardian_state = head[0] if head is not None else None
                 return PreparedAdmission(
-                    versions=current,
-                    watcher_sources=tuple(health),
+                    versions=versions(db, key, budget.portfolio_id),
+                    watcher_sources=health_tuple,
                     at=at,
                     authorization=plan.authorization,
                     proof=plan.proof,
                     account_used=state.account_used,
                     portfolio_used=portfolio_used,
                     portfolio_external=plan.portfolio_external,
-                    guardian_state=head,
+                    guardian_state=guardian_state,
                 )
         except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
             return None
@@ -1018,7 +1028,6 @@ class PolicyLedger(CandidateLedger):
         prepared: PreparedAdmission | None = None,
         *,
         skip_exposure_check: bool = False,
-        revalidate_once: bool = False,
     ) -> tuple[Authorization | None, AdmissionProof | None, str]:
         self._guard(db)
         if prepared is None:
@@ -1048,19 +1057,6 @@ class PolicyLedger(CandidateLedger):
         if not (
             version_match and records_match and session_match and time_match and exposure_match
         ):
-            if revalidate_once:
-                # Revalidate once against current durable state. A failed evaluation may
-                # record a safety hold, so a second evaluation would obscure its reason.
-                return self._evaluate_admission(
-                    db,
-                    key,
-                    admission,
-                    budget,
-                    account_used,
-                    portfolio_used,
-                    at,
-                    lease,
-                )
             # If only exposure changed (portfolio usage), attempt a preflight rebase
             # to avoid full evaluation when capacity is still sufficient.
             only_exposure_changed = (
@@ -1194,13 +1190,6 @@ class PolicyLedger(CandidateLedger):
                     self._hold(db, key, "watcher_material_uncertainty", at, source)
                 return None, None, "watcher_material_uncertainty"
             deadline = min(expiry, deadline)
-        checkpoint_digest = record_digest(checkpoint)
-        # A superseded offer says nothing about the health of its successor.
-        if (
-            admission.checkpoint != checkpoint_digest
-            or admission.policy != checkpoint.policy_digest
-        ):
-            return None, None, "admission_predecessor_changed"
         plan = authorize_integrated(
             db,
             key,
@@ -1214,7 +1203,6 @@ class PolicyLedger(CandidateLedger):
             at,
             lease,
             deadline,
-            checkpoint_digest=checkpoint_digest,
         )
         if portfolio_dependencies is not None:
             portfolio_dependencies.append(plan.portfolio_external)
@@ -1411,7 +1399,6 @@ class PolicyLedger(CandidateLedger):
                 budget = budget.model_copy(update={"session": lease.session})
             proof = None
             guard = None
-            commit_records = records
             if integrated:
                 if admission is None or lease is None:
                     return LedgerResult("denied", "policy_admission_required")
@@ -1429,10 +1416,7 @@ class PolicyLedger(CandidateLedger):
                     and guard is not None
                     and (checked_preflight.guardian_state != guard.state)
                 ):
-                    # The latest clearance still binds every predecessor of this offer.
-                    # Evaluate it once within this write transaction using current risk.
-                    checked_preflight = None
-                    commit_records = None
+                    return self._preflight_refusal(db, key, "preflight_invalidated")
                 result, proof, reason = self._integrated_authorization(
                     db,
                     key,
@@ -1443,7 +1427,6 @@ class PolicyLedger(CandidateLedger):
                     at,
                     lease,
                     checked_preflight,
-                    revalidate_once=require_preflight and transaction is None,
                 )
                 if result is None or proof is None:
                     if reason == "preflight_invalidated":
@@ -1484,11 +1467,9 @@ class PolicyLedger(CandidateLedger):
                     intent_id,
                     digest,
                     payload,
-                    commit_records.decision
-                    if commit_records is not None
-                    else canonical_bytes(commit.decision),
-                    commit_records.reservation
-                    if commit_records is not None
+                    records.decision if records is not None else canonical_bytes(commit.decision),
+                    records.reservation
+                    if records is not None
                     else canonical_bytes(commit.reservation),
                     _wire(amount),
                 ),
@@ -1498,9 +1479,7 @@ class PolicyLedger(CandidateLedger):
                 (
                     key,
                     intent_id,
-                    commit_records.intent
-                    if commit_records is not None
-                    else canonical_bytes(intent),
+                    records.intent if records is not None else canonical_bytes(intent),
                 ),
             )
             db.execute(
@@ -1509,9 +1488,7 @@ class PolicyLedger(CandidateLedger):
                     commit.outbox.event_id,
                     key,
                     intent_id,
-                    commit_records.outbox
-                    if commit_records is not None
-                    else canonical_bytes(commit.outbox),
+                    records.outbox if records is not None else canonical_bytes(commit.outbox),
                 ),
             )
             if proof is not None and admission is not None:
@@ -1521,9 +1498,7 @@ class PolicyLedger(CandidateLedger):
                         key,
                         intent_id,
                         proof.request_digest,
-                        commit_records.proof
-                        if commit_records is not None
-                        else canonical_bytes(proof),
+                        records.proof if records is not None else canonical_bytes(proof),
                     ),
                 )
                 self._record_internal_exposure(db, key, commit.intent, amount, proof)
@@ -1986,6 +1961,7 @@ class PolicyLedger(CandidateLedger):
             return LedgerResult("denied", "invalid_refreshed_request")
 
         key = _account_key(request.session.account)
+        committing = False
         try:
             with self._connect() as db, localcontext(Context(prec=512)):
                 db.execute("BEGIN IMMEDIATE")
@@ -2024,6 +2000,7 @@ class PolicyLedger(CandidateLedger):
                     transaction=db,
                 )
                 # Commit the transaction since _reserve with transaction doesn't commit
+                committing = True
                 db.execute("COMMIT")
                 return result
         except sqlite3.IntegrityError as error:
@@ -2043,8 +2020,8 @@ class PolicyLedger(CandidateLedger):
             msg = str(error)
             import re
             match = re.search(r"rolling_[a-z_]+", msg)
-            if match and match.group(0) in ROLLING_TRIGGERS:
-                # Guarded operation did not commit (trigger aborted the transaction).
+            if not committing and match and match.group(0) in ROLLING_TRIGGERS:
+                # A pre-commit trigger failure closes the uncommitted connection.
                 return LedgerResult("denied", match.group(0))
             # Unrelated integrity error or unknown trigger: commit status ambiguous.
             return LedgerResult("unknown", "reconcile_storage")
@@ -2070,62 +2047,59 @@ class PolicyLedger(CandidateLedger):
             return None
 
     def observe_exposure(self, supplied: ExposureFeed) -> LedgerResult:
-        return self._write(lambda db: self._observe_exposure(db, supplied))
-
-    def _observe_exposure(
-        self, db: sqlite3.Connection, supplied: ExposureFeed, *, refresh_replay: bool = True
-    ) -> LedgerResult:
-        self._guard(db)
-        item = ExposureFeed.model_validate(supplied)
-        key = _account_key(item.scope.binding.account)
-        at = utc_datetime(self._clock.now_utc())
-        enrollment = self._enrollment(db, key, at)
-        lease = self._lease(db, key)
-        expected = (
-            self.trust.registry_actor
-            if item.feed == "registry"
-            else self.trust.reconciliation_actor
-        )
-        if (
-            enrollment is None
-            or enrollment.scope != item.scope
-            or item.authority != expected
-            or item.venue != enrollment.venue
-            or item.units != enrollment.units
-            or lease is None
-            or lease[1]
-            or lease[0].session != item.session
-            or not item.received_at <= at < item.expires_at
-        ):
-            return LedgerResult("denied", "unverified_exposure_source")
-        prior = db.execute(
-            "SELECT sequence,digest FROM integration_feeds WHERE account=? AND feed=?",
-            (key, item.feed),
-        ).fetchone()
-        digest = record_digest(item)
-        if prior:
-            previous = get(db, prior[1], ExposureFeed)
-            if previous is None:
-                raise ValueError("Exposure history is unavailable")
-            if prior[1] == digest:
-                if refresh_replay:
-                    self._refresh_exposure(db, key, enrollment, item.session, lease[0], at)
-                return LedgerResult("replayed", "same_exposure_feed")
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            self._guard(db)
+            item = ExposureFeed.model_validate(supplied)
+            key = _account_key(item.scope.binding.account)
+            at = utc_datetime(self._clock.now_utc())
+            enrollment = self._enrollment(db, key, at)
+            lease = self._lease(db, key)
+            expected = (
+                self.trust.registry_actor
+                if item.feed == "registry"
+                else self.trust.reconciliation_actor
+            )
             if (
-                item.sequence <= prior[0]
-                or item.as_of < previous.as_of
-                or item.received_at < previous.received_at
+                enrollment is None
+                or enrollment.scope != item.scope
+                or item.authority != expected
+                or item.venue != enrollment.venue
+                or item.units != enrollment.units
+                or lease is None
+                or lease[1]
+                or lease[0].session != item.session
+                or not item.received_at <= at < item.expires_at
             ):
-                self._hold(db, key, "exposure_feed_conflict", at, digest)
-                return LedgerResult("conflict", "exposure_feed_conflict")
-        put(db, item)
-        db.execute(
-            """INSERT INTO integration_feeds VALUES(?,?,?,?) ON CONFLICT(account,feed)
-               DO UPDATE SET sequence=excluded.sequence,digest=excluded.digest""",
-            (key, item.feed, item.sequence, digest),
-        )
-        self._refresh_exposure(db, key, enrollment, item.session, lease[0], at)
-        return LedgerResult("committed", "exposure_evidence_recorded")
+                return LedgerResult("denied", "unverified_exposure_source")
+            prior = db.execute(
+                "SELECT sequence,digest FROM integration_feeds WHERE account=? AND feed=?",
+                (key, item.feed),
+            ).fetchone()
+            digest = record_digest(item)
+            if prior:
+                previous = get(db, prior[1], ExposureFeed)
+                if previous is None:
+                    raise ValueError("Exposure history is unavailable")
+                if prior[1] == digest:
+                    self._refresh_exposure(db, key, enrollment, item.session, lease[0], at)
+                    return LedgerResult("replayed", "same_exposure_feed")
+                if (
+                    item.sequence <= prior[0]
+                    or item.as_of < previous.as_of
+                    or item.received_at < previous.received_at
+                ):
+                    self._hold(db, key, "exposure_feed_conflict", at, digest)
+                    return LedgerResult("conflict", "exposure_feed_conflict")
+            put(db, item)
+            db.execute(
+                """INSERT INTO integration_feeds VALUES(?,?,?,?) ON CONFLICT(account,feed)
+                   DO UPDATE SET sequence=excluded.sequence,digest=excluded.digest""",
+                (key, item.feed, item.sequence, digest),
+            )
+            self._refresh_exposure(db, key, enrollment, item.session, lease[0], at)
+            return LedgerResult("committed", "exposure_evidence_recorded")
+
+        return self._write(write)
 
     def _refresh_exposure(
         self,
@@ -2442,69 +2416,89 @@ class PolicyLedger(CandidateLedger):
         return checkpoint
 
     def append_equity(self, record: EquityEvent) -> LedgerResult:
-        return self._write(lambda db: self._append_equity(db, record))
+        return self._append_equity(record)
 
-    def _append_equity(self, db: sqlite3.Connection, record: EquityEvent) -> LedgerResult:
-        self._guard(db)
-        event = EquityEvent.model_validate(record)
-        item = event.observation
-        key = _account_key(item.scope.binding.account)
-        at = utc_datetime(self._clock.now_utc())
-        enrolled = self._enrollment(db, key, at)
-        lease = self._lease(db, key)
-        digest = record_digest(event)
-        if (
-            event.feed != self.trust.checkpoint_actor
-            or enrolled is None
-            or enrolled.scope != item.scope
-            or lease is None
-            or lease[1]
-            or lease[0].session != event.session
-            or not lease[0].issued_at <= at < lease[0].claim.expires_at
-            or item.received_at > at
-        ):
-            return LedgerResult("denied", "unverified_equity_source_or_session")
-        existing = db.execute(
-            "SELECT digest FROM integration_events WHERE account=? AND (sequence=? OR event_id=?)",
-            (key, item.sequence, event.event_id),
-        ).fetchall()
-        if existing:
-            if len(existing) == 1 and existing[0][0] == digest:
-                return LedgerResult("replayed", "same_equity_event")
-            self._hold(db, key, "conflicting_equity_event", at, digest)
-            return LedgerResult("conflict", "conflicting_equity_event")
-        prior_row = db.execute(
-            "SELECT digest FROM integration_events WHERE account=? ORDER BY sequence DESC LIMIT 1",
-            (key,),
-        ).fetchone()
-        prior = get(db, prior_row[0], EquityEvent) if prior_row else None
-        if not self._event_contiguous(event, enrolled, prior):
-            self._hold(db, key, "equity_sequence_or_boundary", at, digest)
-            return LedgerResult("denied", "equity_sequence_or_boundary")
-        projection = self._projection(db, enrolled, at)
-        saved = self._read_checkpoint(db, key)
-        if projection is None or (
-            prior is not None
-            and (
-                saved is None
-                or saved.event_digest != record_digest(prior)
-                or saved.policy_digest != projection[0].policy.revision_digest
-                or saved.enrollment_digest != record_digest(enrolled)
-            )
-        ):
+    def _append_equity(
+        self,
+        record: EquityEvent,
+        *,
+        expected_versions: tuple[int, int, int] | None = None,
+        expected_before: datetime | None = None,
+    ) -> LedgerResult:
+        """Append through the canonical authority, optionally fencing a fixture snapshot."""
+
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            self._guard(db)
+            event = EquityEvent.model_validate(record)
+            item = event.observation
+            key = _account_key(item.scope.binding.account)
+            at = utc_datetime(self._clock.now_utc())
+            enrolled = self._enrollment(db, key, at)
+            lease = self._lease(db, key)
+            digest = record_digest(event)
+            if expected_versions is not None:
+                budget_rows = self._budget_rows(db, key)
+                if (
+                    budget_rows is None
+                    or versions(db, key, budget_rows[0]["portfolio_id"]) != expected_versions
+                    or expected_before is None
+                    or at >= utc_datetime(expected_before)
+                ):
+                    return LedgerResult("denied", "equity_snapshot_changed")
+            if (
+                event.feed != self.trust.checkpoint_actor
+                or enrolled is None
+                or enrolled.scope != item.scope
+                or lease is None
+                or lease[1]
+                or lease[0].session != event.session
+                or not lease[0].issued_at <= at < lease[0].claim.expires_at
+                or item.received_at > at
+            ):
+                return LedgerResult("denied", "unverified_equity_source_or_session")
+            existing = db.execute(
+                "SELECT digest FROM integration_events WHERE account=? AND (sequence=? OR event_id=?)",
+                (key, item.sequence, event.event_id),
+            ).fetchall()
+            if existing:
+                if len(existing) == 1 and existing[0][0] == digest:
+                    return LedgerResult("replayed", "same_equity_event")
+                self._hold(db, key, "conflicting_equity_event", at, digest)
+                return LedgerResult("conflict", "conflicting_equity_event")
+            prior_row = db.execute(
+                "SELECT digest FROM integration_events WHERE account=? ORDER BY sequence DESC LIMIT 1",
+                (key,),
+            ).fetchone()
+            prior = get(db, prior_row[0], EquityEvent) if prior_row else None
+            if not self._event_contiguous(event, enrolled, prior):
+                self._hold(db, key, "equity_sequence_or_boundary", at, digest)
+                return LedgerResult("denied", "equity_sequence_or_boundary")
+            projection = self._projection(db, enrolled, at)
+            saved = self._read_checkpoint(db, key)
+            if projection is None or (
+                prior is not None
+                and (
+                    saved is None
+                    or saved.event_digest != record_digest(prior)
+                    or saved.policy_digest != projection[0].policy.revision_digest
+                    or saved.enrollment_digest != record_digest(enrolled)
+                )
+            ):
+                self._append_event(db, key, event)
+                self._hold(db, key, "checkpoint_rebuild_required", at, digest)
+                return LedgerResult("committed", "checkpoint_rebuild_required")
+            try:
+                checkpoint = advance(projection[0], event, saved)
+            except ValueError, OverflowError, ZoneInfoNotFoundError:
+                self._hold(db, key, "checkpoint_input_unavailable", at, digest)
+                return LedgerResult("denied", "checkpoint_input_unavailable")
             self._append_event(db, key, event)
-            self._hold(db, key, "checkpoint_rebuild_required", at, digest)
-            return LedgerResult("committed", "checkpoint_rebuild_required")
-        try:
-            checkpoint = advance(projection[0], event, saved)
-        except ValueError, OverflowError, ZoneInfoNotFoundError:
-            self._hold(db, key, "checkpoint_input_unavailable", at, digest)
-            return LedgerResult("denied", "checkpoint_input_unavailable")
-        self._append_event(db, key, event)
-        durable = self._save_checkpoint(db, key, checkpoint)
-        if checkpoint.latched:
-            self._hold(db, key, "drawdown_latched", at, durable)
-        return LedgerResult("committed", "checkpoint_updated")
+            durable = self._save_checkpoint(db, key, checkpoint)
+            if checkpoint.latched:
+                self._hold(db, key, "drawdown_latched", at, durable)
+            return LedgerResult("committed", "checkpoint_updated")
+
+        return self._write(write)
 
     @staticmethod
     def _append_event(db: sqlite3.Connection, key: str, event: EquityEvent) -> None:
