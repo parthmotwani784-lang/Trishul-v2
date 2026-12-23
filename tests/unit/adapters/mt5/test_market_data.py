@@ -5,36 +5,30 @@ MockTransport only — MetaTrader5 is blocked by conftest.
 
 from __future__ import annotations
 
+from datetime import UTC
 from decimal import Decimal
 
 import pytest
 
-from trishul.adapters.mt5.market_data import (
-    MarketDataAdapter,
-    MarketDataSnapshot,
-    TickObservation,
-)
 from trishul.adapters.mt5.errors import MT5Error, MT5ErrorCode
 from trishul.adapters.mt5.mappings import (
     BrokerSuffixMap,
     CanonicalInstrumentMap,
     SymbolMapping,
 )
+from trishul.adapters.mt5.market_data import (
+    MarketDataAdapter,
+    TickObservation,
+)
 from trishul.adapters.mt5.transport import (
-    MT5Request,
-    MT5Response,
     MockTransport,
+    MT5Response,
     RequestKind,
 )
 from trishul.contracts.identity import AccountIdentity
 from trishul.contracts.market import InstrumentSpec, Quote
 from trishul.contracts.types import (
-    Currency,
-    Environment,
-    Freshness,
-    Identifier,
     PositiveDecimal,
-    UtcTime,
 )
 
 
@@ -192,9 +186,9 @@ def test_read_historical_ticks_bounded():
             {"symbol": "EURUSD", "bid": 1.1001, "ask": 1.1003, "time_msc": 1700000060000, "volume": 1.0, "flags": 0},
         ]),
     )
-    from datetime import datetime, timezone
-    start = datetime(2023, 11, 14, 22, 13, 20, tzinfo=timezone.utc)
-    end = datetime(2023, 11, 14, 22, 13, 30, tzinfo=timezone.utc)
+    from datetime import datetime
+    start = datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC)
+    end = datetime(2023, 11, 14, 22, 13, 30, tzinfo=UTC)
     ticks = adapter.read_historical_ticks("EURUSD", start, end, max_count=100)
     assert len(ticks) <= 100
 
@@ -212,9 +206,9 @@ def test_read_bars_returns_ohlcv():
              "tick_volume": 100, "spread": 20, "real_volume": 0},
         ]),
     )
-    from datetime import datetime, timezone
-    start = datetime(2023, 11, 14, 22, 13, 20, tzinfo=timezone.utc)
-    end = datetime(2023, 11, 14, 22, 14, 20, tzinfo=timezone.utc)
+    from datetime import datetime
+    start = datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC)
+    end = datetime(2023, 11, 14, 22, 14, 20, tzinfo=UTC)
     bars = adapter.read_bars("EURUSD", "M1", start, end, max_count=100)
     assert len(bars) == 1
     bar = bars[0]
@@ -239,8 +233,8 @@ def test_instrument_spec():
 def test_market_event_uses_latest_tick():
     adapter = _make_adapter()
     adapter.read_tick("EURUSD")
-    from datetime import datetime, timezone
-    event_at = datetime(2023, 11, 14, 22, 13, 20, tzinfo=timezone.utc)
+    from datetime import datetime
+    event_at = datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC)
     event = adapter.market_event("EURUSD", event_at)
     assert event.kind == "market_event"
     assert isinstance(event.data, Quote)
@@ -250,9 +244,9 @@ def test_market_event_uses_latest_tick():
 
 def test_market_event_no_tick_raises():
     adapter = _make_adapter()
-    from datetime import datetime, timezone
+    from datetime import datetime
     with pytest.raises(MT5Error) as exc:
-        adapter.market_event("NONEXISTENT", datetime(2023, 11, 14, 22, 13, 20, tzinfo=timezone.utc))
+        adapter.market_event("NONEXISTENT", datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC))
     assert exc.value.code == MT5ErrorCode.INVALID_SYMBOL
 
 
@@ -261,16 +255,16 @@ def test_market_event_no_tick_raises():
 def test_snapshot_freshness():
     adapter = _make_adapter()
     adapter.read_tick("EURUSD")
-    from datetime import datetime, timezone, timedelta
-    now = datetime(2023, 11, 14, 22, 13, 20, tzinfo=timezone.utc)
+    from datetime import datetime
+    now = datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC)
     freshness = adapter.snapshot_freshness("EURUSD", now)
     assert freshness in ("fresh", "stale", "unknown")
 
 
 def test_is_stale_unknown_with_no_data():
     adapter = _make_adapter()
-    from datetime import datetime, timezone
-    now = datetime(2023, 11, 14, 22, 13, 20, tzinfo=timezone.utc)
+    from datetime import datetime
+    now = datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC)
     assert adapter.is_stale("EURUSD", now) is True  # no buffered data -> unknown -> stale
 
 

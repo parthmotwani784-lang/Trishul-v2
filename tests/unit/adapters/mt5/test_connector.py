@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import pytest
 
-from datetime import datetime, timezone
-
 from trishul.adapters.mt5.connector import (
     BrokerIdentity,
     MT5Connector,
@@ -17,16 +15,12 @@ from trishul.adapters.mt5.connector import (
 )
 from trishul.adapters.mt5.errors import MT5Error, MT5ErrorCode
 from trishul.adapters.mt5.transport import (
-    ConnectionInfo,
     HealthStatus,
-    MT5Request,
-    MT5Response,
     MockTransport,
+    MT5Response,
     RequestKind,
 )
 from trishul.contracts.identity import AccountIdentity
-from trishul.contracts.types import Environment
-
 
 # -- fixtures -------------------------------------------------------------
 
@@ -73,7 +67,7 @@ def _make_connector() -> MT5Connector:
 def test_connector_identify_terminal():
     connector = _make_connector()
     account = _make_account()
-    session = connector.open_session(account)
+    connector.open_session(account)
     ident = connector.identify_terminal()
     assert isinstance(ident, TerminalIdentity)
     assert ident.terminal_id == "mock-terminal-001"

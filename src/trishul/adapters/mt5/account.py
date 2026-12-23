@@ -10,25 +10,22 @@ Multi-Account Manager, Risk Authority, and Guardian remain authoritative.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import timedelta
-from typing import Final
 
 from ...contracts.identity import AccountIdentity, AccountSnapshot
-from ...contracts.market import InstrumentSpec
 from ...contracts.types import (
     Currency,
     ExactDecimal,
     Freshness,
     Identifier,
-    NonnegativeDecimal,
     PositiveDecimal,
     UtcTime,
     classify_window,
     utc_datetime,
 )
 from .connector import MT5Connector, SessionHandle
-from .errors import MT5Error, MT5ErrorCode, vendor_error
+from .errors import MT5ErrorCode, vendor_error
 from .mappings import CanonicalInstrumentMap
 
 
@@ -326,7 +323,6 @@ class AccountAdapter:
 
     @staticmethod
     def _normalize_position(payload: dict) -> PositionObservation:
-        from decimal import Decimal
 
         pos_type = "buy" if int(payload.get("type", 0)) == 0 else "sell"
         return PositionObservation(

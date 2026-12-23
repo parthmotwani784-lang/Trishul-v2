@@ -11,33 +11,26 @@ from decimal import Decimal
 
 import pytest
 
+from trishul.adapters.mt5.errors import MT5Error, MT5ErrorCode
 from trishul.adapters.mt5.execution import (
     ExecutionAdapter,
-    ExecutionResult,
     MT5OrderRequest,
 )
-from trishul.adapters.mt5.errors import MT5Error, MT5ErrorCode
-from trishul.adapters.mt5.mappings import CanonicalInstrumentMap, SymbolMapping
 from trishul.adapters.mt5.transport import (
-    MT5Request,
-    MT5Response,
     MockTransport,
+    MT5Response,
     RequestKind,
 )
-from trishul.contracts.execution import ExecutionReport, OrderIntent
+from trishul.contracts.execution import OrderIntent
 from trishul.contracts.identity import AccountIdentity, SessionIdentity
 from trishul.contracts.market import InstrumentSpec
 from trishul.contracts.types import (
     Currency,
     Digest,
-    Environment,
     ExactDecimal,
-    Fence,
     Identifier,
-    NonnegativeDecimal,
     PositiveDecimal,
     Side,
-    UtcTime,
     utc_datetime,
 )
 
@@ -111,9 +104,11 @@ def _make_intent(
     intent_id: str = "intent-001",
     order_type: str = "market",
     side: Side = "buy",  # type: ignore[assignment]
-    quantity: PositiveDecimal = PositiveDecimal("1.00"),
+    quantity: PositiveDecimal | None = None,
     limit_price: ExactDecimal | None = None,
 ) -> OrderIntent:
+    if quantity is None:
+        quantity = PositiveDecimal("1.00")
     return OrderIntent(
         schema_version=1,
         kind="order_intent",
@@ -408,3 +403,91 @@ def test_mt5_order_request_fields():
     )
     assert req.symbol == "EURUSD"
     assert req.volume == PositiveDecimal("1.00")
+
+
+# -- partial-close integrity -------------------------------------------------
+
+def test_close_position_broker_echoes_full_volume_reconciliation_required():
+    """Broker echoes full position volume on partial close: do not silently
+    truncate; flag discrepancy for deal-history reconciliation."""
+    transport = _make_transport(accept=True, retcode=0, order_id="ord-1001",
+                                deal_id="deal-2001", volume=2.0, price=1.1000)
+    connector = __import__("trishul.adapters.mt5.connector", fromlist=["MT5Connector"]).MT5Connector(
+        lambda account: transport
+    )
+    adapter = ExecutionAdapter(connector, _make_account())
+    intent = _make_intent(quantity=PositiveDecimal("1.00"))
+    result = adapter.close_position(intent, Identifier("pos-5001"), volume=PositiveDecimal("1.00"))
+    # Position was closed (broker acknowledged), but fill evidence exceeds
+    # the requested close volume. Report must preserve the contract-compliant
+    # cap while the reason flags the discrepancy for reconciliation.
+    assert result.status == "filled"
+    assert result.report is not None
+    assert result.report.fill_quantity == PositiveDecimal("1.00")  # capped at requested
+    assert "broker echoed volume 2.0 > requested 1.0" in result.reason
+    assert "reconcile" in result.reason.lower()
+
+
+def test_close_position_partial_fill_less_than_requested():
+    """Broker fills less than requested close volume: report partial fill."""
+    transport = _make_transport(accept=True, retcode=0, order_id="ord-1001",
+                                deal_id="deal-2001", volume=0.50, price=1.1000)
+    connector = __import__("trishul.adapters.mt5.connector", fromlist=["MT5Connector"]).MT5Connector(
+        lambda account: transport
+    )
+    adapter = ExecutionAdapter(connector, _make_account())
+    intent = _make_intent(quantity=PositiveDecimal("1.00"))
+    result = adapter.close_position(intent, Identifier("pos-5001"), volume=PositiveDecimal("1.00"))
+    assert result.status == "partial_fill"
+    assert result.report is not None
+    assert result.report.fill_quantity == PositiveDecimal("0.50")
+    assert result.report.cumulative_quantity == PositiveDecimal("0.50")
+    assert "broker fill 0.5 < requested 1.0" in result.reason
+
+
+# -- restart / idempotency limitations --------------------------------------
+
+def test_duplicate_prevention_in_memory_only_not_durable():
+    """Duplicate prevention uses an in-memory _in_flight dict. After adapter
+    reconstruction (restart), prior intent state is lost and duplicates are
+    not blocked. This is a documented limitation, not durable idempotency."""
+    adapter = _make_adapter()
+    intent = _make_intent()
+    result1 = adapter.submit(intent, spec=_make_spec())
+    assert result1.status == "accepted"
+
+    # Simulate adapter restart: construct a new adapter instance with the same
+    # connector/account. The _in_flight dict is empty.
+    connector = __import__("trishul.adapters.mt5.connector", fromlist=["MT5Connector"]).MT5Connector(
+        lambda account: _make_transport()
+    )
+    restarted = ExecutionAdapter(connector, _make_account())
+    assert len(restarted._in_flight) == 0
+    result2 = restarted.submit(intent, spec=_make_spec())
+    assert result2.status == "accepted"  # not blocked — no durable idempotency
+
+
+def test_unknown_outcome_not_retried_after_restart():
+    """Lost acknowledgement returns 'unknown' and is not retried. After
+    adapter restart, the unknown outcome is not recoverable from adapter
+    state; the caller must reconcile externally."""
+    transport = _make_transport(accept=True)
+    transport.set_default(RequestKind.ORDER_SEND, MT5Response(ok=True, payload=None))
+    connector = __import__("trishul.adapters.mt5.connector", fromlist=["MT5Connector"]).MT5Connector(
+        lambda account: transport
+    )
+    adapter = ExecutionAdapter(connector, _make_account())
+    intent = _make_intent()
+    result = adapter.submit(intent, spec=_make_spec())
+    assert result.status == "unknown"
+    assert intent.intent_id not in adapter._in_flight
+
+    # After restart, there is no record of the unknown outcome.
+    connector2 = __import__("trishul.adapters.mt5.connector", fromlist=["MT5Connector"]).MT5Connector(
+        lambda account: _make_transport()
+    )
+    restarted = ExecutionAdapter(connector2, _make_account())
+    assert len(restarted._in_flight) == 0
+    # Resubmitting is a new decision the caller must make explicitly.
+    result2 = restarted.submit(intent, spec=_make_spec())
+    assert result2.status == "accepted"

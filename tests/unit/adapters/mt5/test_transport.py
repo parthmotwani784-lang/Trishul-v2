@@ -5,21 +5,18 @@ MockTransport only — MetaTrader5 is blocked by conftest.
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 import pytest
 
+from trishul.adapters.mt5.errors import MT5Error, MT5ErrorCode
 from trishul.adapters.mt5.transport import (
     ConnectionInfo,
     HealthStatus,
+    MockTransport,
     MT5Request,
     MT5Response,
     MT5Transport,
-    MockTransport,
     RequestKind,
 )
-from trishul.adapters.mt5.errors import MT5Error, MT5ErrorCode
-
 
 # -- helpers --------------------------------------------------------------
 

@@ -17,9 +17,8 @@ extension is documented in :class:`ExecutionAdapter`.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal
-from typing import Final
 
 from ...contracts.execution import ExecutionReport, OrderIntent
 from ...contracts.identity import AccountIdentity
@@ -29,13 +28,14 @@ from ...contracts.types import (
     Identifier,
     NonnegativeDecimal,
     PositiveDecimal,
+    Side,
     UtcTime,
     utc_datetime,
 )
 from .connector import MT5Connector, SessionHandle
-from .errors import MT5Error, MT5ErrorCode, ok, vendor_error
+from .errors import MT5ErrorCode, vendor_error
 from .mappings import CanonicalInstrumentMap
-from .transport import RequestKind, MT5Request, MT5Response
+from .transport import MT5Request, RequestKind
 
 
 @dataclass(frozen=True, slots=True)
@@ -390,10 +390,32 @@ class ExecutionAdapter:
             return ExecutionResult(status="rejected", reason=f"close rejected: {result.get('comment', '')}")
         at = utc_datetime(__import__("datetime", fromlist=["datetime"]).datetime.now(__import__("datetime", fromlist=["timezone"]).timezone.utc))
         fill_volume = Decimal(str(result.get("volume", close_volume)))
-        # Never report more filled than was requested (broker may echo back full
-        # position volume on a partial close request).
+        # Preserve broker evidence: do not silently truncate genuine execution
+        # outcomes. The ExecutionReport contract requires fill_quantity <=
+        # requested_quantity, so the report uses the contract-compliant value
+        # while the raw broker volume is preserved in the reason for
+        # reconciliation. A broker echoing full position volume on a partial
+        # close is ambiguous and requires deal-history verification.
+        report_fill_volume = min(fill_volume, close_volume)
         if fill_volume > close_volume:
-            fill_volume = close_volume
+            reason = (
+                f"position closed; broker echoed volume {fill_volume} > "
+                f"requested {close_volume}; reconcile against deal history "
+                f"before treating as authoritative"
+            )
+            report_status = "filled"
+        elif fill_volume < close_volume:
+            # Partial fill: cumulative_quantity != requested_quantity, so the
+            # ExecutionReport validator rejects "filled". Use "partial_fill"
+            # and flag reconciliation before resubmitting anything.
+            reason = (
+                f"position partially closed; broker fill {fill_volume} < "
+                f"requested {close_volume}; reconcile before resubmitting"
+            )
+            report_status = "partial_fill"
+        else:
+            reason = "position closed"
+            report_status = "filled"
         report = ExecutionReport(
             schema_version=1,
             kind="execution_report",
@@ -404,15 +426,20 @@ class ExecutionAdapter:
             side="sell" if intent.side == "buy" else "buy",
             broker_order_id=Identifier(str(position_ticket)),
             broker_event_id=Identifier(str(result.get("deal", ""))) if result.get("deal") else None,
-            status="filled",
+            status=report_status,
             requested_quantity=close_volume,
-            fill_quantity=NonnegativeDecimal(str(fill_volume)),
+            fill_quantity=NonnegativeDecimal(str(report_fill_volume)),
             fill_price=ExactDecimal(str(result.get("price", "0"))) if result.get("price") else None,
-            cumulative_quantity=NonnegativeDecimal(str(fill_volume)),
+            cumulative_quantity=NonnegativeDecimal(str(report_fill_volume)),
             event_at=at,
             received_at=at,
         )
-        return ExecutionResult(status="filled", reason="position closed", report=report, broker_order_id=Identifier(str(position_ticket)))
+        return ExecutionResult(
+            status=report_status,
+            reason=reason,
+            report=report,
+            broker_order_id=Identifier(str(position_ticket)),
+        )
 
     # -- reconciliation queries -------------------------------------------
 

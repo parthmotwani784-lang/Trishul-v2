@@ -12,20 +12,18 @@ account-affine transport. Strict account identity is verified on every read.
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import timedelta
-from typing import Final
 
 from ...contracts.identity import AccountIdentity
 from ...contracts.market import (
     ClosedBar,
     InstrumentSpec,
-    MarketEvent,
     MarketData,
+    MarketEvent,
     Quote,
 )
 from ...contracts.types import (
-    Currency,
     Freshness,
     Identifier,
     PositiveDecimal,
@@ -34,16 +32,17 @@ from ...contracts.types import (
     utc_datetime,
 )
 from .connector import MT5Connector, SessionHandle
-from .errors import MT5Error, MT5ErrorCode, ok, vendor_error
+from .errors import MT5ErrorCode, vendor_error
 from .mappings import (
     CanonicalInstrumentMap,
     SymbolMapping,
     instrument_spec_from_mapping,
 )
-from .transport import RequestKind, MT5Response
+from .transport import RequestKind
 
 try:  # pragma: no cover - data_factory reuse is optional at import time
-    from trishul.data_factory.ticks import Tick as DFTick, normalize_quotes as df_normalize_quotes
+    from trishul.data_factory.ticks import Tick as DFTick
+    from trishul.data_factory.ticks import normalize_quotes as df_normalize_quotes
 except Exception:  # pragma: no cover - data_factory may not be importable in all contexts
     DFTick = None  # type: ignore[assignment]
     df_normalize_quotes = None  # type: ignore[assignment]

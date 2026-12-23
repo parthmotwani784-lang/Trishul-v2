@@ -14,7 +14,13 @@ from typing import Final
 
 from ...contracts.identity import AccountIdentity
 from ...contracts.market import InstrumentSpec
-from ...contracts.types import Currency, ExactDecimal, Identifier, PositiveDecimal, UtcTime, utc_datetime
+from ...contracts.types import (
+    Currency,
+    Identifier,
+    PositiveDecimal,
+    UtcTime,
+    utc_datetime,
+)
 from .errors import MT5Error, MT5ErrorCode, vendor_error
 
 

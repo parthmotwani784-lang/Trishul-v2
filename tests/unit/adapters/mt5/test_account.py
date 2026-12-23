@@ -5,6 +5,7 @@ MockTransport only — MetaTrader5 is blocked by conftest.
 
 from __future__ import annotations
 
+from datetime import UTC
 from decimal import Decimal
 
 import pytest
@@ -17,15 +18,13 @@ from trishul.adapters.mt5.account import (
     PositionObservation,
 )
 from trishul.adapters.mt5.errors import MT5Error, MT5ErrorCode
-from trishul.adapters.mt5.mappings import CanonicalInstrumentMap
 from trishul.adapters.mt5.transport import (
-    MT5Request,
-    MT5Response,
     MockTransport,
+    MT5Response,
     RequestKind,
 )
 from trishul.contracts.identity import AccountIdentity
-from trishul.contracts.types import Currency, Environment, ExactDecimal, PositiveDecimal
+from trishul.contracts.types import Currency, ExactDecimal, PositiveDecimal
 
 
 def _make_transport(balance="10000.00", equity="10500.00", free_margin="9000.00",
@@ -228,9 +227,9 @@ def test_read_deals():
         lambda account: transport
     )
     adapter = AccountAdapter(connector, _make_account())
-    from datetime import datetime, timezone
-    start = datetime(2023, 11, 1, tzinfo=timezone.utc)
-    end = datetime(2023, 12, 1, tzinfo=timezone.utc)
+    from datetime import datetime
+    start = datetime(2023, 11, 1, tzinfo=UTC)
+    end = datetime(2023, 12, 1, tzinfo=UTC)
     deals = adapter.read_deals(start, end)
     assert len(deals) == 1
     deal = deals[0]

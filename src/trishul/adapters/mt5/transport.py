@@ -12,7 +12,7 @@ The adapter never imports ``MetaTrader5`` at module load time.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol, runtime_checkable
 

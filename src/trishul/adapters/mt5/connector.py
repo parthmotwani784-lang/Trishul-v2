@@ -11,15 +11,13 @@ and :class:`MT5PythonApiTransport` for authorized demo qualification.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Callable
+from collections.abc import Callable
+from dataclasses import dataclass
 
-from pydantic import BaseModel
-
-from ...contracts.identity import AccountIdentity, SessionIdentity
+from ...contracts.identity import AccountIdentity
 from ...contracts.types import Identifier, UtcTime, utc_datetime
-from .errors import MT5Error, MT5ErrorCode, ok, vendor_error
-from .transport import ConnectionInfo, HealthStatus, MT5Request, MT5Response, MT5Transport
+from .errors import MT5ErrorCode, vendor_error
+from .transport import HealthStatus, MT5Request, MT5Transport
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +146,6 @@ class MT5Connector:
         never logged or stored in plaintext. The returned identity carries the
         terminal/broker/server/account values observed from the MT5 API.
         """
-        from .transport import RequestKind
 
         transport = self._factory(AccountIdentity(schema_version=1, environment="demo", broker_id="mock", server_id="mock", account_id="mock"))
         info = transport.connect(credential_ref)
@@ -185,7 +182,6 @@ class MT5Connector:
             return existing.handle
         if existing is not None:
             self._close_session_unlocked(existing)
-        from .transport import RequestKind
 
         transport = self._factory(account)
         info = transport.connect(credential_ref="adapter-managed")
