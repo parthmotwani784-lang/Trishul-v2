@@ -214,6 +214,7 @@ class CandidateLedger:
             return LedgerResult("denied", "guardian_expired_at_commit")
         except sqlite3.IntegrityError as error:
             # SQLite trigger RAISE(ABORT, 'reason') raises IntegrityError with reason in message.
+            # Python 3.11+ sets sqlite_errorcode/sqlite_errorname on SQLite-originated exceptions.
             # Known experimental rolling triggers from install_rolling_capacity():
             ROLLING_TRIGGERS = {
                 "rolling_clock_missing",
@@ -228,8 +229,14 @@ class CandidateLedger:
             msg = str(error)
             import re
             match = re.search(r"rolling_[a-z_]+", msg)
-            if not committing and match and match.group(0) in ROLLING_TRIGGERS:
+            if (
+                not committing
+                and match
+                and match.group(0) in ROLLING_TRIGGERS
+                and getattr(error, "sqlite_errorcode", None) == sqlite3.SQLITE_CONSTRAINT_TRIGGER
+            ):
                 # Pre-commit trigger failure exits the uncommitted connection.
+                # Closing that connection rolls back earlier uncommitted writes.
                 return LedgerResult("denied", match.group(0))
             # Unrelated integrity error or unknown trigger: commit status ambiguous.
             return LedgerResult("unknown", "reconcile_storage")
@@ -262,6 +269,7 @@ class CandidateLedger:
             )
         except sqlite3.IntegrityError as error:
             # SQLite trigger RAISE(ABORT, 'reason') raises IntegrityError with reason in message.
+            # Python 3.11+ sets sqlite_errorcode/sqlite_errorname on SQLite-originated exceptions.
             # Known experimental rolling triggers from install_rolling_capacity():
             ROLLING_TRIGGERS = {
                 "rolling_clock_missing",
@@ -276,8 +284,14 @@ class CandidateLedger:
             msg = str(error)
             import re
             match = re.search(r"rolling_[a-z_]+", msg)
-            if not committing and match and match.group(0) in ROLLING_TRIGGERS:
+            if (
+                not committing
+                and match
+                and match.group(0) in ROLLING_TRIGGERS
+                and getattr(error, "sqlite_errorcode", None) == sqlite3.SQLITE_CONSTRAINT_TRIGGER
+            ):
                 # Pre-commit trigger failure exits the uncommitted connection.
+                # Closing that connection rolls back earlier uncommitted writes.
                 reason = match.group(0)
                 return [LedgerResult("denied", reason)] * (len(results) if results else 1)
             # Unrelated integrity error or unknown trigger: commit status ambiguous.

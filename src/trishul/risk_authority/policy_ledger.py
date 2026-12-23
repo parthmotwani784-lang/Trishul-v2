@@ -2005,6 +2005,7 @@ class PolicyLedger(CandidateLedger):
                 return result
         except sqlite3.IntegrityError as error:
             # SQLite trigger RAISE(ABORT, 'reason') raises IntegrityError with reason in message.
+            # Python 3.11+ sets sqlite_errorcode/sqlite_errorname on SQLite-originated exceptions.
             # BEFORE triggers fire during the operation (before commit).
             # Known experimental rolling triggers from install_rolling_capacity():
             ROLLING_TRIGGERS = {
@@ -2020,7 +2021,12 @@ class PolicyLedger(CandidateLedger):
             msg = str(error)
             import re
             match = re.search(r"rolling_[a-z_]+", msg)
-            if not committing and match and match.group(0) in ROLLING_TRIGGERS:
+            if (
+                not committing
+                and match
+                and match.group(0) in ROLLING_TRIGGERS
+                and getattr(error, "sqlite_errorcode", None) == sqlite3.SQLITE_CONSTRAINT_TRIGGER
+            ):
                 # A pre-commit trigger failure closes the uncommitted connection.
                 return LedgerResult("denied", match.group(0))
             # Unrelated integrity error or unknown trigger: commit status ambiguous.
