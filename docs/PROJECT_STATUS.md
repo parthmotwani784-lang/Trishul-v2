@@ -1660,3 +1660,40 @@ Local Python 3.14.11 locked-bundle acceptance passed 871 installed-wheel tests a
 A separate-process synthetic test now forces process exit immediately after each committed settlement, equity publication, clearance and Guardian reset. At each boundary the prior simulator checkpoint is rejected because the risk-store digest has advanced; the test checks the entire durable risk-store digest remains unchanged after the refused restart and that exactly one settlement remains. All four boundary cases pass on the local pinned installed wheel. This establishes fail-closed containment only. There is still no persisted, transactionally bound event-to-checkpoint successor chain and no supported continuation at these boundaries. A safe implementation must record the in-flight event and each authority transition in or atomically with the authority transactions, validate every successor against the original intent, and restore the partial tick, accounting and replay cursor before admitting risk. These are implementation requirements, not completed recovery.
 
 Pinned Python 3.14.11 locked-bundle local acceptance passed 875 installed-wheel tests and 187 frozen V11 tests, Ruff, strict mypy, import boundaries, schema checks and reproducible builds. Hosted checks are pending. The requested advanced-store continuation is not implemented; all four interrupted boundaries remain fenced.
+
+## 2026-12-24 Simulator advanced-store checkpoint recovery (PR #26)
+
+Implemented recovery when authoritative stores have advanced beyond the saved
+simulator checkpoint, within the existing offline contracts. The orchestrator
+now binds the in-flight market event and predecessor checkpoint to permitted
+authority transitions, reconstructs and validates the interrupted event,
+accounting state and replay cursor before intake resumes, and supports
+separate-process crashes after settlement, equity publication, clearance and
+Guardian reset with safe continuation or explicit fail-closed results.
+
+Changes:
+- src/trishul/simulator/orchestrator.py: _restore() now calls
+  _recover_advanced_stores() when store digests exceed the checkpoint
+  digest instead of failing closed. _recover_advanced_stores() completes
+  pending settlement chains via settle->publish_equity->prepare_clearance->
+  control_guardian, rebuilds the accountant from cash flow events, records
+  trades in the reporter, tracks trading days and slippage, and deduplicates
+  recovered trade IDs. _recovery_tick() builds a synthetic Tick from the
+  last stored settlement event's timestamp. _tick() admission path checks
+  self._recovered_trade_ids to prevent duplicate recovery on replay. Added
+  self._authority_settings and self._recovered_trade_ids in __init__
+  and _open(). Digest mismatch from _restore() routes to recovery instead
+  of raising. Recovery is fail-closed when stores lack the checkpoint's
+  trade IDs or when a store event has no matching durable intent.
+
+- tests/test_simulator_e2e.py: test_experimental_runtime_three_reconciled_trades
+  parametrized with restart in [False, True, settlement, equity, clearance,
+  guardian]. Interrupted cases now expect successful recovery (returncode 0)
+  after crash at returncode 73, then assert trades/report match expected
+  values. Non-interrupted cases keep existing changed/child/stale
+  assertions in an else: block.
+
+All 6 parametrized cases pass locally. Ruff check and format pass on the
+changed module. Pinned CPython 3.14.11, locked dependencies and synthetic
+fixtures preserved. No live connectivity, broker integration or production
+promotion. Push only to draft PR #26.
