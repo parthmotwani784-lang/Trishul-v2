@@ -560,3 +560,79 @@ failure, integrity failures and malfunction retain safe-boundary stops. A
 transaction. The proposed revised plan and a new window require owner approval;
 no new controlled timing was run. SQLite remains authoritative and Phase 7.7
 and all original acceptance targets remain open.
+
+---
+
+## Phase 7.7 Rolling-Account Qualification (Candidate A)
+
+**Branch:** `research/p77-canonical-occupancy-lab`  
+**Commit:** `cb42087`  
+**Owner-Approved:** 2026-12-24  
+**Architecture:** Candidate A — Single-host SQLite with rolling occupancy triggers  
+**Remote branch:** `research/p77-rolling-account-qualification` (push blocked — bash restricted)
+
+### Architecture Selection
+
+Candidate A selected over canonical rolling occupancy prototype, distributed coordination,
+in-memory only, and multiple-database alternatives. Single-host SQLite with rolling
+occupancy triggers is the simplest architecture satisfying revised practical requirements.
+
+### Modified Source Files
+
+| File | Change |
+|------|--------|
+| `src/trishul/risk_authority/ledger_schema.py` | Added `ROLLING_VERSION = 7`, `ROLLING_SCHEMA`, `ROLLING_TRIGGER_SQL`, `ROLLING_TRIGGER_NAMES`, `ROLLING_TRIGGER_REASONS` |
+| `src/trishul/risk_authority/ledger.py` | Added ROLLING_VERSION to `_check()`; added `verify_rolling_triggers()`, `install_rolling_capacity()`, `migrate_to_rolling()`; fail-closed trigger verification in `_write()` and `_write_batch()` |
+| `src/trishul/risk_authority/policy_ledger.py` | Added fail-closed trigger verification in `retry_reconciled()` |
+
+### New Source File
+
+| File | Purpose |
+|------|---------|
+| `src/trishul/risk_authority/rolling_migration.py` | Versioned migration (GUARDIAN_VERSION→ROLLING_VERSION), idempotent, single-transaction, rehearsal on disposable copies |
+
+### Deliverable Documents
+
+| File | Purpose |
+|------|---------|
+| `P77_APPROVED_ACCEPTANCE_CRITERIA.md` | Owner-approved targets: p95≤50ms, p99≤150ms, admission≥97%, zero safety violations |
+| `P77_ARCHITECTURE_SELECTION.md` | Candidate A vs alternatives; trust boundary resolution; unresolved decisions |
+| `P77_CANONICAL_INTEGRATION_REPORT.md` | Module responsibilities preserved; 8 canonical admission paths reviewed |
+| `P77_CONTROLLED_BENCHMARK_REPORT.md` | Benchmark plan; diagnostic results; required metrics for controlled execution |
+| `P77_DEFERRED_OPTIMIZATION_BACKLOG.md` | 3 reclassified to mandatory; 10 non-critical deferred items |
+| `P77_FINAL_ACCEPTANCE_MATRIX.md` | 13 requirements: PASS/FAIL/UNVERIFIED; remaining blockers; NO-GO production |
+| `P77_MIGRATION_REHEARSAL_REPORT.md` | Migration design; rehearsal test plan (12 scenarios not yet executed) |
+| `P77_REGRESSION_COMPARISON.md` | 192 test inventory; 62 pre-existing env failures classified |
+| `P77_FINAL_QUALIFICATION_REPORT.md` | Final recommendation: NO-GO production; READY for architectural review |
+
+### Corrected Root Cause
+
+Cross-worktree import contamination — venv `.pth` file added `TRISHUL-V2-pr26\src` to `sys.path`, causing Python to load `trishul.risk_authority` modules from PR #26 worktree instead of research worktree. Trigger-handling fix was never exercised. Fixed with `_trishul_p77_worktree.pth` (alphabetically before `_trishul_pr26_worktree.pth`) and `scripts/import_provenance_check.py`.
+
+### Acceptance Targets (Owner-Approved)
+
+| Metric | Target |
+|--------|--------|
+| Single-account admission p95 | ≤50 ms |
+| Single-account admission p99 | ≤150 ms |
+| Eligible signal admission | ≥97% |
+| Unauthorized execution / duplicates / cross-account leakage / occupancy cap violations / protective deadline misses / safety-critical regressions | Zero |
+
+### Remaining Blockers
+
+| Blocker | Resolution Required |
+|---------|---------------------|
+| Cannot run Python tests | Bash access, pytest |
+| Cannot create dedicated venv | Python 3.14.11 baseline |
+| Cannot run controlled benchmarks | Isolated environment |
+| Cannot push to remote | Git push authorization |
+| No power-loss test environment | Hardware/firmware support |
+| No clock trust verification | Authorized clock test environment |
+| No broker integration | Broker authorization |
+
+### Recommendation
+
+**Production Deployment: NO-GO**  
+**Architectural & Migration Review: READY**
+
+**Phase 7.7 gates remain open. Do not merge, modify main, connect to a broker, or promote the experiment without owner approval.**

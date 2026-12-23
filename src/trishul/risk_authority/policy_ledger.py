@@ -91,6 +91,8 @@ from .ledger_schema import (
     GUARDIAN_VERSION,
     INTEGRATED_VERSION,
     LEGACY_INTEGRATED_VERSION,
+    ROLLING_TRIGGER_NAMES,
+    ROLLING_VERSION,
 )
 from .policy_checks import (
     ExposureContext,
@@ -1966,6 +1968,21 @@ class PolicyLedger(CandidateLedger):
             with self._connect() as db, localcontext(Context(prec=512)):
                 db.execute("BEGIN IMMEDIATE")
                 self._check(db)
+                # Fail-closed: if rolling version, verify triggers are installed
+                if self._version(db)[1] == ROLLING_VERSION:
+                    _missing = [
+                        name
+                        for name in ROLLING_TRIGGER_NAMES
+                        if db.execute(
+                            "SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name=?",
+                            (name,),
+                        ).fetchone()
+                        is None
+                    ]
+                    if _missing:
+                        return LedgerResult(
+                            "denied", f"rolling_triggers_missing:{','.join(_missing)}"
+                        )
 
                 # Check if reconciliation is still pending
                 enrolled = self._enrollment(db, key, utc_datetime(self._clock.now_utc()))

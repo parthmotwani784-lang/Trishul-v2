@@ -42,6 +42,11 @@ from .ledger_schema import (
     LEGACY_INTEGRATED_VERSION,
     MANAGED_SCHEMA,
     MANAGED_VERSION,
+    ROLLING_SCHEMA,
+    ROLLING_TRIGGER_NAMES,
+    ROLLING_TRIGGER_REASONS,
+    ROLLING_TRIGGER_SQL,
+    ROLLING_VERSION,
     SCHEMA,
     SCHEMA_VERSION,
 )
@@ -164,6 +169,7 @@ class CandidateLedger:
             EXPOSURE_INTEGRATED_VERSION,
             INTEGRATED_VERSION,
             GUARDIAN_VERSION,
+            ROLLING_VERSION,
         }:
             count = db.execute(
                 "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN "
@@ -206,6 +212,22 @@ class CandidateLedger:
             with self._connect() as db, localcontext(Context(prec=512)):
                 db.execute("BEGIN IMMEDIATE")
                 self._check(db)
+                # Fail-closed: if rolling version, verify triggers are installed
+                # before allowing any admission operation to proceed.
+                if self._version(db)[1] == ROLLING_VERSION:
+                    _missing = [
+                        name
+                        for name in ROLLING_TRIGGER_NAMES
+                        if db.execute(
+                            "SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name=?",
+                            (name,),
+                        ).fetchone()
+                        is None
+                    ]
+                    if _missing:
+                        return LedgerResult(
+                            "denied", f"rolling_triggers_missing:{','.join(_missing)}"
+                        )
                 result = operation(db)
                 committing = True
                 _commit(db)
@@ -257,6 +279,24 @@ class CandidateLedger:
             with self._connect() as db, localcontext(Context(prec=512)):
                 db.execute("BEGIN IMMEDIATE")
                 self._check(db)
+                # Fail-closed: if rolling version, verify triggers are installed
+                # before allowing any admission operation to proceed.
+                if self._version(db)[1] == ROLLING_VERSION:
+                    _missing = [
+                        name
+                        for name in ROLLING_TRIGGER_NAMES
+                        if db.execute(
+                            "SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name=?",
+                            (name,),
+                        ).fetchone()
+                        is None
+                    ]
+                    if _missing:
+                        return [
+                            LedgerResult(
+                                "denied", f"rolling_triggers_missing:{','.join(_missing)}"
+                            )
+                        ] * (len(results) if results else 1)
                 results = operation(db)
                 committing = True
                 _commit(db)
@@ -1284,6 +1324,86 @@ class CandidateLedger:
                 return LedgerResult("denied", "managed_schema_required")
             self._broker_ownership_schema(db)
             return LedgerResult("committed", "broker_ownership_enabled")
+
+        return self._write(write)
+
+    def verify_rolling_triggers(self) -> LedgerResult:
+        """Verify that all rolling occupancy triggers are installed and valid.
+
+        Fail-closed: returns denied if any trigger is missing or the schema
+        version does not support rolling occupancy.
+        """
+
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            version = self._version(db)[1]
+            if version != ROLLING_VERSION:
+                return LedgerResult("denied", "rolling_schema_version_required")
+            missing = [
+                name
+                for name in ROLLING_TRIGGER_NAMES
+                if db.execute(
+                    "SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name=?",
+                    (name,),
+                ).fetchone()
+                is None
+            ]
+            if missing:
+                return LedgerResult("denied", f"rolling_triggers_missing:{','.join(missing)}")
+            return LedgerResult("committed", "rolling_triggers_verified")
+
+        return self._write(write)
+
+    def install_rolling_capacity(self) -> LedgerResult:
+        """Install rolling occupancy tables, views, and triggers on this store.
+
+        Idempotent: returns replayed if already installed. Fail-closed if
+        the schema version is unsupported or if an existing reservation would
+        violate the occupancy cap.
+        """
+
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            version = self._version(db)[1]
+            if version == ROLLING_VERSION:
+                return LedgerResult("replayed", "rolling_already_installed")
+            if version not in {GUARDIAN_VERSION, INTEGRATED_VERSION}:
+                return LedgerResult("denied", "rolling_schema_version_required")
+            # Verify no existing reservations would violate the cap before installing.
+            occupied = db.execute(
+                "SELECT count(*) FROM reservations WHERE status IN "
+                "('reserved','accepted','partial_fill','unknown')"
+            ).fetchone()[0]
+            if occupied > 10:
+                return LedgerResult("denied", "rolling_initial_cap_exceeded")
+            for statement in ROLLING_SCHEMA:
+                db.execute(statement)
+            for trigger_sql in ROLLING_TRIGGER_SQL:
+                db.execute(trigger_sql)
+            db.execute(f"PRAGMA user_version = {ROLLING_VERSION}")
+            return LedgerResult("committed", "rolling_fixture_installed")
+
+        return self._write(write)
+
+    def migrate_to_rolling(self) -> LedgerResult:
+        """Versioned migration from GUARDIAN_VERSION to ROLLING_VERSION.
+
+        Preserves all existing reservations, liabilities, accounts, and
+        portfolio identities. Idempotent. Interrupted migration is safe
+        because all changes occur in a single transaction.
+        """
+
+        def write(db: sqlite3.Connection) -> LedgerResult:
+            version = self._version(db)[1]
+            if version == ROLLING_VERSION:
+                return LedgerResult("replayed", "rolling_already_migrated")
+            if version != GUARDIAN_VERSION:
+                return LedgerResult("denied", "rolling_migration_source_version_required")
+            # Preserve all existing state - only additive changes.
+            for statement in ROLLING_SCHEMA:
+                db.execute(statement)
+            for trigger_sql in ROLLING_TRIGGER_SQL:
+                db.execute(trigger_sql)
+            db.execute(f"PRAGMA user_version = {ROLLING_VERSION}")
+            return LedgerResult("committed", "rolling_migration_completed")
 
         return self._write(write)
 
