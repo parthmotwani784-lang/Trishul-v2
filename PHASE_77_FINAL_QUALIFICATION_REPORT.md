@@ -1,8 +1,8 @@
 # Phase 7.7 Rolling-Account Experiment — Final Qualification Report
 
-**Branch:** `research/p77-rolling-routing`  
-**Commit:** `b4fbdbc` ("test: complete Phase 7.7 rolling-account experiment checks")  
-**Date:** 2026-12-23  
+**Branch:** `research/p77-canonical-occupancy-lab`  
+**Commit:** `b496527` ("fix: map rolling trigger aborts to denied instead of unknown")  
+**Date:** 2026-12-24  
 **Environment:** Windows 11, Python 3.14.10, SQLite 3.x (offline synthetic)  
 **Test Command:** `python -m pytest tests/integration/test_p77_dependency_probes.py -x`  
 **Evidence Paths:**  
@@ -323,6 +323,6 @@ The candidate **is ready** for architectural and migration review because:
 - [x] ORPHAN_RECOVERY.md (bounded recovery specification)
 - [x] CLAUDE_REVIEW_COMPARISON.md (review comparison)
 - [x] All tests run offline, synthetic, no broker connection
-- [x] Branch `research/p77-rolling-routing` at commit `b4fbdbc`
+- [x] Branch `research/p77-canonical-occupancy-lab` at commit `b496527`
 - [x] No modifications to main, canonical modules, or production behavior
 - [x] Phase 7.7 gates remain open
