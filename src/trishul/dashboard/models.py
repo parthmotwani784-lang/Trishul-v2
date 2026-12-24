@@ -12,6 +12,12 @@ from trishul.contracts.types import UtcTime
 Provenance = Literal["accepted_contract", "synthetic_fixture", "unavailable"]
 Health = Literal["healthy", "degraded", "blocked", "stale", "unavailable", "planned"]
 
+MAX_AUDIT_ENTRIES = 500
+MAX_RESEARCH_JOBS = 200
+MAX_NOTIFICATIONS = 500
+MAX_COVERAGE_ENTRIES = 100
+MAX_STRATEGIES = 200
+
 
 class ReadModel(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -45,6 +51,8 @@ class AccountView(ReadModel):
     drawdowns: tuple[DrawdownView, ...] = ()
     guardian_mode: str | None = None
     risk_state: str | None = None
+    trading_restricted: bool = False
+    occupancy_available: bool | None = None
     freshness: Literal["fresh", "stale", "unknown"] = "unknown"
     as_of: UtcTime | None = None
     provenance: Provenance
@@ -74,6 +82,8 @@ class StrategyView(ReadModel):
     revision: str
     research_status: str
     approval_status: Literal["awaiting_review", "rejected", "approved_research", "unknown"]
+    screening_status: str | None = None
+    validation_status: str | None = None
     evidence_digest: str | None = None
     provenance: Provenance
 
@@ -85,6 +95,7 @@ class ResearchJobView(ReadModel):
     total: int | None = Field(default=None, ge=0)
     morning_report_digest: str | None = None
     diagnostic: str | None = Field(default=None, max_length=160)
+    checkpoint_status: str | None = None
     as_of: UtcTime | None = None
     provenance: Provenance
 
@@ -100,6 +111,9 @@ class ExecutionView(ReadModel):
     submission_latency_ms: Decimal | None = None
     first_last_skew_ms: Decimal | None = None
     acknowledgement_state: str | None = None
+    reconciliation_status: str | None = None
+    position_count: int = Field(default=0, ge=0)
+    order_count: int = Field(default=0, ge=0)
     provenance: Provenance
 
 
@@ -109,6 +123,9 @@ class CoverageView(ReadModel):
     start: UtcTime | None = None
     end: UtcTime | None = None
     completeness: Decimal | None = None
+    ingestion_status: str | None = None
+    reconciliation_status: str | None = None
+    missing_partitions: int = Field(default=0, ge=0)
     provenance: Provenance
 
 
@@ -131,6 +148,47 @@ class AuditView(ReadModel):
     provenance: Provenance
 
 
+class MarketView(ReadModel):
+    """BRAHMA market feed read model. Unknown values are null, never zero."""
+
+    instrument_id: str
+    feed_status: Literal["running", "offline", "degraded", "unavailable", "not_integrated"]
+    latest_observation: UtcTime | None = None
+    feed_freshness: Literal["fresh", "stale", "unknown"] = "unknown"
+    data_gaps: int = Field(default=0, ge=0)
+    market_intelligence: Literal["available", "unavailable", "not_integrated"] = "unavailable"
+    as_of: UtcTime | None = None
+    provenance: Provenance
+
+
+class NotificationView(ReadModel):
+    """Durable notification read model. Read-only presentation only."""
+
+    notification_id: str
+    source_module: str
+    event_category: str
+    priority: Literal["P0", "P1", "P2", "P3", "P4"]
+    account_key: str | None = None
+    event_timestamp: UtcTime | None = None
+    title: str
+    message: str
+    provenance: Provenance
+
+
+class ModuleFragment(ReadModel):
+    """Internal lightweight projection for one dashboard module.
+
+    Sources return fragments; the service composes them into DashboardSnapshot.
+    A fragment never contains unrelated fields owned by another module.
+    """
+
+    name: str
+    health: Health
+    as_of: UtcTime | None = None
+    detail: str
+    provenance: Provenance
+
+
 class DashboardSnapshot(ReadModel):
     schema_version: Literal[1] = 1
     generated_at: UtcTime
@@ -145,6 +203,7 @@ class DashboardSnapshot(ReadModel):
     coverage: tuple[CoverageView, ...] = ()
     performance: PerformanceView
     audit: tuple[AuditView, ...] = ()
+    notifications: tuple[NotificationView, ...] = ()
 
     @model_validator(mode="after")
     def unique_aliases(self) -> Self:
