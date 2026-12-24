@@ -121,4 +121,4 @@ Python 3.14.11 is not available as a uv-managed install or download; the dedicat
 
 - Exact field-level mapping from MT5 API responses to V2 contract instances (symbol suffixes, tick/point sizes, filling modes, enforcement rules).
 - `MT5PythonApiTransport` implementation (only after `MetaTrader5` compatibility is verified).
-- Stage C bounded demo execution test plan (requires separate owner approval before any demo order submission).
+- Stage C bounded demo execution completed within approved limits (EURUSD, 5/5 submissions, 0 positions, 0 orders remaining); see `MT5_ADAPTER_QUALIFICATION.md` and `MT5_ADAPTER_INTEGRATION_PLAN.md` for results. Any future live demo execution requires separate owner approval and a fresh submission budget.

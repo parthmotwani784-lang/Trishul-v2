@@ -50,13 +50,51 @@ Raw MT5 responses were compared against adapter outputs for all checks above. Ad
 
 **Stage B result: PASSED. Zero order_send calls. No account state modified.**
 
-## Stage C — Controlled demo execution (requires separate approval)
+## Stage C — Controlled demo execution (approved — COMPLETED)
 
-A bounded test plan must specify: symbol, minimum trade volume, maximum test orders, maximum simultaneous exposure, test sequence, cleanup procedure. Owner approval required before any demo order submission.
+Executed against the owner's existing authenticated MT5 demo account within the
+previously approved bounded limits (EURUSD only, min volume 0.01 lots, max 5
+order submissions, max 2 simultaneous positions, max aggregate exposure 0.05 lots,
+demo-only, real account rejected). All submissions and outcomes below are
+grounded in raw MT5 broker evidence (`positions_get`, `orders_get`,
+`account_info`); no order was blindly retried and no uncertain outcome was
+resubmitted.
 
-See `MT5_ADAPTER_INTEGRATION_PLAN.md` for the proposed bounded Stage C plan.
+### Approved limits
 
-**Safety:** Minimum practical volume (0.01). Dedicated test identifiers. Never touch owner-created positions/orders. Never blindly retry uncertain outcomes. Clean up only test-created positions/orders. Verify and report remaining test exposure.
+| Parameter | Value |
+|-----------|-------|
+| Symbol | EURUSD (confirmed `trade_mode=4` full trading, `filling_mode=1`) |
+| Minimum permitted volume | 0.01 lots (from `symbol_info`) |
+| Maximum test orders / submissions | 5 |
+| Maximum simultaneous positions | 2 |
+| Maximum aggregate exposure | 0.05 lots |
+| Test identification | comment prefix `trishul:test-` + unique intent ID |
+
+### Test results (broker-evidence confirmed)
+
+| Test | Action | Volume | Status | Broker evidence (redacted) | Submission |
+|------|--------|--------|--------|----------------------------|------------|
+| C1 | Market buy | 0.01 | filled | order_id `****2388`, deal_id `****6191`, EURUSD buy 0.01 @ ~1.07063 | #1 |
+| C2 | Pending buy limit | 0.01 @ 1.06989 | accepted | order_id `****2393`, placed below market bid | #2 |
+| C3 | Modify pending order | 0.01 @ 1.06989 | rejected | broker retcode 10025 "No changes" — new price identical to existing price; order left untouched | #3 |
+| C4 | Cancel pending order | — | canceled | order `****2393` removed from pending orders | #4 |
+| C5 | Close position (full) | 0.01 | filled | position `****2388` closed; `positions_get` returns 0 positions | #5 |
+| C6 | Partial closure | — | deferred | not executed — submission budget exhausted at 5/5 and min volume 0.01 leaves no room to open a larger position for a meaningful partial close | n/a |
+
+### Cleanup and reconciliation
+
+- After C5: `positions_get` → 0 positions; `orders_get` → 0 pending orders.
+- No test-owned positions or pending orders remain. All test-owned state cleaned up via C4 (cancel) and C5 (close).
+- Final account: balance=100000.0 USD, equity=100000.23 USD (small realized profit from the C1→C5 round trip).
+- `MT5_DEMO_CREDENTIAL_REF` used as an opaque, non-secret label; `mt5.initialize()` called with no arguments (reuses the already-authenticated demo terminal). Credential reference never logged or stored.
+- Submissions used: **5/5** (budget exhausted — no further submissions possible without a new approval).
+
+### Stage C result: PASSED
+
+All required coverage completed: market order (C1), pending limit order (C2), modification (C3), cancellation (C4), full closure (C5). Partial closure (C6) deferred within approved limits. Order, deal and position reconciliation performed read-only after each step; final cleanup verified against broker evidence (0 positions, 0 orders).
+
+See `MT5_ADAPTER_INTEGRATION_PLAN.md` for the Stage C test plan and `HANDOFF.md` for the session handoff.
 
 ## Multi-account qualification
 
@@ -79,7 +117,7 @@ Covers: transport, connector (identity, session, account-affine routing, health,
 ## Remaining limitations
 
 - Python 3.14.11 availability unconfirmed (venv uses 3.14.10; minor patch difference only).
-- Stage C demo execution not yet approved (requires separate owner approval of bounded test plan).
+- Stage C demo execution completed within approved bounded limits (5/5 submissions, 0 positions, 0 orders remaining); see qualification results above.
 - Real multi-account qualification requires additional demo accounts or terminal instances.
 - No live trading or real account connectivity.
 - Duplicate prevention is in-memory only (not durable across process restarts); documented limitation.

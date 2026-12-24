@@ -38,6 +38,25 @@ from .mappings import CanonicalInstrumentMap
 from .transport import MT5Request, RequestKind
 
 
+# MT5 trade-request action constants (ENUM_TRADE_REQUEST_ACTIONS), mirrored
+# from the MetaTrader5 Python package protocol (verified against 5.0.6231).
+# Kept as literals so this module never imports the vendor package -- offline
+# tests must not import MetaTrader5.
+TRADE_ACTION_DEAL = 1
+TRADE_ACTION_PENDING = 5
+TRADE_ACTION_SLTP = 6
+TRADE_ACTION_MODIFY = 7
+TRADE_ACTION_REMOVE = 8
+ORDER_TIME_GTC = 0
+
+# MT5 acknowledgement retcodes denoting a successfully processed request
+# (ENUM_TRADE_RETCODES). Anything else is a broker rejection.
+TRADE_RETCODE_PLACED = 10008
+TRADE_RETCODE_DONE = 10009
+TRADE_RETCODE_DONE_PARTIAL = 10010
+MT5_SUCCESS_RETCODES = (TRADE_RETCODE_PLACED, TRADE_RETCODE_DONE, TRADE_RETCODE_DONE_PARTIAL)
+
+
 @dataclass(frozen=True, slots=True)
 class MT5OrderRequest:
     """Adapter-internal order request, richer than the V2 ``OrderIntent``.
@@ -89,7 +108,9 @@ class ExecutionAdapter:
     magic:
         EA magic number used to tag adapter orders.
     deviation:
-        Maximum price deviation in points for market orders.
+        Maximum price deviation in points for market orders. Defaults to 10,
+        matching the MetaTrader5 Python package's own vendor default; the MT5
+        vendor API requires deviation on market deal requests.
     """
 
     def __init__(
@@ -99,7 +120,7 @@ class ExecutionAdapter:
         *,
         instrument_map: CanonicalInstrumentMap | None = None,
         magic: int | None = None,
-        deviation: int | None = None,
+        deviation: int = 10,
     ) -> None:
         if account.environment != "demo":
             raise vendor_error(MT5ErrorCode.REAL_ACCOUNT_REJECTED, "execution adapter is demo-only")
@@ -188,6 +209,12 @@ class ExecutionAdapter:
         symbol = self._broker_symbol(intent.instrument_id)
         volume = self._normalize_volume(intent.quantity, spec)
         price = self._normalize_price(intent.limit_price, spec, intent.order_type)
+        if price is None and intent.order_type == "market":
+            # Market deal requests require a live price reference. Query the
+            # tick read-only; never fabricate a price -- if no quote is
+            # available the request is sent without price and the broker's
+            # response (accept/reject/unknown) is reported truthfully.
+            price = self._quote_price_for_side(symbol, intent.side)
 
         # Build adapter-internal order request.
         order_type = intent.order_type
@@ -225,6 +252,29 @@ class ExecutionAdapter:
             if mt5_request.idempotency_key in self._in_flight:
                 del self._in_flight[mt5_request.idempotency_key]
 
+    def _quote_price_for_side(self, symbol: str, side: Side) -> ExactDecimal | None:
+        """Best-effort read-only quote for an order side: ask for buy, bid for sell.
+
+        Queries the live tick for the instrument. Never fabricates a price --
+        returns None if no quote is available, in which case the request is
+        sent without price and the broker's response is reported truthfully.
+        """
+        transport = self._connector.transport_for(self._account)
+        if transport is None:
+            return None
+        response = transport.send(MT5Request(
+            kind=RequestKind.SYMBOL_INFO_TICK,
+            account_id=self._account.account_id,
+            payload={"symbol": symbol},
+        ))
+        if not response.ok or not response.payload:
+            return None
+        tick = response.payload
+        raw_price = tick.get("ask") if side == "buy" else tick.get("bid")
+        if raw_price is None:
+            return None
+        return ExactDecimal(str(raw_price))
+
     def _send_order(self, mt5_request: MT5OrderRequest, intent: OrderIntent) -> ExecutionResult:
         transport = self._transport()
         vendor_request = self._to_vendor_request(mt5_request)
@@ -239,7 +289,7 @@ class ExecutionAdapter:
             return ExecutionResult(
                 status="unknown",
                 reason=response.error.message if response.error else "order send failed",
-                broker_order_id=Identifier(mt5_request.symbol),
+                broker_order_id=None,
             )
         result = response.payload or {}
         # Lost acknowledgement: response ok but no payload → unknown outcome, do not retry.
@@ -247,16 +297,30 @@ class ExecutionAdapter:
             return ExecutionResult(
                 status="unknown",
                 reason="lost acknowledgement: no broker response payload",
-                broker_order_id=Identifier(mt5_request.symbol),
+                broker_order_id=None,
             )
         retcode = int(result.get("retcode", -1))
-        if retcode != 0:  # MT5 TRADE_RETCODE_DONE = 0
+        if retcode not in MT5_SUCCESS_RETCODES:
             return ExecutionResult(
                 status="rejected",
                 reason=f"broker rejection: {result.get('comment', '')} (retcode {retcode})",
                 broker_order_id=Identifier(str(result.get("order", ""))) if result.get("order") else None,
             )
+        order_id = result.get("order")
+        deal_id = result.get("deal")
+        fill_volume = result.get("volume")
+        fill_price = result.get("price")
         at = utc_datetime(__import__("datetime", fromlist=["datetime"]).datetime.now(__import__("datetime", fromlist=["timezone"]).timezone.utc))
+        has_fill = deal_id is not None and fill_volume is not None and fill_price is not None
+        if retcode == TRADE_RETCODE_PLACED:
+            report_status = "accepted"
+        elif retcode == TRADE_RETCODE_DONE_PARTIAL and has_fill:
+            report_status = "partial_fill"
+        elif retcode == TRADE_RETCODE_DONE and mt5_request.order_type == "market" and has_fill:
+            report_status = "filled"
+        else:
+            report_status = "accepted"
+        fill_report = report_status in ("filled", "partial_fill")
         report = ExecutionReport(
             schema_version=1,
             kind="execution_report",
@@ -265,19 +329,19 @@ class ExecutionAdapter:
             session=intent.session,
             instrument_id=intent.instrument_id,
             side=intent.side,
-            broker_order_id=Identifier(str(result.get("order", ""))) if result.get("order") else None,
-            broker_event_id=Identifier(str(result.get("deal", ""))) if result.get("deal") else None,
-            status="accepted",
+            broker_order_id=Identifier(str(order_id)) if order_id else None,
+            broker_event_id=Identifier(str(deal_id)) if deal_id else None,
+            status=report_status,
             requested_quantity=intent.quantity,
-            fill_quantity=None,
-            fill_price=None,
-            cumulative_quantity=NonnegativeDecimal("0"),
-            event_at=at,
+            fill_quantity=NonnegativeDecimal(str(fill_volume)) if (fill_report and fill_volume is not None) else None,
+            fill_price=ExactDecimal(str(fill_price)) if (fill_report and fill_price is not None) else None,
+            cumulative_quantity=NonnegativeDecimal(str(fill_volume)) if (fill_report and fill_volume is not None) else NonnegativeDecimal("0"),
+            event_at=at if fill_report else None,
             received_at=at,
         )
         return ExecutionResult(
-            status="accepted",
-            reason="order accepted",
+            status=report_status,
+            reason=f"order {report_status}",
             report=report,
             broker_order_id=report.broker_order_id,
             broker_event_id=report.broker_event_id,
@@ -294,7 +358,7 @@ class ExecutionAdapter:
         self.verify_identity()
         transport = self._transport()
         vendor_request = {
-            "action": "modify",
+            "action": TRADE_ACTION_MODIFY,
             "order": int(broker_order_id),
             "symbol": self._broker_symbol(intent.instrument_id),
         }
@@ -313,8 +377,8 @@ class ExecutionAdapter:
             return ExecutionResult(status="unknown", reason=response.error.message if response.error else "modify failed")
         result = response.payload or {}
         retcode = int(result.get("retcode", -1))
-        if retcode != 0:
-            return ExecutionResult(status="rejected", reason=f"modify rejected: {result.get('comment', '')}")
+        if retcode not in MT5_SUCCESS_RETCODES:
+            return ExecutionResult(status="rejected", reason=f"modify rejected: {result.get('comment', '')} (retcode {retcode})")
         return ExecutionResult(status="accepted", reason="order modified", broker_order_id=broker_order_id)
 
     # -- order cancellation ------------------------------------------------
@@ -324,7 +388,7 @@ class ExecutionAdapter:
         self.verify_identity()
         transport = self._transport()
         vendor_request = {
-            "action": "cancel",
+            "action": TRADE_ACTION_REMOVE,
             "order": int(broker_order_id),
         }
         response = transport.send(MT5Request(
@@ -336,8 +400,8 @@ class ExecutionAdapter:
             return ExecutionResult(status="unknown", reason=response.error.message if response.error else "cancel failed")
         result = response.payload or {}
         retcode = int(result.get("retcode", -1))
-        if retcode != 0:
-            return ExecutionResult(status="rejected", reason=f"cancel rejected: {result.get('comment', '')}")
+        if retcode not in MT5_SUCCESS_RETCODES:
+            return ExecutionResult(status="rejected", reason=f"cancel rejected: {result.get('comment', '')} (retcode {retcode})")
         at = utc_datetime(__import__("datetime", fromlist=["datetime"]).datetime.now(__import__("datetime", fromlist=["timezone"]).timezone.utc))
         report = ExecutionReport(
             schema_version=1,
@@ -370,13 +434,26 @@ class ExecutionAdapter:
         """Close a position (full or partial). Volume defaults to full."""
         self.verify_identity()
         close_volume = volume if volume is not None else intent.quantity
+        symbol = self._broker_symbol(intent.instrument_id)
         transport = self._transport()
+        # Close with the opposite side: sell to close a buy position, executed
+        # at the live bid (ask for a sell position). Deviation per adapter
+        # default (MetaTrader5 vendor default: 10 points).
+        close_side = "sell" if intent.side == "buy" else "buy"
+        price = self._quote_price_for_side(symbol, close_side)
+        side_index = 0 if intent.side == "buy" else 1
         vendor_request = {
-            "action": "close",
+            "action": TRADE_ACTION_DEAL,
             "position": str(position_ticket),
-            "symbol": self._broker_symbol(intent.instrument_id),
+            "symbol": symbol,
+            "type": 1 - side_index,
             "volume": float(close_volume),
         }
+        if price is not None:
+            vendor_request["price"] = float(price)
+        if self._deviation is not None:
+            vendor_request["deviation"] = self._deviation
+        vendor_request["comment"] = f"trishul:{intent.intent_id}"
         response = transport.send(MT5Request(
             kind=RequestKind.ORDER_SEND,
             account_id=self._account.account_id,
@@ -386,8 +463,8 @@ class ExecutionAdapter:
             return ExecutionResult(status="unknown", reason=response.error.message if response.error else "close failed")
         result = response.payload or {}
         retcode = int(result.get("retcode", -1))
-        if retcode != 0:
-            return ExecutionResult(status="rejected", reason=f"close rejected: {result.get('comment', '')}")
+        if retcode not in MT5_SUCCESS_RETCODES:
+            return ExecutionResult(status="rejected", reason=f"close rejected: {result.get('comment', '')} (retcode {retcode})")
         at = utc_datetime(__import__("datetime", fromlist=["datetime"]).datetime.now(__import__("datetime", fromlist=["timezone"]).timezone.utc))
         fill_volume = Decimal(str(result.get("volume", close_volume)))
         # Preserve broker evidence: do not silently truncate genuine execution
@@ -569,7 +646,7 @@ class ExecutionAdapter:
         }
         side_index = 0 if mt5_request.side == "buy" else 1
         vendor_request = {
-            "action": "open",
+            "action": TRADE_ACTION_DEAL if mt5_request.order_type == "market" else TRADE_ACTION_PENDING,
             "symbol": mt5_request.symbol,
             "type": type_map[mt5_request.order_type][side_index],
             "volume": float(mt5_request.volume),
@@ -590,6 +667,9 @@ class ExecutionAdapter:
             vendor_request["type_filling"] = mt5_request.type_filling
         if mt5_request.type_time is not None:
             vendor_request["type_time"] = mt5_request.type_time
+        elif mt5_request.order_type != "market":
+            # Pending orders need an expiration type; default to GTC.
+            vendor_request["type_time"] = ORDER_TIME_GTC
         if mt5_request.expiration is not None:
             vendor_request["expiration"] = int(mt5_request.expiration.timestamp())
         return vendor_request

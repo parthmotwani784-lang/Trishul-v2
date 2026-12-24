@@ -35,9 +35,12 @@ from trishul.contracts.types import (
 )
 
 
-def _make_transport(accept: bool = True, retcode: int = 0, comment: str = "",
+def _make_transport(accept: bool = True, retcode: int = 10009, comment: str = "",
                     order_id: str = "ord-1001", deal_id: str = "deal-2001",
                     volume: float = 1.0, price: float = 1.1000) -> MockTransport:
+    """Mock transport whose ORDER_SEND default uses MT5's real success code
+    (TRADE_RETCODE_DONE = 10009), matching the vendor protocol the adapter
+    implements. Override retcode for rejection or lost-ack scenarios."""
     t = MockTransport()
     t.connect("cred-ref")
     t.set_default(
@@ -169,9 +172,9 @@ def test_submit_market_order_accepted():
     adapter = _make_adapter()
     intent = _make_intent(order_type="market")
     result = adapter.submit(intent, spec=_make_spec())
-    assert result.status == "accepted"
+    assert result.status == "filled"
     assert result.report is not None
-    assert result.report.status == "accepted"
+    assert result.report.status == "filled"
     assert result.report.intent_id == intent.intent_id
 
 
@@ -246,7 +249,7 @@ def test_duplicate_request_prevented():
     adapter = _make_adapter()
     intent = _make_intent()
     result1 = adapter.submit(intent, spec=_make_spec())
-    assert result1.status == "accepted"
+    assert result1.status == "filled"
     # Submit the same intent again while the first was processed — since the
     # first completed and was removed from in_flight, this tests the dedup
     # window. We directly insert into _in_flight to simulate concurrent duplicate.
@@ -355,7 +358,7 @@ def test_submit_verifies_account_identity():
     adapter = ExecutionAdapter(connector, _make_account())
     intent = _make_intent()
     result = adapter.submit(intent, spec=_make_spec())
-    assert result.status == "accepted"
+    assert result.status == "filled"
 
 
 def test_submit_account_mismatch_rejected():
@@ -412,7 +415,7 @@ def test_mt5_order_request_fields():
 def test_close_position_broker_echoes_full_volume_reconciliation_required():
     """Broker echoes full position volume on partial close: do not silently
     truncate; flag discrepancy for deal-history reconciliation."""
-    transport = _make_transport(accept=True, retcode=0, order_id="ord-1001",
+    transport = _make_transport(accept=True, retcode=10009, order_id="ord-1001",
                                 deal_id="deal-2001", volume=2.0, price=1.1000)
     connector = __import__("trishul.adapters.mt5.connector", fromlist=["MT5Connector"]).MT5Connector(
         lambda account: transport
@@ -435,7 +438,7 @@ def test_close_position_broker_echoes_full_volume_reconciliation_required():
 def test_close_position_broker_echo_preserves_raw_broker_evidence():
     """Broker-echoed volume above requested: raw broker evidence must be
     preserved in the reason and not silently truncated or treated as final."""
-    transport = _make_transport(accept=True, retcode=0, order_id="ord-1002",
+    transport = _make_transport(accept=True, retcode=10009, order_id="ord-1002",
                                 deal_id="deal-2002", volume=5.0, price=1.1234)
     connector = __import__("trishul.adapters.mt5.connector", fromlist=["MT5Connector"]).MT5Connector(
         lambda account: transport
@@ -457,7 +460,7 @@ def test_close_position_broker_echo_preserves_raw_broker_evidence():
 
 def test_close_position_partial_fill_less_than_requested():
     """Broker fills less than requested close volume: report partial fill."""
-    transport = _make_transport(accept=True, retcode=0, order_id="ord-1001",
+    transport = _make_transport(accept=True, retcode=10009, order_id="ord-1001",
                                 deal_id="deal-2001", volume=0.50, price=1.1000)
     connector = __import__("trishul.adapters.mt5.connector", fromlist=["MT5Connector"]).MT5Connector(
         lambda account: transport
@@ -481,7 +484,7 @@ def test_duplicate_prevention_in_memory_only_not_durable():
     adapter = _make_adapter()
     intent = _make_intent()
     result1 = adapter.submit(intent, spec=_make_spec())
-    assert result1.status == "accepted"
+    assert result1.status == "filled"
 
     # Simulate adapter restart: construct a new adapter instance with the same
     # connector/account. The _in_flight dict is empty.
@@ -491,7 +494,7 @@ def test_duplicate_prevention_in_memory_only_not_durable():
     restarted = ExecutionAdapter(connector, _make_account())
     assert len(restarted._in_flight) == 0
     result2 = restarted.submit(intent, spec=_make_spec())
-    assert result2.status == "accepted"  # not blocked — no durable idempotency
+    assert result2.status == "filled"  # not blocked — no durable idempotency
 
 
 def test_unknown_outcome_not_retried_after_restart():
@@ -517,4 +520,4 @@ def test_unknown_outcome_not_retried_after_restart():
     assert len(restarted._in_flight) == 0
     # Resubmitting is a new decision the caller must make explicitly.
     result2 = restarted.submit(intent, spec=_make_spec())
-    assert result2.status == "accepted"
+    assert result2.status == "filled"
