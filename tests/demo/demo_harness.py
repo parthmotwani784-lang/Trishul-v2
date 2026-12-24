@@ -42,7 +42,6 @@ from trishul.adapters.mt5.transport import (  # noqa: E402
     RequestKind,
 )
 from trishul.contracts.identity import AccountIdentity  # noqa: E402
-from trishul.contracts.types import Identifier  # noqa: E402
 
 
 def _utc_now() -> datetime:
@@ -344,26 +343,43 @@ class DemoHarness:
 
     def _make_intent(self, symbol, volume, order_type="market", limit_price=None):
         from trishul.contracts.execution import OrderIntent  # noqa: PLC0415
-        from trishul.contracts.identity import SessionIdentity  # noqa: PLC0415
-        from trishul.contracts.types import PositiveDecimal, Side  # noqa: PLC0415
+        from trishul.contracts.identity import SessionIdentity, StrategyIdentity  # noqa: PLC0415
+        from trishul.contracts.types import (  # noqa: PLC0415
+            Digest,
+            Identifier,
+            PositiveDecimal,
+        )
 
         session = SessionIdentity(
             schema_version=1,
+            account=self.account,
             session_id=Identifier("demo-session"),
-            strategy_id=Identifier("demo-strategy"),
-            opened_at=_utc_now(),
+            fencing_token=1,
         )
         return OrderIntent(
             schema_version=1,
+            kind="order_intent",
             intent_id="demo-intent",
             session=session,
+            strategy=StrategyIdentity(
+                schema_version=1,
+                strategy_id=Identifier("demo-strategy"),
+                revision=Identifier("rev-1"),
+                artifact_digest=Digest("0" * 64),
+            ),
+            rule_digest=Digest("0" * 64),
+            signal_id=Identifier("signal-001"),
             instrument_id=Identifier(symbol),
-            side=Side("buy"),
-            order_type=order_type,
+            side="buy",  # Side is Literal["buy", "sell"], not a callable
+            order_type=order_type,  # type: ignore[arg-type]
             quantity=PositiveDecimal(str(volume)),
             limit_price=limit_price,
-            stop_loss=None,
-            take_profit=None,
+            purpose="new_risk",
+            risk_decision_id=Identifier("decision-001"),
+            reservation_id=Identifier("res-001"),
+            protective_authorization_id=None,
+            created_at=_utc_now(),
+            expires_at=_utc_now(),
         )
 
 

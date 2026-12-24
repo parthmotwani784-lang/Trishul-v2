@@ -11,6 +11,7 @@ and :class:`MT5PythonApiTransport` for authorized demo qualification.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -18,6 +19,22 @@ from ...contracts.identity import AccountIdentity
 from ...contracts.types import Identifier, UtcTime, utc_datetime
 from .errors import MT5ErrorCode, vendor_error
 from .transport import HealthStatus, MT5Request, MT5Transport
+
+_IDENT_SANITIZE_RE = re.compile(r"[^A-Za-z0-9_.:-]")
+
+
+def _sanitize_identifier(value: str) -> str:
+    """Sanitize a raw MT5 string into a valid V2 ``Identifier``.
+
+    Replaces any character outside the Identifier pattern with an underscore.
+    Ensures the result starts with an alphanumeric character.
+    """
+    sanitized = _IDENT_SANITIZE_RE.sub("_", value).strip("_")
+    if not sanitized:
+        sanitized = "unknown"
+    if not sanitized[0].isalnum():
+        sanitized = "id_" + sanitized
+    return sanitized[:128]
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,8 +172,8 @@ class MT5Connector:
         account = AccountIdentity(
             schema_version=1,
             environment="demo",
-            broker_id=info.broker_name,
-            server_id=info.server_name,
+            broker_id=_sanitize_identifier(info.broker_name),
+            server_id=_sanitize_identifier(info.server_name),
             account_id=info.account_id,
         )
         self._session_counter += 1

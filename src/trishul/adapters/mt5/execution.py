@@ -398,24 +398,40 @@ class ExecutionAdapter:
         # close is ambiguous and requires deal-history verification.
         report_fill_volume = min(fill_volume, close_volume)
         if fill_volume > close_volume:
+            # Broker echoed more volume than requested. The actual executed
+            # quantity is uncertain until deal-history reconciliation; do not
+            # report authoritative "filled". Use the contract's uncertainty
+            # representation ("unknown") and preserve raw broker evidence in
+            # the reason. Per the ExecutionReport validator, an "unknown"
+            # report cannot carry fill quantities — those stay in the reason
+            # string only. The caller must reconcile before treating as final.
             reason = (
-                f"position closed; broker echoed volume {fill_volume} > "
+                f"position close uncertain; broker echoed volume {fill_volume} > "
                 f"requested {close_volume}; reconcile against deal history "
-                f"before treating as authoritative"
+                f"before treating executed quantity as authoritative"
             )
-            report_status = "filled"
+            report_status = "unknown"
+            report_fill_quantity = None
+            report_fill_price = None
+            report_cumulative_quantity = None
         elif fill_volume < close_volume:
             # Partial fill: cumulative_quantity != requested_quantity, so the
-            # ExecutionReport validator rejects "filled". Use "partial_fill"
-            # and flag reconciliation before resubmitting anything.
+            # ExecutionReport validator requires "partial_fill" (not "filled").
+            # Flag reconciliation before resubmitting anything.
             reason = (
                 f"position partially closed; broker fill {fill_volume} < "
                 f"requested {close_volume}; reconcile before resubmitting"
             )
             report_status = "partial_fill"
+            report_fill_quantity = NonnegativeDecimal(str(report_fill_volume))
+            report_fill_price = ExactDecimal(str(result.get("price", "0"))) if result.get("price") else None
+            report_cumulative_quantity = NonnegativeDecimal(str(report_fill_volume))
         else:
             reason = "position closed"
             report_status = "filled"
+            report_fill_quantity = NonnegativeDecimal(str(close_volume))
+            report_fill_price = ExactDecimal(str(result.get("price", "0"))) if result.get("price") else None
+            report_cumulative_quantity = NonnegativeDecimal(str(close_volume))
         report = ExecutionReport(
             schema_version=1,
             kind="execution_report",
@@ -428,9 +444,9 @@ class ExecutionAdapter:
             broker_event_id=Identifier(str(result.get("deal", ""))) if result.get("deal") else None,
             status=report_status,
             requested_quantity=close_volume,
-            fill_quantity=NonnegativeDecimal(str(report_fill_volume)),
-            fill_price=ExactDecimal(str(result.get("price", "0"))) if result.get("price") else None,
-            cumulative_quantity=NonnegativeDecimal(str(report_fill_volume)),
+            fill_quantity=report_fill_quantity,
+            fill_price=report_fill_price,
+            cumulative_quantity=report_cumulative_quantity,
             event_at=at,
             received_at=at,
         )

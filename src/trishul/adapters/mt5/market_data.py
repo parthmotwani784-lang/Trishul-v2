@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass
 from datetime import timedelta
+from decimal import Decimal
 
 from ...contracts.identity import AccountIdentity
 from ...contracts.market import (
@@ -186,7 +187,7 @@ class MarketDataAdapter:
             availability="observed_receipt",
             bid=PositiveDecimal(str(payload["bid"])),
             ask=PositiveDecimal(str(payload["ask"])),
-            spread=PositiveDecimal(str(payload["ask"]) ) if False else PositiveDecimal(str(__import__("decimal").Decimal(str(payload["ask"])) - __import__("decimal").Decimal(str(payload["bid"])))),
+            spread=PositiveDecimal(str(Decimal(str(payload["ask"])) - Decimal(str(payload["bid"])))),
         )
         self._buffer_tick(broker_symbol, tick)
         return tick

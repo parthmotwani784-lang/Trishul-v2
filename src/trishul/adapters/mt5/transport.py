@@ -12,11 +12,28 @@ The adapter never imports ``MetaTrader5`` at module load time.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol, runtime_checkable
 
 from .errors import MT5Error, MT5ErrorCode
+
+_IDENT_SANITIZE_RE = re.compile(r"[^A-Za-z0-9_.:-]")
+
+
+def _sanitize_identifier(value: str) -> str:
+    """Sanitize a raw MT5 string into a valid V2 ``Identifier``.
+
+    Replaces any character outside the Identifier pattern with an underscore.
+    Ensures the result starts with an alphanumeric character.
+    """
+    sanitized = _IDENT_SANITIZE_RE.sub("_", value).strip("_")
+    if not sanitized:
+        sanitized = "unknown"
+    if not sanitized[0].isalnum():
+        sanitized = "id_" + sanitized
+    return sanitized[:128]
 
 
 class RequestKind(Enum):
@@ -204,6 +221,19 @@ class MT5PythonApiTransport:
         self._connected = True
         return self._connection_info()
 
+    def _connection_info(self) -> ConnectionInfo:
+        mt5 = self._mt5
+        terminal = mt5.terminal_info()
+        account = mt5.account_info()
+        return ConnectionInfo(
+            terminal_id=str(terminal.build) if terminal else "",
+            broker_name=_sanitize_identifier(getattr(account, "company", "")) if account else "",
+            server_name=_sanitize_identifier(getattr(account, "server", "")) if account else "",
+            account_id=str(account.login) if account else "",
+            account_login=int(account.login) if account else None,
+            connected=bool(getattr(terminal, "connected", False)) if terminal else False,
+        )
+
     def disconnect(self) -> None:
         self._ensure()
         self._mt5.shutdown()
@@ -221,6 +251,11 @@ class MT5PythonApiTransport:
                 return MT5Response(ok=True, payload=self._terminal_info_dict(info) if info else None)
             if request.kind == RequestKind.ACCOUNT_INFO:
                 info = mt5.account_info()
+                if info is None or info is False:
+                    # MT5 account_info can return falsy after certain calls
+                    # (e.g. copy_rates_range); re-initialize and retry once.
+                    mt5.initialize()
+                    info = mt5.account_info()
                 return MT5Response(ok=True, payload=self._account_info_dict(info) if info else None)
             if request.kind == RequestKind.SYMBOLS_GET:
                 symbols = mt5.symbols_get()
@@ -230,7 +265,11 @@ class MT5PythonApiTransport:
                 return MT5Response(ok=True, payload=self._symbol_info_dict(info) if info else None)
             if request.kind == RequestKind.SYMBOL_INFO_TICK:
                 tick = mt5.symbol_info_tick(request.payload["symbol"])
-                return MT5Response(ok=True, payload=self._tick_dict(tick) if tick else None)
+                if tick is None:
+                    return MT5Response(ok=True, payload=None)
+                payload = self._tick_dict(tick)
+                payload["symbol"] = request.payload["symbol"]
+                return MT5Response(ok=True, payload=payload)
             if request.kind == RequestKind.COPY_RATES_RANGE:
                 rates = mt5.copy_rates_range(
                     request.payload["symbol"],
@@ -294,6 +333,8 @@ class MT5PythonApiTransport:
     def _account_info_dict(info) -> dict:
         return {
             "login": int(info.login),
+            "broker_name": _sanitize_identifier(getattr(info, "company", "")),
+            "server_name": _sanitize_identifier(getattr(info, "server", "")),
             "trade_mode": int(info.trade_mode),
             "leverage": int(info.leverage),
             "limit_orders": int(info.limit_orders),
@@ -315,23 +356,23 @@ class MT5PythonApiTransport:
     def _symbol_info_dict(info) -> dict:
         return {
             "name": info.name,
-            "base_currency": info.base_currency,
-            "profit_currency": info.profit_currency,
+            "base_currency": getattr(info, "currency_base", ""),
+            "profit_currency": getattr(info, "currency_profit", ""),
             "trade_mode": int(info.trade_mode),
             "filling_mode": int(info.filling_mode),
             "order_mode": int(info.order_mode),
             "digits": int(info.digits),
-            "digits_lots": int(info.digits_lots),
+            "digits_lots": int(getattr(info, "digits_lots", 0)),
             "point": float(info.point),
             "trade_tick_size": float(info.trade_tick_size),
             "trade_tick_value": float(info.trade_tick_value),
-            "trade_tick_value_currency": info.trade_tick_value_currency,
+            "trade_tick_value_currency": getattr(info, "trade_tick_value_currency", ""),
             "volume_min": float(info.volume_min),
             "volume_max": float(info.volume_max),
             "volume_step": float(info.volume_step),
             "trade_stops_level": int(info.trade_stops_level),
             "trade_freeze_level": int(info.trade_freeze_level),
-            "trade_execution": int(info.trade_execution),
+            "trade_execution": int(getattr(info, "trade_calc_mode", 0)),
             "swap_mode": int(info.swap_mode),
             "swap_long": float(info.swap_long),
             "swap_short": float(info.swap_short),
@@ -340,7 +381,6 @@ class MT5PythonApiTransport:
     @staticmethod
     def _tick_dict(tick) -> dict:
         return {
-            "symbol": tick.name,
             "bid": float(tick.bid),
             "ask": float(tick.ask),
             "last": float(tick.last),

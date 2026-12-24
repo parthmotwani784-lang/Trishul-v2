@@ -135,9 +135,11 @@ def _make_intent(
     )
 
 
-def _make_adapter() -> ExecutionAdapter:
+def _make_adapter(transport: MockTransport | None = None) -> ExecutionAdapter:
+    if transport is None:
+        transport = _make_transport()
     connector = __import__("trishul.adapters.mt5.connector", fromlist=["MT5Connector"]).MT5Connector(
-        lambda account: _make_transport()
+        lambda account: transport
     )
     return ExecutionAdapter(connector, _make_account())
 
@@ -291,7 +293,7 @@ def test_close_position_full():
 
 
 def test_close_position_partial():
-    adapter = _make_adapter()
+    adapter = _make_adapter(_make_transport(volume=0.50))
     intent = _make_intent(quantity=PositiveDecimal("1.00"))
     result = adapter.close_position(intent, Identifier("pos-5001"), volume=PositiveDecimal("0.50"))
     assert result.status == "filled"
@@ -418,14 +420,39 @@ def test_close_position_broker_echoes_full_volume_reconciliation_required():
     adapter = ExecutionAdapter(connector, _make_account())
     intent = _make_intent(quantity=PositiveDecimal("1.00"))
     result = adapter.close_position(intent, Identifier("pos-5001"), volume=PositiveDecimal("1.00"))
-    # Position was closed (broker acknowledged), but fill evidence exceeds
-    # the requested close volume. Report must preserve the contract-compliant
-    # cap while the reason flags the discrepancy for reconciliation.
-    assert result.status == "filled"
+    # Position close is uncertain (broker echoed more than requested). The
+    # contract's uncertainty representation ("unknown") is used until
+    # deal-history reconciliation establishes the actual executed quantity.
+    assert result.status == "unknown"
     assert result.report is not None
-    assert result.report.fill_quantity == PositiveDecimal("1.00")  # capped at requested
+    assert result.report.fill_quantity is None  # unknown carries no fill quantities
+    assert result.report.cumulative_quantity is None  # unknown cannot confirm cumulative fill
     assert "broker echoed volume 2.0 > requested 1.0" in result.reason
     assert "reconcile" in result.reason.lower()
+    assert "authoritative" in result.reason.lower()
+
+
+def test_close_position_broker_echo_preserves_raw_broker_evidence():
+    """Broker-echoed volume above requested: raw broker evidence must be
+    preserved in the reason and not silently truncated or treated as final."""
+    transport = _make_transport(accept=True, retcode=0, order_id="ord-1002",
+                                deal_id="deal-2002", volume=5.0, price=1.1234)
+    connector = __import__("trishul.adapters.mt5.connector", fromlist=["MT5Connector"]).MT5Connector(
+        lambda account: transport
+    )
+    adapter = ExecutionAdapter(connector, _make_account())
+    intent = _make_intent(quantity=PositiveDecimal("1.00"))
+    result = adapter.close_position(intent, Identifier("pos-5002"), volume=PositiveDecimal("1.00"))
+    assert result.status == "unknown"
+    assert result.report is not None
+    # Contract-compliant: unknown report carries no fill quantities.
+    assert result.report.fill_quantity is None
+    assert result.report.cumulative_quantity is None
+    # Raw broker evidence preserved verbatim in the reason.
+    assert "5.0" in result.reason
+    assert "1.0" in result.reason
+    assert "reconcile" in result.reason.lower()
+    assert "deal history" in result.reason.lower()
 
 
 def test_close_position_partial_fill_less_than_requested():
