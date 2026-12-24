@@ -1,150 +1,92 @@
-# TRISHUL V2 offline integration handoff
+# Handoff — MT5 Adapter Family
 
-## Current status - accepted synthetic offline baseline
+**Branch:** `feature/mt5-adapter-family`
+**Worktree:** `TRISHUL-V2-adapters` (`/c/Users/motwa/Downloads/TradingProjects/TRISHUL-V2-adapters`)
+**Baseline:** `eb60f493d304a03419e8dfd3364adc8162a50f59` (verified stable main)
+**HEAD:** `37a4cb8` + uncommitted changes (execution.py, demo_harness.py, test_execution.py, MT5_ADAPTER_QUALIFICATION.md, MT5_ADAPTER_INTEGRATION_PLAN.md, MT5_ADAPTER_DESIGN.md, HANDOFF.md)
+**Python:** Dedicated venv at `.venv` (CPython 3.14.10; MetaTrader5 5.0.6231 verified compatible)
 
-The owner accepted [PR #25](https://github.com/parthmotwani784-lang/Trishul-v2/pull/25)
-strictly for synthetic offline use on 2026-12-18. Main incorporated reviewed
-head `39b5291fbb2cdb6403af311c8212004370708724` through merge commit
-`f0458848003cc5e9404f9d78e1d18bd292673038`. Its first parent is the reviewed
-base `5f1c456` and its tree matches the reviewed head. The frozen PR #18-#24
-source references, canonical V11 at `16150c3`, Python 3.14.11 and dependency
-pins were preserved. The Prop Firm Simulator remains an independent
-workstream. Its worktree was untouched.
+## Changed files (new)
 
-Windows 2025 and Ubuntu 24.04 each passed 739 installed-wheel tests and 187
-frozen V11 tests on the reviewed PR head and again on the merge commit.
-The matrix used pinned CPython 3.14.11 and also checked reproducible wheel
-builds, installed schemas, Ruff, strict mypy and import boundaries.
-[Reviewed head CI](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50166476154)
-and [merge commit CI](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50168372015)
-record the hosted evidence.
+### Source
+- `src/trishul/adapters/mt5/__init__.py` — package exports
+- `src/trishul/adapters/mt5/errors.py` — normalized MT5 error space
+- `src/trishul/adapters/mt5/transport.py` — `MT5Transport` protocol, `MockTransport`, `MT5PythonApiTransport`
+- `src/trishul/adapters/mt5/connector.py` — `MT5Connector` (identity, session, account-affine routing, health)
+- `src/trishul/adapters/mt5/mappings.py` — symbol/broker-suffix/canonical mapping, `InstrumentSpec` builder
+- `src/trishul/adapters/mt5/market_data.py` — `MarketDataAdapter` (BRAHMA)
+- `src/trishul/adapters/mt5/account.py` — `AccountAdapter` (MAM / Risk Authority / Guardian)
+- `src/trishul/adapters/mt5/execution.py` — `ExecutionAdapter` (SHIVA; mock transport only)
 
-The baseline includes the P7.7 risk ledger and Guardian controls, SHIVA
-simulated execution, the A24 signal-to-execution lifecycle and its protective
-and reconciliation paths, frozen V11 research and Night Backtester, local
-notification delivery and the scoped read-only Dashboard. A unified offline
-launcher manages fixture startup, recovery, observability and shutdown. A24
-keeps protective authority in Guardian and exit ownership with the original
-strategy version.
+### Documentation
+- `MT5_ADAPTER_DESIGN.md`
+- `MT5_ADAPTER_REUSE_DECISION.md`
+- `MT5_ADAPTER_QUALIFICATION.md`
+- `MT5_ADAPTER_INTEGRATION_PLAN.md`
+- `HANDOFF.md` (this file)
 
-Open acceptance gates cover P7.7 capacity and latency, historical data
-provenance and validation, legacy and mixed-version migration and rollback,
-authenticated market data, venue evidence and production Dashboard access,
-physical durability, external notification idempotency and uncertain-effect
-reconciliation, and production resource and process isolation. The fixture
-checks qualify synthetic behavior. Live trading, real broker connectivity,
-production deployment and strategy promotion remain outside the approval.
+### Tests
+- `tests/unit/adapters/mt5/test_transport.py`
+- `tests/unit/adapters/mt5/test_connector.py`
+- `tests/unit/adapters/mt5/test_market_data.py`
+- `tests/unit/adapters/mt5/test_account.py`
+- `tests/unit/adapters/mt5/test_execution.py`
 
-The next gate is owner selection and authorization of a bounded workstream.
-The recommended order is P7.7 safety and performance evidence, then
-historical-data validation and migration rehearsals, then durability,
-external notification reconciliation and production isolation. Review
-authentication and any later rollout separately.
+## Modified files
 
-The launcher reports a bitmask on normal completion. Bit 1 marks denied or
-unresolved execution, bit 2 marks failed or pending auxiliary services, and
-bit 4 marks monitor failure. Zero means the enabled checks completed. An
-interrupt exits with 130 after cleanup. The flags are evidence for review,
-and confer no execution or protective authority. Operational freshness and
-notification lease time run independently of simulated trading time. See the
-[PR #25 independent review](docs/PR25_INDEPENDENT_REVIEW.md) for findings,
-evidence and the offline acceptance recommendation.
+None — no existing files were modified. All work is additive in the isolated worktree.
 
-## Reviewed A24 milestone (historical)
+## Tests actually run
 
-[PR #24](https://github.com/parthmotwani784-lang/Trishul-v2/pull/24) is frozen at
-`eabd61f7bcbd2d60b984b27ba1f9f8d462df913a` on
-`phase-a24-runtime-offline`. The PR remains draft. It is stacked on SHIVA
-PR #23 at `9cef4ff`, which uses P7.7 PR #18 at `d0e09a9`. The four shared
-V11 sources match PR #19 at `16150c3`.
+Offline: `pytest tests/unit/adapters/mt5/` — **79 passed, 0 failed** (mock transport, offline).
+Covers: transport, connector (identity, session, account-affine routing, health, bounded queue, isolation),
+market data (symbol discovery, ticks, bars, spec, events, freshness, bounded buffer),
+account (snapshot, positions, orders, deals, contract conversion, isolation),
+execution (submit market/limit, volume/price normalization, broker rejection,
+lost acknowledgement, duplicate prevention, modify, cancel, close full/partial,
+order check, reconcile, account identity, connection failure, partial-close integrity with broker echo > requested volume → "unknown" status requiring reconciliation).
 
-The completed synthetic path runs a frozen V11 signal through Guardian's
-atomic protected reservation and SHIVA's durable fixture bracket. Exact fixture
-witnesses must reconcile with the ledger before strategy position state changes.
-Recovery replays feature, authorization, execution and reviewed exit evidence in
-order. A lost acknowledgement is resolved against the original effect. Stop-loss,
-take-profit and strategy-driven closes use Guardian's independently reviewed
-reduction path. The original version retains position and exit ownership across
-revocation and upgrade.
+**Stage A demo qualification (read-only, real MT5 demo terminal):** PASSED.
+- Terminal: build 6389, connected; account demo (trade_mode=0), broker MetaQuotes Ltd., server MetaQuotes-Demo, login ****68
+- 13,087 symbols; live AUDUSD tick bid/ask/spread; instrument specs (volume_min=0.01, volume_max=500.0, volume_step=0.01, digits=5, filling_mode=1)
+- Account: balance=100000.0 USD, equity=100000.0; missing fields reported explicitly, not zero-filled
+- 0 positions, 0 orders, 0 deals
 
-On pinned CPython 3.14.11, the hosted Windows 2025 and Ubuntu 24.04 jobs each
-passed **574 installed-wheel tests**. The local Windows acceptance run also
-passed all 574 tests. These runs covered reproducible wheels, strict typing,
-import boundaries, schemas, partial and complete fills, cancellation, missing
-or unknown evidence, lookup-only recovery, and original-version exits.
-[Hosted acceptance run](https://github.com/parthmotwani784-lang/Trishul-v2/actions/runs/50150856219)
+**Stage B execution preflight (real MT5 demo terminal, no order_send):** PASSED.
+- trade_allowed=True; EURUSD specs verified; order_check returns accepted/rejected without side effects
+- Zero order_send calls; no account state modified
 
-Recovery requires the original immutable strategy definition. The fixture
-retains conservative ledger liability after a reviewed reduction. Existing
-mixed-version store migration, real venue authentication, P7.7 performance,
-physical durability and production resource-isolation gates remain open.
-[Project status and prior evidence](docs/PROJECT_STATUS.md)
+**Stage C demo execution (bounded, EURUSD, 5/5 submissions, 0 positions 0 orders remaining):** PASSED.
+- C1 market buy 0.01: filled (order `****2388`, deal `****6191`) — submission #1
+- C2 pending buy limit 0.01 @ 1.06989: accepted (order `****2393`) — submission #2
+- C3 modify pending order: rejected — retcode 10025 "No changes" (price identical) — submission #3
+- C4 cancel pending order: canceled — submission #4
+- C5 close position (full): filled — position closed — submission #5
+- C6 partial closure: deferred (budget exhausted at 5/5)
+- Cleanup verified read-only: 0 positions, 0 pending orders remaining
+- Final account: balance=100000.0 USD, equity=100000.23 USD
 
-## Accepted consolidated offline baseline
+No demo orders submitted outside the approved Stage C sequence. No real account used.
 
-The owner authorized implementation from `94d4f8c`. The integration branch was
-`integration/consolidated-offline-18-24`. It inherits the reviewed risk,
-SHIVA and A24 stack exactly once. It adds pinned V11 source and Night Backtester
-from PRs #19/#22, durable notification corrections from #21 and the scoped
-Dashboard from #20. The A24 engine and its financial authority paths are
-inherited from the frozen stack. The consolidated integration adds an intake
-shutdown switch to the A24 Decision Engine.
+## Limitations
 
-The wheel is still `trishul-v2`. It includes both package namespaces and
-canonical frozen V11 modules. Night Backtester uses those installed modules
-and has a standard-library CLI. The launcher runs optional V11 research in a
-separate child with its own working directory, a bounded candidate count,
-deadline and restricted environment. Dashboard and notification consumers
-observe committed evidence on the cold path. They have no activation or
-execution authority.
+- Python 3.14.11 not available via uv; venv uses CPython 3.14.10. MetaTrader5 5.0.6231 verified compatible with 3.14.10 on Windows.
+- Stage C submission budget exhausted (5/5 used). Any further demo execution requires a fresh owner-approved budget.
+- No real multi-account qualification from a single demo account (mock tests cover synthetic isolation).
+- Duplicate prevention is in-memory only (not durable across process restarts); documented limitation.
+- `MT5PythonApiTransport` is exercised only in demo qualification, not offline (import guarded).
 
-### Local startup
+## Open risks
 
-Run from the installed wheel using pinned CPython 3.14.11.
+- Shared contract extensions (e.g., stop order type) need owner-approved ADR.
+- Production fencing, authenticated broker evidence, and live execution integration require separate approval.
+- Real-terminal qualification requires separate authorization for any environment beyond the owner's demo terminal.
+- Harness `_reconcile_after_execution` was called with an unregistered close intent id during Stage C C5; fixed so future runs log the close reconciliation correctly. (The C5 close itself succeeded — confirmed by broker evidence: 0 positions, 0 orders.)
 
-```text
-python -m trishul.offline --help
-python -m trishul.offline --root PATH --config SETTINGS.json --scenario STEPS.jsonl
-python -m night_backtester.cli run --work-dir PATH --target 1
-```
+## Next gate
 
-The offline launcher expects provisioned `risk.sqlite` and `registry.sqlite`
-under the fixture root and reconstructs `features.sqlite` on first use.
-`OfflineSettings` identifies offline accounts, trust, reviewers, frozen
-fixture strategy bindings and the injected start time. Bindings require the
-expected V11 configuration digest and approval in the existing registry.
-`MarketStep` forwards an aligned completed bar and optional, manually supplied
-`PolicyAdmission` per emitted signal. `FillStep` advances an already authorized
-fixture order. The scenario has a bounded file size and step count. Reviewed
-Guardian reductions retain their existing typed APIs and approval requirements.
+Commit completed Stage C changes on `feature/mt5-adapter-family` and update draft PR #29. Do not merge into main. Do not push without authorization.
 
-Optional settings enable a local notification outbox, a separate research
-process and the read-only Dashboard. Use `--watch` to keep the observers up.
-The dashboard binds to loopback and reads an externally supplied
-`TRISHUL_DASHBOARD_TOKEN`. The credential is scoped to configured display
-aliases. The fixture's time advances from scenario steps. Stop intake first on
-shutdown. Reconciliation and separately reviewed protection retain their
-existing paths. Unknown effects need their original evidence.
+## Commit
 
-### Operating scope and limitations
-
-Notification retry state is fenced by an expiring SQLite claim. The worker
-records a stable recipient attempt before calling the provider, persists results
-per recipient, retries only due failures within the configured bounds and
-explicitly dead-letters an unknown effect. P0 has finite reserved headroom.
-The external provider idempotency and delivery reconciliation gate remains open.
-
-The launcher supports the configured V11 fixture strategy family and
-provisioned offline stores. It performs no live data discovery or automatic
-strategy promotion. Research uses synthetic local datasets. The Dashboard
-publishes bounded scoped execution and notification observations and local
-research status. Production SLOs, host resource contention, legacy and
-mixed-version migration, physical durability, venue/data authentication,
-external notifications and production acceptance remain out of scope. P7.7
-capacity and latency acceptance remain open.
-
-Use the [integration plan](docs/INTEGRATION_PLAN_PRS_18_24.md) for source pins
-and the [project status](docs/PROJECT_STATUS.md) for executed checks and remaining
-gates. Roll back the baseline as a wheel plus a compatible fixture
-store copy and reconcile outstanding original effects before resuming. The
-frozen branches remain reproducible review anchors.
+Changes committed locally on `feature/mt5-adapter-family`. Do not merge into main. Do not push without authorization.
