@@ -3,8 +3,8 @@
 **Baseline:** `eb60f493d304a03419e8dfd3364adc8162a50f59` (verified stable main)
 **Branch:** `feature/mt5-adapter-family`
 **Worktree:** `TRISHUL-V2-adapters`
-**Python:** 3.14.10 (dedicated venv; 3.14.11 not available as a managed uv install or download — see notes)
-**Runtime dep:** pydantic==2.14.4 (inherited from baseline); no new runtime dependencies for offline development
+**Python:** 3.14.10 (dedicated venv; MetaTrader5 5.0.6231 verified compatible — see qualification)
+**Runtime dep:** pydantic==2.14.4 (inherited from baseline); MetaTrader5==5.0.6231 installed in dedicated venv only for demo qualification
 
 ## Intent and why
 
@@ -115,7 +115,7 @@ Translates `OrderIntent` → MT5 `order_send` request and MT5 response → `Exec
 
 ### Python 3.14.11 note
 
-Python 3.14.11 is not available as a uv-managed install or download; the dedicated venv uses CPython 3.14.10. This is a minor patch difference and does not affect protocol-based offline development. If the official MetaTrader5 package is incompatible with 3.14.x, the incompatibility will be documented in `MT5_ADAPTER_QUALIFICATION.md` and the adapter will remain protocol-based with mock transport for offline regression.
+Python 3.14.11 is not available as a uv-managed install or download; the dedicated venv uses CPython 3.14.10. MetaTrader5 5.0.6231 is verified compatible with CPython 3.14.10 on Windows (all transport methods exercise successfully against the live demo terminal). This is a minor patch difference and does not affect protocol-based offline development or demo qualification. If the official MetaTrader5 package is found incompatible with a future 3.14.x, the incompatibility will be documented in `MT5_ADAPTER_QUALIFICATION.md`.
 
 ## What's left to the builder
 

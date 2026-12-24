@@ -3,8 +3,8 @@
 **Branch:** `feature/mt5-adapter-family`
 **Worktree:** `TRISHUL-V2-adapters` (`/c/Users/motwa/Downloads/TradingProjects/TRISHUL-V2-adapters`)
 **Baseline:** `eb60f493d304a03419e8dfd3364adc8162a50f59` (verified stable main)
-**HEAD:** `eb60f493d304a03419e8dfd3364adc8162a50f59`
-**Python:** Dedicated venv at `.venv` (CPython 3.14.10; 3.14.11 not available as managed uv install)
+**HEAD:** `8449a53` (all adapter code committed, Stage A/B demo qualification complete)
+**Python:** Dedicated venv at `.venv` (CPython 3.14.10; MetaTrader5 5.0.6231 verified compatible)
 
 ## Changed files (new)
 
@@ -38,27 +38,39 @@ None — no existing files were modified. All work is additive in the isolated w
 
 ## Tests actually run
 
-`pytest tests/unit/adapters/mt5/` — **74 passed, 0 failed** (mock transport, offline).
+`pytest tests/unit/adapters/mt5/` — **79 passed, 0 failed** (mock transport, offline).
 Covers: transport, connector (identity, session, account-affine routing, health, bounded queue, isolation),
 market data (symbol discovery, ticks, bars, spec, events, freshness, bounded buffer),
 account (snapshot, positions, orders, deals, contract conversion, isolation),
 execution (submit market/limit, volume/price normalization, broker rejection,
 lost acknowledgement, duplicate prevention, modify, cancel, close full/partial,
-order check, reconcile, account identity, connection failure).
+order check, reconcile, account identity, connection failure, partial-close integrity with broker echo > requested volume → "unknown" status requiring reconciliation).
+
+**Stage A demo qualification (read-only, real MT5 demo terminal):** PASSED.
+- Terminal: build 6389, connected; account demo (trade_mode=0), broker MetaQuotes Ltd., server MetaQuotes-Demo, login ****68
+- 13,087 symbols; live AUDUSD tick bid/ask/spread; instrument specs (volume_min=0.01, volume_max=500.0, volume_step=0.01, digits=5, filling_mode=1)
+- Account: balance=100000.0 USD, equity=100000.0; missing fields reported explicitly, not zero-filled
+- 0 positions, 0 orders, 0 deals
+
+**Stage B execution preflight (real MT5 demo terminal, no order_send):** PASSED.
+- trade_allowed=True; EURUSD specs verified; order_check returns accepted/rejected without side effects
+- Zero order_send calls; no account state modified
+
+**Stage C demo execution:** Requires separate owner approval of bounded test plan (see MT5_ADAPTER_INTEGRATION_PLAN.md). No demo orders submitted.
 
 ## Limitations
 
-- Python 3.14.11 not available via uv; venv uses CPython 3.14.10.
-- MetaTrader5 package compatibility with Python 3.14.x unverified.
-- `MT5PythonApiTransport` is present but not exercised offline (import guarded).
-- Stage C demo execution requires separate owner approval.
-- No real multi-account qualification from a single demo account.
+- Python 3.14.11 not available via uv; venv uses CPython 3.14.10. MetaTrader5 5.0.6231 verified compatible with 3.14.10 on Windows.
+- Stage C demo execution requires separate owner approval before any demo order submission.
+- No real multi-account qualification from a single demo account (mock tests cover synthetic isolation).
+- Duplicate prevention is in-memory only (not durable across process restarts); documented limitation.
+- `MT5PythonApiTransport` is exercised only in demo qualification, not offline (import guarded).
 
 ## Open risks
 
 - Shared contract extensions (e.g., stop order type) need owner-approved ADR.
-- Demo account authentication may require owner assistance.
-- Real-terminal qualification requires separate authorization.
+- Production fencing, authenticated broker evidence, and live execution integration require separate approval.
+- Real-terminal qualification requires separate authorization for any environment beyond the owner's demo terminal.
 
 ## Next gate
 
@@ -66,4 +78,4 @@ Owner approval for Stage C bounded demo execution test plan before any demo orde
 
 ## Commit
 
-Not yet committed. Commit locally on `feature/mt5-adapter-family` when ready. Do not merge into main. Do not push without authorization.
+Committed locally at `8449a53` on `feature/mt5-adapter-family`. Do not merge into main. Do not push without authorization.
