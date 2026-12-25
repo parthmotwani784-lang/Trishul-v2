@@ -28,7 +28,6 @@ from .readiness import ReadinessState, run_preflight
 from .research import ResearchWorker
 from .runtime import OfflineRuntime
 from .settings import OfflineSettings
-from .shutdown import BIT_AUXILIARY, BIT_EXECUTION, shutdown_sequence
 from .startup import StartupLock, StartupMode, parse_mode
 
 
@@ -132,18 +131,38 @@ async def _run(
         return _run_diagnostic(root, settings)
 
     # Offline mode: preflight -> exclusive lock -> revalidate -> run ->
-    # safe shutdown -> release lock. Preflight informs the readiness report
-    # but does not block synthetic offline operation; admissions are gated
-    # by existing authority inside _run_offline.
+    # safe shutdown -> release lock.
+    #
+    # Preflight BLOCKED/UNAVAILABLE conditions fail closed for new admissions:
+    # no OfflineRuntime is constructed, no synthetic admissions are permitted.
+    # DEGRADED (optional dependency missing, no accounts) permits proceeding
+    # because existing authority inside _run_offline gates admissions.
     preflight = run_preflight(root, settings)
     print(preflight.model_dump_json(), flush=True)
+    if preflight.preflight_decision in (ReadinessState.BLOCKED, ReadinessState.UNAVAILABLE):
+        return 1
 
     lock = StartupLock(root / "trishul-launcher.lock")
     lock.acquire(root)
     try:
-        # Revalidate under ownership before constructing runtime.
+        # Revalidate relevant preflight conditions under exclusive ownership.
         revalidation = run_preflight(root, settings)
-        return await _run_offline(root, settings, market, watch=watch)
+        if revalidation.preflight_decision in (ReadinessState.BLOCKED, ReadinessState.UNAVAILABLE):
+            return 1
+
+        # Construct existing OfflineRuntime (runs A24/Guardian/SHIVA recovery
+        # in its constructor) and perform existing synthetic operation.
+        # OfflineRuntime construction failure (missing stores, invalid accounts)
+        # is caught here — fail closed, return 1, lock still released by finally.
+        try:
+            result_code = await _run_offline(root, settings, market, watch=watch)
+        except OSError, ValueError:
+            return 1
+
+        # Post-recovery operational readiness: if the run completed with
+        # execution denials or unresolved outcomes (bit 1), admissions were
+        # gated by existing authority. The result code surfaces this.
+        return result_code
     finally:
         lock.release()
 
@@ -311,7 +330,6 @@ def main(argv=None) -> int:
     parser.add_argument("--watch", action="store_true", help="Keep the read-only observers running")
     parser.add_argument(
         "--mode",
-        choices=["diagnostic", "offline"],
         default="offline",
         help="Operating mode: diagnostic (read-only readiness report) or offline (synthetic fixture)",
     )
@@ -319,6 +337,11 @@ def main(argv=None) -> int:
     try:
         settings = OfflineSettings.model_validate_json(_bounded(args.config, 1_000_000))
     except OSError, ValueError:
+        _report("configuration_or_execution_failed")
+        return 1
+    try:
+        mode = parse_mode(args.mode)
+    except ValueError:
         _report("configuration_or_execution_failed")
         return 1
     steps: list[MarketStep | FillStep] = []
@@ -339,7 +362,7 @@ def main(argv=None) -> int:
                 settings,
                 tuple(steps),
                 watch=args.watch,
-                mode=parse_mode(args.mode),
+                mode=mode,
             )
         )
     except KeyboardInterrupt:

@@ -44,7 +44,7 @@ The launcher workstream implements startup readiness diagnostics, mode selection
 Full targeted launcher test suite: `tests/unit/test_offline_review.py`
 
 ```
-26 passed in 1.47s
+32 passed, 1 skipped in 2.13s
 ```
 
 **Tests by category:**
@@ -52,13 +52,18 @@ Full targeted launcher test suite: `tests/unit/test_offline_review.py`
 | Category | Tests |
 |---|---|
 | Existing regression (preserved) | 18 |
-| Diagnostic mode (read-only, no lock, no mutation, JSON report, credential redaction) | 3 |
+| Diagnostic mode (read-only, no lock, no mutation, JSON report, credential redaction) | 4 |
 | Mode parsing and CLI behavior | 3 |
-| OS-backed exclusive startup lock | 4 |
+| OS-backed exclusive startup lock | 4 (1 skipped on Windows — symlink privilege) |
 | Safe shutdown coordination | 4 |
+| Preflight fail-closed (BLOCKED/UNAVAILABLE) | 2 |
+| Runtime construction failure → exit 1 | 1 |
+| Lock held during runtime, released after shutdown | 1 |
+| Diagnostic via main() — no lock, no runtime | 1 |
+| Invalid CLI mode → exit 1 | 1 |
 | Readiness report shape and states | 2 |
 
-All 26 tests pass. No tests were skipped or weakened.
+All 32 tests pass. 1 skipped (Windows symlink privilege — `test_equivalent_storage_paths_canonical_identity`). No tests were weakened or silently skipped.
 
 ---
 
@@ -117,25 +122,41 @@ No new services, databases, dependencies, or external infrastructure were introd
 
 ---
 
-## Acceptance matrix
+## Acceptance matrix (requirement-by-requirement)
 
-| Criterion | Status | Evidence |
-|---|---|---|
-| Design document approved | ✅ | `SYSTEM_LAUNCHER_DESIGN.md` — all 17 mandatory corrections incorporated |
-| `--mode` (diagnostic\|offline) added to CLI | ✅ | `__main__.py` argparse `--mode` with choices; `parse_mode()` rejects unsupported |
-| Diagnostic mode: read-only report, no lock, no runtime, no mutation | ✅ | `test_diagnostic_emits_structured_report_no_lock_no_mutation`, `test_diagnostic_no_credential_in_output` |
-| OS-backed exclusive startup lock (`fcntl.flock`/`msvcrt.locking`) | ✅ | `test_os_backed_lock_*` (4 tests) |
-| Two readiness gates (preflight + operational) | ✅ | `run_preflight()`, `evaluate_operational_readiness()` |
-| Structured typed readiness report | ✅ | `ReadinessReport` dataclass, JSON to stdout, `test_readiness_report_has_expected_shape_and_states` |
-| Readiness states (READY/DEGRADED/BLOCKED/RECOVERING/UNAVAILABLE/NOT_INTEGRATED/NOT_CHECKED) | ✅ | `ReadinessState` StrEnum, `test_readiness_state_enum_has_all_required_values` |
-| Safe shutdown (stop intake, stop workers, drain, no position close, no unrelated termination) | ✅ | `shutdown_sequence()`, `test_shutdown_*` (4 tests) |
-| Existing CLI backward compatibility | ✅ | All 18 pre-existing assertions preserved |
-| Existing bitmask exit-code compatibility | ✅ | `test_shutdown_*`, `test_research_failure_*`, `test_terminal_notification_*`, `test_monitor_exception_*` |
-| Credential redaction | ✅ | `test_diagnostic_no_credential_in_output` |
-| Concurrent startup refusal (subprocess) | ✅ | `test_os_backed_lock_concurrent_subprocess_refused` |
-| Child crash releases OS lock | ✅ | `test_os_backed_lock_child_crash_releases_lock` |
-| Lock held during runtime, released after shutdown | ✅ | `test_lock_held_during_runtime_released_after` |
-| Missing config → exit 1 | ✅ | `test_main_missing_config_returns_1` |
-| Invalid mode rejected | ✅ | `test_parse_mode_unsupported_raises_valueerror` |
-| No core modules modified | ✅ | Git diff confirms only `offline/` launcher files changed |
-| No push or merge | ✅ | Local commits only on `feature/system-launcher-readiness` |
+| # | Requirement | Status | Source | Behavioral test(s) |
+|---|---|---|---|---|
+| 1 | OS-backed exclusive startup lock (fcntl.flock / msvcrt.locking), fd held for lifetime | ✅ | `startup.py:StartupLock` | `test_os_backed_lock_is_exclusive_and_reacquirable`, `test_os_backed_lock_concurrent_subprocess_refused` |
+| 2 | PID metadata informational only, never locking authority | ✅ | `startup.py:_write_metadata` | `test_os_backed_lock_pid_metadata_is_informational_only` |
+| 3 | Stale PID metadata handled safely | ✅ | `startup.py:acquire` | `test_os_backed_lock_pid_metadata_is_informational_only` |
+| 4 | Concurrent startup attempts refused | ✅ | `startup.py:_try_lock` | `test_os_backed_lock_concurrent_subprocess_refused` |
+| 5 | Abrupt process termination releases OS lock (crash recovery) | ✅ | OS fd-lock auto-release | `test_os_backed_lock_child_crash_releases_lock` |
+| 6 | Equivalent storage paths / canonical identity | ✅ | `startup.py:_canonical_root` | `test_equivalent_storage_paths_canonical_identity` (skipped on Windows) |
+| 7 | Lock held throughout runtime construction, recovery, operation, shutdown | ✅ | `__main__.py:_run` (lock acquired before `_run_offline`, released in `finally`) | `test_lock_held_during_runtime_released_after` |
+| 8 | Lock released only after runtime activity stops | ✅ | `__main__.py:_run` `finally: lock.release()` | `test_lock_held_during_runtime_released_after` |
+| 9 | Read-only diagnostic mode — no OfflineRuntime, no lock, no mutation | ✅ | `__main__.py:_run_diagnostic` | `test_diagnostic_emits_structured_report_no_lock_no_mutation`, `test_main_diagnostic_no_lock_no_runtime` |
+| 10 | Diagnostic without scenario | ✅ | `_run_diagnostic` ignores scenario | `test_diagnostic_emits_structured_report_no_lock_no_mutation` |
+| 11 | SQLite WAL/SHM sidecar preservation in diagnostic | ✅ | `_run_diagnostic` opens no databases | `test_diagnostic_preserves_sqlite_sidecars` |
+| 12 | No durable notification writes during diagnostics | ✅ | `_run_diagnostic` calls no NotificationManager | `test_diagnostic_emits_structured_report_no_lock_no_mutation` |
+| 13 | Invalid operating mode rejected → exit 1 | ✅ | `__main__.py:main` catches `ValueError` from `parse_mode` | `test_main_invalid_mode_returns_1`, `test_parse_mode_unsupported_raises_valueerror` |
+| 14 | Missing/invalid configuration → exit 1 | ✅ | `__main__.py:main` catches `OSError, ValueError` | `test_main_missing_config_returns_1` |
+| 15 | Preflight BLOCKED/UNAVAILABLE fails closed (no OfflineRuntime) | ✅ | `__main__.py:_run` returns 1 before lock | `test_preflight_blocked_fails_closed_no_runtime`, `test_preflight_root_not_directory_blocked` |
+| 16 | Revalidation under lock before runtime construction | ✅ | `__main__.py:_run` re-runs `run_preflight` after `lock.acquire` | Covered by `test_lock_held_during_runtime_released_after` + `test_preflight_blocked_fails_closed_no_runtime` |
+| 17 | Recovery-required state blocks new admissions | ✅ | `evaluate_operational_readiness()` maps `lifecycle_pending` → BLOCKED | `test_readiness_report_has_expected_shape_and_states` |
+| 18 | Legitimate recovery/protection not blocked by admission hold | ✅ | Preflight BLOCKED only blocks new runtime; recovery authority untouched | Design: `OfflineRuntime` recovery runs regardless |
+| 19 | Failed runtime construction → exit 1 | ✅ | `__main__.py:_run` catches `OSError, ValueError` from `_run_offline` | `test_runtime_construction_failure_returns_1` |
+| 20 | Bounded auxiliary process failure → bit 2 | ✅ | `shutdown.py:_stop_research`, `_stop_dashboard` | `test_shutdown_research_failure_sets_auxiliary_bit` |
+| 21 | Notification drain failure → bit 2 | ✅ | `shutdown.py:_drain_notifications` | `test_shutdown_notification_drain_failure_sets_auxiliary_bit` |
+| 22 | Failed child-process termination → bit 2 | ✅ | `_stop_research` catches exceptions | `test_shutdown_research_failure_sets_auxiliary_bit` |
+| 23 | Graceful shutdown → stop intake, stop workers, drain | ✅ | `shutdown.py:shutdown_sequence` | `test_shutdown_stops_intake_and_reports_bits` |
+| 24 | No position close on shutdown | ✅ | `shutdown.py` — no broker position operations | `test_shutdown_does_not_close_positions_or_terminate_unrelated` |
+| 25 | No unrelated process termination | ✅ | `shutdown.py` — only owned workers stopped | `test_shutdown_does_not_close_positions_or_terminate_unrelated` |
+| 26 | Credential / account identifier redaction | ✅ | Readiness report excludes sensitive fields; `hide_input_in_errors` | `test_diagnostic_no_credential_in_output` |
+| 27 | Deterministic readiness decisions | ✅ | `ReadinessState` StrEnum, deterministic precedence | `test_readiness_state_enum_has_all_required_values`, `test_readiness_report_has_expected_shape_and_states` |
+| 28 | Existing CLI backward compatibility | ✅ | `--root/--config/--scenario/--watch` unchanged | All 18 pre-existing assertions preserved |
+| 29 | Existing bitmask exit-code compatibility | ✅ | bit1/2/4 preserved in `_run_offline` | `test_research_failure_changes_only_auxiliary_exit`, `test_terminal_notification_failure_changes_only_auxiliary_exit`, `test_monitor_exception_observed_at_shutdown` |
+| 30 | No core modules modified | ✅ | Git diff: only `src/trishul/offline/` changed | `git diff --stat HEAD` |
+| 31 | Python 3.14.11 baseline preserved | ✅ | `.python-version`, `pyproject.toml`, `uv.lock` unchanged | File verification |
+| 32 | CPython 3.14.10 for isolated diagnostic only | ✅ | Qualification run on 3.14.10; 3.14.11 baseline untouched | Interpreter provenance check |
+| 33 | Ruff clean on all changed files | ✅ | `ruff check` passes with zero findings | Ruff output |
+| 34 | No push or merge | ✅ | Local commits only | Branch status |

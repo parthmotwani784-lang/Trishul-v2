@@ -486,6 +486,43 @@ Use real subprocess and filesystem behavior where necessary. Do not substitute s
 
 ---
 
-## 24. Stop condition
+## 24. Requirement-by-requirement acceptance matrix
 
-This document is the single design artifact for the current design phase. Implementation is now authorized per the owner's approval of this corrected design. No additional planning documents are required at this stage. After implementation, deliverables include the working launcher, automated behavioral tests, actual test commands and results, `SYSTEM_LAUNCHER_QUALIFICATION.md`, `SYSTEM_LAUNCHER_INTEGRATION_PLAN.md`, updated `HANDOFF.md`, exact interpreter and import provenance, changed-file inventory, local commit SHA, outstanding qualification items, and final acceptance matrix. Do not push or merge without separate authorization.
+| # | Approved requirement | Design section | Implemented in | Verified by test |
+|---|---|---|---|---|
+| 1 | OS-backed exclusive lock (fcntl.flock / msvcrt.locking), fd held for lifetime | §9 | `startup.py:StartupLock` | `test_os_backed_lock_is_exclusive_and_reacquirable` |
+| 2 | PID metadata informational only, never locking authority | §9 | `startup.py:_write_metadata` | `test_os_backed_lock_pid_metadata_is_informational_only` |
+| 3 | Stale PID metadata handled safely | §9 | `startup.py:acquire` | `test_os_backed_lock_pid_metadata_is_informational_only` |
+| 4 | Concurrent startup attempts refused | §9 | `startup.py:_try_lock` | `test_os_backed_lock_concurrent_subprocess_refused` |
+| 5 | Abrupt process termination releases OS lock | §9 | OS fd-lock auto-release | `test_os_backed_lock_child_crash_releases_lock` |
+| 6 | Equivalent storage paths / canonical identity rejected | §9 | `startup.py:_canonical_root` | `test_equivalent_storage_paths_canonical_identity` (skipped Windows) |
+| 7 | Lock held throughout runtime/shutdown | §9, §12 | `__main__.py:_run` (`finally: lock.release()`) | `test_lock_held_during_runtime_released_after` |
+| 8 | Read-only diagnostic mode — no OfflineRuntime, no lock, no mutation | §10 | `__main__.py:_run_diagnostic` | `test_diagnostic_emits_structured_report_no_lock_no_mutation`, `test_main_diagnostic_no_lock_no_runtime` |
+| 9 | Diagnostic without scenario | §6 | `_run_diagnostic` ignores scenario | `test_diagnostic_emits_structured_report_no_lock_no_mutation` |
+| 10 | SQLite WAL/SHM sidecar preservation in diagnostic | §10 | `_run_diagnostic` opens no databases | `test_diagnostic_preserves_sqlite_sidecars` |
+| 11 | No durable notification writes during diagnostics | §10 | `_run_diagnostic` calls no NotificationManager | `test_diagnostic_emits_structured_report_no_lock_no_mutation` |
+| 12 | Invalid operating mode rejected → exit 1 | §6 | `__main__.py:main` catches `ValueError` from `parse_mode` | `test_main_invalid_mode_returns_1`, `test_parse_mode_unsupported_raises_valueerror` |
+| 13 | Missing/invalid configuration → exit 1 | §10, §16 | `__main__.py:main` catches `OSError, ValueError` | `test_main_missing_config_returns_1` |
+| 14 | Preflight BLOCKED/UNAVAILABLE fails closed (no OfflineRuntime) | §11 | `__main__.py:_run` returns 1 before lock | `test_preflight_blocked_fails_closed_no_runtime`, `test_preflight_root_not_directory_blocked` |
+| 15 | Revalidation under lock before runtime construction | §11 | `__main__.py:_run` re-runs `run_preflight` after `lock.acquire` | `test_lock_held_during_runtime_released_after` + `test_preflight_blocked_fails_closed_no_runtime` |
+| 16 | Recovery-required state blocks new admissions | §11 | `evaluate_operational_readiness()` maps `lifecycle_pending` → BLOCKED | `test_readiness_report_has_expected_shape_and_states` |
+| 17 | Failed runtime construction → exit 1 | §11 | `__main__.py:_run` catches `OSError, ValueError` | `test_runtime_construction_failure_returns_1` |
+| 18 | Bounded auxiliary process failure → bit 2 | §15 | `shutdown.py:_stop_research`, `_stop_dashboard` | `test_shutdown_research_failure_sets_auxiliary_bit` |
+| 19 | Notification drain failure → bit 2 | §12 | `shutdown.py:_drain_notifications` | `test_shutdown_notification_drain_failure_sets_auxiliary_bit` |
+| 20 | Graceful shutdown: stop intake, stop workers, drain | §12 | `shutdown.py:shutdown_sequence` | `test_shutdown_stops_intake_and_reports_bits` |
+| 21 | No position close on shutdown | §12 | `shutdown.py` — no broker position operations | `test_shutdown_does_not_close_positions_or_terminate_unrelated` |
+| 22 | No unrelated process termination | §12 | `shutdown.py` — only owned workers stopped | `test_shutdown_does_not_close_positions_or_terminate_unrelated` |
+| 23 | Credential / account identifier redaction | §16 | Readiness report excludes sensitive fields | `test_diagnostic_no_credential_in_output` |
+| 24 | Deterministic readiness decisions | §7 | `ReadinessState` StrEnum, deterministic precedence | `test_readiness_state_enum_has_all_required_values` |
+| 25 | Existing CLI backward compatibility | §21 | `--root/--config/--scenario/--watch` unchanged | 18 pre-existing assertions preserved |
+| 26 | Existing bitmask exit-code compatibility | §13 | bit1/2/4 preserved in `_run_offline` | `test_research_failure_changes_only_auxiliary_exit`, `test_monitor_exception_observed_at_shutdown` |
+| 27 | No core modules modified | §19 | Git diff: only `src/trishul/offline/` changed | `git diff --stat HEAD` |
+| 28 | Python 3.14.11 baseline preserved | §17 | `.python-version`, `pyproject.toml`, `uv.lock` unchanged | File verification |
+| 29 | Ruff clean on all changed files | §21 | `ruff check` passes | Ruff output |
+| 30 | No push or merge | §24 | Local commits only | Branch status |
+
+---
+
+## 25. Stop condition
+
+This document is the single design artifact for the current design phase. Implementation is now complete. No additional planning documents are required at this stage. Deliverables include the working launcher, automated behavioral tests, actual test commands and results, `SYSTEM_LAUNCHER_QUALIFICATION.md`, `SYSTEM_LAUNCHER_INTEGRATION_PLAN.md`, updated `HANDOFF.md`, exact interpreter and import provenance, changed-file inventory, local commit SHA, outstanding qualification items, and final acceptance matrix. Do not push or merge without separate authorization.

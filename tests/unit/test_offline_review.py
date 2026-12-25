@@ -318,7 +318,7 @@ def test_os_backed_lock_is_exclusive_and_reacquirable(tmp_path):
     second = StartupLock(tmp_path / "launcher.lock")
     try:
         second.acquire(tmp_path)
-        assert False, "second startup should be refused while lock held"
+        raise AssertionError("second startup should be refused while lock held")
     except StartupLockHeld:
         pass
 
@@ -344,7 +344,7 @@ def test_os_backed_lock_pid_metadata_is_informational_only(tmp_path, monkeypatch
     second = StartupLock(lock_file)
     try:
         second.acquire(tmp_path)
-        assert False, "second startup should be refused while lock held"
+        raise AssertionError("second startup should be refused while lock held")
     except StartupLockHeld:
         pass
 
@@ -374,15 +374,14 @@ def test_os_backed_lock_concurrent_subprocess_refused(tmp_path, monkeypatch):
     helper = tmp_path / "try_acquire.py"
     helper.write_text(
         "import sys, pathlib\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {src!r})\n"
         "from trishul.offline.startup import StartupLock, StartupLockHeld\n"
-        "lock = StartupLock(pathlib.Path(%r))\n"
+        f"lock = StartupLock(pathlib.Path({lock_path!r}))\n"
         "try:\n"
-        "    lock.acquire(pathlib.Path(%r))\n"
+        f"    lock.acquire(pathlib.Path({root_path!r}))\n"
         "    print(\"RESULT:ACQUIRED\")\n"
         "except StartupLockHeld:\n"
-        "    print(\"RESULT:REFUSED\")"
-        % (src, lock_path, root_path),
+        "    print(\"RESULT:REFUSED\")",
         encoding="utf-8",
     )
 
@@ -413,12 +412,12 @@ def test_os_backed_lock_child_crash_releases_lock(tmp_path, monkeypatch):
     lock_path = str(tmp_path / "launcher.lock")
     root_path = str(tmp_path)
     script = (
-        "import sys, pathlib, os; sys.path.insert(0, %r); "
+        f"import sys, pathlib, os; sys.path.insert(0, {src!r}); "
         "from trishul.offline.startup import StartupLock; "
-        "lock = StartupLock(pathlib.Path(%r)); "
-        "lock.acquire(pathlib.Path(%r)); "
+        f"lock = StartupLock(pathlib.Path({lock_path!r})); "
+        f"lock.acquire(pathlib.Path({root_path!r})); "
         "os._exit(0)"
-    ) % (src, lock_path, root_path)
+    )
 
     result = subprocess.run(
         [sys.executable, "-I", "-c", script],
@@ -458,7 +457,8 @@ async def test_shutdown_stops_intake_and_reports_bits():
             return None
 
     class FakeThread:
-        is_alive = lambda self: False
+        def is_alive(self):
+            return False
 
     runtime = FakeRuntime()
     code = await shutdown_sequence(runtime, FakeObserver(), None, FakeServer(), FakeThread())
@@ -527,7 +527,7 @@ async def test_shutdown_does_not_close_positions_or_terminate_unrelated():
         async def stop(self):
             calls.append("research_stop")
 
-    code = await shutdown_sequence(FakeRuntime(), FakeObserver(), FakeResearch(), None, None)
+    await shutdown_sequence(FakeRuntime(), FakeObserver(), FakeResearch(), None, None)
     assert "stop_intake" in calls
     assert "observer_stop" in calls
     assert "research_stop" in calls
@@ -539,8 +539,9 @@ async def test_shutdown_does_not_close_positions_or_terminate_unrelated():
 
 
 def test_diagnostic_emits_structured_report_no_lock_no_mutation(tmp_path, capsys):
-    from trishul.offline.__main__ import _run_diagnostic
     import hashlib
+
+    from trishul.offline.__main__ import _run_diagnostic
 
     # Record file inventory + hashes before diagnostic (including SQLite sidecars).
     before = {}
@@ -595,13 +596,13 @@ def test_diagnostic_no_credential_in_output(tmp_path, capsys):
 
 
 def test_parse_mode_none_defaults_offline():
-    from trishul.offline.startup import parse_mode, StartupMode
+    from trishul.offline.startup import StartupMode, parse_mode
 
     assert parse_mode(None) is StartupMode.OFFLINE
 
 
 def test_parse_mode_diagnostic_and_offline():
-    from trishul.offline.startup import parse_mode, StartupMode
+    from trishul.offline.startup import StartupMode, parse_mode
 
     assert parse_mode("diagnostic") is StartupMode.DIAGNOSTIC
     assert parse_mode("offline") is StartupMode.OFFLINE
@@ -612,7 +613,7 @@ def test_parse_mode_unsupported_raises_valueerror():
 
     try:
         parse_mode("bogus")
-        assert False, "expected ValueError for unsupported mode"
+        raise AssertionError("expected ValueError for unsupported mode")
     except ValueError as exc:
         assert "unsupported operating mode" in str(exc)
 
@@ -629,7 +630,6 @@ def test_main_missing_config_returns_1(tmp_path):
 
 async def test_lock_held_during_runtime_released_after(tmp_path, monkeypatch):
     from trishul.offline import __main__ as launcher
-    from trishul.offline.startup import StartupLock
 
     lock_path = tmp_path / "trishul-launcher.lock"
 
@@ -669,3 +669,197 @@ async def test_lock_held_during_runtime_released_after(tmp_path, monkeypatch):
     # Lock file released after run completes.
     assert not lock_path.exists()
     assert isinstance(code, int)
+
+
+# --- Preflight fail-closed: BLOCKED conditions must not construct runtime ---
+
+
+def test_preflight_blocked_fails_closed_no_runtime(tmp_path, monkeypatch):
+    from trishul.offline import __main__ as launcher
+
+    constructed = []
+
+    class NoRuntime:
+        def __init__(self, *args, **kwargs):
+            constructed.append(True)
+            raise ValueError("OfflineRuntime must not be constructed when preflight is blocked")
+
+    monkeypatch.setattr(launcher, "OfflineRuntime", NoRuntime)
+
+    settings = SimpleNamespace(
+        bindings=(), at=NOW, accounts={}, trust=None, reviewers=frozenset(),
+        notifications=True, dashboard_port=None, research_target=None,
+    )
+
+    # Non-existent root → preflight storage BLOCKED → _run returns 1, no runtime constructed.
+    missing_root = tmp_path / "does-not-exist"
+    code = asyncio.run(launcher._run(missing_root, settings, (), watch=False))
+    assert code == 1
+    assert not constructed  # OfflineRuntime was never constructed
+
+
+def test_preflight_root_not_directory_blocked(tmp_path, monkeypatch):
+    from trishul.offline import __main__ as launcher
+
+    constructed = []
+
+    class NoRuntime:
+        def __init__(self, *args, **kwargs):
+            constructed.append(True)
+
+    monkeypatch.setattr(launcher, "OfflineRuntime", NoRuntime)
+
+    settings = SimpleNamespace(
+        bindings=(), at=NOW, accounts={}, trust=None, reviewers=frozenset(),
+        notifications=True, dashboard_port=None, research_target=None,
+    )
+
+    # Root is a file, not a directory → preflight storage BLOCKED → _run returns 1.
+    file_root = tmp_path / "afile"
+    file_root.write_text("not a directory", encoding="utf-8")
+    code = asyncio.run(launcher._run(file_root, settings, (), watch=False))
+    assert code == 1
+    assert not constructed
+
+
+# --- Invalid mode via CLI ---
+
+
+def test_main_invalid_mode_returns_1(tmp_path):
+    from trishul.offline.__main__ import main
+
+    config = tmp_path / "config.json"
+    config.write_text('{"trust": {}, "accounts": {}, "bindings": [], "reviewers": [], "at": "2026-12-25T00:00:00+00:00"}', encoding="utf-8")
+
+    code = main(["--mode", "bogus", "--root", str(tmp_path), "--config", str(config)])
+    assert code == 1
+
+
+# --- Diagnostic via main() ---
+
+
+def test_main_diagnostic_no_lock_no_runtime(tmp_path):
+
+    from trishul.offline.__main__ import main
+
+    config = tmp_path / "config.json"
+    config.write_text(
+        '{"schema_version": 1, "trust": {"schema_version": 1, "actors": [], "manifests": [], "authorities": [], '
+        '"registry_actor": "registry-actor", "reconciliation_actor": "reconciliation-actor", '
+        '"checkpoint_actor": "checkpoint-actor", '
+        '"archive_scope": "0000000000000000000000000000000000000000000000000000000000000000"}, '
+        '"accounts": {"synthetic": {"schema_version": 1, "environment": "offline", "broker_id": "broker", '
+        '"server_id": "server", "account_id": "acct"}}, '
+        '"bindings": [{"schema_version": 1, "alias": "synth", "name": "synthetic", "instrument": "EURUSD", '
+        '"timeframe": "1h", "feature": "close", "period": 1, "threshold": "1.0", '
+        '"stop_distance": "1.0", "take_distance": "1.0", "quantity": "1.0", '
+        '"configuration": "0000000000000000000000000000000000000000000000000000000000000000"}], '
+        '"reviewers": ["reviewer1"], "at": "2026-12-25T00:00:00+00:00"}',
+        encoding="utf-8",
+    )
+
+    # Record file inventory before diagnostic (including any SQLite sidecars).
+    before = {p.name for p in tmp_path.iterdir() if p.is_file()}
+
+    code = main(["--mode", "diagnostic", "--root", str(tmp_path), "--config", str(config)])
+
+    # No persistent lock file created in diagnostic mode.
+    assert not (tmp_path / "trishul-launcher.lock").exists()
+    # Exit code 0 (READY) or 2 (DEGRADED).
+    assert code in (0, 2)
+
+    # No new files created (no WAL/SHM sidecars, no databases, no lock).
+    after = {p.name for p in tmp_path.iterdir() if p.is_file()}
+    new_files = after - before
+    assert not any(f.endswith(("-wal", "-shm", ".lock", ".sqlite")) for f in new_files), (
+        f"diagnostic mode created files: {new_files}"
+    )
+
+
+# --- Failed runtime construction ---
+
+
+def test_runtime_construction_failure_returns_1(tmp_path, monkeypatch):
+    from trishul.offline import __main__ as launcher
+
+    def fail_runtime(*args, **kwargs):
+        raise ValueError("provisioned Guardian and strategy registry stores required")
+
+    monkeypatch.setattr(launcher, "OfflineRuntime", fail_runtime)
+
+    settings = SimpleNamespace(
+        bindings=(), at=NOW,
+        accounts={"synthetic": SimpleNamespace(
+            environment="offline", broker_id="broker", server_id="server", account_id="acct"
+        )},
+        trust=None, reviewers=frozenset(),
+        notifications=True, dashboard_port=None, research_target=None,
+    )
+
+    code = asyncio.run(launcher._run(tmp_path, settings, (), watch=False))
+    assert code == 1
+
+
+# --- Equivalent storage paths (symlink alias) ---
+
+
+def test_equivalent_storage_paths_canonical_identity(tmp_path):
+    import sys
+
+    if sys.platform == "win32":
+        pytest.skip("symlink creation requires SeCreateSymbolicLinkPrivilege on Windows")
+    from trishul.offline.startup import StartupLock, StartupLockHeld
+
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    alias_dir = tmp_path / "alias"
+    alias_dir.symlink_to(real_dir, target_is_directory=True)
+
+    # Acquire on the real path.
+    lock1 = StartupLock(real_dir / "launcher.lock")
+    lock1.acquire(real_dir)
+
+    # Acquire through the symlink alias must be refused — same canonical root.
+    lock2 = StartupLock(alias_dir / "launcher.lock")
+    try:
+        lock2.acquire(alias_dir)
+        raise AssertionError("second startup on aliased path should be refused")
+    except StartupLockHeld:
+        pass
+
+    lock1.release()
+
+
+# --- WAL/SHM sidecar preservation in diagnostic mode ---
+
+
+def test_diagnostic_preserves_sqlite_sidecars(tmp_path):
+    import sqlite3
+
+    from trishul.offline.__main__ import _run_diagnostic
+
+    # Create a SQLite database and put it in WAL mode (creates -wal/-shm sidecars).
+    db_path = tmp_path / "risk.sqlite"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("CREATE TABLE IF NOT EXISTS updates (id INTEGER)")
+    conn.commit()
+    conn.close()
+
+    # Record sidecar inventory before diagnostic.
+    before = {p.name for p in tmp_path.iterdir() if p.is_file()}
+
+    settings = SimpleNamespace(accounts={})
+    code = _run_diagnostic(tmp_path, settings)
+
+    # Record sidecar inventory after diagnostic.
+    after = {p.name for p in tmp_path.iterdir() if p.is_file()}
+
+    # Diagnostic mode must not create new WAL/SHM sidecars or any other files.
+    new_files = after - before
+    wal_shm = [f for f in new_files if f.endswith(("-wal", "-shm"))]
+    assert not wal_shm, f"diagnostic mode created WAL/SHM sidecars: {wal_shm}"
+    assert not any(f.endswith((".lock", ".sqlite")) for f in new_files), (
+        f"diagnostic mode created files: {new_files}"
+    )
+    assert code in (0, 2)

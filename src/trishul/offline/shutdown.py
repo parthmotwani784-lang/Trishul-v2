@@ -12,10 +12,7 @@ does not implement new financial or protection policies.
 
 from __future__ import annotations
 
-import asyncio
-from types import TracebackType
-from typing import Any, Optional
-
+from typing import Any
 
 # Bitmask exit codes (consistent with offline/__main__.py):
 #   bit 1 = execution (denied or unresolved)
@@ -98,10 +95,10 @@ async def _stop_dashboard(server: Any, thread: Any) -> int:
 
 async def shutdown_sequence(
     runtime: Any,
-    observer: Optional[Any] = None,
-    research: Optional[Any] = None,
-    server: Optional[Any] = None,
-    thread: Optional[Any] = None,
+    observer: Any | None = None,
+    research: Any | None = None,
+    server: Any | None = None,
+    thread: Any | None = None,
 ) -> int:
     """Coordinate safe shutdown of the offline launcher.
 

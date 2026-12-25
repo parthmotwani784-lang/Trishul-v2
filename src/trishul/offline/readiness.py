@@ -4,15 +4,14 @@ Nonmutating preflight readiness checks for the TRISHUL V2 system launcher.
 Never constructs OfflineRuntime; never opens any database writable.
 """
 
+import shutil
+import sys
 from dataclasses import dataclass
 from enum import StrEnum
 from importlib import import_module
 from pathlib import Path
-import shutil
-import sys
 
 from ..contracts.types import Contract
-from ..ports.clock import Clock
 from .settings import OfflineSettings
 
 

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import sys
-from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
@@ -103,7 +102,7 @@ class StartupLock:
         if self._fd is None:
             return
         try:
-            payload = f"{os.getpid()}\n".encode("utf-8")
+            payload = f"{os.getpid()}\n".encode()
             os.lseek(self._fd, 0, os.SEEK_SET)
             os.ftruncate(self._fd, 0)
             os.write(self._fd, payload)
@@ -144,7 +143,7 @@ class StartupLock:
         except OSError:
             pass
 
-    def __enter__(self) -> "StartupLock":
+    def __enter__(self) -> StartupLock:
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:
