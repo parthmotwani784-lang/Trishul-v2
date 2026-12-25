@@ -5,6 +5,7 @@ into DashboardSnapshot fragments. None mutate trading state.
 """
 
 from .brahma_source import BrahmaSource
+from .cached_source import CachedSnapshotSource
 from .composite import CompositeSnapshotSource
 from .data_factory_source import DataFactorySource
 from .guardian_source import GuardianSource
@@ -17,6 +18,7 @@ from .vishnu_source import VishnuSource
 
 __all__ = [
     "BrahmaSource",
+    "CachedSnapshotSource",
     "CompositeSnapshotSource",
     "DataFactorySource",
     "GuardianSource",

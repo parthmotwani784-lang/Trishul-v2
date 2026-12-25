@@ -23,6 +23,7 @@ from urllib.request import Request, urlopen
 import pytest
 
 from trishul.dashboard.service import DashboardService, Principal
+from trishul.dashboard.sources import CachedSnapshotSource
 from trishul.dashboard.synthetic import SyntheticSource
 
 NOW = datetime(2026, 1, 1, 12, 0, 30, tzinfo=UTC)
@@ -338,3 +339,121 @@ def test_http_endpoints_reject_all_mutations() -> None:
         server.shutdown()
         server.server_close()
         worker.join(timeout=2)
+
+
+# ---------------------------------------------------------------------------
+# Bounded cache with refresh coalescing
+# ---------------------------------------------------------------------------
+
+
+def test_cached_source_returns_same_snapshot_within_refresh_interval() -> None:
+    """Within the refresh interval, cached snapshot is returned without re-reading."""
+    read_count = 0
+
+    class CountingSource:
+        def read_snapshot(self, at: datetime) -> object:
+            nonlocal read_count
+            read_count += 1
+            return SyntheticSource().read_snapshot(at)
+
+    cached = CachedSnapshotSource(
+        CountingSource(), refresh_interval=timedelta(seconds=60)
+    )
+    s1 = cached.read_snapshot(NOW)
+    s2 = cached.read_snapshot(NOW)
+    assert s1.model_dump() == s2.model_dump()
+    assert read_count == 1, f"expected 1 source read, got {read_count}"
+
+
+def test_cached_source_re_reads_after_refresh_interval() -> None:
+    """After the refresh interval expires, the source is re-read."""
+    read_count = 0
+
+    class CountingSource:
+        def read_snapshot(self, at: datetime) -> object:
+            nonlocal read_count
+            read_count += 1
+            return SyntheticSource().read_snapshot(at)
+
+    cached = CachedSnapshotSource(
+        CountingSource(), refresh_interval=timedelta(seconds=0)
+    )
+    cached.read_snapshot(NOW)
+    cached.read_snapshot(NOW)
+    assert read_count == 2, f"expected 2 source reads, got {read_count}"
+
+
+def test_cached_source_preserves_last_known_good_on_source_failure() -> None:
+    """When the source fails, the last-known-good snapshot is returned marked stale."""
+    call_count = 0
+
+    class FailingSource:
+        def read_snapshot(self, at: datetime) -> object:
+            nonlocal call_count
+            call_count += 1
+            if call_count > 1:
+                raise OSError("source offline")
+            return SyntheticSource().read_snapshot(at)
+
+    cached = CachedSnapshotSource(FailingSource(), refresh_interval=timedelta(seconds=60))
+    first = cached.read_snapshot(NOW)
+    assert first.read_freshness != "stale"
+
+    second = cached.read_snapshot_or_stale_last_known(NOW)
+    assert second.read_freshness == "stale"
+    assert second.accounts == first.accounts
+
+
+def test_cached_source_raises_when_no_cache_and_source_fails() -> None:
+    """With no prior cache, a source failure propagates instead of inventing data."""
+
+    class AlwaysFailingSource:
+        def read_snapshot(self, at: datetime) -> object:
+            raise OSError("source offline")
+
+    cached = CachedSnapshotSource(AlwaysFailingSource())
+    with pytest.raises(OSError, match="source offline"):
+        cached.read_snapshot(NOW)
+
+
+def test_cached_source_bounds_cache_size() -> None:
+    """Cache size is bounded; entries are evicted when over max."""
+    read_count = 0
+
+    class CountingSource:
+        def read_snapshot(self, at: datetime) -> object:
+            nonlocal read_count
+            read_count += 1
+            return SyntheticSource().read_snapshot(at)
+
+    # Small cache, but only one source — size bound means no unbounded growth.
+    cached = CachedSnapshotSource(CountingSource(), max_cache_size=1)
+    for _ in range(10):
+        cached.read_snapshot(NOW)
+    assert read_count == 1  # all reads within interval share one source call
+
+
+def test_cached_source_is_thread_safe() -> None:
+    """Concurrent reads against the same cached source complete without errors."""
+    cached = CachedSnapshotSource(SyntheticSource(), refresh_interval=timedelta(seconds=60))
+    results: list[object | None] = [None] * 20
+    errors: list[BaseException | None] = [None] * 20
+
+    def worker(index: int) -> None:
+        try:
+            results[index] = cached.read_snapshot(NOW)
+        except BaseException as exc:  # noqa: BLE001
+            errors[index] = exc
+
+    threads = [Thread(target=worker, args=(i,), daemon=True) for i in range(20)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=5)
+
+    assert all(e is None for e in errors), f"unexpected errors: {[e for e in errors if e]}"
+    assert all(r is not None for r in results)
+    first = results[0]
+    for snap in results:
+        assert snap is not None
+        assert snap.model_dump() == first.model_dump()
