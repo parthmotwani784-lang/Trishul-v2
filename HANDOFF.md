@@ -148,3 +148,77 @@ and the [project status](docs/PROJECT_STATUS.md) for executed checks and remaini
 gates. Roll back the baseline as a wheel plus a compatible fixture
 store copy and reconcile outstanding original effects before resuming. The
 frozen branches remain reproducible review anchors.
+
+---
+
+## Dashboard backend branch — `feature/dashboard-backend`
+
+**Base:** verified stable origin/main at `eb60f493d304a03419e8dfd3364adc8162a50f59`
+**Worktree:** `TRISHUL-V2-dashboard-backend`
+**Branch:** `feature/dashboard-backend`
+
+### Scope
+
+Read-only dashboard backend only. The dashboard is an observer of TRISHUL — never a trading authority. It never generates signals, authorizes reservations, overrides risk rules, controls Guardian, submits or modifies orders, changes account allocations, writes to authoritative trading databases, or blocks the trading runtime.
+
+### What was implemented
+
+- 9 module read sources under `src/trishul/dashboard/sources/`: BRAHMA, VISHNU, SHIVA, Multi-Account Manager, Risk Authority, Guardian, Data Factory, Night Backtester, Notifications.
+- `CompositeSnapshotSource` with deterministic field ownership enforcement (MAM = account identity/financials; Risk Authority = drawdown/risk/eligibility; Guardian = protection state/obligations; SHIVA = execution/reconciliation).
+- Extended `DashboardService.view()` for module fragment composition and account identity/session validation.
+- Extended `web.py` with bounded pagination (default 50, max 500), stable ordering, invalid parameter handling (400), freshness metadata, and explicit error responses (401/404/405/503).
+- All existing dashboard components retained unchanged: `DashboardService`, `DashboardSnapshot`, `Principal`, `SnapshotSource`, `project_account`, `project_firm_rule`, `SyntheticSource`, `terminal.py`, notification system.
+- No new web framework, no new database, no new message broker, no frontend redesign.
+
+### Test results (diagnostic, Python 3.14.10)
+
+- `tests/unit/test_dashboard.py`: 24 passed
+- `tests/unit/test_dashboard_isolation.py`: 12 passed
+- Ruff: clean (0 issues)
+- mypy strict: clean (0 issues in 19 files)
+
+### Python environment
+
+- `.python-version` preserved at `3.14.11`.
+- Diagnostic testing performed under Python 3.14.10 in isolated worktree venv.
+- Python 3.14.11 exact-baseline qualification: **pending** (interpreter not available locally).
+
+### Deliverables
+
+- `DASHBOARD_BACKEND_DESIGN.md` — approved design with 16 targeted corrections
+- `DASHBOARD_BACKEND_QUALIFICATION.md` — qualification report (diagnostic results distinguished from baseline qualification)
+- `DASHBOARD_BACKEND_INTEGRATION_PLAN.md` — integration contract and per-module integration points
+- `HANDOFF.md` — this document, updated
+
+### Files modified
+
+All under `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-backend/`:
+- `DASHBOARD_BACKEND_DESIGN.md` (updated)
+- `DASHBOARD_BACKEND_QUALIFICATION.md` (new)
+- `DASHBOARD_BACKEND_INTEGRATION_PLAN.md` (new)
+- `HANDOFF.md` (this update)
+- `src/trishul/dashboard/models.py` — extended module read-model fields
+- `src/trishul/dashboard/sources/__init__.py` (new package)
+- `src/trishul/dashboard/sources/brahma_source.py` (new)
+- `src/trishul/dashboard/sources/vishnu_source.py` (new)
+- `src/trishul/dashboard/sources/shiva_source.py` (new)
+- `src/trishul/dashboard/sources/mam_source.py` (new)
+- `src/trishul/dashboard/sources/risk_source.py` (new)
+- `src/trishul/dashboard/sources/guardian_source.py` (new)
+- `src/trishul/dashboard/sources/data_factory_source.py` (new)
+- `src/trishul/dashboard/sources/night_backtester_source.py` (new)
+- `src/trishul/dashboard/sources/notifications_source.py` (new)
+- `src/trishul/dashboard/sources/composite.py` (new — field ownership)
+- `src/trishul/dashboard/service.py` — field ownership composition
+- `src/trishul/dashboard/web.py` — pagination/filter/sort
+- `tests/unit/test_dashboard.py` — extended
+- `tests/unit/test_dashboard_isolation.py` (new)
+
+### Not modified
+
+`terminal.py` (frontend), `synthetic.py` (retained), any trading-core module (BRAHMA, VISHNU, SHIVA, Risk Authority, Guardian, MAM, A24 runtime), shared financial contracts, Frozen V11, other worktrees.
+
+### Next gate
+
+Owner approval to commit locally (no push/merge without separate authorization). Python 3.14.11 exact-baseline qualification remains pending.
+
