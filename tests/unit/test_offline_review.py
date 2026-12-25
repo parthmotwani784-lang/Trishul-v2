@@ -305,3 +305,128 @@ def test_readiness_state_enum_has_all_required_values():
     assert ReadinessState.UNAVAILABLE.value == "UNAVAILABLE"
     assert ReadinessState.NOT_INTEGRATED.value == "NOT_INTEGRATED"
     assert ReadinessState.NOT_CHECKED.value == "NOT_CHECKED"
+
+
+def test_os_backed_lock_is_exclusive_and_reacquirable(tmp_path):
+    from trishul.offline.startup import StartupLock, StartupLockHeld
+
+    lock = StartupLock(tmp_path / "launcher.lock")
+    lock.acquire(tmp_path)
+    assert (tmp_path / "launcher.lock").exists()
+
+    second = StartupLock(tmp_path / "launcher.lock")
+    try:
+        second.acquire(tmp_path)
+        assert False, "second startup should be refused while lock held"
+    except StartupLockHeld:
+        pass
+
+    lock.release()
+
+    lock2 = StartupLock(tmp_path / "launcher.lock")
+    lock2.acquire(tmp_path)
+    lock2.release()
+
+
+def test_os_backed_lock_pid_metadata_is_informational_only(tmp_path, monkeypatch):
+    from trishul.offline.startup import StartupLock, StartupLockHeld
+
+    # Write stale metadata BEFORE acquiring — lock acquisition must not
+    # depend on file contents; ownership is established by the OS fd lock.
+    lock_file = tmp_path / "launcher.lock"
+    lock_file.write_text("stale-pid-99999\n", encoding="utf-8")
+
+    lock = StartupLock(lock_file)
+    lock.acquire(tmp_path)
+
+    # Second attempt must be refused despite the file existing with content.
+    second = StartupLock(lock_file)
+    try:
+        second.acquire(tmp_path)
+        assert False, "second startup should be refused while lock held"
+    except StartupLockHeld:
+        pass
+
+    lock.release()
+
+    # After release, re-acquisition must succeed even though the file was
+    # recreated with stale metadata by our own release+recreate cycle.
+    lock_file.write_text("stale-pid-11111\n", encoding="utf-8")
+    lock3 = StartupLock(lock_file)
+    lock3.acquire(tmp_path)
+    lock3.release()
+
+
+def test_os_backed_lock_concurrent_subprocess_refused(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    from trishul.offline.startup import StartupLock
+
+    lock = StartupLock(tmp_path / "launcher.lock")
+    lock.acquire(tmp_path)
+
+    src = str(Path(__file__).resolve().parents[2] / "src")
+    lock_path = str(tmp_path / "launcher.lock")
+    root_path = str(tmp_path)
+
+    helper = tmp_path / "try_acquire.py"
+    helper.write_text(
+        "import sys, pathlib\n"
+        "sys.path.insert(0, %r)\n"
+        "from trishul.offline.startup import StartupLock, StartupLockHeld\n"
+        "lock = StartupLock(pathlib.Path(%r))\n"
+        "try:\n"
+        "    lock.acquire(pathlib.Path(%r))\n"
+        "    print(\"RESULT:ACQUIRED\")\n"
+        "except StartupLockHeld:\n"
+        "    print(\"RESULT:REFUSED\")"
+        % (src, lock_path, root_path),
+        encoding="utf-8",
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-I", str(helper)],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert "RESULT:REFUSED" in result.stdout, (
+        f"expected REFUSED, got stdout={result.stdout!r} stderr={result.stderr!r}"
+    )
+
+    lock.release()
+
+
+def test_os_backed_lock_child_crash_releases_lock(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    from trishul.offline.startup import StartupLock
+
+    # Parent acquires and releases cleanly first.
+    lock = StartupLock(tmp_path / "launcher.lock")
+    lock.acquire(tmp_path)
+    lock.release()
+
+    # Child acquires, then exits abruptly without releasing (OS releases fd lock).
+    src = str(Path(__file__).resolve().parents[2] / "src")
+    lock_path = str(tmp_path / "launcher.lock")
+    root_path = str(tmp_path)
+    script = (
+        "import sys, pathlib, os; sys.path.insert(0, %r); "
+        "from trishul.offline.startup import StartupLock; "
+        "lock = StartupLock(pathlib.Path(%r)); "
+        "lock.acquire(pathlib.Path(%r)); "
+        "os._exit(0)"
+    ) % (src, lock_path, root_path)
+
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", script],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, f"child failed: {result.stderr!r}"
+
+    # After child death, OS has released the child's lock. A fresh acquirer
+    # should succeed (crash recovery works).
+    fresh = StartupLock(tmp_path / "launcher.lock")
+    fresh.acquire(tmp_path)
+    fresh.release()
