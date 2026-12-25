@@ -229,3 +229,44 @@ no push or merge. Phase 2 canonical broker integration, Phase 3 demo
 qualification, and Phase 4 production remain separately gated on Phase 7.7 and
 MT5 adapter family qualification.
 
+## Final freeze (Phase 1 publication)
+
+Local commit `3efff4e7a6183fc402597478b5f60ca242313d3d` on branch
+`feature/shiva-broker-integration`, created from stable baseline
+`eb60f493d304a03419e8dfd3364adc8162a50f59`. Working tree clean at freeze.
+
+Verified at freeze:
+- 48 passed, 0 failed, 0 skipped, 0 deferred across `tests/unit/test_shiva_*.py`
+  using the worktree `src/` source and interpreter
+  `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2\.venv\Scripts\python.exe`
+  (CPython 3.14.10 isolated dev environment; `.python-version` baseline
+  `3.14.11` unmodified).
+- No `metatrader5`/`mt5` production transport imported or present in
+  `sys.modules`; all `trishul.shiva.*` Phase 1 modules resolve to the worktree.
+- No broker dispatch authority granted (`AdmissionProof.authorizes_dispatch`
+  stays `False`; `BrokerPort` is a read-only protocol). No second ownership
+  ledger (reuses `broker_order_ownership` + `broker_events`). Unknown
+  acknowledgement maps to `status="unknown"`/`lost_acknowledgement`, never to
+  rejection. Broker-echoed quantities are not treated as verified fills. No
+  reservation, liability, or exposure is released. No investor-password
+  execution. Offline-only restrictions preserved via `require_offline`.
+- Diff contains no credentials, private account details, databases, historical
+  data, or unrelated changes (20 files, 2920 insertions, 0 deletions).
+
+Published as a non-force push of `feature/shiva-broker-integration` and a draft
+pull request against `main`. Merge is not authorized. Phase 2 is not begun.
+Phase 7.7, MT5 adapter family, Dashboard Management, and other worktrees are
+not modified.
+
+Remaining gates (unchanged, not started):
+- Phase 7.7 Candidate A frozen at `302be965`: Guardian safety failure
+  resolved, canonical guard and migration qualification complete, p95 ≤50 ms,
+  p99 ≤150 ms, eligible signal admission ≥97%, zero mandatory safety
+  violations.
+- MT5 adapter family frozen at `abb5834`: hosted CI, successful modification,
+  partial close, multi-account terminal isolation, integrated durable recovery
+  evidence outstanding.
+- Canonical broker dispatch, durable operation persistence, actual MT5
+  integration, integrated demo qualification, and production operation remain
+  gated pending the above and separate owner approval.
+
