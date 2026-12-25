@@ -5,6 +5,21 @@ canonical admission path — including risk authorization, Guardian checks,
 rolling occupancy enforcement, reservation and liability publication, and
 transaction commit.
 
+Tracks admission outcome metrics for eligible signal admission rate
+computation:
+
+- successfully_admitted: durable reservation committed
+- legitimate_risk_rejection: denied by Risk Authority authorization
+- legitimate_capacity_rejection: denied by occupancy cap (rolling_occupancy_cap)
+- legitimate_strategy_incompatibility: denied by claim state / signal conflict
+- legitimately_stale_evidence: denied by clock missing or stale data
+- internal_contention: transaction contention / busy
+- internal_stale_cache_or_evidence_race: internal cache/evidence race
+- unexpected_expiry: signal expired internally before commit
+- infrastructure_failure: unexpected denial or exception
+- unexpected_rejection: unclassified denial
+- unresolved_outcome: unknown/commit-uncertainty result
+
 Uses the fixture rolling capacity installation (ARMS.install_rolling_capacity)
 which creates rolling tables/views/triggers without changing the schema version,
 so reserve_policy() continues to work at GUARDIAN_VERSION.
@@ -16,23 +31,308 @@ from __future__ import annotations
 
 import json
 import runpy
-import sqlite3
 import sys
 import time
+from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
+from typing import Literal
 
 from trishul.risk_authority.exposure_index import stamp
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from trishul.contracts.policy_integration import ExposureFeed, ExposureMember, PolicyAdmission
+from trishul.contracts.policy_integration import PolicyAdmission
 from trishul.contracts.rule_evidence import canonical_bytes, record_digest
-from trishul.risk_authority.eligibility import allocation_intent_id
 from trishul.risk_authority.guardian import GuardianLedger
-from trishul.risk_authority.ledger import LedgerResult, _account_key
+from trishul.risk_authority.ledger import _account_key
+
+# Admission outcome categories per approved criteria:
+# - successfully admitted
+# - legitimate risk rejection
+# - legitimate capacity rejection
+# - legitimate strategy incompatibility
+# - legitimately stale external evidence
+# - internal contention
+# - internal stale-cache or evidence race
+# - unexpected expiry
+# - infrastructure failure
+# - unexpected rejection
+# - unresolved outcome
+AdmissionCategory = Literal[
+    "successfully_admitted",
+    "legitimate_risk_rejection",
+    "legitimate_capacity_rejection",
+    "legitimate_strategy_incompatibility",
+    "legitimately_stale_evidence",
+    "internal_contention",
+    "internal_stale_cache_or_evidence_race",
+    "unexpected_expiry",
+    "infrastructure_failure",
+    "unexpected_rejection",
+    "unresolved_outcome",
+]
+
+ROLLING_CAPACITY_REASONS = {
+    "rolling_occupancy_cap",
+    "rolling_account_occupied",
+}
+
+ROLLING_CLAIM_REASONS = {
+    "rolling_claim_state",
+    "rolling_signal_conflict",
+    "rolling_signal_limit",
+    "rolling_claim_required",
+    "rolling_reservation_identity_immutable",
+}
+
+ROLLING_CLOCK_REASONS = {
+    "rolling_clock_missing",
+}
+
+
+@dataclass
+class AdmissionOutcome:
+    """Granular admission outcome tracking."""
+
+    category: AdmissionCategory
+    ledger_status: str
+    reason: str
+    latency_ms: float
+    account_id: str | None = None
+    signal_id: str | None = None
+    is_eligible_opportunity: bool = True
+
+
+@dataclass
+class AdmissionMetrics:
+    """Aggregate admission metrics for eligible signal admission rate."""
+
+    # Signal-level
+    total_signals_submitted: int = 0
+    total_signals_admitted: int = 0
+    total_signals_denied: int = 0
+    total_signals_unknown: int = 0
+    total_signals_refused: int = 0
+    total_signals_replayed: int = 0
+
+    # Account-offer-level
+    total_offers_submitted: int = 0
+    total_offers_admitted: int = 0
+    total_offers_denied: int = 0
+    total_offers_unknown: int = 0
+    total_offers_refused: int = 0
+    total_offers_replayed: int = 0
+
+    # Granular categories
+    category_counts: dict[str, int] = field(default_factory=lambda: {
+        "successfully_admitted": 0,
+        "legitimate_risk_rejection": 0,
+        "legitimate_capacity_rejection": 0,
+        "legitimate_strategy_incompatibility": 0,
+        "legitimately_stale_evidence": 0,
+        "internal_contention": 0,
+        "internal_stale_cache_or_evidence_race": 0,
+        "unexpected_expiry": 0,
+        "infrastructure_failure": 0,
+        "unexpected_rejection": 0,
+        "unresolved_outcome": 0,
+    })
+
+    # Latency
+    latencies_ms: list[float] = field(default_factory=list)
+
+    @property
+    def eligible_admission_rate(self) -> float:
+        """Durably admitted eligible opportunities / Total eligible opportunities submitted."""
+        if self.total_offers_submitted == 0:
+            return 0.0
+        return self.total_offers_admitted / self.total_offers_submitted
+
+    @property
+    def signal_level_admission_rate(self) -> float:
+        if self.total_signals_submitted == 0:
+            return 0.0
+        return self.total_signals_admitted / self.total_signals_submitted
+
+    @property
+    def p50(self) -> float:
+        return percentile(self.latencies_ms, 50) if self.latencies_ms else 0
+
+    @property
+    def p95(self) -> float:
+        return percentile(self.latencies_ms, 95) if self.latencies_ms else 0
+
+    @property
+    def p99(self) -> float:
+        return percentile(self.latencies_ms, 99) if self.latencies_ms else 0
+
+    @property
+    def max_latency(self) -> float:
+        return self.latencies_ms[-1] if self.latencies_ms else 0
+
+    def add_outcome(self, outcome: AdmissionOutcome) -> None:
+        self.latencies_ms.append(outcome.latency_ms)
+        self.total_offers_submitted += 1
+
+        if outcome.category == "successfully_admitted":
+            self.total_offers_admitted += 1
+            self.total_signals_admitted += 1
+        elif outcome.category in ("legitimate_risk_rejection", "legitimate_capacity_rejection",
+                                   "legitimate_strategy_incompatibility", "legitimately_stale_evidence"):
+            self.total_offers_denied += 1
+            self.total_signals_denied += 1
+        elif outcome.category == "unresolved_outcome":
+            self.total_offers_unknown += 1
+            self.total_signals_unknown += 1
+        elif outcome.category == "infrastructure_failure":
+            self.total_offers_refused += 1
+            self.total_signals_refused += 1
+        elif outcome.category == "internal_contention":
+            self.total_offers_replayed += 1
+            self.total_signals_replayed += 1
+        else:
+            # unexpected_expiry, unexpected_rejection, internal_stale_cache_or_evidence_race
+            self.total_offers_denied += 1
+            self.total_signals_denied += 1
+
+        self.total_signals_submitted += 1
+        self.category_counts[outcome.category] += 1
+
+
+def classify_outcome(result, latency_ms: float, claim_result=None,
+                      claim_latency_ms: float = 0.0,
+                      account_id: str | None = None,
+                      signal_id: str | None = None) -> AdmissionOutcome:
+    """Classify a reserve_policy() result into a granular admission category.
+
+    Classification rules:
+    - committed -> successfully_admitted
+    - denied with rolling_occupancy_cap/rolling_account_occupied -> legitimate_capacity_rejection
+    - denied with rolling_claim_* reasons -> legitimate_strategy_incompatibility
+    - denied with rolling_clock_missing -> legitimately_stale_evidence
+    - denied with non-rolling integrity error -> legitimate_risk_rejection
+    - busy -> internal_contention
+    - unknown/unresolved -> unresolved_outcome (commit uncertainty)
+    - exception -> infrastructure_failure
+    - replayed -> unresolved_outcome (replay could mean prior commit)
+    """
+    status = result.status
+    reason = getattr(result, "reason", "")
+
+    if status == "committed":
+        return AdmissionOutcome(
+            category="successfully_admitted",
+            ledger_status=status,
+            reason=reason,
+            latency_ms=latency_ms,
+            account_id=account_id,
+            signal_id=signal_id,
+            is_eligible_opportunity=True,
+        )
+
+    if status == "denied":
+        if reason in ROLLING_CAPACITY_REASONS:
+            return AdmissionOutcome(
+                category="legitimate_capacity_rejection",
+                ledger_status=status,
+                reason=reason,
+                latency_ms=latency_ms,
+                account_id=account_id,
+                signal_id=signal_id,
+                is_eligible_opportunity=False,  # capacity rejection - not eligible per workload def
+            )
+        if reason in ROLLING_CLAIM_REASONS:
+            return AdmissionOutcome(
+                category="legitimate_strategy_incompatibility",
+                ledger_status=status,
+                reason=reason,
+                latency_ms=latency_ms,
+                account_id=account_id,
+                signal_id=signal_id,
+                is_eligible_opportunity=False,
+            )
+        if reason in ROLLING_CLOCK_REASONS:
+            return AdmissionOutcome(
+                category="legitimately_stale_evidence",
+                ledger_status=status,
+                reason=reason,
+                latency_ms=latency_ms,
+                account_id=account_id,
+                signal_id=signal_id,
+                is_eligible_opportunity=False,
+            )
+        # Non-rolling integrity error: legitimate risk rejection
+        return AdmissionOutcome(
+            category="legitimate_risk_rejection",
+            ledger_status=status,
+            reason=reason,
+            latency_ms=latency_ms,
+            account_id=account_id,
+            signal_id=signal_id,
+            is_eligible_opportunity=False,
+        )
+
+    if status == "busy":
+        return AdmissionOutcome(
+            category="internal_contention",
+            ledger_status=status,
+            reason=reason,
+            latency_ms=latency_ms,
+            account_id=account_id,
+            signal_id=signal_id,
+            is_eligible_opportunity=True,
+        )
+
+    if status in ("unknown", "absent"):
+        return AdmissionOutcome(
+            category="unresolved_outcome",
+            ledger_status=status,
+            reason=reason,
+            latency_ms=latency_ms,
+            account_id=account_id,
+            signal_id=signal_id,
+            is_eligible_opportunity=True,
+        )
+
+    if status == "replayed":
+        return AdmissionOutcome(
+            category="unresolved_outcome",
+            ledger_status=status,
+            reason=reason,
+            latency_ms=latency_ms,
+            account_id=account_id,
+            signal_id=signal_id,
+            is_eligible_opportunity=True,
+        )
+
+    # Unclassified status
+    return AdmissionOutcome(
+        category="unexpected_rejection",
+        ledger_status=status,
+        reason=reason,
+        latency_ms=latency_ms,
+        account_id=account_id,
+        signal_id=signal_id,
+        is_eligible_opportunity=True,
+    )
+
+
+def classify_infrastructure_failure(exc: Exception, latency_ms: float,
+                                     account_id: str | None = None,
+                                     signal_id: str | None = None) -> AdmissionOutcome:
+    """Classify an exception during admission as infrastructure failure."""
+    return AdmissionOutcome(
+        category="infrastructure_failure",
+        ledger_status="exception",
+        reason=str(exc)[:200],
+        latency_ms=latency_ms,
+        account_id=account_id,
+        signal_id=signal_id,
+        is_eligible_opportunity=True,
+    )
 
 TESTS_DIR = Path(__file__).resolve().parents[1] / "tests" / "unit"
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -241,7 +541,7 @@ def setup_store_at_rolling(path: Path, occupied: int = 0):
                         ),
                     )
             db.execute("COMMIT")
-        except Exception as e:
+        except Exception:
             db.execute("ROLLBACK")
             raise
 
@@ -398,7 +698,7 @@ def setup_store_at_rolling(path: Path, occupied: int = 0):
     return ledger, clock, candidate
 
 
-def measure_single_admission(occupied: int) -> dict:
+def measure_single_admission(occupied: int) -> AdmissionMetrics:
     """Run one canonical admission measurement against a fresh database.
 
     Each repetition gets a completely clean database, avoiding any residual
@@ -413,61 +713,52 @@ def measure_single_admission(occupied: int) -> dict:
 
     try:
         ledger, clock, candidate = setup_store_at_rolling(path, occupied=occupied)
-        result = measure_canonical_admission(ledger, clock, candidate, num_repetitions=1)
-        return result
+        metrics = measure_canonical_admission(ledger, clock, candidate, num_repetitions=1,
+                                               account_id=f"kit-acct-{occupied}")
+        return metrics
     finally:
         path.unlink(missing_ok=True)
 
 
-def measure_canonical_admission(ledger, clock, candidate, num_repetitions: int = 1):
+def measure_canonical_admission(ledger, clock, candidate, num_repetitions: int = 1,
+                                 account_id: str | None = None,
+                                 signal_id: str | None = None) -> AdmissionMetrics:
     """Measure admission latency through GuardianLedger.reserve_policy().
 
     Creates a rolling claim via durable_rolling_claim() so reserve_policy()
     can pass the rolling_admission_guard trigger. State is expected to be
     clean (fresh database per repetition). Latency through the full canonical
     path is measured regardless of outcome.
+
+    Returns AdmissionMetrics with granular outcome classification.
     """
-    latencies = []
-    admitted = 0
-    denied = 0
-    unknown = 0
-    refused = 0
-    replayed = 0
-    claim_failures = 0
+    metrics = AdmissionMetrics()
+    metrics.total_signals_submitted = num_repetitions
 
     key = _account_key(candidate.request.session.account)
-    intent_id = candidate.request.intent_id
 
-    for i in range(num_repetitions):
+    if account_id is None:
+        account_id = key
+
+    for _i in range(num_repetitions):
         admission = candidate
 
         # Create rolling claim via durable_rolling_claim() so reserve_policy()
         # passes the rolling_admission_guard trigger
         claim_audit = []
         claim_result = durable_rolling_claim(ledger, admission, audit=claim_audit)
-        if claim_result.status != "committed" and claim_result.status != "replayed":
-            claim_failures += 1
-            # Still measure reserve_policy latency for diagnostic purposes
-            start = time.perf_counter_ns()
-            try:
-                result = ledger.reserve_policy(admission)
-                end = time.perf_counter_ns()
-                latency_ms = (end - start) / 1_000_000
-                latencies.append(latency_ms)
-                if result.status == "committed":
-                    admitted += 1
-                elif result.status == "denied":
-                    denied += 1
-                elif result.status == "unknown":
-                    unknown += 1
-                elif result.status == "replayed":
-                    replayed += 1
-                else:
-                    refused += 1
-            except Exception:
-                end = time.perf_counter_ns()
-                latencies.append((end - start) / 1_000_000)
-                unknown += 1
+        if claim_result.status not in ("committed", "replayed"):
+            # Claim failed - classify as infrastructure failure
+            outcome = AdmissionOutcome(
+                category="infrastructure_failure",
+                ledger_status=claim_result.status,
+                reason=claim_result.reason,
+                latency_ms=0.0,
+                account_id=account_id,
+                signal_id=signal_id,
+                is_eligible_opportunity=True,
+            )
+            metrics.add_outcome(outcome)
             continue
 
         start = time.perf_counter_ns()
@@ -475,38 +766,21 @@ def measure_canonical_admission(ledger, clock, candidate, num_repetitions: int =
             result = ledger.reserve_policy(admission)
             end = time.perf_counter_ns()
             latency_ms = (end - start) / 1_000_000
-            latencies.append(latency_ms)
 
-            if result.status == "committed":
-                admitted += 1
-            elif result.status == "denied":
-                denied += 1
-            elif result.status == "unknown":
-                unknown += 1
-            elif result.status == "replayed":
-                replayed += 1
-            else:
-                refused += 1
-        except Exception:
+            outcome = classify_outcome(result, latency_ms,
+                                        account_id=account_id,
+                                        signal_id=signal_id)
+            metrics.add_outcome(outcome)
+        except Exception as exc:
             end = time.perf_counter_ns()
-            latencies.append((end - start) / 1_000_000)
-            unknown += 1
+            latency_ms = (end - start) / 1_000_000
+            outcome = classify_infrastructure_failure(exc, latency_ms,
+                                                       account_id=account_id,
+                                                       signal_id=signal_id)
+            metrics.add_outcome(outcome)
 
-    latencies.sort()
-    return {
-        "latencies_ms": latencies,
-        "admitted": admitted,
-        "denied": denied,
-        "refused": refused,
-        "unknown": unknown,
-        "replayed": replayed,
-        "claim_failures": claim_failures,
-        "total": num_repetitions,
-        "p50": percentile(latencies, 50),
-        "p95": percentile(latencies, 95),
-        "p99": percentile(latencies, 99),
-        "max": latencies[-1] if latencies else 0,
-    }
+    metrics.latencies_ms.sort()
+    return metrics
 
 
 def main():
@@ -519,62 +793,73 @@ def main():
 
     num_repetitions = 50
     for occupied in [0, 5, 10]:
-        all_latencies = []
-        admitted = 0
-        denied = 0
-        refused = 0
-        unknown = 0
-        replayed = 0
-        claim_failures = 0
-        total = 0
+        metrics = AdmissionMetrics()
+        metrics.total_signals_submitted = num_repetitions
 
-        for rep in range(num_repetitions):
+        for _rep in range(num_repetitions):
             result = measure_single_admission(occupied)
-            all_latencies.extend(result["latencies_ms"])
-            admitted += result["admitted"]
-            denied += result["denied"]
-            refused += result["refused"]
-            unknown += result["unknown"]
-            replayed += result["replayed"]
-            claim_failures += result["claim_failures"]
-            total += result["total"]
+            metrics.latencies_ms.extend(result.latencies_ms)
+            metrics.total_offers_submitted += result.total_offers_submitted
+            metrics.total_offers_admitted += result.total_offers_admitted
+            metrics.total_offers_denied += result.total_offers_denied
+            metrics.total_offers_unknown += result.total_offers_unknown
+            metrics.total_offers_refused += result.total_offers_refused
+            metrics.total_offers_replayed += result.total_offers_replayed
+            metrics.total_signals_admitted += result.total_signals_admitted
+            metrics.total_signals_denied += result.total_signals_denied
+            metrics.total_signals_unknown += result.total_signals_unknown
+            metrics.total_signals_refused += result.total_signals_refused
+            metrics.total_signals_replayed += result.total_signals_replayed
+            for cat, count in result.category_counts.items():
+                metrics.category_counts[cat] = metrics.category_counts.get(cat, 0) + count
 
-        all_latencies.sort()
-        results[f"{occupied}_occupied_plus_4"] = {
-            "latencies_ms": all_latencies,
-            "admitted": admitted,
-            "denied": denied,
-            "refused": refused,
-            "unknown": unknown,
-            "replayed": replayed,
-            "claim_failures": claim_failures,
-            "total": total,
-            "p50": percentile(all_latencies, 50),
-            "p95": percentile(all_latencies, 95),
-            "p99": percentile(all_latencies, 99),
-            "max": all_latencies[-1] if all_latencies else 0,
+        metrics.latencies_ms.sort()
+        results[f"{occupied}_occupied_plus_4"] = metrics
+
+    print(json.dumps({
+        key: {
+            "latencies_ms": m.latencies_ms,
+            "admitted": m.total_offers_admitted,
+            "denied": m.total_offers_denied,
+            "refused": m.total_offers_refused,
+            "unknown": m.total_offers_unknown,
+            "replayed": m.total_offers_replayed,
+            "total": m.total_offers_submitted,
+            "category_counts": m.category_counts,
+            "eligible_admission_rate": m.eligible_admission_rate,
+            "signal_level_admission_rate": m.signal_level_admission_rate,
+            "p50": m.p50 if hasattr(m, 'p50') else percentile(m.latencies_ms, 50),
+            "p95": percentile(m.latencies_ms, 95),
+            "p99": percentile(m.latencies_ms, 99),
+            "max": m.latencies_ms[-1] if m.latencies_ms else 0,
         }
-
-    print(json.dumps(results, indent=2))
+        for key, m in results.items()
+    }, indent=2))
 
     print("\n--- Target Check ---")
     all_pass = True
     for occupied in [0, 5, 10]:
         key = f"{occupied}_occupied_plus_4"
         if key in results:
-            r = results[key]
+            m = results[key]
             target = targets[occupied]
-            p95_pass = r["p95"] <= target["p95"]
-            p99_pass = r["p99"] <= target["p99"]
+            p95 = percentile(m.latencies_ms, 95)
+            p99 = percentile(m.latencies_ms, 99)
+            p95_pass = p95 <= target["p95"]
+            p99_pass = p99 <= target["p99"]
             status = "PASS" if (p95_pass and p99_pass) else "FAIL"
             if status == "FAIL":
                 all_pass = False
             print(
-                f"{occupied} occupied + 4 new: p95={r['p95']:.2f}ms "
-                f"(target <= {target['p95']}ms) p99={r['p99']:.2f}ms "
-                f"(target <= {target['p99']}ms) admitted={r['admitted']}/{r['total']} "
-                f"denied={r['denied']} unknown={r['unknown']} replayed={r['replayed']} -> {status}"
+                f"{occupied} occupied + 4 new: p95={p95:.2f}ms "
+                f"(target <= {target['p95']}ms) p99={p99:.2f}ms "
+                f"(target <= {target['p99']}ms) "
+                f"admitted={m.total_offers_admitted}/{m.total_offers_submitted} "
+                f"eligible_rate={m.eligible_admission_rate:.1%} "
+                f"denied={m.total_offers_denied} unknown={m.total_offers_unknown} "
+                f"replayed={m.total_offers_replayed} -> {status}"
             )
+            print(f"  Category breakdown: {dict(m.category_counts)}")
 
     if all_pass:
         print("\nAll performance targets met (diagnostic - not acceptance evidence)")

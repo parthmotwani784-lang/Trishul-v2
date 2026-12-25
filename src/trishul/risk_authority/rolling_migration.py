@@ -18,12 +18,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .ledger import CandidateLedger, LedgerResult
+from .ledger import CandidateLedger
 from .ledger_schema import (
     GUARDIAN_VERSION,
     ROLLING_SCHEMA,
     ROLLING_TRIGGER_NAMES,
-    ROLLING_TRIGGER_SQL,
     ROLLING_VERSION,
 )
 

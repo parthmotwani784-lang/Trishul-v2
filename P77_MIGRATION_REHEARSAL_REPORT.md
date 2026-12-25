@@ -1,8 +1,8 @@
 # Phase 7.7 Migration Rehearsal Report
 
 **Branch:** `research/p77-canonical-occupancy-lab`  
-**Commit:** `1341c4b`  
-**Date:** 2026-12-24  
+**Commit:** `9161d21`  
+**Date:** 2026-12-25  
 **Migration Version:** `7.7.0-rolling-occupancy`  
 **Source Version:** GUARDIAN_VERSION (6) → ROLLING_VERSION (7)  
 **Environment:** Offline, synthetic, Python 3.14.10, SQLite 3.53.1, disposable copies only  

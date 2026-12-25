@@ -1,8 +1,8 @@
 # Phase 7.7 Approved Acceptance Criteria
 
 **Branch:** `research/p77-canonical-occupancy-lab`  
-**Commit:** `cb42087`  
-**Owner-Approved:** 2026-12-24  
+**Commit:** `9161d21`  
+**Owner-Approved:** 2026-12-25  
 **Architecture:** Candidate A — Single-host SQLite with rolling occupancy triggers
 
 ---
