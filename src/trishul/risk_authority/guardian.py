@@ -276,10 +276,10 @@ class GuardianLedger(PolicyLedger):
             for key, (event, registry, reconciliation, observation) in zip(
                 keys, evidence, strict=True
             ):
-                results = [self._append_equity(db, event)]
+                results = [self._append_equity_with_db(db, event)]
                 if results[0].reason in {"checkpoint_updated", "same_equity_event"}:
                     results.extend(
-                        self._observe_exposure(db, feed, refresh_replay=False)
+                        self._observe_exposure_with_db(db, feed)
                         for feed in (registry, reconciliation)
                     )
                     if all(r.status in {"committed", "replayed"} for r in results):
