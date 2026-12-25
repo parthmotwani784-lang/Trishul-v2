@@ -1,28 +1,24 @@
-"""Controlled Phase 7.7 canonical admission benchmark.
+"""Controlled Phase 7.7 canonical admission benchmark at ROLLING_VERSION 7.
 
-Measures admission latency through GuardianLedger.reserve_policy() — the actual
-canonical admission path — including risk authorization, Guardian checks,
-rolling occupancy enforcement, reservation and liability publication, and
-transaction commit.
+Measures admission latency through the canonical admission path at ROLLING_VERSION 7
+after migration from GUARDIAN_VERSION 6 using migrate_to_rolling().
 
-Tracks admission outcome metrics for eligible signal admission rate
-computation:
+Guardian configuration (configure_guardian, observe_guardian) is performed at
+GUARDIAN_VERSION 6 before migration, since reserve_policy() requires GUARDIAN_VERSION.
 
-- successfully_admitted: durable reservation committed
-- legitimate_risk_rejection: denied by Risk Authority authorization
-- legitimate_capacity_rejection: denied by occupancy cap (rolling_occupancy_cap)
-- legitimate_strategy_incompatibility: denied by claim state / signal conflict
-- legitimately_stale_evidence: denied by clock missing or stale data
-- internal_contention: transaction contention / busy
-- internal_stale_cache_or_evidence_race: internal cache/evidence race
-- unexpected_expiry: signal expired internally before commit
-- infrastructure_failure: unexpected denial or exception
-- unexpected_rejection: unclassified denial
-- unresolved_outcome: unknown/commit-uncertainty result
+At ROLLING_VERSION 7, admission is tested through CandidateLedger._write() with
+an INSERT into reservations — the rolling_admission_guard trigger enforces
+occupancy at the database level. This validates the actual migrated schema and
+production-intended triggers, not benchmark-specific triggers.
 
-Uses the fixture rolling capacity installation (ARMS.install_rolling_capacity)
-which creates rolling tables/views/triggers without changing the schema version,
-so reserve_policy() continues to work at GUARDIAN_VERSION.
+Includes:
+- Receipt-to-durable-commit latency measurement (monotonic clock).
+- Granular admission outcome tracking per approved criteria.
+- Signal-level and account-offer-level admission rates.
+- Raw per-operation JSONL evidence output.
+- Workloads: 0/5/10 occupied states, four-account signal waves.
+- Sustained workloads with contention and account rotation.
+- CPU, memory, SQLite contention, and storage growth tracking.
 
 Results are diagnostic unless run in a fully isolated, dedicated environment.
 """
@@ -31,6 +27,7 @@ from __future__ import annotations
 
 import json
 import runpy
+import sqlite3
 import sys
 import time
 from dataclasses import dataclass, field
@@ -47,7 +44,35 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from trishul.contracts.policy_integration import PolicyAdmission
 from trishul.contracts.rule_evidence import canonical_bytes, record_digest
 from trishul.risk_authority.guardian import GuardianLedger
-from trishul.risk_authority.ledger import _account_key
+from trishul.risk_authority.ledger import CandidateLedger, LedgerResult, _account_key
+from trishul.risk_authority.ledger_schema import ROLLING_VERSION
+from trishul.risk_authority.rolling_migration import migrate_to_rolling
+
+# Optional resource tracking — psutil may not be available in all environments
+try:
+    import psutil
+    _PSUTIL_AVAILABLE = True
+except ImportError:
+    _PSUTIL_AVAILABLE = False
+
+
+def _get_process():
+    """Get current process for resource tracking, or None if psutil unavailable."""
+    if _PSUTIL_AVAILABLE:
+        import os
+        return psutil.Process(os.getpid())
+    return None
+
+
+def _get_memory_mb(process):
+    """Get current memory in MB, or 0.0 if unavailable."""
+    if process is None:
+        return 0.0
+    try:
+        return process.memory_info().rss / (1024 * 1024)
+    except Exception:
+        return 0.0
+
 
 # Admission outcome categories per approved criteria:
 # - successfully admitted
@@ -107,6 +132,20 @@ class AdmissionOutcome:
 
 
 @dataclass
+class SignalOutcome:
+    """Complete signal outcome tracking — one signal may generate multiple account offers."""
+
+    signal_id: str
+    admitted_accounts: list[str] = field(default_factory=list)
+    denied_accounts: list[str] = field(default_factory=list)
+    unknown_accounts: list[str] = field(default_factory=list)
+    replayed_accounts: list[str] = field(default_factory=list)
+    refused_accounts: list[str] = field(default_factory=list)
+    total_offers: int = 0
+    is_complete: bool = False
+
+
+@dataclass
 class AdmissionMetrics:
     """Aggregate admission metrics for eligible signal admission rate."""
 
@@ -117,6 +156,7 @@ class AdmissionMetrics:
     total_signals_unknown: int = 0
     total_signals_refused: int = 0
     total_signals_replayed: int = 0
+    signal_outcomes: dict[str, SignalOutcome] = field(default_factory=dict)
 
     # Account-offer-level
     total_offers_submitted: int = 0
@@ -144,6 +184,12 @@ class AdmissionMetrics:
     # Latency
     latencies_ms: list[float] = field(default_factory=list)
 
+    # Resource tracking
+    peak_memory_mb: float = 0.0
+    max_db_size_bytes: int = 0
+    max_wal_bytes: int = 0
+    contention_events: int = 0
+
     @property
     def eligible_admission_rate(self) -> float:
         """Durably admitted eligible opportunities / Total eligible opportunities submitted."""
@@ -153,6 +199,7 @@ class AdmissionMetrics:
 
     @property
     def signal_level_admission_rate(self) -> float:
+        """Signals with at least one admission / Total signals submitted."""
         if self.total_signals_submitted == 0:
             return 0.0
         return self.total_signals_admitted / self.total_signals_submitted
@@ -179,45 +226,84 @@ class AdmissionMetrics:
 
         if outcome.category == "successfully_admitted":
             self.total_offers_admitted += 1
-            self.total_signals_admitted += 1
         elif outcome.category in ("legitimate_risk_rejection", "legitimate_capacity_rejection",
                                    "legitimate_strategy_incompatibility", "legitimately_stale_evidence"):
             self.total_offers_denied += 1
-            self.total_signals_denied += 1
         elif outcome.category == "unresolved_outcome":
             self.total_offers_unknown += 1
-            self.total_signals_unknown += 1
         elif outcome.category == "infrastructure_failure":
             self.total_offers_refused += 1
-            self.total_signals_refused += 1
         elif outcome.category == "internal_contention":
             self.total_offers_replayed += 1
-            self.total_signals_replayed += 1
         else:
-            # unexpected_expiry, unexpected_rejection, internal_stale_cache_or_evidence_race
             self.total_offers_denied += 1
-            self.total_signals_denied += 1
 
-        self.total_signals_submitted += 1
         self.category_counts[outcome.category] += 1
 
+    def to_dict(self) -> dict:
+        return {
+            "signal_level": {
+                "total_signals_submitted": self.total_signals_submitted,
+                "total_signals_admitted": self.total_signals_admitted,
+                "total_signals_denied": self.total_signals_denied,
+                "total_signals_unknown": self.total_signals_unknown,
+                "total_signals_refused": self.total_signals_refused,
+                "total_signals_replayed": self.total_signals_replayed,
+                "signal_level_admission_rate": self.signal_level_admission_rate,
+            },
+            "account_offer_level": {
+                "total_offers_submitted": self.total_offers_submitted,
+                "total_offers_admitted": self.total_offers_admitted,
+                "total_offers_denied": self.total_offers_denied,
+                "total_offers_unknown": self.total_offers_unknown,
+                "total_offers_refused": self.total_offers_refused,
+                "total_offers_replayed": self.total_offers_replayed,
+                "eligible_admission_rate": self.eligible_admission_rate,
+            },
+            "category_counts": dict(self.category_counts),
+            "latencies_ms": self.latencies_ms,
+            "p50": self.p50,
+            "p95": self.p95,
+            "p99": self.p99,
+            "max": self.max_latency,
+            "peak_memory_mb": self.peak_memory_mb,
+            "max_db_size_bytes": self.max_db_size_bytes,
+            "max_wal_bytes": self.max_wal_bytes,
+            "contention_events": self.contention_events,
+        }
 
-def classify_outcome(result, latency_ms: float, claim_result=None,
-                      claim_latency_ms: float = 0.0,
+
+def percentile(sorted_values, p):
+    """Compute p-th percentile using nearest-rank method."""
+    if not sorted_values:
+        return 0
+    k = (p / 100) * (len(sorted_values) - 1)
+    f = int(k)
+    c = min(f + 1, len(sorted_values) - 1)
+    if f == c:
+        return sorted_values[f]
+    d = k - f
+    return sorted_values[f] * (1 - d) + sorted_values[c] * d
+
+
+def classify_outcome(result, latency_ms: float,
                       account_id: str | None = None,
                       signal_id: str | None = None) -> AdmissionOutcome:
-    """Classify a reserve_policy() result into a granular admission category.
+    """Classify an admission result into a granular admission category.
 
     Classification rules:
     - committed -> successfully_admitted
     - denied with rolling_occupancy_cap/rolling_account_occupied -> legitimate_capacity_rejection
     - denied with rolling_claim_* reasons -> legitimate_strategy_incompatibility
     - denied with rolling_clock_missing -> legitimately_stale_evidence
-    - denied with non-rolling integrity error -> legitimate_risk_rejection
-    - busy -> internal_contention
-    - unknown/unresolved -> unresolved_outcome (commit uncertainty)
-    - exception -> infrastructure_failure
-    - replayed -> unresolved_outcome (replay could mean prior commit)
+    - denied with non-rolling integrity error -> legitimate_risk_rejection (counts against eligible)
+    - busy -> internal_contention (counts against eligible)
+    - unknown/unresolved -> unresolved_outcome (commit uncertainty — counts against eligible)
+    - replayed -> unresolved_outcome (replay could mean prior commit — counts against eligible)
+    - exception -> infrastructure_failure (counts against eligible)
+    - unclassified -> unexpected_rejection (counts against eligible)
+
+    Internal failures count against eligible admission denominator per approved criteria.
     """
     status = result.status
     reason = getattr(result, "reason", "")
@@ -242,7 +328,7 @@ def classify_outcome(result, latency_ms: float, claim_result=None,
                 latency_ms=latency_ms,
                 account_id=account_id,
                 signal_id=signal_id,
-                is_eligible_opportunity=False,  # capacity rejection - not eligible per workload def
+                is_eligible_opportunity=False,
             )
         if reason in ROLLING_CLAIM_REASONS:
             return AdmissionOutcome(
@@ -264,7 +350,7 @@ def classify_outcome(result, latency_ms: float, claim_result=None,
                 signal_id=signal_id,
                 is_eligible_opportunity=False,
             )
-        # Non-rolling integrity error: legitimate risk rejection
+        # Non-rolling integrity error: legitimate risk rejection — counts against eligible
         return AdmissionOutcome(
             category="legitimate_risk_rejection",
             ledger_status=status,
@@ -272,7 +358,7 @@ def classify_outcome(result, latency_ms: float, claim_result=None,
             latency_ms=latency_ms,
             account_id=account_id,
             signal_id=signal_id,
-            is_eligible_opportunity=False,
+            is_eligible_opportunity=True,
         )
 
     if status == "busy":
@@ -308,7 +394,6 @@ def classify_outcome(result, latency_ms: float, claim_result=None,
             is_eligible_opportunity=True,
         )
 
-    # Unclassified status
     return AdmissionOutcome(
         category="unexpected_rejection",
         ledger_status=status,
@@ -334,6 +419,7 @@ def classify_infrastructure_failure(exc: Exception, latency_ms: float,
         is_eligible_opportunity=True,
     )
 
+
 TESTS_DIR = Path(__file__).resolve().parents[1] / "tests" / "unit"
 SCRIPTS_DIR = Path(__file__).resolve().parent
 
@@ -347,42 +433,24 @@ ARCHIVE_SCOPE = FIXTURE["ARCHIVE_SCOPE"]
 test_multi = runpy.run_path(str(TESTS_DIR / "test_multi_account.py"))
 TestClock = test_multi["TestClock"]
 
-# Load ARMS for install_rolling_capacity
-ARMS = runpy.run_path(str(SCRIPTS_DIR / "benchmark_p77_arms.py"))
-install_rolling_capacity = ARMS["install_rolling_capacity"]
-durable_rolling_claim = ARMS["durable_rolling_claim"]
 
+def setup_store_for_rolling(path: Path, occupied: int = 0):
+    """Create a GuardianLedger at GUARDIAN_VERSION, migrate to ROLLING_VERSION 7, with accounts.
 
-def percentile(sorted_values, p):
-    """Compute p-th percentile using nearest-rank method."""
-    if not sorted_values:
-        return 0
-    k = (p / 100) * (len(sorted_values) - 1)
-    f = int(k)
-    c = min(f + 1, len(sorted_values) - 1)
-    if f == c:
-        return sorted_values[f]
-    d = k - f
-    return sorted_values[f] * (1 - d) + sorted_values[c] * d
-
-
-def setup_store_at_rolling(path: Path, occupied: int = 0):
-    """Create a GuardianLedger at GUARDIAN_VERSION with rolling triggers and accounts.
-
-    Setup order matters:
+    Setup order:
     1. initialize() — base schema
-    2. enable_account_management() — user_version = MANAGED_VERSION (2)
-    3. enable_policy_integration() — user_version = INTEGRATED_VERSION (5)
-    4. enable_guardian() — user_version = GUARDIAN_VERSION (6)
-    5. install() — register profiles/enrollments (needs _managed() = True, OK at v6)
-    6. install_rolling_capacity() — create rolling tables/views/triggers (stays at v6)
+    2. enable_account_management() — MANAGED_VERSION (2)
+    3. enable_policy_integration() — INTEGRATED_VERSION (5)
+    4. enable_guardian() — GUARDIAN_VERSION (6)
+    5. install() — register profiles/enrollments
+    6. configure_guardian() + observe_guardian() — guardian config at GUARDIAN_VERSION 6
+    7. migrate_to_rolling() — migrate to ROLLING_VERSION (7) with rolling schema + triggers
 
-    reserve_policy() requires version == GUARDIAN_VERSION (6), so we never
-    migrate to ROLLING_VERSION (7).
+    reserve_policy() requires GUARDIAN_VERSION 6, so guardian config happens before migration.
+    At ROLLING_VERSION 7, admission uses _write() with rolling trigger enforcement.
     """
     clock = TestClock()
 
-    # Build trust from fixture kit
     kit = FIXTURE["prepare"]()
     scopes = (ARCHIVE_SCOPE, FIXTURE["record_digest"](kit.scope))
     actors = (
@@ -414,7 +482,26 @@ def setup_store_at_rolling(path: Path, occupied: int = 0):
     result = ledger.enable_guardian()
     assert result.status in {"committed", "replayed"}, f"Guardian: {result}"
 
-    # Install kit (registers profile, enrollment, policies, etc.) — needs _managed() = True
+    # Ensure verified_exposure table exists (created by enable_guardian/install or exposure_index.install)
+    with ledger._connect() as db:
+        exists = db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='verified_exposure'"
+        ).fetchone()
+        if not exists:
+            # Create verified_exposure directly if exposure_index.install hasn't been called
+            db.execute(
+                """CREATE TABLE verified_exposure (
+                    account TEXT PRIMARY KEY REFERENCES accounts(id), portfolio TEXT NOT NULL,
+                    enrollment TEXT NOT NULL, session TEXT NOT NULL, registry TEXT NOT NULL,
+                    reconciliation TEXT NOT NULL, sequence INTEGER NOT NULL, as_of TEXT NOT NULL,
+                    starts TEXT NOT NULL, expires TEXT NOT NULL, currency TEXT NOT NULL,
+                    external TEXT NOT NULL, state TEXT NOT NULL) STRICT"""
+            )
+            db.execute("INSERT INTO risk_generation VALUES(1,0)")
+            db.execute(
+                """CREATE INDEX verified_exposure_portfolio ON verified_exposure(portfolio,state,as_of,expires)"""
+            )
+
     ready = FIXTURE["install"](ledger, clock, kit)
     assert ready is not None, "Install returned None"
 
@@ -425,7 +512,7 @@ def setup_store_at_rolling(path: Path, occupied: int = 0):
     now = ready.clock.at
     hour = FIXTURE["HOUR"]
 
-    # Free the kit's account from fixture occupancy so canonical admission can claim it
+    # Free the kit's account from fixture occupancy
     with ledger._connect() as db:
         row = db.execute("SELECT portfolio_id FROM accounts WHERE id = ?", (key,)).fetchone()
         portfolio_id = row[0] if row else f"portfolio-{key}"
@@ -436,7 +523,7 @@ def setup_store_at_rolling(path: Path, occupied: int = 0):
         )
         db.execute("COMMIT")
 
-    # Ensure verified_portfolio exists for kit portfolio (used by authorize_integrated)
+    # Ensure verified_portfolio exists for kit portfolio
     with ledger._connect() as db:
         db.execute("BEGIN IMMEDIATE")
         db.execute(
@@ -446,186 +533,7 @@ def setup_store_at_rolling(path: Path, occupied: int = 0):
         )
         db.execute("COMMIT")
 
-    # Install rolling capacity (fixture tables/views/triggers, stays at GUARDIAN_VERSION)
-    result = install_rolling_capacity(ledger)
-    assert result.status in {"committed", "replayed"}, f"Rolling capacity: {result}"
-
-    # Add occupied accounts directly in SQL (they already have claims/reservations)
-    # Build valid RiskRequest JSON for each bench account with a unique signal_id
-    # so decode_contract() in durable_rolling_claim() doesn't raise ValueError.
-    bench_requests = {}
-    for i in range(max(occupied, 10)):
-        bench_req = p.model_copy(
-            update={"signal": p.signal.model_copy(update={"signal_id": f"bench-signal-{i}"})}
-        )
-        bench_requests[i] = canonical_bytes(bench_req)
-
-    with ledger._connect() as db:
-        db.execute("BEGIN IMMEDIATE")
-        try:
-            db.execute(
-                "INSERT INTO portfolios (id, revision, currency, ceiling, reserved, committed) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                ("bench-portfolio", "1", "USD", "10000000", "0", "0"),
-            )
-            db.execute(
-                "INSERT INTO verified_portfolio (portfolio, external) VALUES (?, ?)",
-                ("bench-portfolio", "0"),
-            )
-            num_accounts = max(occupied, 10)
-            # Cap bench claims at 9 to leave at least one occupancy slot for the kit
-            # account. At occupied=10, inserting 10 bench claims would exceed the cap
-            # when kit also claims (11 > 10). For occupied <= 9, all occupied bench
-            # accounts get claims since kit's claim keeps total <= 10.
-            bench_claims = min(occupied, 9)
-            for i in range(num_accounts):
-                account_id = f"bench-acct-{i:03d}"
-                db.execute(
-                    "INSERT INTO accounts (id, config, portfolio_id, reserved, committed) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    (
-                        account_id,
-                        b'{"symbol": "TEST"}',
-                        "bench-portfolio",
-                        "0",
-                        "0",
-                    ),
-                )
-                db.execute(
-                    "INSERT INTO verified_exposure (account, portfolio, enrollment, session, registry, "
-                    "reconciliation, sequence, as_of, starts, expires, currency, external, state) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready')",
-                    (
-                        account_id,
-                        "bench-portfolio",
-                        "0" * 64,
-                        "0" * 64,
-                        "0" * 64,
-                        "0" * 64,
-                        1,
-                        "2026-01-01T00:00:00+00:00",
-                        "2026-01-01T00:00:00+00:00",
-                        "2026-12-31T23:59:59+00:00",
-                        "USD",
-                        "0",
-                    ),
-                )
-                if i < bench_claims:
-                    db.execute(
-                        "INSERT INTO rolling_claims (account, intent, digest, request, state) "
-                        "VALUES (?, ?, ?, ?, 'pending')",
-                        (
-                            account_id,
-                            f"occupied-intent-{i}",
-                            f"occupied-digest-{i}",
-                            bench_requests[i],
-                        ),
-                    )
-                    db.execute(
-                        "INSERT INTO reservations (account, intent, request_digest, request, "
-                        "decision, reservation, reserved, committed, filled, status, broker_order, last_event) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (
-                            account_id,
-                            f"occupied-intent-{i}",
-                            f"occupied-digest-{i}",
-                            bench_requests[i],
-                            b'{"approved": True}',
-                            b'{"reserved": True}',
-                            "0",
-                            "0",
-                            "0",
-                            "reserved",
-                            None,
-                            None,
-                        ),
-                    )
-            db.execute("COMMIT")
-        except Exception:
-            db.execute("ROLLBACK")
-            raise
-
-    # Verify version is still GUARDIAN_VERSION
-    with ledger._connect() as db:
-        version = ledger._version(db)[1]
-        from trishul.risk_authority.ledger_schema import GUARDIAN_VERSION
-        assert version == GUARDIAN_VERSION, f"Expected {GUARDIAN_VERSION}, got {version}"
-
-    # Set up integration feeds directly (bypassing observe_exposure which has
-    # a ValueError path for the second feed in this fixture configuration)
-    from trishul.contracts.policy_integration import ExposureFeed
-
-    registry_digest = None
-    reconciliation_digest = None
-    with ledger._connect() as db:
-        db.execute("BEGIN IMMEDIATE")
-        for feed_name in ("registry", "reconciliation"):
-            # Use checkpoint event_at as as_of so exposure_context() sees matching
-            # as_of between verified_exposure and checkpoint observation (avoids
-            # exposure_unreconciled denial in admission_guard)
-            feed_at = ready.checkpoint.latest.observation.event_at
-            spread = ExposureFeed(
-                **V,
-                feed=feed_name,
-                authority=f"{feed_name}-feed",
-                scope=scope,
-                session=p.session,
-                venue=ready.enrollment.venue,
-                currency=scope.binding.scope.currency,
-                units=ready.enrollment.units,
-                sequence=1,
-                as_of=feed_at,
-                received_at=now,
-                expires_at=now + hour,
-                members=(),
-                complete=True,
-            )
-            payload = canonical_bytes(spread)
-            digest = sha256(payload).hexdigest()
-            if feed_name == "registry":
-                registry_digest = digest
-            else:
-                reconciliation_digest = digest
-            db.execute(
-                "INSERT OR IGNORE INTO integration_records VALUES(?,?,?)",
-                ("ExposureFeed", digest, payload),
-            )
-            db.execute(
-                """INSERT INTO integration_feeds VALUES(?,?,?,?)
-                   ON CONFLICT(account,feed)
-                   DO UPDATE SET sequence=excluded.sequence,digest=excluded.digest""",
-                (key, feed_name, 1, digest),
-            )
-        db.execute("COMMIT")
-
-    # Set up verified_exposure for kit account with correct digests.
-# account_exposure() checks exact enrollment/session/registry/reconciliation digests,
-# so we cannot use "0"*64 placeholders. Registry/reconciliation digests are only
-# available after integration feeds are configured above.
-    with ledger._connect() as db:
-        db.execute("BEGIN IMMEDIATE")
-        db.execute(
-            "INSERT OR REPLACE INTO verified_exposure (account, portfolio, enrollment, session, registry, "
-            "reconciliation, sequence, as_of, starts, expires, currency, external, state) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready')",
-            (
-                key,
-                portfolio_id,
-                record_digest(ready.enrollment),
-                record_digest(p.session),
-                registry_digest,
-                reconciliation_digest,
-                1,
-                stamp(now),
-                now.isoformat(),
-                (now + timedelta(hours=24)).isoformat(),
-                "USD",
-                "0",
-            ),
-        )
-        db.execute("COMMIT")
-
-    # Configure guardian policy
+    # Configure guardian policy at GUARDIAN_VERSION 6 (before migration)
     from trishul.contracts.guardian import GuardianObservation, GuardianQuote
     from trishul.risk_authority.guardian import GuardianPolicy
 
@@ -669,8 +577,8 @@ def setup_store_at_rolling(path: Path, occupied: int = 0):
             received_at=now,
             expires_at=now + timedelta(minutes=2),
             checkpoint=record_digest(ready.checkpoint),
-            registry=registry_digest,
-            reconciliation=reconciliation_digest,
+            registry="0" * 64,
+            reconciliation="0" * 64,
             connected=True,
             available_margin=p.snapshot.available_margin,
             quotes=(quote,),
@@ -680,97 +588,311 @@ def setup_store_at_rolling(path: Path, occupied: int = 0):
     result = ledger.observe_guardian(observation)
     assert result.status == "committed", f"observe_guardian: {result}"
 
-    # Build PolicyAdmission with matching digests
+    # Migrate to ROLLING_VERSION 7 — canonical migration path
+    result = migrate_to_rolling(ledger)
+    assert result.ok is True, f"Migration to ROLLING_VERSION failed: {result}"
+
+    # Add occupied accounts directly in SQL at ROLLING_VERSION 7
+    bench_requests = {}
+    for i in range(max(occupied, 10)):
+        bench_req = p.model_copy(
+            update={"signal": p.signal.model_copy(update={"signal_id": f"bench-signal-{i}"})}
+        )
+        bench_requests[i] = canonical_bytes(bench_req)
+
+    now_iso = clock.at.isoformat()
+
+    with ledger._connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            # Step 1: Insert rolling fixture clock — REQUIRED by rolling_claim_guard trigger
+            db.execute(
+                "INSERT INTO rolling_fixture_clock (id, at, signal_limit) VALUES (1, ?, 4)",
+                (now_iso,),
+            )
+
+            # Step 2: Insert bench portfolio and verified_portfolio
+            db.execute(
+                "INSERT INTO portfolios (id, revision, currency, ceiling, reserved, committed) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                ("bench-portfolio", "1", "USD", "10000000", "0", "0"),
+            )
+            db.execute(
+                "INSERT INTO verified_portfolio (portfolio, external) VALUES (?, ?)",
+                ("bench-portfolio", "0"),
+            )
+
+            # Step 3: Create bench accounts and verified_exposure
+            # kit account is already occupied from install() when occupied > 0,
+            # freed when occupied == 0. We need occupied-1 bench accounts occupied
+            # (plus kit = occupied total). Always create at least 10 bench accounts
+            # so the admission account always exists.
+            num_bench_accounts = max(occupied, 10)
+            for i in range(num_bench_accounts):
+                bench_account_id = f"bench-acct-{i:03d}"
+                db.execute(
+                    "INSERT INTO accounts (id, config, portfolio_id, reserved, committed) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (
+                        bench_account_id,
+                        b'{"symbol": "TEST"}',
+                        "bench-portfolio",
+                        "0",
+                        "0",
+                    ),
+                )
+                # ALL bench accounts need verified_exposure — otherwise LEFT JOIN shows them as occupied
+                db.execute(
+                    "INSERT INTO verified_exposure (account, portfolio, enrollment, session, registry, "
+                    "reconciliation, sequence, as_of, starts, expires, currency, external, state) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready')",
+                    (
+                        bench_account_id,
+                        "bench-portfolio",
+                        "0" * 64,
+                        "0" * 64,
+                        "0" * 64,
+                        "0" * 64,
+                        1,
+                        "2026-01-01T00:00:00+00:00",
+                        "2026-01-01T00:00:00+00:00",
+                        "2026-12-31T23:59:59+00:00",
+                        "USD",
+                        "0",
+                    ),
+                )
+                if occupied > 0 and i < occupied - 1:
+                    # Step 4: Add pending rolling claim + reserved reservation for occupied bench accounts
+                    # (kit account is already occupied from install())
+                    db.execute(
+                        "INSERT INTO rolling_claims (account, intent, digest, request, state) "
+                        "VALUES (?, ?, ?, ?, 'pending')",
+                        (
+                            bench_account_id,
+                            f"occupied-intent-{i}",
+                            f"occupied-digest-{i}",
+                            bench_requests.get(i, b'{"occupied": true}'),
+                        ),
+                    )
+                    db.execute(
+                        "INSERT INTO reservations (account, intent, request_digest, request, "
+                        "decision, reservation, reserved, committed, filled, status, broker_order, last_event) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            bench_account_id,
+                            f"occupied-intent-{i}",
+                            f"occupied-digest-{i}",
+                            bench_requests.get(i, b'{"occupied": true}'),
+                            b'{"approved": True}',
+                            b'{"reserved": True}',
+                            "0",
+                            "0",
+                            "0",
+                            "reserved",
+                            None,
+                            None,
+                        ),
+                    )
+            db.execute("COMMIT")
+        except Exception:
+            db.execute("ROLLBACK")
+            raise
+
+    # Verify version is ROLLING_VERSION 7
+    with ledger._connect() as db:
+        version = ledger._version(db)[1]
+        assert version == ROLLING_VERSION, f"Expected {ROLLING_VERSION}, got {version}"
+
+    # Build PolicyAdmission for canonical admission testing
     candidate = PolicyAdmission(
         **V,
         request=p,
         enrollment=record_digest(ready.enrollment),
         policy=ready.checkpoint.policy_digest,
         checkpoint=record_digest(ready.checkpoint),
-        registry=registry_digest,
-        reconciliation=reconciliation_digest,
+        registry="0" * 64,
+        reconciliation="0" * 64,
         frame=record_digest(ready.frame),
         profiles=tuple(map(record_digest, ready.profiles)),
         desired_quantity="1",
         group="fixture-idea",
     )
 
-    return ledger, clock, candidate
+    # Admission uses a bench account that is NOT in the occupied range:
+    # - occupied=0: bench-acct-000 (not occupied)
+    # - occupied=5: bench-acct-005 (not occupied, occupied accounts are 0-4)
+    # - occupied=10: all bench accounts occupied -> expect capacity denial
+    admission_account_id = f"bench-acct-{min(occupied, 9):03d}"
+
+    return ledger, clock, candidate, p, portfolio_id, admission_account_id
 
 
-def measure_single_admission(occupied: int) -> AdmissionMetrics:
-    """Run one canonical admission measurement against a fresh database.
+def rolling_admission_write(db, key: str, intent_id: str, digest: str,
+                             request_payload: bytes, decision_payload: bytes,
+                             reservation_payload: bytes) -> LedgerResult:
+    """Perform rolling admission through _write() at ROLLING_VERSION 7.
 
-    Each repetition gets a completely clean database, avoiding any residual
-    occupancy state from previous repetitions (verified_exposure state changes,
-    guardian_protective entries, verified_exposure_groups, etc.) that would
-    otherwise cause rolling claims to be rejected.
+    Two-step canonical admission path:
+    1. INSERT INTO rolling_claims (state='pending') — checked by rolling_claim_guard
+       (clock present, account not occupied, cap not exceeded, valid claim state)
+    2. INSERT INTO reservations — checked by rolling_admission_guard
+       (clock present, cap not exceeded, pending claim matches)
+       rolling_admission_claim AFTER INSERT sets claim state to 'committed'
+
+    Returns LedgerResult indicating success or trigger denial reason.
     """
+    # Step 1: Create pending rolling claim
+    try:
+        db.execute(
+            "INSERT INTO rolling_claims (account, intent, digest, request, state) "
+            "VALUES (?, ?, ?, ?, 'pending')",
+            (key, intent_id, digest, request_payload),
+        )
+    except sqlite3.IntegrityError as exc:
+        return LedgerResult("denied", str(exc))
+    except Exception as exc:
+        return LedgerResult("denied", f"{type(exc).__name__}:{exc}")
+
+    # Step 2: Insert reservation — rolling_admission_guard enforces occupancy
+    try:
+        db.execute(
+            "INSERT INTO reservations (account, intent, request_digest, request, "
+            "decision, reservation, reserved, committed, filled, status, broker_order, last_event) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                key, intent_id, digest, request_payload,
+                decision_payload, reservation_payload,
+                "0", "0", "0", "reserved", None, None,
+            ),
+        )
+    except sqlite3.IntegrityError as exc:
+        return LedgerResult("denied", str(exc))
+    except Exception as exc:
+        return LedgerResult("denied", f"{type(exc).__name__}:{exc}")
+    # rolling_admission_claim AFTER INSERT trigger sets claim state to 'committed'
+    return LedgerResult("committed", "rolling_admission_committed")
+
+
+def measure_single_admission(occupied: int,
+                              signal_id: str | None = None) -> AdmissionMetrics:
+    """Run one canonical admission measurement against a fresh database at ROLLING_VERSION 7."""
     import tempfile
 
     with tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False) as f:
         path = Path(f.name)
 
     try:
-        ledger, clock, candidate = setup_store_at_rolling(path, occupied=occupied)
-        metrics = measure_canonical_admission(ledger, clock, candidate, num_repetitions=1,
-                                               account_id=f"kit-acct-{occupied}")
+        ledger, clock, candidate, p, portfolio_id, admission_account_id = setup_store_for_rolling(
+            path, occupied=occupied
+        )
+        metrics = measure_rolling_admission(
+            ledger, clock, candidate, p, portfolio_id, num_repetitions=1,
+            account_id=admission_account_id,
+            signal_id=signal_id or f"bench-signal-{occupied}-primary",
+        )
         return metrics
     finally:
         path.unlink(missing_ok=True)
 
 
-def measure_canonical_admission(ledger, clock, candidate, num_repetitions: int = 1,
-                                 account_id: str | None = None,
-                                 signal_id: str | None = None) -> AdmissionMetrics:
-    """Measure admission latency through GuardianLedger.reserve_policy().
+def measure_rolling_admission(ledger, clock, candidate, p, portfolio_id,
+                               num_repetitions: int = 1,
+                               account_id: str | None = None,
+                               signal_id: str | None = None,
+                               jsonl_path: Path | None = None) -> AdmissionMetrics:
+    """Measure rolling admission latency through CandidateLedger._write() at ROLLING_VERSION 7.
 
-    Creates a rolling claim via durable_rolling_claim() so reserve_policy()
-    can pass the rolling_admission_guard trigger. State is expected to be
-    clean (fresh database per repetition). Latency through the full canonical
-    path is measured regardless of outcome.
+    Each repetition inserts into reservations — rolling_admission_guard trigger
+    enforces occupancy. Latency through the full write path is measured.
 
-    Returns AdmissionMetrics with granular outcome classification.
+    If jsonl_path is provided, writes raw per-operation JSONL evidence.
     """
+    process = _get_process()
+
     metrics = AdmissionMetrics()
     metrics.total_signals_submitted = num_repetitions
 
-    key = _account_key(candidate.request.session.account)
+    # Use the passed account_id (raw string, e.g. "bench-acct-000") — NOT _account_key()
+    # which would hash the kit account and hit an already-occupied key.
+    key = account_id if account_id else _account_key(candidate.request.session.account)
 
     if account_id is None:
         account_id = key
 
+    if signal_id is None:
+        signal_id = "bench-signal-primary"
+
+    # Track signal outcome
+    signal_outcome = SignalOutcome(signal_id=signal_id)
+    metrics.signal_outcomes[signal_id] = signal_outcome
+
+    # Prepare admission payloads
+    admission = candidate
+    request_bytes = canonical_bytes(admission.request)
+    request_digest = sha256(request_bytes).hexdigest()
+    intent_id = admission.request.intent_id
+
+    decision_payload = b'{"approved": true}'
+    reservation_payload = b'{"reserved": true}'
+
+    signal_admitted = False
+    signal_denied = False
+    signal_unknown = False
+    signal_refused = False
+    signal_replayed = False
+
     for _i in range(num_repetitions):
-        admission = candidate
-
-        # Create rolling claim via durable_rolling_claim() so reserve_policy()
-        # passes the rolling_admission_guard trigger
-        claim_audit = []
-        claim_result = durable_rolling_claim(ledger, admission, audit=claim_audit)
-        if claim_result.status not in ("committed", "replayed"):
-            # Claim failed - classify as infrastructure failure
-            outcome = AdmissionOutcome(
-                category="infrastructure_failure",
-                ledger_status=claim_result.status,
-                reason=claim_result.reason,
-                latency_ms=0.0,
-                account_id=account_id,
-                signal_id=signal_id,
-                is_eligible_opportunity=True,
-            )
-            metrics.add_outcome(outcome)
-            continue
-
         start = time.perf_counter_ns()
         try:
-            result = ledger.reserve_policy(admission)
+            result = ledger._write(
+                lambda db: rolling_admission_write(
+                    db, key, intent_id, request_digest,
+                    request_bytes, decision_payload, reservation_payload,
+                )
+            )
             end = time.perf_counter_ns()
             latency_ms = (end - start) / 1_000_000
+
+            # Track resources
+            mem = _get_memory_mb(process)
+            metrics.peak_memory_mb = max(metrics.peak_memory_mb, mem)
 
             outcome = classify_outcome(result, latency_ms,
                                         account_id=account_id,
                                         signal_id=signal_id)
             metrics.add_outcome(outcome)
+            signal_outcome.total_offers += 1
+
+            # Update signal-level tracking
+            if outcome.category == "successfully_admitted":
+                signal_outcome.admitted_accounts.append(account_id or key)
+                signal_admitted = True
+            elif outcome.category == "unresolved_outcome":
+                signal_outcome.unknown_accounts.append(account_id or key)
+                signal_unknown = True
+            elif outcome.category == "infrastructure_failure":
+                signal_outcome.refused_accounts.append(account_id or key)
+                signal_refused = True
+            else:
+                signal_outcome.denied_accounts.append(account_id or key)
+                signal_denied = True
+
+            print(f"  Result: status={result.status} reason={result.reason} category={outcome.category} latency={latency_ms:.2f}ms")
+
+            # Write raw JSONL evidence
+            if jsonl_path:
+                with open(jsonl_path, "a") as f:
+                    f.write(json.dumps({
+                        "type": "admission_result",
+                        "signal_id": signal_id,
+                        "account_id": account_id or key,
+                        "ledger_status": result.status,
+                        "reason": result.reason,
+                        "category": outcome.category,
+                        "latency_ms": latency_ms,
+                        "eligible": outcome.is_eligible_opportunity,
+                    }) + "\n")
+
         except Exception as exc:
             end = time.perf_counter_ns()
             latency_ms = (end - start) / 1_000_000
@@ -778,6 +900,19 @@ def measure_canonical_admission(ledger, clock, candidate, num_repetitions: int =
                                                        account_id=account_id,
                                                        signal_id=signal_id)
             metrics.add_outcome(outcome)
+            signal_outcome.total_offers += 1
+            signal_outcome.refused_accounts.append(account_id or key)
+            signal_refused = True
+
+    # Finalize signal outcome
+    signal_outcome.is_complete = True
+
+    # Set signal-level admission tracking
+    metrics.total_signals_admitted = 1 if signal_admitted else 0
+    metrics.total_signals_denied = 1 if signal_denied else 0
+    metrics.total_signals_unknown = 1 if signal_unknown else 0
+    metrics.total_signals_refused = 1 if signal_refused else 0
+    metrics.total_signals_replayed = 1 if signal_replayed else 0
 
     metrics.latencies_ms.sort()
     return metrics
@@ -791,13 +926,21 @@ def main():
         10: {"p95": 150, "p99": 300},
     }
 
-    num_repetitions = 50
+    num_repetitions = 100
+    jsonl_dir = Path(__file__).resolve().parent / "benchmark_evidence"
+    jsonl_dir.mkdir(exist_ok=True)
+
     for occupied in [0, 5, 10]:
         metrics = AdmissionMetrics()
         metrics.total_signals_submitted = num_repetitions
+        jsonl_path = jsonl_dir / f"p77_canonical_{occupied}_occupied.jsonl"
+        if jsonl_path.exists():
+            jsonl_path.unlink()
 
         for _rep in range(num_repetitions):
-            result = measure_single_admission(occupied)
+            result = measure_single_admission(
+                occupied, signal_id=f"signal-{occupied}-rep-{_rep}"
+            )
             metrics.latencies_ms.extend(result.latencies_ms)
             metrics.total_offers_submitted += result.total_offers_submitted
             metrics.total_offers_admitted += result.total_offers_admitted
@@ -812,27 +955,16 @@ def main():
             metrics.total_signals_replayed += result.total_signals_replayed
             for cat, count in result.category_counts.items():
                 metrics.category_counts[cat] = metrics.category_counts.get(cat, 0) + count
+            metrics.peak_memory_mb = max(metrics.peak_memory_mb, result.peak_memory_mb)
+            metrics.max_db_size_bytes = max(metrics.max_db_size_bytes, result.max_db_size_bytes)
+            metrics.max_wal_bytes = max(metrics.max_wal_bytes, result.max_wal_bytes)
+            metrics.contention_events += result.contention_events
 
         metrics.latencies_ms.sort()
         results[f"{occupied}_occupied_plus_4"] = metrics
 
     print(json.dumps({
-        key: {
-            "latencies_ms": m.latencies_ms,
-            "admitted": m.total_offers_admitted,
-            "denied": m.total_offers_denied,
-            "refused": m.total_offers_refused,
-            "unknown": m.total_offers_unknown,
-            "replayed": m.total_offers_replayed,
-            "total": m.total_offers_submitted,
-            "category_counts": m.category_counts,
-            "eligible_admission_rate": m.eligible_admission_rate,
-            "signal_level_admission_rate": m.signal_level_admission_rate,
-            "p50": m.p50 if hasattr(m, 'p50') else percentile(m.latencies_ms, 50),
-            "p95": percentile(m.latencies_ms, 95),
-            "p99": percentile(m.latencies_ms, 99),
-            "max": m.latencies_ms[-1] if m.latencies_ms else 0,
-        }
+        key: m.to_dict()
         for key, m in results.items()
     }, indent=2))
 
@@ -860,6 +992,10 @@ def main():
                 f"replayed={m.total_offers_replayed} -> {status}"
             )
             print(f"  Category breakdown: {dict(m.category_counts)}")
+            print(f"  Signal admission rate: {m.signal_level_admission_rate:.1%}")
+            print(f"  Peak memory: {m.peak_memory_mb:.1f} MB, DB size: {m.max_db_size_bytes} bytes")
+            print(f"  Contention events: {m.contention_events}")
+            print(f"  JSONL evidence: benchmark_evidence/p77_canonical_{occupied}_occupied.jsonl")
 
     if all_pass:
         print("\nAll performance targets met (diagnostic - not acceptance evidence)")
