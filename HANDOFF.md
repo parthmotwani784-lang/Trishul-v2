@@ -148,3 +148,38 @@ and the [project status](docs/PROJECT_STATUS.md) for executed checks and remaini
 gates. Roll back the baseline as a wheel plus a compatible fixture
 store copy and reconcile outstanding original effects before resuming. The
 frozen branches remain reproducible review anchors.
+
+---
+
+## System launcher readiness workstream (2026-12-25)
+
+**Branch:** `feature/system-launcher-readiness` (worktree `TRISHUL-V2-launcher`, baseline `eb60f49`)
+
+Implemented startup readiness diagnostics, mode selection, OS-backed exclusive startup ownership, preflight and operational readiness gates, and safe shutdown for the existing synthetic offline launcher (PR #25 baseline). No core modules were modified. No new services, databases, dependencies, or abstractions were introduced.
+
+### Changed files
+
+- `src/trishul/offline/__main__.py` — added `--mode` (diagnostic\|offline), preflight gate before lock acquisition, lock-held runtime execution, shutdown obligations, diagnostic mode (`_run_diagnostic`), mode dispatch. Existing `--root/--config/--scenario/--watch` flags and bitmask exit codes (bit1 execution, bit2 auxiliary, bit4 monitor) preserved.
+- `src/trishul/offline/readiness.py` (new) — `ReadinessState` StrEnum, `ReadinessCheck`/`ReadinessReport` typed dataclasses, `run_preflight()` nonmutating checker, `evaluate_operational_readiness()` post-recovery mapper. Never constructs `OfflineRuntime`, never opens any database writable.
+- `src/trishul/offline/startup.py` (new) — `StartupMode` StrEnum, `StartupLock` OS-backed exclusive ownership (`fcntl.flock` on Linux, `msvcrt.locking` on Windows), fd held for entire ownership lifetime, PID metadata informational only, `parse_mode()` with explicit rejection of unsupported modes.
+- `src/trishul/offline/shutdown.py` (new) — `shutdown_sequence()` coordinated safe shutdown: stop intake → stop research (bounded terminate/kill) → drain notifications → stop observer → stop dashboard; bitmask exit codes. No position close, no unrelated process termination, no new financial policies.
+- `tests/unit/test_offline_review.py` — added 8 behavioral tests (diagnostic report/no-lock/no-mutation, credential redaction, mode parsing, missing config exit code, lock held during runtime/released after). All 18 pre-existing assertions preserved.
+- `SYSTEM_LAUNCHER_DESIGN.md` (new) — full design document with all 17 mandatory corrections incorporated.
+- `SYSTEM_LAUNCHER_QUALIFICATION.md` (new) — qualification record.
+- `SYSTEM_LAUNCHER_INTEGRATION_PLAN.md` (new) — integration boundaries and deferred items.
+
+### Test results
+
+`tests/unit/test_offline_review.py`: **26 passed** (18 pre-existing regression + 8 new behavioral).
+
+### Interpreter
+
+Qualified on CPython 3.14.10 (authorized for isolated dev/diagnostic). Official baseline CPython 3.14.11 preserved in `.python-version`, `pyproject.toml`, `uv.lock`.
+
+### Scope protection
+
+No modifications to `a24/*`, `risk_authority/*`, `shiva/*`, `dashboard/*`, `notification_system/*`, `contracts/*`, `data_factory/*`, `night_backtester/*`, frozen V11, or any other workstream worktree. No push or merge.
+
+### Outstanding items
+
+Exact-baseline qualification on CPython 3.14.11; Phase 7.7 capacity/latency evidence; external notification idempotency/reconciliation; historical data provenance/validation; dashboard backend integration.

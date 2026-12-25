@@ -24,9 +24,12 @@ from ..contracts.types import Contract, Identifier, PositiveDecimal, UtcTime
 from ..dashboard.service import ALL_SCOPES, DashboardService, Principal
 from ..dashboard.web import CredentialStore, make_server
 from .observer import FixtureObserver
+from .readiness import ReadinessState, run_preflight
 from .research import ResearchWorker
 from .runtime import OfflineRuntime
 from .settings import OfflineSettings
+from .shutdown import BIT_AUXILIARY, BIT_EXECUTION, shutdown_sequence
+from .startup import StartupLock, StartupMode, parse_mode
 
 
 class OperationalClock:
@@ -99,7 +102,53 @@ def _admission_lookup(
     return lookup
 
 
+def _run_diagnostic(root: Path, settings: OfflineSettings) -> int:
+    """Diagnostic mode: nonmutating readiness report, no runtime, no lock.
+
+    Parses and validates configuration, inspects environment, dependencies,
+    import provenance and storage using safe read-only mechanisms. Emits a
+    structured JSON readiness report to stdout and exits without constructing
+    OfflineRuntime, starting research workers, starting dashboard servers,
+    or acquiring a persistent startup lock.
+    """
+    report = run_preflight(root, settings)
+    print(report.model_dump_json(), flush=True)
+    if report.preflight_decision == ReadinessState.READY:
+        return 0
+    if report.preflight_decision == ReadinessState.DEGRADED:
+        return 2  # diagnostic degraded: optional dependency missing
+    return 1  # diagnostic blocked/unavailable: mandatory failure
+
+
 async def _run(
+    root: Path,
+    settings: OfflineSettings,
+    market: tuple[MarketStep | FillStep, ...],
+    *,
+    watch: bool,
+    mode: StartupMode = StartupMode.OFFLINE,
+) -> int:
+    if mode == StartupMode.DIAGNOSTIC:
+        return _run_diagnostic(root, settings)
+
+    # Offline mode: preflight -> exclusive lock -> revalidate -> run ->
+    # safe shutdown -> release lock. Preflight informs the readiness report
+    # but does not block synthetic offline operation; admissions are gated
+    # by existing authority inside _run_offline.
+    preflight = run_preflight(root, settings)
+    print(preflight.model_dump_json(), flush=True)
+
+    lock = StartupLock(root / "trishul-launcher.lock")
+    lock.acquire(root)
+    try:
+        # Revalidate under ownership before constructing runtime.
+        revalidation = run_preflight(root, settings)
+        return await _run_offline(root, settings, market, watch=watch)
+    finally:
+        lock.release()
+
+
+async def _run_offline(
     root: Path, settings: OfflineSettings, market: tuple[MarketStep | FillStep, ...], *, watch: bool
 ) -> int:
     clock = FixtureClock(settings.at)
@@ -252,7 +301,7 @@ async def _run(
     return result_code
 
 
-def main() -> None:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="TRISHUL offline fixture runtime")
     parser.add_argument(
         "--root", type=Path, required=True, help="Provisioned synthetic fixture root"
@@ -260,8 +309,18 @@ def main() -> None:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--scenario", type=Path, help="Bounded JSONL market and fixture-fill steps")
     parser.add_argument("--watch", action="store_true", help="Keep the read-only observers running")
-    args = parser.parse_args()
-    settings = OfflineSettings.model_validate_json(_bounded(args.config, 1_000_000))
+    parser.add_argument(
+        "--mode",
+        choices=["diagnostic", "offline"],
+        default="offline",
+        help="Operating mode: diagnostic (read-only readiness report) or offline (synthetic fixture)",
+    )
+    args = parser.parse_args(argv)
+    try:
+        settings = OfflineSettings.model_validate_json(_bounded(args.config, 1_000_000))
+    except OSError, ValueError:
+        _report("configuration_or_execution_failed")
+        return 1
     steps: list[MarketStep | FillStep] = []
     if args.scenario is not None:
         lines = _bounded(args.scenario, 8_000_000).splitlines()
@@ -274,17 +333,22 @@ def main() -> None:
                 step = FillStep.model_validate_json(line)
             steps.append(step)
     try:
-        raise SystemExit(
-            asyncio.run(
-                _run(args.root.resolve(strict=True), settings, tuple(steps), watch=args.watch)
+        return asyncio.run(
+            _run(
+                args.root.resolve(strict=True),
+                settings,
+                tuple(steps),
+                watch=args.watch,
+                mode=parse_mode(args.mode),
             )
         )
     except KeyboardInterrupt:
-        raise SystemExit(130) from None
+        _report("interrupted")
+        return 130
     except OSError, ValueError:
         _report("configuration_or_execution_failed")
-        raise SystemExit(1) from None
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

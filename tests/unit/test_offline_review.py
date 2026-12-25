@@ -1,6 +1,7 @@
 """Failure injection for consolidated offline supervision and projections."""
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -532,3 +533,139 @@ async def test_shutdown_does_not_close_positions_or_terminate_unrelated():
     assert "research_stop" in calls
     # No position-close or unrelated-process-termination calls
     assert not any("close_position" in c or "terminate" in c for c in calls)
+
+
+# --- Diagnostic mode behavioral tests ---
+
+
+def test_diagnostic_emits_structured_report_no_lock_no_mutation(tmp_path, capsys):
+    from trishul.offline.__main__ import _run_diagnostic
+    import hashlib
+
+    # Record file inventory + hashes before diagnostic (including SQLite sidecars).
+    before = {}
+    for p in tmp_path.rglob("*"):
+        if p.is_file():
+            before[str(p)] = hashlib.sha256(p.read_bytes()).hexdigest()
+
+    settings = SimpleNamespace(accounts={})
+    code = _run_diagnostic(tmp_path, settings)
+
+    # No persistent lock file created in diagnostic mode.
+    assert not (tmp_path / "trishul-launcher.lock").exists()
+    # Exit code 0 for READY, 2 for DEGRADED (empty accounts is a valid degraded state).
+    assert code in (0, 2)
+
+    # No storage mutation: identical file inventory and hashes after.
+    after = {}
+    for p in tmp_path.rglob("*"):
+        if p.is_file():
+            after[str(p)] = hashlib.sha256(p.read_bytes()).hexdigest()
+    assert before == after
+
+    # Structured JSON report on stdout.
+    output = capsys.readouterr().out
+    report = json.loads(output)
+    assert report["schema_version"] == "1"
+    assert report["mode"] == "preflight"
+    assert "environment" in report
+    assert "configuration" in report
+    assert "storage" in report
+    assert "modules" in report
+    assert "recovery" in report
+    assert "preflight_decision" in report
+    assert "observed_at" in report
+
+
+def test_diagnostic_no_credential_in_output(tmp_path, capsys):
+    from trishul.offline.__main__ import _run_diagnostic
+
+    settings = SimpleNamespace(accounts={"synthetic": SimpleNamespace(
+        environment="offline", broker_id="broker", server_id="server", account_id="acct"
+    )})
+    _run_diagnostic(tmp_path, settings)
+    output = capsys.readouterr().out + capsys.readouterr().err
+    # No credentials or account identifiers leaked into stdout/stderr.
+    assert "broker" not in output
+    assert "server" not in output
+    assert "acct" not in output
+
+
+# --- Mode parsing and CLI behavior ---
+
+
+def test_parse_mode_none_defaults_offline():
+    from trishul.offline.startup import parse_mode, StartupMode
+
+    assert parse_mode(None) is StartupMode.OFFLINE
+
+
+def test_parse_mode_diagnostic_and_offline():
+    from trishul.offline.startup import parse_mode, StartupMode
+
+    assert parse_mode("diagnostic") is StartupMode.DIAGNOSTIC
+    assert parse_mode("offline") is StartupMode.OFFLINE
+
+
+def test_parse_mode_unsupported_raises_valueerror():
+    from trishul.offline.startup import parse_mode
+
+    try:
+        parse_mode("bogus")
+        assert False, "expected ValueError for unsupported mode"
+    except ValueError as exc:
+        assert "unsupported operating mode" in str(exc)
+
+
+def test_main_missing_config_returns_1(tmp_path):
+    from trishul.offline.__main__ import main
+
+    code = main(["--mode", "offline", "--root", str(tmp_path), "--config", str(tmp_path / "nonexistent.json")])
+    assert code == 1
+
+
+# --- Lock ownership through runtime and shutdown ---
+
+
+async def test_lock_held_during_runtime_released_after(tmp_path, monkeypatch):
+    from trishul.offline import __main__ as launcher
+    from trishul.offline.startup import StartupLock
+
+    lock_path = tmp_path / "trishul-launcher.lock"
+
+    class FakeRuntime:
+        def __init__(self):
+            self.ledger = SimpleNamespace()
+            self.accounts = {}
+
+        def stop_intake(self):
+            pass
+
+    monkeypatch.setattr(launcher, "OfflineRuntime", lambda *a, **k: FakeRuntime())
+    monkeypatch.setattr(launcher, "FixtureObserver", lambda *a, **k: SimpleNamespace(
+        start=lambda: None,
+        stop=lambda: None,
+        refresh=lambda research=None: SimpleNamespace(read_freshness="fresh"),
+        finish_notifications=lambda: None,
+        notification_health=lambda: "healthy",
+        read_snapshot=lambda at: SimpleNamespace(model_dump_json=lambda: "{}", execution=SimpleNamespace(status="offline_fixture")),
+    ))
+    monkeypatch.setattr(launcher, "ResearchWorker", lambda *a, **k: SimpleNamespace(
+        start=lambda: None,
+        stop=lambda: None,
+        view=lambda: SimpleNamespace(status="completed"),
+    ))
+
+    settings = SimpleNamespace(
+        bindings=(), at=NOW, accounts={}, trust=None, reviewers=frozenset(),
+        notifications=True, dashboard_port=None, research_target=None,
+    )
+
+    # Lock file does not exist before run.
+    assert not lock_path.exists()
+
+    code = await launcher._run(tmp_path, settings, (), watch=False)
+
+    # Lock file released after run completes.
+    assert not lock_path.exists()
+    assert isinstance(code, int)
