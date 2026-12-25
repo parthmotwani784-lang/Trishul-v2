@@ -261,3 +261,47 @@ def test_execution_summary_cannot_disclose_hidden_account():
     )
     assert result.execution.acknowledgement_state is None
     assert result.audit == ()
+
+
+def test_readiness_report_has_expected_shape_and_states():
+    from trishul.offline.readiness import ReadinessReport, ReadinessState
+
+    report = ReadinessReport(
+        schema_version="1",
+        mode="diagnostic",
+        environment=__import__("trishul.offline.readiness", fromlist=["ReadinessCheck"]).ReadinessCheck(
+            "env", ReadinessState.READY, "ok", None
+        ),
+        configuration=__import__("trishul.offline.readiness", fromlist=["ReadinessCheck"]).ReadinessCheck(
+            "config", ReadinessState.READY, "ok", None
+        ),
+        storage=__import__("trishul.offline.readiness", fromlist=["ReadinessCheck"]).ReadinessCheck(
+            "storage", ReadinessState.READY, "ok", None
+        ),
+        modules=(),
+        recovery=__import__("trishul.offline.readiness", fromlist=["ReadinessCheck"]).ReadinessCheck(
+            "recovery", ReadinessState.NOT_CHECKED, "skipped in diagnostic", None
+        ),
+        blocking_errors=(),
+        nonblocking_warnings=(),
+        recommended_actions=(),
+        preflight_decision=ReadinessState.READY,
+        operational_readiness=None,
+        observed_at="2026-12-25T00:00:00+00:00",
+    )
+    assert report.preflight_decision == ReadinessState.READY
+    assert report.operational_readiness is None
+    assert report.schema_version == "1"
+    assert report.mode == "diagnostic"
+
+
+def test_readiness_state_enum_has_all_required_values():
+    from trishul.offline.readiness import ReadinessState
+
+    assert ReadinessState.READY.value == "READY"
+    assert ReadinessState.DEGRADED.value == "DEGRADED"
+    assert ReadinessState.BLOCKED.value == "BLOCKED"
+    assert ReadinessState.RECOVERING.value == "RECOVERING"
+    assert ReadinessState.UNAVAILABLE.value == "UNAVAILABLE"
+    assert ReadinessState.NOT_INTEGRATED.value == "NOT_INTEGRATED"
+    assert ReadinessState.NOT_CHECKED.value == "NOT_CHECKED"
