@@ -267,7 +267,7 @@ class CandidateLedger:
             if not committing and code in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
                 return LedgerResult("busy", "write_contention")
             return LedgerResult("unknown", "reconcile_storage")
-        except ValueError, OverflowError:
+        except (ValueError, OverflowError):
             return LedgerResult("unknown", "invalid_storage_or_clock")
 
     def _write_batch(

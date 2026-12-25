@@ -759,7 +759,7 @@ class PolicyLedger(CandidateLedger):
                     _exposure(rows[1]).total,
                     head,
                 )
-        except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
+        except (sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError):
             return None
 
     def _admission_guard(
@@ -956,7 +956,7 @@ class PolicyLedger(CandidateLedger):
                     portfolio_external=plan.portfolio_external,
                     guardian_state=guardian_state,
                 )
-        except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
+        except (sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError):
             return None
 
     def reserve_policy(self, admission: PolicyAdmission) -> LedgerResult:
@@ -1245,7 +1245,7 @@ class PolicyLedger(CandidateLedger):
             return self._prepare_admission_internal(
                 db, admission, request, at=None, full_evaluation=full_evaluation
             )
-        except sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError:
+        except (sqlite3.Error, ValueError, OverflowError, ZoneInfoNotFoundError):
             return None
 
     def _prepare_admission_internal(

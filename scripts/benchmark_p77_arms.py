@@ -106,7 +106,7 @@ def rolling_horizon_occupied(db: sqlite3.Connection, request: RiskRequest) -> se
                 or expires_at < request.expires_at
             ):
                 occupied.add(key)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             occupied.add(key)
     return occupied
 
@@ -176,11 +176,9 @@ def install_rolling_capacity(ledger: GuardianLedger, *, signal_limit: int = 4) -
         expires = "json_extract(CAST(NEW.request AS TEXT),'$.expires_at')"
         horizon = (
             "SELECT account FROM rolling_fixture_occupied UNION SELECT account FROM verified_exposure e WHERE "
-            f"julianday(e.starts) IS NULL OR julianday(e.expires) IS NULL OR julianday({requested}) IS NULL OR julianday({expires}) IS NULL OR "
+            f"julianday(e.starts) IS NULL OR julianday(e.expires) IS NULL OR "
             "(substr(e.starts,-1)<>'Z' AND substr(e.starts,-6)<>'+00:00') OR "
             "(substr(e.expires,-1)<>'Z' AND substr(e.expires,-6)<>'+00:00') OR "
-            f"(substr({requested},-1)<>'Z' AND substr({requested},-6)<>'+00:00') OR "
-            f"(substr({expires},-1)<>'Z' AND substr({expires},-6)<>'+00:00') OR "
             f"{_rolling_sql_time('e.starts')}>{_rolling_sql_time(requested)} OR "
             f"{_rolling_sql_time('e.expires')}<{_rolling_sql_time(expires)}"
         )
