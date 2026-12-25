@@ -430,3 +430,105 @@ def test_os_backed_lock_child_crash_releases_lock(tmp_path, monkeypatch):
     fresh = StartupLock(tmp_path / "launcher.lock")
     fresh.acquire(tmp_path)
     fresh.release()
+
+
+async def test_shutdown_stops_intake_and_reports_bits():
+    from trishul.offline.shutdown import shutdown_sequence
+
+    class FakeRuntime:
+        def __init__(self):
+            self.stopped = False
+
+        def stop_intake(self):
+            self.stopped = True
+
+    class FakeObserver:
+        async def finish_notifications(self):
+            return None
+
+        async def stop(self):
+            return None
+
+    class FakeServer:
+        def shutdown(self):
+            return None
+
+        def server_close(self):
+            return None
+
+    class FakeThread:
+        is_alive = lambda self: False
+
+    runtime = FakeRuntime()
+    code = await shutdown_sequence(runtime, FakeObserver(), None, FakeServer(), FakeThread())
+    assert runtime.stopped is True
+    assert isinstance(code, int)
+    assert code == 0
+
+
+async def test_shutdown_research_failure_sets_auxiliary_bit():
+    from trishul.offline.shutdown import shutdown_sequence
+
+    class FakeRuntime:
+        def stop_intake(self):
+            pass
+
+    class FakeObserver:
+        async def finish_notifications(self):
+            return None
+
+        async def stop(self):
+            return None
+
+    class FakeResearch:
+        async def stop(self):
+            raise RuntimeError("research stop failed")
+
+    code = await shutdown_sequence(FakeRuntime(), FakeObserver(), FakeResearch(), None, None)
+    assert code & 2  # auxiliary bit
+
+
+async def test_shutdown_notification_drain_failure_sets_auxiliary_bit():
+    from trishul.offline.shutdown import shutdown_sequence
+
+    class FakeRuntime:
+        def stop_intake(self):
+            pass
+
+    class FakeObserver:
+        async def finish_notifications(self):
+            raise RuntimeError("notification drain failed")
+
+        async def stop(self):
+            return None
+
+    code = await shutdown_sequence(FakeRuntime(), FakeObserver(), None, None, None)
+    assert code & 2  # auxiliary bit
+
+
+async def test_shutdown_does_not_close_positions_or_terminate_unrelated():
+    from trishul.offline.shutdown import shutdown_sequence
+
+    calls = []
+
+    class FakeRuntime:
+        def stop_intake(self):
+            calls.append("stop_intake")
+
+    class FakeObserver:
+        async def finish_notifications(self):
+            return None
+
+        async def stop(self):
+            calls.append("observer_stop")
+
+    class FakeResearch:
+        async def stop(self):
+            calls.append("research_stop")
+
+    code = await shutdown_sequence(FakeRuntime(), FakeObserver(), FakeResearch(), None, None)
+    assert "stop_intake" in calls
+    assert "observer_stop" in calls
+    assert "research_stop" in calls
+    # No position-close or unrelated-process-termination calls
+    assert not any("close_position" in c or "terminate" in c for c in calls)
