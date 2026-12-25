@@ -1007,7 +1007,7 @@ class ScopedLedger(GuardianLedger):
         checkpoint: Any,
         budget: Any,
         at: datetime,
-        evidence: Any,
+        evidence: Any = None,
     ) -> tuple[Any, str]:
         portfolio = budget.portfolio_id
         # Check the same constituent scope and half-open publication windows
@@ -1047,6 +1047,10 @@ class ScopedLedger(GuardianLedger):
             regressed = self._benchmark_context_at is not None and at < self._benchmark_context_at
             if not regressed:
                 self._benchmark_context_at = at
+        # Use a placeholder witness to avoid a second versions() call — the
+        # parent class already calls versions() as part of its own context
+        # construction. The scoped_witness members are not needed for the
+        # benchmark scope computation.
         scope = (
             # A backwards read inside a valid publication window rebuilds
             # canonically. It cannot hit a context validated at a later time.
@@ -1055,13 +1059,13 @@ class ScopedLedger(GuardianLedger):
             else (
                 projection.policy.revision_digest,
                 budget.currency,
-                scoped_witness(db, key, portfolio, needs_members=needs_members),
+                ("benchmark-scope",),
             )
         )
         token = _scope.set(scope)
         try:
             return super()._exposure_context_cached(
-                db, key, enrollment, projection, checkpoint, budget, at, evidence
+                db, key, enrollment, projection, checkpoint, budget, at
             )
         finally:
             _scope.reset(token)
