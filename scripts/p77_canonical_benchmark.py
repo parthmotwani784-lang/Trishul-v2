@@ -774,7 +774,8 @@ def rolling_admission_write(db, key: str, intent_id: str, digest: str,
 
 
 def measure_single_admission(occupied: int,
-                              signal_id: str | None = None) -> AdmissionMetrics:
+                              signal_id: str | None = None,
+                              jsonl_path: Path | None = None) -> AdmissionMetrics:
     """Run one canonical admission measurement against a fresh database at ROLLING_VERSION 7."""
     import tempfile
 
@@ -789,6 +790,7 @@ def measure_single_admission(occupied: int,
             ledger, clock, candidate, p, portfolio_id, num_repetitions=1,
             account_id=admission_account_id,
             signal_id=signal_id or f"bench-signal-{occupied}-primary",
+            jsonl_path=jsonl_path,
         )
         return metrics
     finally:
@@ -939,7 +941,9 @@ def main():
 
         for _rep in range(num_repetitions):
             result = measure_single_admission(
-                occupied, signal_id=f"signal-{occupied}-rep-{_rep}"
+                occupied,
+                signal_id=f"signal-{occupied}-rep-{_rep}",
+                jsonl_path=jsonl_path,
             )
             metrics.latencies_ms.extend(result.latencies_ms)
             metrics.total_offers_submitted += result.total_offers_submitted
