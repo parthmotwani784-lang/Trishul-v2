@@ -148,3 +148,125 @@ and the [project status](docs/PROJECT_STATUS.md) for executed checks and remaini
 gates. Roll back the baseline as a wheel plus a compatible fixture
 store copy and reconcile outstanding original effects before resuming. The
 frozen branches remain reproducible review anchors.
+
+## SHIVA Phase 1 offline broker-integration design (independent, authorized)
+
+Branch `feature/shiva-broker-integration` was created from stable baseline
+`eb60f493d304a03419e8dfd3364adc8162a50f59` in the dedicated sibling
+worktree `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-shiva-integration`.
+The official CPython 3.14.11 baseline (`.python-version`) was preserved; the
+existing venv (CPython 3.14.10) was used only for isolated offline development
+and diagnostic testing. No `.python-version`, `pyproject.toml`, or
+`uv.lock` change was made.
+
+Phase 1 is read-only with respect to existing implementation: no SHIVA, Risk
+Authority, Guardian, MAM, A24, Phase 7.7, MT5 adapter, frozen V11, `main`, or
+other-worktree source was modified. No broker was connected, no demo or live
+order was submitted, no active database or historical archive was modified, and
+no dependencies were installed.
+
+Corrected design documents were produced per the owner's mandatory review:
+`SHIVA_EXISTING_CAPABILITY_AUDIT.md`, `SHIVA_REUSE_MATRIX.md`,
+`SHIVA_BROKER_INTEGRATION_DESIGN.md`, and `SHIVA_IMPLEMENTATION_PLAN.md`.
+Key corrections applied:
+- Phase 7.7 Candidate A referenced as branch
+  `research/p77-rolling-account-qualification` (commit `302be965`), frozen and
+  unmodified.
+- Broker order ownership derives exclusively from the existing authoritative
+  ledger tables (`broker_order_ownership` + `broker_events`); no second
+  ownership ledger and no new `shiva_simulated_claims` columns.
+- `AdmissionProof.authorizes_dispatch` remains `False`; admission evidence is
+  not reinterpreted as broker dispatch authority.
+
+Authorized Phase 1 implementation (offline, synthetic substitutes only; no
+production MT5 transport imported or initialized):
+- `src/trishul/shiva/ports/broker.py` — typed `BrokerPort` protocol,
+  `BrokerResult`, validated `SubmitParams`/`ModifyParams`/`CancelParams`/
+  `CloseParams`, `require_offline` guard.
+- `src/trishul/shiva/adapters/mt5_shim.py` — `MT5BrokerShim` adapter
+  translation shim against an offline `MT5AdapterLike` substitute; `None`
+  broker result maps to unknown/lost acknowledgement.
+- `src/trishul/shiva/broker_evidence.py` — read-only `OperationIdentity` and
+  evidence-correlation helpers (`same_intent_scope`, `broker_event_key`,
+  `classify_evidence`, `proven_no_dispatch`, `uncertain_dispatch`); no
+  dispatch or retry behavior.
+- Package scaffolding: `src/trishul/shiva/ports/__init__.py`,
+  `src/trishul/shiva/adapters/__init__.py`.
+
+Behavioral tests (all offline, deterministic; 38 Phase 1 tests plus 10
+existing SHIVA regression tests pass, 0 failed):
+- `tests/unit/_phase1_common.py` — shared fixtures.
+- `tests/unit/test_shiva_broker_port.py` — BrokerPort contract validation.
+- `tests/unit/test_shiva_mt5_shim.py` — shim behavior: accepted/lost-ack/demo
+  rejection/modify/cancel/close operation identity/scope mismatch.
+- `tests/unit/test_shiva_broker_evidence.py` — operation identity digest,
+  scoped correlation, evidence classification, ambiguous-match handling,
+  proven-no-dispatch vs uncertain-dispatch.
+- `tests/unit/test_shiva_import_boundary.py` — no MT5 transport import or
+  `sys.modules` loading.
+- `tests/unit/test_shiva_phase1_regression.py` — existing SHIVA regression
+  preserved (offline-only submission, lost-ack hold, no resubmit without
+  receipt).
+- `tests/unit/test_shiva_observability.py` — notification deduplication key
+  stability; read-only ModuleView/AccountView with no invented zeroes.
+
+Exact test run:
+`PYTHONPATH="src;tests/unit" python -m pytest tests/unit/test_shiva_*.py`
+→ 48 passed, 0 failed, 0 skipped, 0 deferred.
+
+Deliverables added: `SHIVA_PHASE1_QUALIFICATION.md` (acceptance matrix, test
+commands and results, changed-file inventory, Python/import provenance,
+commit recording) and `SHIVA_CONFIGURATION_INTERFACE.md` (shared dashboard
+configuration interface: account identity/alias, broker/platform assignment,
+server/terminal configuration, account environment, connection permissions,
+execution enablement, symbol mappings, validated execution settings, opaque
+credential references, config version/freshness; no SHIVA credential store, no
+password/API-key exposure, investor-password read-only, new accounts default
+execution disabled, dashboard does not authorize or submit orders).
+
+The work remains at the design gate. Phase 1 is complete and committed locally;
+no push or merge. Phase 2 canonical broker integration, Phase 3 demo
+qualification, and Phase 4 production remain separately gated on Phase 7.7 and
+MT5 adapter family qualification.
+
+## Final freeze (Phase 1 publication)
+
+Local commit `3efff4e7a6183fc402597478b5f60ca242313d3d` on branch
+`feature/shiva-broker-integration`, created from stable baseline
+`eb60f493d304a03419e8dfd3364adc8162a50f59`. Working tree clean at freeze.
+
+Verified at freeze:
+- 48 passed, 0 failed, 0 skipped, 0 deferred across `tests/unit/test_shiva_*.py`
+  using the worktree `src/` source and interpreter
+  `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2\.venv\Scripts\python.exe`
+  (CPython 3.14.10 isolated dev environment; `.python-version` baseline
+  `3.14.11` unmodified).
+- No `metatrader5`/`mt5` production transport imported or present in
+  `sys.modules`; all `trishul.shiva.*` Phase 1 modules resolve to the worktree.
+- No broker dispatch authority granted (`AdmissionProof.authorizes_dispatch`
+  stays `False`; `BrokerPort` is a read-only protocol). No second ownership
+  ledger (reuses `broker_order_ownership` + `broker_events`). Unknown
+  acknowledgement maps to `status="unknown"`/`lost_acknowledgement`, never to
+  rejection. Broker-echoed quantities are not treated as verified fills. No
+  reservation, liability, or exposure is released. No investor-password
+  execution. Offline-only restrictions preserved via `require_offline`.
+- Diff contains no credentials, private account details, databases, historical
+  data, or unrelated changes (20 files, 2920 insertions, 0 deletions).
+
+Published as a non-force push of `feature/shiva-broker-integration` and a draft
+pull request against `main`. Merge is not authorized. Phase 2 is not begun.
+Phase 7.7, MT5 adapter family, Dashboard Management, and other worktrees are
+not modified.
+
+Remaining gates (unchanged, not started):
+- Phase 7.7 Candidate A frozen at `302be965`: Guardian safety failure
+  resolved, canonical guard and migration qualification complete, p95 ≤50 ms,
+  p99 ≤150 ms, eligible signal admission ≥97%, zero mandatory safety
+  violations.
+- MT5 adapter family frozen at `abb5834`: hosted CI, successful modification,
+  partial close, multi-account terminal isolation, integrated durable recovery
+  evidence outstanding.
+- Canonical broker dispatch, durable operation persistence, actual MT5
+  integration, integrated demo qualification, and production operation remain
+  gated pending the above and separate owner approval.
+
