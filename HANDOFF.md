@@ -206,3 +206,35 @@ Verification (Python 3.14.11, venv `.venv314\Scripts\python.exe`, PYTHONPATH=src
 - `pip check` → no broken requirements
 
 Constraints: no real external delivery; no real credentials (synthetic fixtures only); no new dependencies; no dependency installs; no push or merge; other worktrees untouched; Trishul and ROLEX preserved. Review ZIP regenerated with SHA-256 manifest. Stop at corrected offline implementation review gate; no phase promotion.
+
+### Notification Delivery Final Independent Review Remediation (ND-R01 through ND-R11)
+
+A second independent review of the corrected provider source reproduced additional defects (ND-R01 through ND-R11) against the ND-F-remediated code. All 11 findings were reproduced with failing behavioral tests, root-caused, corrected, and verified with passing-after tests. No notification architecture was rebuilt; no second manager, database, retry scheduler, event bus, or credential store was created.
+
+Final HEAD: `ded637b` (12 commits on `feature/notification-delivery`, baseline `eb60f49`).
+
+Findings remediated:
+
+- ND-R01 (CRITICAL) Invalid webhook HTTPS connection construction: `HTTPSConnection` constructed with hostname only (no unsupported `server_hostname` kwarg on CPython 3.14.11); connects directly to validated IP; hostname preserved for SNI/cert verification; no redirects; TLS verification via `ssl.create_default_context()`.
+- ND-R02 (CRITICAL) SMTP final DATA rejection reported as success: `server.data()` return code inspected; 2xx=success, 4xx=retryable unavailable, 5xx=definitive delivery error; timeout=unknown (not retried).
+- ND-R03 (CRITICAL) Ambiguous HTTP outcomes remain retryable: generic HTTP 5xx → `RuntimeError` unknown (not `ProviderUnavailableError` retryable); unknown effects never auto-retry; applies to webhook and Telegram.
+- ND-R04 (HIGH) Destination authorization bypass: webhook recipient hostname must match configured endpoint hostname; mismatch → `ProviderConfigurationError` before dispatch; audited for Telegram and SMTP.
+- ND-R05 (HIGH) Incomplete webhook IP security validation: `ipaddress`-based canonical classification; rejects loopback/private/link-local/multicast/reserved/unspecified; normalizes IPv4-mapped IPv6; connects only to validated IP.
+- ND-R06 (HIGH) Confirmed HTTP acceptance lost during body reading: 2xx status captured before body read; acceptance preserved even if body read fails.
+- ND-R07 (HIGH) Incomplete credential and diagnostic redaction: no raw response bodies, exception text, or credential-bearing URLs in evidence; `Retry-After` parsed into bounded safe values; exceptions sanitized.
+- ND-R08 (HIGH) Resource bounds and cancellation ownership: no `asyncio.wait_for`/`timeout` around `asyncio.to_thread`; bounded per-operation and total duration; bounded concurrency; durable ownership of uncertain effects; no overlapping retries.
+- ND-R09 (HIGH) Unbounded Telegram response reads: `response.read(max+1)` bounded reads in `_send_sync` and `_get_me_sync`; equivalent limits audited for SMTP and webhook.
+- ND-R10 (MEDIUM) Delivery accounting double count: `_unknowns` separate from `_failures` in all three providers; exactly-once counting under concurrency.
+- ND-R11 (MEDIUM) Incomplete review package and commit provenance: `providers/credentials.py` force-added to git (source file matched `.gitignore` `credentials.*`); complete commit ancestry recorded through HEAD `ded637b`.
+
+Verification (Python 3.14.11, venv `.venv314\Scripts\python.exe`, PYTHONPATH=src, VIRTUAL_ENV unset):
+- `pytest tests/unit/notification_system/ tests/integration/notification_system/` → 232 passed
+- `pytest tests/unit/notification_system/test_external_providers.py` → 109 passed
+- `ruff check` → 0 issues
+- `ruff format --check` → 10 files formatted
+- `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` → no issues
+- `pip check` → no broken requirements
+
+Constraints: no real external delivery; no real credentials (synthetic fixtures only); no new dependencies; no dependency installs; no push or merge; other worktrees untouched (Codex Phase 7.7, Dashboard Management); Trishul and ROLEX preserved. Review ZIP `TRISHUL_V2_Notification_Delivery_Review.zip` regenerated with SHA-256 manifest (not committed). Stop at corrected independent offline implementation review gate; no phase promotion. Production readiness not claimed.
+
+External notification idempotency and uncertain-effect reconciliation remain open acceptance gates inherited from the baseline.

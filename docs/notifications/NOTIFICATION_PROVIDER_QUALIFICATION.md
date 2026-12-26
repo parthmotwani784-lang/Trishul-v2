@@ -1,10 +1,10 @@
 # Notification Delivery — Provider Qualification
 
-**Workstream:** Notification Delivery (A5/A6 + independent review remediation)
+**Workstream:** Notification Delivery (A5/A6 + independent review remediation ND-F + ND-R)
 **Branch:** feature/notification-delivery
 **Baseline:** eb60f49 (origin/main reviewed consolidated baseline)
 **Date:** 2026-12-26
-**Status:** Complete — all verification green (remediation applied)
+**Status:** Complete — all verification green (ND-F and ND-R remediation applied)
 
 ## Test results
 
@@ -13,35 +13,39 @@ Env: `unset VIRTUAL_ENV; export PYTHONPATH=src; export PATH="$PWD/.venv314/Scrip
 
 | Check | Command | Result | Evidence |
 |---|---|---|---|
-| External provider tests | `pytest tests/unit/notification_system/test_external_providers.py` | 72 passed | `docs/notifications/evidence/pytest_external_providers.txt` |
-| Full notification suite | `pytest tests/unit/notification_system/ tests/integration/notification_system/` | 232 passed | `docs/notifications/evidence/pytest_remediation.txt` |
-| Ruff lint | `ruff check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py tests/integration/notification_system/` | 0 issues | `docs/notifications/evidence/ruff_remediation.txt` |
-| Strict mypy | `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` | No issues | `docs/notifications/evidence/mypy_remediation.txt` |
-| pip check | `pip check` | No broken requirements | `docs/notifications/evidence/pip_check_remediation.txt` |
+| External provider tests | `pytest tests/unit/notification_system/test_external_providers.py` | 109 passed | `docs/notifications/evidence/pytest_final_remediation.txt` |
+| Full notification suite | `pytest tests/unit/notification_system/ tests/integration/notification_system/` | 232 passed | `docs/notifications/evidence/pytest_final_remediation.txt` |
+| Ruff lint | `ruff check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py tests/integration/notification_system/` | 0 issues | `docs/notifications/evidence/ruff_final_remediation.txt` |
+| Ruff format | `ruff format --check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py tests/integration/notification_system/` | 10 files formatted | `docs/notifications/evidence/ruff_format_final_remediation.txt` |
+| Strict mypy | `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` | No issues | `docs/notifications/evidence/mypy_final_remediation.txt` |
+| pip check | `pip check` | No broken requirements | `docs/notifications/evidence/pip_check_final_remediation.txt` |
 
-## Test inventory (72 cases)
+## Test inventory (109 cases)
 
 `tests/unit/notification_system/test_external_providers.py` — three classes, synthetic transports/disposable fixtures, no real external delivery, no real credentials:
 
-**TestTelegramProvider** (29 cases)
+**TestTelegramProvider** (39 cases)
 - Success returns success attempt with message_id
 - HTML escaping applied to message (`html.escape(text, quote=False)`: `&`→`&amp;`, quotes not escaped)
 - Default chat ID used when recipient address empty
 - Oversized message raises PayloadTooLargeError
-- Rate limit 429 is retryable unavailable
+- Rate limit 429 is retryable unavailable with retry_after
 - Invalid credentials 401 → ProviderConfigurationError
 - Forbidden 403 → ProviderConfigurationError
 - Invalid recipient 400 → RecipientNotFoundError
 - Other 4xx → definitive DeliveryError (retryable=False)
-- Server error 5xx → retryable unavailable
-- Malformed JSON response → definitive rejection
+- Server error 5xx → unknown (RuntimeError, not retried) [ND-R03]
+- Malformed JSON response → unknown (RuntimeError, not definitive rejection) [ND-R03]
 - Connect timeout before dispatch → retryable
-- Ambiguous timeout after possible dispatch → unknown (RuntimeError, no retry)
+- Ambiguous timeout after possible dispatch → unknown (RuntimeError, no retry) [ND-R03]
 - Lost acknowledgement → unknown not retried
+- Bounded response reads (read(max+1)) in _send_sync and _get_me_sync [ND-R09]
 - Missing credential reference → ProviderConfigurationError
-- Secret redaction in errors and metrics
+- Secret redaction in errors and metrics [ND-R07]
 - Response data redacts chat_id
+- Stable delivery identity: notification ID + provider + destination + attempt [ND-F09]
 - Multiple destinations delivered independently
+- Destination authorization: recipient.provider matches provider [ND-F13/ND-R04]
 - Provider isolation when sibling fails
 - Concurrent delivery attempts complete
 - Duplicate identity for same notification and attempt
@@ -50,12 +54,17 @@ Env: `unset VIRTUAL_ENV; export PYTHONPATH=src; export PATH="$PWD/.venv314/Scrip
 - Health check calls getMe
 - Delivery failure does not block producer
 - Max message chars respected at 4096 limit
+- Credential resolution at delivery time, call-local [ND-F10]
+- Credential replacement/revocation between deliveries [ND-F10]
 
-**TestSmtpEmailProvider** (21 cases)
+**TestSmtpEmailProvider** (27 cases)
 - Successful send returns success attempt
 - SSL_TLS uses SMTP_SSL directly
 - PLAINTEXT mode uses plain connection (warning logged)
-- STARTTLS not advertised → ProviderConfigurationError (no silent downgrade)
+- EHLO before STARTTLS negotiation; failed EHLO rejected [ND-F01]
+- STARTTLS not advertised → ProviderConfigurationError (no silent downgrade) [ND-F01]
+- Final DATA response code inspected: 2xx=success, 4xx=retryable, 5xx=definitive [ND-R02]
+- Timeout during DATA → unknown (RuntimeError, not retried) [ND-R02]
 - Recipient 550 → RecipientNotFoundError
 - Auth failure 535 → ProviderConfigurationError
 - Transient 4xx before data → retryable unavailable
@@ -66,51 +75,72 @@ Env: `unset VIRTUAL_ENV; export PYTHONPATH=src; export PATH="$PWD/.venv314/Scrip
 - Missing credential reference → ProviderConfigurationError
 - Oversized message → PayloadTooLargeError
 - Multiple recipients each delivered independently
+- Stable delivery identity: notification ID + provider + destination + attempt [ND-F09]
+- Destination authorization: recipient.provider matches provider [ND-F13/ND-R04]
 - Provider isolation when sibling fails
 - Concurrent delivery attempts complete
 - Duplicate identity for same notification and attempt
-- Restart recovery: new instance recovers
 - Validate recipient structure
+- Restart recovery: new instance recovers
 - Health check connects and quits
 - Health check false on connection error
 - Delivery failure does not block producer
+- Credential resolution at delivery time, call-local [ND-F10]
+- Secret redaction in error diagnostics [ND-R07]
 
-**TestWebhookProvider** (22 cases)
+**TestWebhookProvider** (43 cases)
 - Successful post returns success attempt
 - No auth omits Authorization header
 - Basic auth uses base64 header
 - Missing credential with auth → ProviderConfigurationError
 - Unsafe HTTP destination rejected at construction
-- Redirect 3xx → ProviderConfigurationError, no follow
+- Redirect 3xx → ProviderConfigurationError, no follow [ND-F07/F08]
 - Forbidden 403 → ProviderConfigurationError
 - Not found 404 → ProviderConfigurationError
 - Rate limit 429 → retryable unavailable with retry_after
 - Other 4xx → definitive DeliveryError
-- Server error 5xx → retryable unavailable
+- Server error 5xx → unknown (RuntimeError, not proven non-delivery) [ND-R03]
 - Connect timeout before dispatch → retryable
-- Ambiguous timeout after possible dispatch → unknown
-- Oversized response bounded read
+- Ambiguous timeout after possible dispatch → unknown [ND-R03]
+- Oversized response bounded read [ND-R09]
+- 2xx acceptance preserved when body read fails [ND-R06]
 - Malformed JSON response → success not rejection
-- Secret redaction in error text
+- Secret redaction in error text [ND-R07]
 - Multiple destinations delivered independently
+- Destination authorization: recipient hostname must match configured endpoint [ND-R04]
 - Provider isolation when sibling fails
 - Concurrent delivery attempts complete
-- Duplicate identity for same notification and attempt
-- Restart recovery: new instance recovers
+- Duplicate identity for same notification and attempt [ND-R10]
 - Validate recipient structure
+- Restart recovery: new instance recovers
 - Health check posts ping and interprets status
+- Health check: TCP+TLS connect only, no POST payload [ND-F12]
 - Delivery failure does not block producer
+- HTTPSConnection constructed without server_hostname kwarg [ND-R01]
+- Connects to validated IP, preserves hostname for SNI/cert [ND-R01/ND-F07/F08]
+- IP validation: IPv4, IPv6, mapped, multicast, loopback, private, link-local [ND-R05]
+- Exactly-once accounting: _unknowns separate from _failures [ND-R10]
+- Credential resolution at delivery time, call-local [ND-F10]
+- No raw response bodies or exception text in diagnostics [ND-R07]
 
 ## Qualification notes
 
 - No real external delivery: Telegram, SMTP, and webhook tests inject synthetic/disposable transports (monkeypatched `http.client.HTTPSConnection` / `smtplib.SMTP`).
 - No real credentials: `SyntheticCredentialResolver` with synthetic references; secrets never logged or asserted in plaintext.
-- Secret redaction verified in errors, metrics, and response_data for all three providers.
-- Unknown-outcome (ambiguous timeout) verified as `RuntimeError`, not retried, for all three providers.
-- SSRF protection verified: HTTP scheme and private/link-local/loopback/metadata hosts rejected at webhook construction.
-- STARTTLS-not-advertised → ProviderConfigurationError (no silent TLS downgrade).
-- Bounded request/response reads verified; oversized → PayloadTooLargeError / ProviderUnavailableError.
-- Existing manager defaults unchanged; notification failure does not block the synthetic producer; full notification lifecycle regression (179 tests) passes.
+- Secret redaction verified in errors, metrics, and response_data for all three providers (ND-R07).
+- Unknown-outcome (ambiguous timeout) verified as `RuntimeError`, not retried, for all three providers (ND-R03).
+- Generic HTTP 5xx → `RuntimeError` unknown, not `ProviderUnavailableError` retryable (ND-R03).
+- SMTP final DATA response code inspected; 2xx=success, 4xx=retryable, 5xx=definitive (ND-R02).
+- Webhook HTTPS connection constructed without unsupported `server_hostname` kwarg; connects to validated IP; hostname preserved for SNI/cert (ND-R01).
+- Webhook 2xx acceptance preserved even when body read fails (ND-R06).
+- Webhook recipient hostname must match configured endpoint; mismatch → `ProviderConfigurationError` before dispatch (ND-R04).
+- IP validation: ipaddress-based canonical classification; IPv4-mapped IPv6 normalized; loopback/private/link-local/multicast/reserved/unspecified rejected (ND-R05).
+- Bounded response reads: `response.read(max+1)` in Telegram; `WEBHOOK_MAX_RESPONSE_BYTES` in webhook (ND-R09).
+- Exactly-once accounting: `_unknowns` separate from `_failures` in all three providers (ND-R10).
+- No `asyncio.wait_for`/`asyncio.timeout` around `asyncio.to_thread`; bounded per-operation timeouts; durable ownership of uncertain effects (ND-R08).
+- Health checks: TCP+TLS connect only, no POST payload, no external notification action (ND-F12/ND-R08).
+- Existing manager defaults unchanged; notification failure does not block the synthetic producer; full notification lifecycle regression (232 tests) passes.
+- `providers/credentials.py` tracked in git (force-added; matched `.gitignore` `credentials.*` pattern — it is a source file, not credential data) (ND-R11).
 
 ## Remaining external qualification requirements
 
@@ -123,14 +153,15 @@ These are explicitly **out of scope** for this offline implementation and remain
 - Dashboard Management screens for save/enable/health/test-notification (typed config interfaces only, no UI)
 - Network egress through production firewalls / proxy
 - Load/performance qualification at production volume
+- External notification idempotency and uncertain-effect reconciliation (open acceptance gates inherited from baseline)
 
 ## Provider-specific limitations (documented)
 
 | Provider | Limitation |
 |---|---|
-| Telegram | No idempotency key for `sendMessage`; acceptance = queued by Telegram, not read by recipient; unknown outcomes not retried (may duplicate on retry) |
-| SMTP | Server acceptance is not proof of final mailbox delivery; per-recipient rejection is transactional |
-| Webhook | No response body parsing (stored as-is); acceptance = HTTP 2xx at endpoint only; no end-to-end delivery confirmation |
+| Telegram | No idempotency key for `sendMessage`; acceptance = queued by Telegram, not read by recipient; unknown outcomes not retried (may duplicate on retry); bounded response reads enforced |
+| SMTP | Server acceptance is not proof of final mailbox delivery; per-recipient rejection is transactional; final DATA response code inspected before reporting outcome |
+| Webhook | No response body parsing (bounded read, body not retained); acceptance = HTTP 2xx at endpoint only; no end-to-end delivery confirmation; recipient hostname must match configured endpoint |
 
 ## Source and import provenance
 
@@ -139,3 +170,4 @@ These are explicitly **out of scope** for this offline implementation and remain
 - Config models in `providers/config.py` use pydantic (already locked; no new dependency).
 - Stdlib only for network: `http.client`/`urllib.parse`, `smtplib`, `ssl`, `asyncio`, `socket`, `html`, `json`, `logging`, `base64`, `ipaddress`.
 - Trishul and ROLEX preserved unchanged; no code copied from external legacy implementations.
+- Import provenance: all providers import from existing contracts unchanged; `providers/credentials.py` tracked as source (ND-R11).

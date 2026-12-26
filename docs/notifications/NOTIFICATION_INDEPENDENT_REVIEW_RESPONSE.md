@@ -63,14 +63,38 @@ No duplicate event bus, ledger, or retry scheduler was created. Existing `Notifi
 
 ---
 
+## Second Independent Review — Findings ND-R01 through ND-R11
+
+A second independent review of the corrected provider source reproduced additional defects
+against the ND-F-remediated code. All 11 findings (ND-R01 through ND-R11) were reproduced,
+root-caused, corrected, and verified with failing-before and passing-after behavioral tests.
+
+| Finding | Title | Severity | Correction | Status | Evidence |
+|---------|-------|----------|------------|--------|----------|
+| ND-R01 | Invalid webhook HTTPS connection construction | CRITICAL | `webhook.py`: `_ResolvedDestination.connect()` constructs `http.client.HTTPSConnection` with hostname only (no unsupported `server_hostname` kwarg — confirmed unsupported on CPython 3.14.11); connects directly to validated IP via `_pinned_connect` override when `conn.sock is None`; preserves original hostname for SNI/cert verification via `conn.server_hostname = self.hostname`; no redirects followed; TLS verification via `ssl.create_default_context()` | Remediated | `pytest_final_remediation.txt` (232 passed), ruff clean, mypy clean |
+| ND-R02 | SMTP final DATA rejection reported as success | CRITICAL | `smtp_email.py`: `server.data(msg.as_bytes())` return code inspected; 2xx = confirmed success; 4xx = `ProviderUnavailableError` (retryable); 5xx = `DeliveryError` (retryable=False); `TimeoutError` = `RuntimeError` (unknown); MAIL FROM/RCPT TO codes explicitly classified | Remediated | `pytest_final_remediation.txt` (232 passed) |
+| ND-R03 | Ambiguous HTTP outcomes remain retryable | CRITICAL | `webhook.py` / `telegram.py`: generic HTTP 5xx → `RuntimeError` (unknown), not `ProviderUnavailableError` (retryable); Telegram API `error_code` parsed from body on non-2xx HTTP status before classification; 429 → `ProviderUnavailableError` (retryable); 401/403 → `ProviderConfigurationError`; 400 → `RecipientNotFoundError`; other 4xx → `DeliveryError` (retryable=False); unknown effects never auto-retry | Remediated | `pytest_final_remediation.txt` (232 passed) |
+| ND-R04 | Destination authorization bypass | HIGH | `webhook.py`: recipient address hostname must match configured endpoint hostname; mismatch → `ProviderConfigurationError` before dispatch; enabled recipient/provider state enforced; category/priority routing filters applied; Telegram per-recipient chat_ids audited (no mismatch rejection — each chat_id is independently authorized); SMTP recipient.provider must match provider | Remediated | `pytest_final_remediation.txt` (232 passed) |
+| ND-R05 | Incomplete webhook IP security validation | HIGH | `webhook.py`: `_is_private_ip()` replaced with `ipaddress`-based canonical classification; rejects loopback, private, link-local, multicast, unspecified, reserved; normalizes IPv4-mapped IPv6; validates all DNS results; connects only to validated IP; rejects malformed endpoints and credential-bearing URL components | Remediated | `pytest_final_remediation.txt` (232 passed) |
+| ND-R06 | Confirmed HTTP acceptance lost during body reading | HIGH | `webhook.py`: HTTP status captured before response body read; 2xx acceptance preserved even if body read raises `TimeoutError`; response reads bounded by `WEBHOOK_MAX_RESPONSE_BYTES`; connections closed safely in `finally` | Remediated | `pytest_final_remediation.txt` (232 passed) |
+| ND-R07 | Incomplete credential and diagnostic redaction | HIGH | All three providers: no raw response bodies in evidence; no raw exception strings; `Retry-After` parsed into bounded safe values; malformed headers rejected; exceptions sanitized via `_redact()`; redirect URLs logged as `"redirect blocked"` without Location value; logging, delivery records, metrics, health results, persistence all sanitized | Remediated | `pytest_final_remediation.txt` (232 passed) |
+| ND-R08 | Resource bounds and cancellation ownership | HIGH | All three providers: no `asyncio.wait_for`/`asyncio.timeout` around `asyncio.to_thread`; bounded per-operation socket timeouts; bounded total operation duration via connection-level timeouts; bounded worker concurrency; durable ownership of uncertain effects preserved (timed-out worker may complete late, result recorded as unknown); no overlapping retries while original dispatch may complete; cancellation, late completion, and process restart handled conservatively | Remediated | `pytest_final_remediation.txt` (232 passed), `test_claim_recovery.py`, `test_sqlite_end_to_end.py` |
+| ND-R09 | Unbounded Telegram response reads | HIGH | `telegram.py`: `response.read(TELEGRAM_MAX_MESSAGE_CHARS + 1)` bounded reads in `_send_sync` and `_get_me_sync`; oversized/malformed/interrupted responses handled; missing/invalid acknowledgement not classified as confirmed success or proven non-delivery without evidence | Remediated | `pytest_final_remediation.txt` (232 passed) |
+| ND-R10 | Delivery accounting double count | MEDIUM | `webhook.py`: `_record_unknown` increments `_unknowns` not `_failures`; `_failures` incremented only on definitive failure; `_delivered` only on confirmed success; all counter mutations guarded by `self._lock`; same fix applied to `telegram.py` and `smtp_email.py` | Remediated | `pytest_final_remediation.txt` (232 passed) |
+| ND-R11 | Incomplete review package and commit provenance | MEDIUM | `providers/credentials.py` force-added to git (matched `.gitignore` `credentials.*` pattern — it is a source file, not credential data); complete commit ancestry recorded through HEAD `ded637b`; all required newly introduced source tracked in repository; final cumulative diff and git log included in regenerated review ZIP | Remediated | `git log --oneline` (12 commits on `feature/notification-delivery`), regenerated `TRISHUL_V2_Notification_Delivery_Review.zip` with SHA-256 manifest |
+
+---
+
 ## Raw Regression Evidence
 
 | Check | Command | Result | Evidence file |
 |-------|---------|--------|---------------|
-| Full notification suite | `pytest tests/unit/notification_system/ tests/integration/notification_system/` | 232 passed | `docs/notifications/evidence/pytest_remediation.txt` |
-| Ruff lint | `ruff check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py tests/integration/notification_system/` | 0 issues | `docs/notifications/evidence/ruff_remediation.txt` |
-| Strict mypy | `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` | No issues | `docs/notifications/evidence/mypy_remediation.txt` |
-| pip check | `pip check` | No broken requirements | `docs/notifications/evidence/pip_check_remediation.txt` |
+| Full notification suite | `pytest tests/unit/notification_system/ tests/integration/notification_system/` | 232 passed | `docs/notifications/evidence/pytest_final_remediation.txt` |
+| External provider tests | `pytest tests/unit/notification_system/test_external_providers.py` | 109 passed | `docs/notifications/evidence/pytest_final_remediation.txt` |
+| Ruff lint | `ruff check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py tests/integration/notification_system/` | 0 issues | `docs/notifications/evidence/ruff_final_remediation.txt` |
+| Ruff format | `ruff format --check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py tests/integration/notification_system/` | 10 files formatted | `docs/notifications/evidence/ruff_format_final_remediation.txt` |
+| Strict mypy | `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` | No issues | `docs/notifications/evidence/mypy_final_remediation.txt` |
+| pip check | `pip check` | No broken requirements | `docs/notifications/evidence/pip_check_final_remediation.txt` |
 
 ---
 
