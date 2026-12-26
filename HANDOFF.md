@@ -148,3 +148,32 @@ and the [project status](docs/PROJECT_STATUS.md) for executed checks and remaini
 gates. Roll back the baseline as a wheel plus a compatible fixture
 store copy and reconcile outstanding original effects before resuming. The
 frozen branches remain reproducible review anchors.
+
+## Notification Delivery (independent workstream)
+
+Branch `feature/notification-delivery`, baseline `eb60f49` (origin/main reviewed consolidated baseline), worktree
+`C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery`. Implements three missing external delivery providers — Telegram Bot API, SMTP email, generic HTTPS webhook —
+reusing the existing Notification System (contracts, ports, NotificationManager, DeliveryError hierarchy, CredentialResolver). No new manager, database, retry scheduler, event bus, or
+reporting engine; existing NotificationManager defaults unchanged; external providers disabled by default, explicitly configured and enabled.
+
+Changed files:
+- Modified: `src/trishul/notification_system/providers/__init__.py`
+- New: `src/trishul/notification_system/providers/config.py`, `telegram.py`, `smtp_email.py`, `webhook.py`
+- New: `tests/unit/notification_system/test_external_providers.py` (72 tests)
+- New docs: `docs/notifications/NOTIFICATION_CAPABILITY_AUDIT.md`, `NOTIFICATION_REUSE_MATRIX.md`,
+  `NOTIFICATION_PROVIDER_IMPLEMENTATION_PLAN.md`, `NOTIFICATION_DELIVERY_AND_RECOVERY_CONTRACT.md`,
+  `NOTIFICATION_CONFIGURATION_INTERFACE.md`, `NOTIFICATION_PROVIDER_QUALIFICATION.md`,
+  `NOTIFICATION_EXTERNAL_TEST_PLAN.md`, `docs/notifications/evidence/`
+- Updated: `docs/PROJECT_STATUS.md`, `HANDOFF.md` (this section)
+
+Verification (Python 3.14.10, venv .venv\Scripts\python.exe, PYTHONPATH=src, VIRTUAL_ENV unset):
+- `pytest tests/unit/notification_system/` → 179 passed
+- `pytest tests/unit/notification_system/test_external_providers.py` → 72 passed
+- `ruff check` → 0 issues
+- `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` → no issues
+
+Stdlib only for network; no new dependencies; no real external delivery; no real credentials (synthetic fixtures/references only); offline mocks default. No push or merge; other worktrees
+(Codex Phase 7.7, Dashboard Management) untouched; Trishul and ROLEX preserved. Local checkpoint commits per stage A1–A6 on `feature/notification-delivery`; review ZIP
+`TRISHUL_V2_Notification_Delivery_Review.zip` prepared with SHA-256 manifest. Stop at offline implementation review gate; no phase promotion.
+
+External notification idempotency and uncertain-effect reconciliation remain open acceptance gates inherited from the baseline.

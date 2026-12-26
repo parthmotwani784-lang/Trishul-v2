@@ -137,7 +137,7 @@ corrections and the unified launcher await authorization. The outstanding
 P7.7 performance, migration, operational isolation and venue evidence gates
 remain open. The next gate is owner review of the integration plan.
 
-## 2026-12-18 � A24 synthetic lifecycle milestone
+## 2026-12-18 — A24 synthetic lifecycle milestone
 
 PR #24 resumed at `2bfc2bf`. The commit containing this entry integrates
 the frozen V11 evaluator and fixture feature journal with Decision Engine,
@@ -1307,3 +1307,37 @@ The existing foundation workflow's pull-request branch filter also includes
 the frozen P7.7 branch so the stacked Phase 8 draft receives the same offline
 Windows/Linux checks. The acceptance commands and isolation controls are
 unchanged.
+## 2026-12-26 — Notification Delivery (offline implementation review gate)
+
+Owner-authorized Notification Delivery workstream on branch `feature/notification-delivery`, baseline `eb60f49` (origin/main reviewed consolidated baseline), independent worktree
+`C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery`. Implements three missing external delivery providers — Telegram Bot API, SMTP email, generic HTTPS webhook —
+reusing the existing Notification System (contracts, ports, NotificationManager, DeliveryError hierarchy, CredentialResolver) without creating another manager, database, retry scheduler,
+event bus, or reporting engine. Existing NotificationManager defaults unchanged; external providers disabled by default, explicitly configured and enabled.
+
+Changed files:
+- Modified: `src/trishul/notification_system/providers/__init__.py` (+10 exports)
+- New: `src/trishul/notification_system/providers/config.py` (TlsMode, WebhookAuthMechanism, ProviderEnabled, three provider configs, NotificationProviderSettings)
+- New: `src/trishul/notification_system/providers/telegram.py` (TelegramProvider)
+- New: `src/trishul/notification_system/providers/smtp_email.py` (SmtpEmailProvider)
+- New: `src/trishul/notification_system/providers/webhook.py` (WebhookProvider)
+- New: `tests/unit/notification_system/test_external_providers.py` (72 tests)
+- New docs: `docs/notifications/NOTIFICATION_CAPABILITY_AUDIT.md`, `NOTIFICATION_REUSE_MATRIX.md`,
+  `NOTIFICATION_PROVIDER_IMPLEMENTATION_PLAN.md`, `NOTIFICATION_DELIVERY_AND_RECOVERY_CONTRACT.md`,
+  `NOTIFICATION_CONFIGURATION_INTERFACE.md`, `NOTIFICATION_PROVIDER_QUALIFICATION.md`,
+  `NOTIFICATION_EXTERNAL_TEST_PLAN.md`, plus `docs/notifications/evidence/` verification captures
+- Updated: `docs/PROJECT_STATUS.md` (this entry; one legacy encoding byte repaired to UTF-8), `HANDOFF.md` (Notification Delivery section)
+
+Stdlib only for network (http.client/urllib.parse, smtplib, ssl, asyncio, socket); pydantic for config (already locked). No new dependencies. No real external delivery; no real credentials
+(synthetic fixtures/credential references only); offline mocks default. No push or merge; other worktrees (Codex Phase 7.7, Dashboard Management) untouched; Trishul and ROLEX preserved.
+
+Tests run (Python 3.14.10, venv .venv\Scripts\python.exe, PYTHONPATH=src, VIRTUAL_ENV unset):
+- `pytest tests/unit/notification_system/` → 179 passed
+- `pytest tests/unit/notification_system/test_external_providers.py` → 72 passed
+- `ruff check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py` → 0 issues
+- `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` → no issues
+
+Local checkpoint commits staged per stage A1–A6 on `feature/notification-delivery` (no push/merge). Review ZIP `TRISHUL_V2_Notification_Delivery_Review.zip` prepared with source, tests, docs,
+git diffs, qualification evidence, and SHA-256 manifest (credentials, databases, caches, venvs, unrelated artifacts excluded).
+
+Next gate: offline implementation review. No phase promotion, no production backend selection, no live connectivity. External notification idempotency and uncertain-effect reconciliation
+remain open acceptance gates inherited from the baseline.
