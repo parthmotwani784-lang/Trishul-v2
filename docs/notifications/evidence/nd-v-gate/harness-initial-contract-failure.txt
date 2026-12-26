@@ -1,0 +1,279 @@
+UTC: 2026-12-26T11:56:24.775223+00:00
+CWD: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery
+COMMAND: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.venv314\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/qualification/notification_system", "--tb=short"]
+PYTHONPATH: worktree/src; VIRTUAL_ENV removed
+EXIT: 1
+
+STDOUT:
+FFFFFFFFFFFFFFFFFFF                                                      [100%]
+================================== FAILURES ===================================
+_________________ test_nd_v01_valid_dns_hostname_is_accepted __________________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:174: in test_nd_v01_valid_dns_hostname_is_accepted
+    provider = WebhookProvider(
+src\trishul\notification_system\providers\webhook.py:298: in __init__
+    self._destination = _resolve_destination(config.endpoint)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\trishul\notification_system\providers\webhook.py:227: in _resolve_destination
+    hostname, port, path = _parse_endpoint(endpoint)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^
+src\trishul\notification_system\providers\webhook.py:146: in _parse_endpoint
+    raise ProviderConfigurationError(
+E   trishul.notification_system.ports.provider.ProviderConfigurationError: webhook endpoint resolves to a non-globally-routable address: alerts.example.test
+______________ test_nd_v02_p0_guardian_alert_passes_p3_threshold ______________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:182: in test_nd_v02_p0_guardian_alert_passes_p3_threshold
+    receipt = await webhook().deliver(envelope("P0"), recipient(), attempt=1)
+                                      ^^^^^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:57: in envelope
+    payload=NotificationPayload(
+E   pydantic_core._pydantic_core.ValidationError: 3 validation errors for NotificationPayload
+E   correlation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   causation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   priority
+E     Input should be an instance of NotificationPriority [type=is_instance_of]
+E       For further information visit https://errors.pydantic.dev/2.14/v/is_instance_of
+_______________ test_nd_v03_confirmed_200_survives_body_timeout _______________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:188: in test_nd_v03_confirmed_200_survives_body_timeout
+    receipt = await webhook().deliver(envelope(), recipient(), attempt=1)
+                                      ^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:57: in envelope
+    payload=NotificationPayload(
+E   pydantic_core._pydantic_core.ValidationError: 3 validation errors for NotificationPayload
+E   correlation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   causation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   priority
+E     Input should be an instance of NotificationPriority [type=is_instance_of]
+E       For further information visit https://errors.pydantic.dev/2.14/v/is_instance_of
+_____ test_nd_v04_full_destination_mismatch_rejected[http://1.1.1.1/hook] _____
+tests\qualification\notification_system\test_nd_v_counterexamples.py:203: in test_nd_v04_full_destination_mismatch_rejected
+    await webhook().deliver(envelope(), recipient(address=address), attempt=1)
+                            ^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:57: in envelope
+    payload=NotificationPayload(
+E   pydantic_core._pydantic_core.ValidationError: 3 validation errors for NotificationPayload
+E   correlation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   causation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   priority
+E     Input should be an instance of NotificationPriority [type=is_instance_of]
+E       For further information visit https://errors.pydantic.dev/2.14/v/is_instance_of
+__ test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1:444/hook] ___
+tests\qualification\notification_system\test_nd_v_counterexamples.py:203: in test_nd_v04_full_destination_mismatch_rejected
+    await webhook().deliver(envelope(), recipient(address=address), attempt=1)
+                            ^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:57: in envelope
+    payload=NotificationPayload(
+E   pydantic_core._pydantic_core.ValidationError: 3 validation errors for NotificationPayload
+E   correlation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   causation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   priority
+E     Input should be an instance of NotificationPriority [type=is_instance_of]
+E       For further information visit https://errors.pydantic.dev/2.14/v/is_instance_of
+____ test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1/other] ____
+tests\qualification\notification_system\test_nd_v_counterexamples.py:203: in test_nd_v04_full_destination_mismatch_rejected
+    await webhook().deliver(envelope(), recipient(address=address), attempt=1)
+                            ^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:57: in envelope
+    payload=NotificationPayload(
+E   pydantic_core._pydantic_core.ValidationError: 3 validation errors for NotificationPayload
+E   correlation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   causation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   priority
+E     Input should be an instance of NotificationPriority [type=is_instance_of]
+E       For further information visit https://errors.pydantic.dev/2.14/v/is_instance_of
+_ test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1/hook?other=1] _
+tests\qualification\notification_system\test_nd_v_counterexamples.py:203: in test_nd_v04_full_destination_mismatch_rejected
+    await webhook().deliver(envelope(), recipient(address=address), attempt=1)
+                            ^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:57: in envelope
+    payload=NotificationPayload(
+E   pydantic_core._pydantic_core.ValidationError: 3 validation errors for NotificationPayload
+E   correlation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   causation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   priority
+E     Input should be an instance of NotificationPriority [type=is_instance_of]
+E       For further information visit https://errors.pydantic.dev/2.14/v/is_instance_of
+___________ test_nd_v05_nonpublic_destination_is_blocked[192.0.2.1] ___________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:211: in test_nd_v05_nonpublic_destination_is_blocked
+    assert _is_private_ip(address)
+E   AssertionError: assert False
+E    +  where False = <function _is_private_ip at 0x000002A73F37C040>('192.0.2.1')
+_________ test_nd_v05_nonpublic_destination_is_blocked[198.51.100.1] __________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:211: in test_nd_v05_nonpublic_destination_is_blocked
+    assert _is_private_ip(address)
+E   AssertionError: assert False
+E    +  where False = <function _is_private_ip at 0x000002A73F37C040>('198.51.100.1')
+__________ test_nd_v05_nonpublic_destination_is_blocked[203.0.113.1] __________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:211: in test_nd_v05_nonpublic_destination_is_blocked
+    assert _is_private_ip(address)
+E   AssertionError: assert False
+E    +  where False = <function _is_private_ip at 0x000002A73F37C040>('203.0.113.1')
+____________ test_nd_v05_nonpublic_destination_is_blocked[ff02::1] ____________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:211: in test_nd_v05_nonpublic_destination_is_blocked
+    assert _is_private_ip(address)
+E   AssertionError: assert False
+E    +  where False = <function _is_private_ip at 0x000002A73F37C040>('ff02::1')
+________________ test_nd_v05_tls_failure_closes_partial_socket ________________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:221: in test_nd_v05_tls_failure_closes_partial_socket
+    assert wire.closed.is_set(), "raw socket leaked when TLS wrapping failed"
+E   AssertionError: raw socket leaked when TLS wrapping failed
+E   assert False
+E    +  where False = is_set()
+E    +    where is_set = <threading.Event at 0x2a73f40b5b0: unset>.is_set
+E    +      where <threading.Event at 0x2a73f40b5b0: unset> = <tests.qualification.notification_system.test_nd_v_counterexamples.Wire object at 0x000002A73F3E3240>.closed
+__________ test_nd_v06_constructor_traceback_does_not_expose_secret ___________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:232: in test_nd_v06_constructor_traceback_does_not_expose_secret
+    assert "synthetic-credential-canary" not in diagnostic
+E   assert 'synthetic-c...ntial-canary' not in 'Traceback (...ial-canary\n'
+E     
+E     'synthetic-credential-canary' is contained here:
+E       lueError("synthetic-credential-canary")
+E       ValueError: synthetic-credential-canary
+E       
+E       The above exception was the direct cause of the following exception:
+E       ...
+E     
+E     ...Full output truncated, use '-vv' to show
+___________ test_nd_v07_incomplete_ack_does_not_confirm_acceptance ____________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:239: in test_nd_v07_incomplete_ack_does_not_confirm_acceptance
+    envelope(), recipient(DeliveryProvider.TELEGRAM, "12345"), attempt=1
+    ^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:57: in envelope
+    payload=NotificationPayload(
+E   pydantic_core._pydantic_core.ValidationError: 3 validation errors for NotificationPayload
+E   correlation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   causation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   priority
+E     Input should be an instance of NotificationPriority [type=is_instance_of]
+E       For further information visit https://errors.pydantic.dev/2.14/v/is_instance_of
+___________________ test_nd_v08_one_503_counts_one_unknown ____________________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:247: in test_nd_v08_one_503_counts_one_unknown
+    await provider.deliver(envelope(), recipient(), attempt=1)
+                           ^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:57: in envelope
+    payload=NotificationPayload(
+E   pydantic_core._pydantic_core.ValidationError: 3 validation errors for NotificationPayload
+E   correlation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   causation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   priority
+E     Input should be an instance of NotificationPriority [type=is_instance_of]
+E       For further information visit https://errors.pydantic.dev/2.14/v/is_instance_of
+_________ test_nd_v09_timeout_retains_claim_until_worker_cannot_send __________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:300: in test_nd_v09_timeout_retains_claim_until_worker_cannot_send
+    manager, store, task = await start_gated_delivery(tmp_path, mock_clock, wire, timeout=0.1)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:270: in start_gated_delivery
+    manager = await configure_manager(store, mock_clock, telegram())
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:256: in configure_manager
+    await manager.set_recipient(recipient(DeliveryProvider.TELEGRAM, "12345"))
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:74: in recipient
+    return RecipientConfig(recipient_id="synthetic-recipient", provider=provider, address=address)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   pydantic_core._pydantic_core.ValidationError: 1 validation error for RecipientConfig
+E   schema_version
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+___________ test_nd_v09_cancelled_worker_cannot_send_after_recovery ___________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:313: in test_nd_v09_cancelled_worker_cannot_send_after_recovery
+    manager, store, task = await start_gated_delivery(tmp_path, mock_clock, wire, timeout=10)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:270: in start_gated_delivery
+    manager = await configure_manager(store, mock_clock, telegram())
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:256: in configure_manager
+    await manager.set_recipient(recipient(DeliveryProvider.TELEGRAM, "12345"))
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:74: in recipient
+    return RecipientConfig(recipient_id="synthetic-recipient", provider=provider, address=address)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   pydantic_core._pydantic_core.ValidationError: 1 validation error for RecipientConfig
+E   schema_version
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+__________ test_control_native_pinned_webhook_preserves_tls_and_host __________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:336: in test_control_native_pinned_webhook_preserves_tls_and_host
+    receipt = await webhook().deliver(envelope(), recipient(), attempt=1)
+                                      ^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:57: in envelope
+    payload=NotificationPayload(
+E   pydantic_core._pydantic_core.ValidationError: 3 validation errors for NotificationPayload
+E   correlation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   causation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   priority
+E     Input should be an instance of NotificationPriority [type=is_instance_of]
+E       For further information visit https://errors.pydantic.dev/2.14/v/is_instance_of
+_________________ test_control_native_telegram_correlated_ack _________________
+tests\qualification\notification_system\test_nd_v_counterexamples.py:345: in test_control_native_telegram_correlated_ack
+    envelope(), recipient(DeliveryProvider.TELEGRAM, "12345"), attempt=1
+    ^^^^^^^^^^
+tests\qualification\notification_system\test_nd_v_counterexamples.py:57: in envelope
+    payload=NotificationPayload(
+E   pydantic_core._pydantic_core.ValidationError: 3 validation errors for NotificationPayload
+E   correlation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   causation_id
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+E   priority
+E     Input should be an instance of NotificationPriority [type=is_instance_of]
+E       For further information visit https://errors.pydantic.dev/2.14/v/is_instance_of
+=========================== short test summary info ===========================
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v01_valid_dns_hostname_is_accepted
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v02_p0_guardian_alert_passes_p3_threshold
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v03_confirmed_200_survives_body_timeout
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v04_full_destination_mismatch_rejected[http://1.1.1.1/hook]
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1:444/hook]
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1/other]
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1/hook?other=1]
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v05_nonpublic_destination_is_blocked[192.0.2.1]
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v05_nonpublic_destination_is_blocked[198.51.100.1]
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v05_nonpublic_destination_is_blocked[203.0.113.1]
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v05_nonpublic_destination_is_blocked[ff02::1]
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v05_tls_failure_closes_partial_socket
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v06_constructor_traceback_does_not_expose_secret
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v07_incomplete_ack_does_not_confirm_acceptance
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v08_one_503_counts_one_unknown
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v09_timeout_retains_claim_until_worker_cannot_send
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_nd_v09_cancelled_worker_cannot_send_after_recovery
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_control_native_pinned_webhook_preserves_tls_and_host
+FAILED tests/qualification/notification_system/test_nd_v_counterexamples.py::test_control_native_telegram_correlated_ack
+19 failed in 0.64s
+
+STDERR:

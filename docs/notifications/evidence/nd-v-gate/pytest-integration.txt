@@ -1,0 +1,11 @@
+UTC: 2026-12-26T11:58:24.566569+00:00
+CWD: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery
+COMMAND: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.venv314\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/integration/notification_system", "--tb=short"]
+PYTHONPATH: worktree/src; VIRTUAL_ENV removed
+EXIT: 0
+
+STDOUT:
+................                                                         [100%]
+16 passed in 6.93s
+
+STDERR:

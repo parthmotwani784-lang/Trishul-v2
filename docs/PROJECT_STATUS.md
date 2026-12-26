@@ -1380,3 +1380,56 @@ Tests run (Python 3.14.11, venv `.venv314\Scripts\python.exe`, PYTHONPATH=src, V
 Constraints honored: no real external delivery; no real credentials (synthetic fixtures/references only); no new dependencies (stdlib only for network); no dependency installs; no push or merge; other worktrees untouched; Trishul and ROLEX preserved; offline mocks default; fail closed on unknown mandatory risk inputs.
 
 Next gate: corrected offline implementation review. No phase promotion.
+
+## 2026-12-26 — ND-V01–V10 independent qualification: BLOCKED
+
+Owner-authorized Notification Delivery final safety/correctness qualification
+only, in `TRISHUL-V2-notification-delivery`, `feature/notification-delivery`.
+Starting application source: `5e7c7171a689935d86a39d0c5cadc85cee8892bb`;
+baseline: `eb60f493d304a03419e8dfd3364adc8162a50f59`. HEAD matched the request;
+only the prior review ZIP was initially untracked. Existing history preserved.
+
+No application source, existing regression assertion, dependency, schema, risk
+contract or other worktree changed. Added native HTTP/synthetic-socket safety
+counterexamples through the actual providers and manager/routing/SQLite path,
+the reproducible `scripts/qualify_notification_gate.py` runner, and raw evidence
+under `docs/notifications/evidence/nd-v-gate/`. Reports:
+`docs/notifications/NOTIFICATION_FINAL_INDEPENDENT_AUDIT.md`,
+`NOTIFICATION_ND_V01_V10_REMEDIATION_REPORT.md`, and proposed
+`ND_ADR_001_BLOCKING_WORKER_LIFECYCLE_PROPOSAL.md`. Updated qualification and
+HANDOFF with the blocked verdict; historical claims retained and superseded.
+
+Actually run on dedicated `.venv314/Scripts/python.exe`, CPython 3.14.11:
+
+- New qualification: **17 failed, 2 passed**, zero setup errors/skips/xfails in
+  the valid run. ND-V01–V09 independently reproduced; no passing-after run.
+- Existing notification unit suite: **216 passed**; integration: **16 passed**.
+- Relevant existing offline launcher regression: **9 passed**, worktree research
+  source path included. Source-based checks, not installed-wheel acceptance.
+- Strict mypy over all notification packages: passed, **33 source files**.
+- Ruff lint/format: passed; pip check: passed.
+- Exact interpreter/import paths verified. Lock check: **failed, 19/24 match**;
+  duckdb, pyarrow, tzdata and setuptools absent; Pygments 2.21.1 vs locked 2.21.0.
+- Initial harness setup/contract and application-import failures retained in
+  evidence/HARNESS_ATTEMPTS.md, separate from valid product-defect accounting.
+
+ND-V09 blocker: cancelling an await does not terminate a blocking provider
+thread. The actual dispatcher times it out and finalizes the claim while it can
+still send. A second manager recovers an expired claim as unknown without a
+second submission; the original cancelled worker can subsequently transmit.
+SQLite fencing cannot revoke its socket. Hard total deadlines for synchronous
+DNS/resolver/network work require an approved lifecycle/quiescence/termination
+decision, or an explicit criterion revision. No workaround or relaxation was
+implemented. This triggers the owner's explicit document-and-stop instruction.
+
+The task's local evidence/report commits are recorded in git and the regenerated
+review ZIP's exact HEAD ancestry and diffs; final delivery identifies their SHAs.
+The review archive is a blocked audit checkpoint, with a SHA-256 manifest and
+external digest. The prior ZIP is preserved. No defects are claimed fixed and
+the requested corrected implementation gate is **not reached**.
+
+Next gate: owner resolution of proposed ND-ADR-001 and locked-environment drift,
+then explicitly resumed remediation/independent qualification. Full priority,
+destination, secret-surface, TLS, cancellation/resource and all-provider
+end-to-end matrices remain open. No production readiness, phase promotion,
+network delivery, trading, push or merge. No Phase 7.7 workload was run.

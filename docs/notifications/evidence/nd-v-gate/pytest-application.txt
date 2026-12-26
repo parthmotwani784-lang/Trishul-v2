@@ -1,0 +1,11 @@
+UTC: 2026-12-26T11:59:06.934967+00:00
+CWD: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery
+COMMAND: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.venv314\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/unit/test_offline_review.py", "--tb=short"]
+PYTHONPATH: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\src;C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\research\backtesting; VIRTUAL_ENV removed
+EXIT: 0
+
+STDOUT:
+.........                                                                [100%]
+9 passed in 2.68s
+
+STDERR:

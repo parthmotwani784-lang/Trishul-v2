@@ -1,0 +1,10 @@
+UTC: 2026-12-26T12:05:18.126076+00:00
+CWD: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery
+COMMAND: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.venv314\\Scripts\\python.exe", "-m", "ruff", "format", "--check", "scripts/qualify_notification_gate.py", "scripts/package_notification_review.py", "tests/qualification/notification_system"]
+PYTHONPATH: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\src; VIRTUAL_ENV removed
+EXIT: 0
+
+STDOUT:
+3 files already formatted
+
+STDERR:
