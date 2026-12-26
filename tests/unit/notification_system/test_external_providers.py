@@ -38,6 +38,7 @@ from trishul.notification_system.ports.provider import (
     RecipientNotFoundError,
 )
 from trishul.notification_system.providers import (
+    CredentialUnavailableError,
     SmtpEmailProvider,
     SyntheticCredentialResolver,
     TelegramProvider,
@@ -45,6 +46,7 @@ from trishul.notification_system.providers import (
 )
 from trishul.notification_system.providers.config import (
     SmtpEmailProviderConfig,
+    TelegramProviderConfig,
     TlsMode,
     WebhookAuthMechanism,
     WebhookProviderConfig,
@@ -154,17 +156,28 @@ class RecordingHTTPConnection:
         port: int | None = None,
         timeout: float | None = None,
         context: ssl.SSLContext | None = None,
+        server_hostname: str | None = None,
         **kwargs: Any,
     ) -> None:
         self.host = host
         self.port = port
         self.timeout = timeout
         self.context = context
+        self.server_hostname = server_hostname
         self.requests: list[dict[str, Any]] = []
         self.sock = _RecordingSocket()
         self.closed = False
+        self.connected = False
         if RecordingHTTPConnection.route is not None:
             RecordingHTTPConnection.route.connections.append(self)
+
+    def connect(self) -> None:
+        """Explicit connection establishment phase; may fail before any bytes are sent."""
+        if RecordingHTTPConnection.route is None:
+            raise RuntimeError("HttpRoute not bound")
+        if RecordingHTTPConnection.route.connect_error is not None:
+            raise RecordingHTTPConnection.route.connect_error
+        self.connected = True
 
     def request(
         self,
@@ -175,8 +188,10 @@ class RecordingHTTPConnection:
     ) -> None:
         if RecordingHTTPConnection.route is None:
             raise RuntimeError("HttpRoute not bound")
-        if RecordingHTTPConnection.route.connect_error is not None:
-            raise RecordingHTTPConnection.route.connect_error
+        if not self.connected:
+            self.connect()  # connection establishment phase; may raise connect_error
+        if RecordingHTTPConnection.route.send_error is not None:
+            raise RecordingHTTPConnection.route.send_error
         self.requests.append(
             {
                 "method": method,
@@ -210,6 +225,7 @@ class HttpRoute:
     def __init__(self) -> None:
         self.responses: collections.deque[RecordingHTTPResponse] = collections.deque()
         self.connect_error: Exception | None = None
+        self.send_error: Exception | None = None
         self.response_error: Exception | None = None
         self.connections: list[RecordingHTTPConnection] = []
 
@@ -288,6 +304,8 @@ class RecordingSMTP:
     def mail(self, sender: str) -> tuple[int, bytes]:
         if RecordingSMTP.route is None:
             raise RuntimeError("SmtpRoute not bound")
+        if RecordingSMTP.route.mail_timeout is not None:
+            raise RecordingSMTP.route.mail_timeout
         if RecordingSMTP.route.mail_error is not None:
             raise RecordingSMTP.route.mail_error
         self.mail_from = sender
@@ -296,6 +314,8 @@ class RecordingSMTP:
     def rcpt(self, recipient: str) -> tuple[int, bytes]:
         if RecordingSMTP.route is None:
             raise RuntimeError("SmtpRoute not bound")
+        if RecordingSMTP.route.rcpt_timeout is not None:
+            raise RecordingSMTP.route.rcpt_timeout
         if RecordingSMTP.route.rcpt_error is not None:
             raise RecordingSMTP.route.rcpt_error
         self.rcpts.append(recipient)
@@ -304,6 +324,8 @@ class RecordingSMTP:
     def data(self, message: bytes) -> tuple[int, bytes]:
         if RecordingSMTP.route is None:
             raise RuntimeError("SmtpRoute not bound")
+        if RecordingSMTP.route.data_timeout is not None:
+            raise RecordingSMTP.route.data_timeout
         if RecordingSMTP.route.data_error is not None:
             raise RecordingSMTP.route.data_error
         self.data_payload = message
@@ -329,8 +351,11 @@ class SmtpRoute:
         self.tls_error: Exception | None = None
         self.login_error: Exception | None = None
         self.mail_error: Exception | None = None
+        self.mail_timeout: Exception | None = None
         self.rcpt_error: Exception | None = None
+        self.rcpt_timeout: Exception | None = None
         self.data_error: Exception | None = None
+        self.data_timeout: Exception | None = None
         self.esmtp_features: dict[str, str] = {}
         self.connections: list[RecordingSMTP] = []
 
@@ -390,6 +415,7 @@ class TestTelegramProvider:
     ) -> TelegramProvider:
         return TelegramProvider(
             credential_resolver=resolver,
+            enabled=True,
             bot_token_reference="tg-token",
             chat_id="chat-default",
         )
@@ -729,10 +755,10 @@ class TestTelegramProvider:
         route_a = HttpRoute()
         route_b = HttpRoute()
         failing = TelegramProvider(
-            credential_resolver=resolver, bot_token_reference="tg-token", chat_id="chat-a"
+            credential_resolver=resolver, enabled=True, bot_token_reference="tg-token", chat_id="chat-a"
         )
         working = TelegramProvider(
-            credential_resolver=resolver, bot_token_reference="tg-token", chat_id="chat-b"
+            credential_resolver=resolver, enabled=True, bot_token_reference="tg-token", chat_id="chat-b"
         )
         route_b.responses.append(ok_response())
         # Bind providers sequentially, not nested: nested binding leaves
@@ -803,14 +829,14 @@ class TestTelegramProvider:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         envelope = make_envelope(notification_id="tg-dup")
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM)
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-default")
         route.responses.append(ok_response())
         route.responses.append(ok_response(b'{"ok": true, "result": {"message_id": 42}}'))
         with bind_http(__import__("trishul.notification_system.providers.telegram", fromlist=["*"]), route):
             attempt_one = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
             attempt_two = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
         assert attempt_one.attempt_id == attempt_two.attempt_id
-        assert attempt_one.attempt_id == "tg-42-1"
+        assert attempt_one.attempt_id == "tg-tg-dup-chat-default-1"
 
     def test_validate_recipient_structure(
         self,
@@ -846,7 +872,7 @@ class TestTelegramProvider:
         route.responses.append(ok_response())
         with bind_http(__import__("trishul.notification_system.providers.telegram", fromlist=["*"]), route):
             first = TelegramProvider(
-                credential_resolver=resolver, bot_token_reference="tg-token", chat_id="chat-r"
+                credential_resolver=resolver, enabled=True, bot_token_reference="tg-token", chat_id="chat-r"
             )
             with pytest.raises(ProviderUnavailableError):
                 asyncio.run(
@@ -858,7 +884,7 @@ class TestTelegramProvider:
                 )
             assert first._healthy is False
             second = TelegramProvider(
-                credential_resolver=resolver, bot_token_reference="tg-token", chat_id="chat-r"
+                credential_resolver=resolver, enabled=True, bot_token_reference="tg-token", chat_id="chat-r"
             )
             assert second._healthy is True
             attempt = asyncio.run(
@@ -877,7 +903,7 @@ class TestTelegramProvider:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         provider = TelegramProvider(
-            credential_resolver=resolver, bot_token_reference="tg-token", chat_id="chat-h"
+            credential_resolver=resolver, enabled=True, bot_token_reference="tg-token", chat_id="chat-h"
         )
         route.responses.append(
             ok_response(b'{"ok": true, "result": {"id": 123, "username": "bot"}}')
@@ -887,7 +913,7 @@ class TestTelegramProvider:
         assert provider._healthy is True
 
         failing = TelegramProvider(
-            credential_resolver=resolver, bot_token_reference="tg-token", chat_id="chat-h"
+            credential_resolver=resolver, enabled=True, bot_token_reference="tg-token", chat_id="chat-h"
         )
         route.responses.append(
             RecordingHTTPResponse(401, b'{"ok": false, "error_code": 401, "description": "bad token"}')
@@ -932,6 +958,7 @@ class TestTelegramProvider:
     ) -> None:
         provider = TelegramProvider(
             credential_resolver=resolver,
+            enabled=True,
             bot_token_reference="tg-token",
             chat_id="chat-limit",
             max_message_chars=4096,
@@ -1172,9 +1199,9 @@ class TestSmtpEmailProvider:
         envelope = make_envelope()
         recipient = make_recipient(provider=DeliveryProvider.EMAIL)
         with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), route):
-            with pytest.raises(ProviderUnavailableError) as excinfo:
+            with pytest.raises(ProviderConfigurationError) as excinfo:
                 asyncio.run(provider.deliver(envelope, recipient, attempt=1))
-        assert excinfo.value.retryable is True
+        assert excinfo.value.retryable is False
 
     def test_missing_credential_reference_is_configuration_error(
         self,
@@ -1315,7 +1342,7 @@ class TestSmtpEmailProvider:
             attempt_one = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
             attempt_two = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
         assert attempt_one.attempt_id == attempt_two.attempt_id
-        assert attempt_one.attempt_id == "smtp-recip-1-1"
+        assert attempt_one.attempt_id == "smtp-smtp-dup-recip-1-1"
 
     def test_restart_recovery_new_instance_recovers(
         self,
@@ -1451,6 +1478,7 @@ class TestWebhookProvider:
             credential_resolver=resolver,
             config=WebhookProviderConfig(
                 endpoint=PUBLIC_HOST,
+                enabled=True,
                 auth_credential_reference="wh-secret",
                 auth_mechanism=WebhookAuthMechanism.BEARER_TOKEN,
             ),
@@ -1496,7 +1524,7 @@ class TestWebhookProvider:
     ) -> None:
         provider = WebhookProvider(
             credential_resolver=resolver,
-            config=WebhookProviderConfig(endpoint=PUBLIC_HOST),
+            config=WebhookProviderConfig(endpoint=PUBLIC_HOST, enabled=True),
         )
         envelope = make_envelope()
         recipient = make_recipient(provider=DeliveryProvider.WEBHOOK)
@@ -1515,6 +1543,7 @@ class TestWebhookProvider:
             credential_resolver=resolver,
             config=WebhookProviderConfig(
                 endpoint=PUBLIC_HOST,
+                enabled=True,
                 auth_credential_reference="wh-secret",
                 auth_mechanism=WebhookAuthMechanism.BASIC,
             ),
@@ -1537,7 +1566,7 @@ class TestWebhookProvider:
                 credential_resolver=resolver,
                 config=WebhookProviderConfig(
                     endpoint=PUBLIC_HOST,
-                    auth_secret_reference="missing-secret",
+                    auth_credential_reference="missing-secret",
                     auth_mechanism=WebhookAuthMechanism.BEARER_TOKEN,
                 ),
             )
@@ -1682,7 +1711,9 @@ class TestWebhookProvider:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # Server advertises a body larger than the provider's bound; the read
-        # must be bounded and not load the whole body.
+        # must be bounded and not load the whole body. Per ND-F04, a 2xx
+        # acceptance is authoritative and not retried even if the response body
+        # is oversized or malformed.
         big_body = b"x" * 200000
         route.responses.append(
             RecordingHTTPResponse(200, big_body, headers={"Content-Length": str(len(big_body))})
@@ -1690,10 +1721,8 @@ class TestWebhookProvider:
         envelope = make_envelope()
         recipient = make_recipient(provider=DeliveryProvider.WEBHOOK)
         with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
-            with pytest.raises(ProviderUnavailableError) as excinfo:
-                asyncio.run(provider.deliver(envelope, recipient, attempt=1))
-        assert excinfo.value.retryable is True
-        assert "exceeds" in str(excinfo.value)
+            attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert attempt.status == "success"  # accepted, not retried (ND-F04)
 
     def test_malformed_json_response_is_success_not_rejection(
         self,
@@ -1719,6 +1748,7 @@ class TestWebhookProvider:
             credential_resolver=resolver,
             config=WebhookProviderConfig(
                 endpoint=PUBLIC_HOST,
+                enabled=True,
                 auth_credential_reference="wh-secret",
                 auth_mechanism=WebhookAuthMechanism.BEARER_TOKEN,
             ),
@@ -1772,11 +1802,11 @@ class TestWebhookProvider:
         route_b = HttpRoute()
         failing = WebhookProvider(
             credential_resolver=resolver,
-            config=WebhookProviderConfig(endpoint="https://1.1.1.2/a"),
+            config=WebhookProviderConfig(endpoint="https://1.1.1.2/a", enabled=True),
         )
         working = WebhookProvider(
             credential_resolver=resolver,
-            config=WebhookProviderConfig(endpoint="https://1.1.1.3/b"),
+            config=WebhookProviderConfig(endpoint="https://1.1.1.3/b", enabled=True),
         )
         # Bind providers sequentially, not nested.
         failing_route = bind_http(
@@ -1850,7 +1880,7 @@ class TestWebhookProvider:
             attempt_one = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
             attempt_two = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
         assert attempt_one.attempt_id == attempt_two.attempt_id
-        assert attempt_one.attempt_id == "wh-wh-dup-1"
+        assert attempt_one.attempt_id == "wh-wh-dup-recip-1-1"
 
     def test_restart_recovery_new_instance_recovers(
         self,
@@ -1865,7 +1895,7 @@ class TestWebhookProvider:
         with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
             first = WebhookProvider(
                 credential_resolver=resolver,
-                config=WebhookProviderConfig(endpoint="https://1.1.1.4/restart"),
+                config=WebhookProviderConfig(endpoint="https://1.1.1.4/restart", enabled=True),
             )
             with pytest.raises(ProviderUnavailableError):
                 asyncio.run(
@@ -1878,7 +1908,7 @@ class TestWebhookProvider:
             assert first._healthy is False
             second = WebhookProvider(
                 credential_resolver=resolver,
-                config=WebhookProviderConfig(endpoint="https://1.1.1.4/restart"),
+                config=WebhookProviderConfig(endpoint="https://1.1.1.4/restart", enabled=True),
             )
             assert second._healthy is True
             attempt = asyncio.run(
@@ -1912,29 +1942,30 @@ class TestWebhookProvider:
 
         assert asyncio.run(provider.validate_recipient(_OverlongAddress())) is False
 
-    def test_health_check_posts_ping_and_interprets_status(
-        self,
-        resolver: SyntheticCredentialResolver,
-        route: HttpRoute,
-        monkeypatch: pytest.MonkeyPatch,
+    def test_health_check_transport_level_no_post(
+        self, resolver: SyntheticCredentialResolver, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        # ND-F12: routine health check does NOT POST; transport-level TLS only.
         provider = WebhookProvider(
             credential_resolver=resolver,
-            config=WebhookProviderConfig(endpoint=PUBLIC_HOST),
+            config=WebhookProviderConfig(endpoint=PUBLIC_HOST, enabled=True),
         )
-        route.responses.append(ok_response())
+        route = HttpRoute()
+        route.responses.append(ok_response())  # not used by transport-level health check
         with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
             assert asyncio.run(provider.health_check()) is True
         assert provider._healthy is True
+        # No POST request was issued.
+        assert len(route.connections) == 1
+        assert len(route.connections[0].requests) == 0
 
         failing = WebhookProvider(
             credential_resolver=resolver,
-            config=WebhookProviderConfig(endpoint=PUBLIC_HOST),
+            config=WebhookProviderConfig(endpoint=PUBLIC_HOST, enabled=True),
         )
-        route.responses.append(
-            RecordingHTTPResponse(500, b"error")
-        )
-        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
+        bad_route = HttpRoute()
+        bad_route.connect_error = ssl.SSLCertVerificationError(1, "self signed certificate")
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), bad_route):
             assert asyncio.run(failing.health_check()) is False
         assert failing._healthy is False
 
@@ -1964,3 +1995,944 @@ class TestWebhookProvider:
                 except DeliveryError:
                     produced += 1
             assert produced == 3
+
+
+# ============================================================================
+# ND-F01 — SMTP TLS enforcement (reproducing defects before fix)
+# ============================================================================
+
+
+class TestNDF01SmtpTlsEnforcement:
+    """SMTP must require successful EHLO + verified TLS before auth/transmission.
+
+    Never transmit credentials over plaintext SMTP. TLS negotiation failure
+    is a configuration/security problem, not transient unavailability.
+    """
+
+    @pytest.fixture
+    def resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"smtp-user": "notify@example.com", "smtp-pass": "secret"})
+
+    @pytest.fixture
+    def route(self) -> SmtpRoute:
+        route = SmtpRoute()
+        route.esmtp_features = {"starttls": ""}
+        return route
+
+    @pytest.fixture
+    def provider(self, resolver: SyntheticCredentialResolver) -> SmtpEmailProvider:
+        config = SmtpEmailProviderConfig(
+            enabled=True,
+            host="smtp.example.com",
+            port=587,
+            tls_mode=TlsMode.STARTTLS,
+            sender_address="notify@example.com",
+            username_reference="smtp-user",
+            password_reference="smtp-pass",
+        )
+        return SmtpEmailProvider(credential_resolver=resolver, config=config)
+
+    def test_plaintext_with_credentials_is_rejected(
+        self, resolver: SyntheticCredentialResolver, route: SmtpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # PLAINTEXT transport must never carry credentials.
+        config = SmtpEmailProviderConfig(
+            enabled=True,
+            host="smtp.example.com",
+            port=25,
+            tls_mode=TlsMode.PLAINTEXT,
+            sender_address="notify@example.com",
+            username_reference="smtp-user",
+            password_reference="smtp-pass",
+        )
+        provider = SmtpEmailProvider(credential_resolver=resolver, config=config)
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL)
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), route):
+            with pytest.raises(ProviderConfigurationError) as excinfo:
+                asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert excinfo.value.retryable is False
+
+    def test_tls_negotiation_failure_is_configuration_error_not_retryable(
+        self, provider: SmtpEmailProvider, route: SmtpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        route.tls_error = ssl.SSLCertVerificationError(1, "self signed certificate")
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL)
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), route):
+            with pytest.raises(ProviderConfigurationError) as excinfo:
+                asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert excinfo.value.retryable is False
+
+    def test_starttls_missing_is_configuration_error(
+        self, provider: SmtpEmailProvider, route: SmtpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        route.esmtp_features = {}  # server does not advertise STARTTLS
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL)
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), route):
+            with pytest.raises(ProviderConfigurationError) as excinfo:
+                asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert excinfo.value.retryable is False
+
+    def test_health_check_plaintext_with_credentials_is_unhealthy(
+        self, resolver: SyntheticCredentialResolver, route: SmtpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        config = SmtpEmailProviderConfig(
+            enabled=True,
+            host="smtp.example.com",
+            port=25,
+            tls_mode=TlsMode.PLAINTEXT,
+            sender_address="notify@example.com",
+            username_reference="smtp-user",
+            password_reference="smtp-pass",
+        )
+        provider = SmtpEmailProvider(credential_resolver=resolver, config=config)
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), route):
+            assert asyncio.run(provider.health_check()) is False
+        assert provider._healthy is False
+
+
+# ============================================================================
+# ND-F02 — Truthful SMTP delivery outcomes
+# ============================================================================
+
+
+class TestNDF02SmtpOutcomes:
+    """MAIL FROM / RCPT TO / DATA response tuples must be inspected explicitly.
+
+    A rejected final DATA response must never return success. A timeout before
+    DATA is transmitted is proven non-delivery (retryable); a timeout during or
+    after DATA is ambiguous (unknown, no blind retry).
+    """
+
+    @pytest.fixture
+    def resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"smtp-user": "notify@example.com", "smtp-pass": "secret"})
+
+    @pytest.fixture
+    def route(self) -> SmtpRoute:
+        route = SmtpRoute()
+        route.esmtp_features = {"starttls": ""}
+        return route
+
+    @pytest.fixture
+    def provider(self, resolver, config) -> SmtpEmailProvider:
+        return SmtpEmailProvider(credential_resolver=resolver, config=config)
+
+    @pytest.fixture
+    def config(self) -> SmtpEmailProviderConfig:
+        return SmtpEmailProviderConfig(
+            enabled=True,
+            host="smtp.example.com",
+            port=587,
+            tls_mode=TlsMode.STARTTLS,
+            sender_address="notify@example.com",
+            username_reference="smtp-user",
+            password_reference="smtp-pass",
+        )
+
+    def test_timeout_during_rcpt_before_data_is_proven_nondelivery(
+        self, provider: SmtpEmailProvider, route: SmtpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # RCPT timeout happens before DATA is transmitted: proven non-delivery,
+        # safe to retry. Must NOT be classified as unknown (RuntimeError).
+        route.rcpt_timeout = TimeoutError("RCPT TO timed out")
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL)
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), route):
+            with pytest.raises(ProviderUnavailableError) as excinfo:
+                asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert excinfo.value.retryable is True
+
+    def test_timeout_during_data_is_unknown_not_retryable(
+        self, provider: SmtpEmailProvider, route: SmtpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # DATA timeout: message may have been accepted before ack was lost.
+        route.data_timeout = TimeoutError("DATA timed out")
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL)
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), route):
+            with pytest.raises(RuntimeError) as excinfo:
+                asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert "unknown" in str(excinfo.value).lower()
+
+    def test_rejected_final_data_never_returns_success(
+        self, provider: SmtpEmailProvider, route: SmtpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        route.data_error = smtplib.SMTPResponseException(554, b"5.6.0 Message rejected")
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL)
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), route):
+            with pytest.raises(DeliveryError) as excinfo:
+                asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert excinfo.value.retryable is False
+
+    def test_rejected_rcpt_is_recipient_not_found(
+        self, provider: SmtpEmailProvider, route: SmtpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        route.rcpt_error = smtplib.SMTPResponseException(550, b"5.1.1 User unknown")
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL, address="unknown@example.com")
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), route):
+            with pytest.raises(RecipientNotFoundError):
+                asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+
+
+# ============================================================================
+# ND-F03 — HTTP uncertain dispatch (Telegram + Webhook)
+# ============================================================================
+
+
+class TestNDF03HttpUncertainDispatch:
+    """Connection establishment must be separated from request transmission.
+
+    Dispatch is marked potentially started BEFORE any operation that might
+    transmit request bytes. A timeout after that point is ambiguous (unknown),
+    not proven non-delivery. A connect timeout is proven non-delivery.
+    """
+
+    # --- Telegram ---
+
+    @pytest.fixture
+    def tg_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"tg-token": "123456:TEST-TOKEN"})
+
+    @pytest.fixture
+    def tg_route(self) -> HttpRoute:
+        return HttpRoute()
+
+    @pytest.fixture
+    def tg_provider(self, tg_resolver) -> TelegramProvider:
+        return TelegramProvider(
+            credential_resolver=tg_resolver,
+            enabled=True,
+            bot_token_reference="tg-token",
+            chat_id="chat-default",
+        )
+
+    def test_telegram_timeout_during_send_is_unknown(
+        self, tg_provider: TelegramProvider, tg_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # send_error fires during request() transmission (after connect).
+        tg_route.send_error = TimeoutError("send timed out")
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        with bind_http(__import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route):
+            with pytest.raises(RuntimeError) as excinfo:
+                asyncio.run(tg_provider.deliver(envelope, recipient, attempt=1))
+        assert "unknown" in str(excinfo.value).lower()
+
+    def test_telegram_connect_timeout_is_proven_nondelivery(
+        self, tg_provider: TelegramProvider, tg_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tg_route.connect_error = TimeoutError("connect timed out")
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM)
+        with bind_http(__import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route):
+            with pytest.raises(ProviderUnavailableError) as excinfo:
+                asyncio.run(tg_provider.deliver(envelope, recipient, attempt=1))
+        assert excinfo.value.retryable is True
+
+    # --- Webhook ---
+
+    @pytest.fixture
+    def wh_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"wh-secret": "wh-secret-token"})
+
+    @pytest.fixture
+    def wh_route(self) -> HttpRoute:
+        return HttpRoute()
+
+    @pytest.fixture
+    def wh_provider(self, wh_resolver) -> WebhookProvider:
+        return WebhookProvider(
+            credential_resolver=wh_resolver,
+            config=WebhookProviderConfig(
+                endpoint=PUBLIC_HOST,
+                enabled=True,
+                auth_credential_reference="wh-secret",
+                auth_mechanism=WebhookAuthMechanism.BEARER_TOKEN,
+            ),
+        )
+
+    def test_webhook_timeout_during_send_is_unknown(
+        self, wh_provider: WebhookProvider, wh_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        wh_route.send_error = TimeoutError("send timed out")
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.WEBHOOK, address=PUBLIC_HOST)
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), wh_route):
+            with pytest.raises(RuntimeError) as excinfo:
+                asyncio.run(wh_provider.deliver(envelope, recipient, attempt=1))
+        assert "unknown" in str(excinfo.value).lower()
+
+    def test_webhook_connect_timeout_is_proven_nondelivery(
+        self, wh_provider: WebhookProvider, wh_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        wh_route.connect_error = TimeoutError("connect timed out")
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.WEBHOOK, address=PUBLIC_HOST)
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), wh_route):
+            with pytest.raises(ProviderUnavailableError) as excinfo:
+                asyncio.run(wh_provider.deliver(envelope, recipient, attempt=1))
+        assert excinfo.value.retryable is True
+
+
+# ============================================================================
+# ND-F04 — Accepted webhook response handling
+# ============================================================================
+
+
+class TestNDF04WebhookAcceptedResponses:
+    """A 2xx acceptance is authoritative: oversized/malformed/interrupted
+    response must not cause retransmission after possible acceptance.
+    """
+
+    @pytest.fixture
+    def resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"wh-secret": "wh-secret-token"})
+
+    @pytest.fixture
+    def route(self) -> HttpRoute:
+        return HttpRoute()
+
+    @pytest.fixture
+    def provider(self, resolver) -> WebhookProvider:
+        return WebhookProvider(
+            credential_resolver=resolver,
+            config=WebhookProviderConfig(
+                endpoint=PUBLIC_HOST,
+                enabled=True,
+                auth_credential_reference="wh-secret",
+                auth_mechanism=WebhookAuthMechanism.BEARER_TOKEN,
+            ),
+        )
+
+    def test_2xx_with_oversized_response_is_success_not_retry(
+        self, provider: WebhookProvider, route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        big_body = b"x" * 200000
+        route.responses.append(
+            RecordingHTTPResponse(200, big_body, headers={"Content-Length": str(len(big_body))})
+        )
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.WEBHOOK, address=PUBLIC_HOST)
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
+            attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert attempt.status == "success"  # accepted, not retried
+
+    def test_2xx_with_malformed_body_is_success(
+        self, provider: WebhookProvider, route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        route.responses.append(RecordingHTTPResponse(200, b"{not json"))
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.WEBHOOK, address=PUBLIC_HOST)
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
+            attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert attempt.status == "success"
+
+    def test_http_5xx_is_retryable_not_proven_nondelivery(
+        self, provider: WebhookProvider, route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        route.responses.append(RecordingHTTPResponse(502, b"bad gateway"))
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.WEBHOOK, address=PUBLIC_HOST)
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
+            with pytest.raises(ProviderUnavailableError) as excinfo:
+                asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert excinfo.value.retryable is True
+
+
+# ============================================================================
+# ND-F05 — Credential redaction
+# ============================================================================
+
+
+class TestNDF05CredentialRedaction:
+    """Never persist or log raw remote response bodies, exception text, or
+    redirect URLs containing credentials or sensitive payloads.
+    """
+
+    @pytest.fixture
+    def smtp_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"smtp-user": "notify@example.com", "smtp-pass": "super-secret-smtp-pass"})
+
+    @pytest.fixture
+    def smtp_route(self) -> SmtpRoute:
+        route = SmtpRoute()
+        route.esmtp_features = {"starttls": ""}
+        return route
+
+    @pytest.fixture
+    def smtp_provider(self, smtp_resolver, smtp_config) -> SmtpEmailProvider:
+        return SmtpEmailProvider(credential_resolver=smtp_resolver, config=smtp_config)
+
+    @pytest.fixture
+    def smtp_config(self) -> SmtpEmailProviderConfig:
+        return SmtpEmailProviderConfig(
+            enabled=True,
+            host="smtp.example.com",
+            port=587,
+            tls_mode=TlsMode.STARTTLS,
+            sender_address="notify@example.com",
+            username_reference="smtp-user",
+            password_reference="smtp-pass",
+        )
+
+    def test_smtp_last_error_redacts_secret_and_raw_detail(
+        self, smtp_provider: SmtpEmailProvider, smtp_route: SmtpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # 535 auth failure carries the password in the SMTP detail; must not leak.
+        smtp_route.login_error = smtplib.SMTPAuthenticationError(
+            535, b"5.7.8 Authentication credentials invalid: super-secret-smtp-pass"
+        )
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL)
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), smtp_route):
+            with pytest.raises(ProviderConfigurationError):
+                asyncio.run(smtp_provider.deliver(envelope, recipient, attempt=1))
+        assert smtp_provider._last_error is not None
+        assert "super-secret-smtp-pass" not in smtp_provider._last_error
+
+    @pytest.fixture
+    def tg_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"tg-token": "123456:TEST-TOKEN"})
+
+    @pytest.fixture
+    def tg_route(self) -> HttpRoute:
+        return HttpRoute()
+
+    @pytest.fixture
+    def tg_provider(self, tg_resolver) -> TelegramProvider:
+        return TelegramProvider(
+            credential_resolver=tg_resolver,
+            enabled=True,
+            bot_token_reference="tg-token",
+            chat_id="chat-default",
+        )
+
+    def test_telegram_last_error_redacts_raw_body(
+        self, tg_provider: TelegramProvider, tg_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        tg_route.responses.append(
+            RecordingHTTPResponse(400, b'{"ok": false, "error_code": 400, "description": "chat not found"}')
+        )
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        with bind_http(__import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route):
+            with pytest.raises(RecipientNotFoundError):
+                asyncio.run(tg_provider.deliver(envelope, recipient, attempt=1))
+        assert tg_provider._last_error is not None
+        # Raw response body must not be stored verbatim.
+        assert "chat not found" not in tg_provider._last_error
+
+    @pytest.fixture
+    def wh_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"wh-secret": "wh-secret-token"})
+
+    @pytest.fixture
+    def wh_route(self) -> HttpRoute:
+        return HttpRoute()
+
+    @pytest.fixture
+    def wh_provider(self, wh_resolver) -> WebhookProvider:
+        return WebhookProvider(
+            credential_resolver=wh_resolver,
+            config=WebhookProviderConfig(
+                endpoint=PUBLIC_HOST,
+                enabled=True,
+                auth_credential_reference="wh-secret",
+                auth_mechanism=WebhookAuthMechanism.BEARER_TOKEN,
+            ),
+        )
+
+    def test_webhook_last_error_redacts_raw_body_and_secret(
+        self, wh_provider: WebhookProvider, wh_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        wh_route.responses.append(RecordingHTTPResponse(401, b"unauthorized: wh-secret-token"))
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.WEBHOOK, address=PUBLIC_HOST)
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), wh_route):
+            with pytest.raises(ProviderConfigurationError):
+                asyncio.run(wh_provider.deliver(envelope, recipient, attempt=1))
+        assert wh_provider._last_error is not None
+        assert "wh-secret-token" not in wh_provider._last_error
+        assert "unauthorized" not in wh_provider._last_error
+
+
+# ============================================================================
+# ND-F06 — Delivery accounting
+# ============================================================================
+
+
+class TestNDF06DeliveryAccounting:
+    """Each confirmed delivery counted exactly once. Counters and health
+    state accurate under concurrent execution.
+    """
+
+    @pytest.fixture
+    def smtp_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"smtp-user": "notify@example.com", "smtp-pass": "secret"})
+
+    @pytest.fixture
+    def smtp_route(self) -> SmtpRoute:
+        route = SmtpRoute()
+        route.esmtp_features = {"starttls": ""}
+        return route
+
+    @pytest.fixture
+    def smtp_config(self) -> SmtpEmailProviderConfig:
+        return SmtpEmailProviderConfig(
+            enabled=True,
+            host="smtp.example.com",
+            port=587,
+            tls_mode=TlsMode.STARTTLS,
+            sender_address="notify@example.com",
+            username_reference="smtp-user",
+            password_reference="smtp-pass",
+        )
+
+    def test_smtp_no_double_counting(
+        self, smtp_resolver: SyntheticCredentialResolver, smtp_route: SmtpRoute, smtp_config: SmtpEmailProviderConfig
+    ) -> None:
+        provider = SmtpEmailProvider(credential_resolver=smtp_resolver, config=smtp_config)
+        envelope = make_envelope(notification_id="smtp-acct-1")
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL)
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), smtp_route):
+            attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert attempt.status == "success"
+        assert provider._delivered == 1  # counted exactly once
+
+    @pytest.fixture
+    def tg_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"tg-token": "123456:TEST-TOKEN"})
+
+    @pytest.fixture
+    def tg_route(self) -> HttpRoute:
+        return HttpRoute()
+
+    def test_telegram_no_double_counting(
+        self, tg_resolver: SyntheticCredentialResolver, tg_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = TelegramProvider(
+            credential_resolver=tg_resolver, enabled=True, bot_token_reference="tg-token", chat_id="chat-default"
+        )
+        envelope = make_envelope(notification_id="tg-acct-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        tg_route.responses.append(ok_response())
+        with bind_http(__import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route):
+            attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert attempt.status == "success"
+        assert provider._delivered == 1  # counted exactly once
+
+    @pytest.fixture
+    def wh_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"wh-secret": "wh-secret-token"})
+
+    @pytest.fixture
+    def wh_route(self) -> HttpRoute:
+        return HttpRoute()
+
+    def test_webhook_no_double_counting(
+        self, wh_resolver: SyntheticCredentialResolver, wh_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = WebhookProvider(
+            credential_resolver=wh_resolver,
+            config=WebhookProviderConfig(endpoint=PUBLIC_HOST, enabled=True),
+        )
+        envelope = make_envelope(notification_id="wh-acct-1")
+        recipient = make_recipient(provider=DeliveryProvider.WEBHOOK, address=PUBLIC_HOST)
+        wh_route.responses.append(ok_response())
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), wh_route):
+            attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert attempt.status == "success"
+        assert provider._delivered == 1  # counted exactly once
+
+    async def test_concurrent_counters_accurate(
+        self, smtp_resolver: SyntheticCredentialResolver, smtp_route: SmtpRoute, smtp_config: SmtpEmailProviderConfig
+    ) -> None:
+        provider = SmtpEmailProvider(credential_resolver=smtp_resolver, config=smtp_config)
+        smtp_route.esmtp_features = {"starttls": ""}
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), smtp_route):
+            smtp_route.responses_placeholder = None  # route has no responses for SMTP
+            results = await asyncio.gather(
+                provider.deliver(
+                    make_envelope(notification_id="smtp-conc-1"),
+                    make_recipient(provider=DeliveryProvider.EMAIL, address="c1@example.com"),
+                    attempt=1,
+                ),
+                provider.deliver(
+                    make_envelope(notification_id="smtp-conc-2"),
+                    make_recipient(provider=DeliveryProvider.EMAIL, address="c2@example.com"),
+                    attempt=1,
+                ),
+            )
+        assert all(r.status == "success" for r in results)
+        assert provider._delivered == 2  # exactly two successes, no double count
+
+
+# ============================================================================
+# ND-F07 / ND-F08 — Webhook destination security
+# ============================================================================
+
+
+class TestNDF07F08WebhookDestinationSecurity:
+    """Connect only to validated globally routable addresses. Preserve the
+    original hostname for SNI / certificate verification. No subsequent
+    unchecked DNS resolution. No redirects, no TLS bypass.
+    """
+
+    @pytest.fixture
+    def resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"wh-secret": "wh-secret-token"})
+
+    def test_connects_to_validated_ip_not_re_resolved_hostname(
+        self, resolver: SyntheticCredentialResolver, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = WebhookProvider(
+            credential_resolver=resolver,
+            config=WebhookProviderConfig(endpoint="https://1.1.1.1/webhook", enabled=True),
+        )
+        route = HttpRoute()
+        route.responses.append(ok_response())
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.WEBHOOK, address="https://1.1.1.1/webhook")
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
+            attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert attempt.status == "success"
+        conn = route.connections[0]
+        # Connected to the validated IP address, not a re-resolved hostname.
+        assert conn.host == "1.1.1.1"
+
+    def test_preserves_hostname_for_sni_and_cert_verification(
+        self, resolver: SyntheticCredentialResolver, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = WebhookProvider(
+            credential_resolver=resolver,
+            config=WebhookProviderConfig(endpoint="https://1.1.1.1/webhook", enabled=True),
+        )
+        route = HttpRoute()
+        route.responses.append(ok_response())
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.WEBHOOK, address="https://1.1.1.1/webhook")
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
+            asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        conn = route.connections[0]
+        # Original hostname preserved as server_hostname for SNI/cert verification.
+        assert conn.server_hostname == "1.1.1.1"
+        assert conn.context is not None  # TLS context always configured
+
+    def test_no_dns_rebinding_resolution_to_connection_race(
+        self, resolver: SyntheticCredentialResolver, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The resolved IP is bound at construction; connect cannot use a
+        # different address than the one validated.
+        provider = WebhookProvider(
+            credential_resolver=resolver,
+            config=WebhookProviderConfig(endpoint="https://203.0.113.10/hook", enabled=True),
+        )
+        route = HttpRoute()
+        route.responses.append(ok_response())
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.WEBHOOK, address="https://203.0.113.10/hook")
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
+            attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert attempt.status == "success"
+        assert route.connections[0].host == "203.0.113.10"
+
+
+# ============================================================================
+# ND-F09 — Stable delivery identity
+# ============================================================================
+
+
+class TestNDF09StableDeliveryIdentity:
+    """Attempt identity bound to notification ID + provider identity +
+    authorized destination identity + durable delivery attempt.
+
+    Provider-generated message IDs are result evidence, not durable identity.
+    """
+
+    @pytest.fixture
+    def tg_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"tg-token": "123456:TEST-TOKEN"})
+
+    @pytest.fixture
+    def tg_route(self) -> HttpRoute:
+        return HttpRoute()
+
+    def test_telegram_attempt_id_binds_notification_recipient_attempt(
+        self, tg_resolver: SyntheticCredentialResolver, tg_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = TelegramProvider(
+            credential_resolver=tg_resolver, enabled=True, bot_token_reference="tg-token", chat_id="chat-default"
+        )
+        tg_route.responses.append(
+            ok_response(b'{"ok": true, "result": {"message_id": 99999}}')
+        )
+        tg_route.responses.append(
+            ok_response(b'{"ok": true, "result": {"message_id": 88888}}')
+        )
+        envelope = make_envelope(notification_id="tg-id-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        with bind_http(__import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route):
+            attempt_one = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+            attempt_two = asyncio.run(provider.deliver(envelope, recipient, attempt=2))
+        assert attempt_one.attempt_id == "tg-tg-id-1-chat-1-1"
+        assert attempt_two.attempt_id == "tg-tg-id-1-chat-1-2"
+        # Different attempts have different identities even though message IDs differ.
+        assert attempt_one.attempt_id != attempt_two.attempt_id
+
+    def test_telegram_cross_recipient_no_collision(
+        self, tg_resolver: SyntheticCredentialResolver, tg_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = TelegramProvider(
+            credential_resolver=tg_resolver, enabled=True, bot_token_reference="tg-token", chat_id="chat-default"
+        )
+        tg_route.responses.append(ok_response())
+        tg_route.responses.append(ok_response())
+        with bind_http(__import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route):
+            a = asyncio.run(
+                provider.deliver(
+                    make_envelope(notification_id="tg-cross"),
+                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-a"),
+                    attempt=1,
+                )
+            )
+            b = asyncio.run(
+                provider.deliver(
+                    make_envelope(notification_id="tg-cross"),
+                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-b"),
+                    attempt=1,
+                )
+            )
+        assert a.attempt_id != b.attempt_id  # different destinations, different identity
+
+    @pytest.fixture
+    def smtp_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"smtp-user": "notify@example.com", "smtp-pass": "secret"})
+
+    @pytest.fixture
+    def smtp_route(self) -> SmtpRoute:
+        route = SmtpRoute()
+        route.esmtp_features = {"starttls": ""}
+        return route
+
+    @pytest.fixture
+    def smtp_config(self) -> SmtpEmailProviderConfig:
+        return SmtpEmailProviderConfig(
+            enabled=True,
+            host="smtp.example.com",
+            port=587,
+            tls_mode=TlsMode.STARTTLS,
+            sender_address="notify@example.com",
+            username_reference="smtp-user",
+            password_reference="smtp-pass",
+        )
+
+    def test_smtp_attempt_id_binds_notification_recipient_attempt(
+        self,
+        smtp_resolver: SyntheticCredentialResolver,
+        smtp_route: SmtpRoute,
+        smtp_config: SmtpEmailProviderConfig,
+    ) -> None:
+        provider = SmtpEmailProvider(credential_resolver=smtp_resolver, config=smtp_config)
+        envelope = make_envelope(notification_id="smtp-id-1")
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL, address="user@example.com")
+        with bind_smtp(__import__("trishul.notification_system.providers.smtp_email", fromlist=["*"]), smtp_route):
+            attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=3))
+        assert attempt.attempt_id == "smtp-smtp-id-1-recip-1-3"
+
+    @pytest.fixture
+    def wh_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"wh-secret": "wh-secret-token"})
+
+    @pytest.fixture
+    def wh_route(self) -> HttpRoute:
+        return HttpRoute()
+
+    def test_webhook_attempt_id_binds_notification_recipient_attempt(
+        self, wh_resolver: SyntheticCredentialResolver, wh_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = WebhookProvider(
+            credential_resolver=wh_resolver,
+            config=WebhookProviderConfig(endpoint=PUBLIC_HOST, enabled=True),
+        )
+        wh_route.responses.append(ok_response())
+        envelope = make_envelope(notification_id="wh-id-1")
+        recipient = make_recipient(provider=DeliveryProvider.WEBHOOK, address=PUBLIC_HOST)
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), wh_route):
+            attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=2))
+        assert attempt.attempt_id == "wh-wh-id-1-recip-1-2"
+
+
+# ============================================================================
+# ND-F10 — Credential lifecycle
+# ============================================================================
+
+
+class TestNDF10CredentialLifecycle:
+    """Credentials resolved at authorized delivery time, held in call-local
+    variables only. No second credential store. Revocation between deliveries
+    honored.
+    """
+
+    @pytest.fixture
+    def tg_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"tg-token": "123456:TEST-TOKEN"})
+
+    @pytest.fixture
+    def tg_route(self) -> HttpRoute:
+        return HttpRoute()
+
+    def test_credentials_resolved_at_delivery_time_call_local(
+        self, tg_resolver: SyntheticCredentialResolver, tg_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Token is not stored in the instance; resolved per delivery call.
+        provider = TelegramProvider(
+            credential_resolver=tg_resolver, enabled=True, bot_token_reference="tg-token", chat_id="chat-default"
+        )
+        assert not hasattr(provider, "_bot_token") or provider._bot_token is None
+        tg_route.responses.append(ok_response())
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        with bind_http(__import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route):
+            attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+        assert attempt.status == "success"
+
+    def test_credential_revocation_between_deliveries(
+        self, tg_resolver: SyntheticCredentialResolver, tg_route: HttpRoute, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = TelegramProvider(
+            credential_resolver=tg_resolver, enabled=True, bot_token_reference="tg-token", chat_id="chat-default"
+        )
+        tg_route.responses.append(ok_response())
+        envelope = make_envelope(notification_id="tg-revoke-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        with bind_http(__import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route):
+            first = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+            assert first.status == "success"
+        # Revoke the credential reference.
+        tg_resolver._secrets.pop("tg-token", None)
+        tg_route.responses.append(ok_response())
+        envelope2 = make_envelope(notification_id="tg-revoke-2")
+        with bind_http(__import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route):
+            with pytest.raises((CredentialUnavailableError, ProviderConfigurationError, ValueError)):
+                asyncio.run(provider.deliver(envelope2, recipient, attempt=1))
+
+    def test_no_stale_secret_in_instance(
+        self, tg_resolver: SyntheticCredentialResolver, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = TelegramProvider(
+            credential_resolver=tg_resolver, bot_token_reference="tg-token", chat_id="chat-default"
+        )
+        # No resolved credential retained in instance state.
+        assert not hasattr(provider, "_bot_token")
+
+
+# ============================================================================
+# ND-F12 — Safe health monitoring
+# ============================================================================
+
+
+class TestNDF12SafeHealthMonitoring:
+    """Routine webhook health checks must not trigger external notification
+    actions (no POST). Use transport-level health only.
+    """
+
+    @pytest.fixture
+    def resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"wh-secret": "wh-secret-token"})
+
+    def test_webhook_health_check_does_not_post(
+        self, resolver: SyntheticCredentialResolver, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = WebhookProvider(
+            credential_resolver=resolver,
+            config=WebhookProviderConfig(endpoint=PUBLIC_HOST),
+        )
+        route = HttpRoute()
+        # No response configured: if health check POSTs, getresponse will fail.
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
+            result = asyncio.run(provider.health_check())
+        # Transport-level health: True if TLS connection can be established.
+        assert isinstance(result, bool)
+        assert len(route.connections) == 0 or len(route.connections[0].requests) == 0  # no POST
+
+    def test_webhook_failed_tls_not_healthy(
+        self, resolver: SyntheticCredentialResolver, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = WebhookProvider(
+            credential_resolver=resolver,
+            config=WebhookProviderConfig(endpoint=PUBLIC_HOST),
+        )
+        route = HttpRoute()
+        route.connect_error = ssl.SSLCertVerificationError(1, "self signed certificate")
+        with bind_http(__import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route):
+            assert asyncio.run(provider.health_check()) is False
+        assert provider._healthy is False
+
+
+# ============================================================================
+# ND-F13 — Routing and configuration enforcement
+# ============================================================================
+
+
+class TestNDF13RoutingConfigEnforcement:
+    """Provider enablement and destination authorization enforced at the
+    trusted boundary before network dispatch.
+    """
+
+    @pytest.fixture
+    def tg_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"tg-token": "123456:TEST-TOKEN"})
+
+    def test_provider_not_enabled_is_rejected_at_delivery(
+        self, tg_resolver: SyntheticCredentialResolver, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        config = TelegramProviderConfig(
+            enabled=False,
+            bot_token_reference="tg-token",
+            chat_id="chat-default",
+        )
+        provider = TelegramProvider(credential_resolver=tg_resolver, config=config)
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        with pytest.raises(ProviderConfigurationError):
+            asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+
+    def test_mismatched_provider_and_recipient_rejected(
+        self, tg_resolver: SyntheticCredentialResolver, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        provider = TelegramProvider(
+            credential_resolver=tg_resolver, bot_token_reference="tg-token", chat_id="chat-default"
+        )
+        envelope = make_envelope()
+        # Telegram provider asked to deliver to an SMTP recipient.
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL, address="user@example.com")
+        with pytest.raises((ProviderConfigurationError, RecipientNotFoundError)):
+            asyncio.run(provider.deliver(envelope, recipient, attempt=1))
+
+    @pytest.fixture
+    def smtp_resolver(self) -> SyntheticCredentialResolver:
+        return make_resolver({"smtp-user": "notify@example.com", "smtp-pass": "secret"})
+
+    @pytest.fixture
+    def smtp_config_disabled(self) -> SmtpEmailProviderConfig:
+        return SmtpEmailProviderConfig(
+            enabled=False,
+            host="smtp.example.com",
+            port=587,
+            tls_mode=TlsMode.STARTTLS,
+            sender_address="notify@example.com",
+        )
+
+    def test_email_provider_not_enabled_is_rejected(
+        self, smtp_resolver: SyntheticCredentialResolver, smtp_config_disabled: SmtpEmailProviderConfig
+    ) -> None:
+        provider = SmtpEmailProvider(credential_resolver=smtp_resolver, config=smtp_config_disabled)
+        envelope = make_envelope()
+        recipient = make_recipient(provider=DeliveryProvider.EMAIL)
+        with pytest.raises(ProviderConfigurationError):
+            asyncio.run(provider.deliver(envelope, recipient, attempt=1))
