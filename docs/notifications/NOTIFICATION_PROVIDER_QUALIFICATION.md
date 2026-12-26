@@ -1,22 +1,23 @@
 # Notification Delivery — Provider Qualification
 
-**Workstream:** Notification Delivery (A5/A6)
+**Workstream:** Notification Delivery (A5/A6 + independent review remediation)
 **Branch:** feature/notification-delivery
 **Baseline:** eb60f49 (origin/main reviewed consolidated baseline)
 **Date:** 2026-12-26
-**Status:** Complete — all verification green
+**Status:** Complete — all verification green (remediation applied)
 
 ## Test results
 
-Interpreter: Python 3.14.10 (venv `.venv\Scripts\python.exe`)
-Env: `unset VIRTUAL_ENV; export PYTHONPATH=src; export PATH="$PWD/.venv/Scripts:$PATH"`
+Interpreter: Python 3.14.11 (venv `.venv314\Scripts\python.exe`)
+Env: `unset VIRTUAL_ENV; export PYTHONPATH=src; export PATH="$PWD/.venv314/Scripts:$PATH"`
 
 | Check | Command | Result | Evidence |
 |---|---|---|---|
 | External provider tests | `pytest tests/unit/notification_system/test_external_providers.py` | 72 passed | `docs/notifications/evidence/pytest_external_providers.txt` |
-| Full notification suite | `pytest tests/unit/notification_system/` | 179 passed | `docs/notifications/evidence/pytest_full_notification.txt` |
-| Ruff lint | `ruff check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py` | 0 issues | `docs/notifications/evidence/ruff.txt` |
-| Strict mypy | `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` | No issues | `docs/notifications/evidence/mypy.txt` |
+| Full notification suite | `pytest tests/unit/notification_system/ tests/integration/notification_system/` | 232 passed | `docs/notifications/evidence/pytest_remediation.txt` |
+| Ruff lint | `ruff check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py tests/integration/notification_system/` | 0 issues | `docs/notifications/evidence/ruff_remediation.txt` |
+| Strict mypy | `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` | No issues | `docs/notifications/evidence/mypy_remediation.txt` |
+| pip check | `pip check` | No broken requirements | `docs/notifications/evidence/pip_check_remediation.txt` |
 
 ## Test inventory (72 cases)
 

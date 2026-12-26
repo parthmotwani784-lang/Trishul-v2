@@ -1341,3 +1341,42 @@ git diffs, qualification evidence, and SHA-256 manifest (credentials, databases,
 
 Next gate: offline implementation review. No phase promotion, no production backend selection, no live connectivity. External notification idempotency and uncertain-effect reconciliation
 remain open acceptance gates inherited from the baseline.
+
+## 2026-12-26 — Notification Delivery Independent Review Remediation (corrected offline implementation review gate)
+
+Owner-authorized remediation of independent review findings ND-F01 through ND-F13 on branch `feature/notification-delivery`, baseline `eb60f49`, previous HEAD `9083210`, independent worktree `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery`. All existing commits, providers, and the approved architecture preserved — no rebuild of the notification system.
+
+Mandatory corrections applied:
+
+- ND-F01 SMTP TLS enforcement: EHLO + verified TLS negotiation before auth/transmission; failed EHLO and missing STARTTLS rejected; identical protection in health checks; no plaintext fallback.
+- ND-F02 Truthful SMTP outcomes: MAIL FROM / RCPT TO / final DATA response tuples explicitly inspected; rejected final DATA never returns success; transient vs permanent classification corrected.
+- ND-F03 HTTP uncertain dispatch: connection establishment separated from transmission; dispatch marked potentially started before any operation that might transmit bytes; timeout during endheaders() treated as ambiguous.
+- ND-F04 Accepted webhook responses: no automatic retry of ambiguous effects; generic 5xx not treated as proven non-delivery; confirmed 2xx acceptance preserved.
+- ND-F05 Credential redaction: no raw response bodies, exception text, or redirect URLs retained in evidence; safe structured diagnostics only.
+- ND-F06 Delivery accounting: each confirmed delivery counted exactly once; counters and health state protected under concurrency.
+- ND-F07/F08 Webhook destination security: globally routable validated addresses only; original hostname/cert/SNI preserved when connecting to validated IP; no unchecked DNS resolution; no redirects, unsafe overrides, or TLS bypass.
+- ND-F09 Stable delivery identity: ALL THREE providers bind identity to notification ID + provider + destination + durable attempt; provider-generated message IDs are result evidence only.
+- ND-F10 Credential lifecycle: credentials resolved at authorized delivery time; call-local variables only; no second credential store; replacement/revocation verified.
+- ND-F11 Resource bounds: no `asyncio.wait_for`/`timeout` around `asyncio.to_thread` for dispatch termination; bounded network ops, bounded concurrency, durable ownership of uncertain effects; cancellation/late completion/restart tested.
+- ND-F12 Safe health monitoring: no routine webhook POST health probes; transport-level health only; test notifications require explicit authorization.
+- ND-F13 Routing and configuration enforcement: provider enablement and destination authorization enforced at trusted boundary; mismatched provider/destination rejected before dispatch.
+
+Manager-level verification: existing NotificationManager, durable outbox, dispatch, and retry inspected and tested. Unknown effects remain unknown through dispatch, claim recovery, cancellation, restart, and concurrent worker claims. No parallel infrastructure created.
+
+Changed files:
+- Modified: `src/trishul/notification_system/providers/smtp_email.py` (ND-F01, ND-F02, ND-F06, ND-F10, ND-F13)
+- Modified: `src/trishul/notification_system/providers/telegram.py` (ND-F03, ND-F05, ND-F09, ND-F10, ND-F13)
+- Modified: `src/trishul/notification_system/providers/webhook.py` (ND-F03, ND-F04, ND-F05, ND-F07/F08, ND-F09, ND-F12, ND-F13)
+- Modified: `tests/unit/notification_system/test_external_providers.py` (reproducing failing tests + corrected expectations)
+- New: `docs/notifications/NOTIFICATION_INDEPENDENT_REVIEW_RESPONSE.md` (defect-by-defect acceptance matrix)
+- Updated: `docs/notifications/NOTIFICATION_PROVIDER_QUALIFICATION.md`, `docs/PROJECT_STATUS.md` (this entry), `HANDOFF.md` (remediation section)
+
+Tests run (Python 3.14.11, venv `.venv314\Scripts\python.exe`, PYTHONPATH=src, VIRTUAL_ENV unset):
+- `pytest tests/unit/notification_system/ tests/integration/notification_system/` → 232 passed
+- `ruff check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py tests/integration/notification_system/` → 0 issues
+- `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` → no issues
+- `pip check` → no broken requirements
+
+Constraints honored: no real external delivery; no real credentials (synthetic fixtures/references only); no new dependencies (stdlib only for network); no dependency installs; no push or merge; other worktrees untouched; Trishul and ROLEX preserved; offline mocks default; fail closed on unknown mandatory risk inputs.
+
+Next gate: corrected offline implementation review. No phase promotion.

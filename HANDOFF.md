@@ -177,3 +177,32 @@ Stdlib only for network; no new dependencies; no real external delivery; no real
 `TRISHUL_V2_Notification_Delivery_Review.zip` prepared with SHA-256 manifest. Stop at offline implementation review gate; no phase promotion.
 
 External notification idempotency and uncertain-effect reconciliation remain open acceptance gates inherited from the baseline.
+
+### Notification Delivery Independent Review Remediation
+
+Independent review of `TRISHUL_V2_Notification_Delivery_Review.zip` identified findings ND-F01 through ND-F13. All mandatory corrections applied on branch `feature/notification-delivery`, previous HEAD `9083210`, baseline `eb60f49`. All existing commits, providers, and the approved architecture preserved — no rebuild of the notification system.
+
+Corrections applied:
+
+- ND-F01 SMTP TLS enforcement: EHLO + verified TLS negotiation before auth/transmission; failed EHLO and missing STARTTLS rejected; identical protection in health checks; no plaintext fallback.
+- ND-F02 Truthful SMTP outcomes: MAIL FROM / RCPT TO / final DATA response tuples explicitly inspected; rejected final DATA never returns success.
+- ND-F03 HTTP uncertain dispatch: connection establishment separated from transmission; dispatch marked potentially started before any operation that might transmit bytes; timeout during endheaders() treated as ambiguous.
+- ND-F04 Accepted webhook responses: no automatic retry of ambiguous effects; generic 5xx not treated as proven non-delivery; confirmed 2xx acceptance preserved.
+- ND-F05 Credential redaction: no raw response bodies, exception text, or redirect URLs retained in evidence; safe structured diagnostics only.
+- ND-F06 Delivery accounting: each confirmed delivery counted exactly once; counters and health state protected under concurrency.
+- ND-F07/F08 Webhook destination security: globally routable validated addresses only; original hostname/cert/SNI preserved when connecting to validated IP; no unchecked DNS resolution; no redirects, unsafe overrides, or TLS bypass.
+- ND-F09 Stable delivery identity: ALL THREE providers bind identity to notification ID + provider + destination + durable attempt; provider-generated message IDs are result evidence only.
+- ND-F10 Credential lifecycle: credentials resolved at authorized delivery time; call-local variables only; no second credential store; replacement/revocation verified.
+- ND-F11 Resource bounds: no `asyncio.wait_for`/`timeout` around `asyncio.to_thread` for dispatch termination; bounded network ops, bounded concurrency, durable ownership of uncertain effects.
+- ND-F12 Safe health monitoring: no routine webhook POST health probes; transport-level health only; test notifications require explicit authorization.
+- ND-F13 Routing and configuration enforcement: provider enablement and destination authorization enforced at trusted boundary; mismatched provider/destination rejected before dispatch.
+
+Manager-level verification: existing NotificationManager, durable outbox, dispatch, and retry inspected and tested. Unknown effects remain unknown through dispatch, claim recovery, cancellation, restart, and concurrent worker claims. No parallel infrastructure created.
+
+Verification (Python 3.14.11, venv `.venv314\Scripts\python.exe`, PYTHONPATH=src, VIRTUAL_ENV unset):
+- `pytest tests/unit/notification_system/ tests/integration/notification_system/` → 232 passed
+- `ruff check` → 0 issues
+- `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` → no issues
+- `pip check` → no broken requirements
+
+Constraints: no real external delivery; no real credentials (synthetic fixtures only); no new dependencies; no dependency installs; no push or merge; other worktrees untouched; Trishul and ROLEX preserved. Review ZIP regenerated with SHA-256 manifest. Stop at corrected offline implementation review gate; no phase promotion.
