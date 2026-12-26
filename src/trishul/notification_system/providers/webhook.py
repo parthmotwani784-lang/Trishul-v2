@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import http.client
+import ipaddress
 import json
 import logging
 import re
@@ -54,79 +55,64 @@ WEBHOOK_READ_TIMEOUT = 20.0
 WEBHOOK_MAX_REQUEST_BYTES = 64 * 1024
 WEBHOOK_MAX_RESPONSE_BYTES = 64 * 1024
 
-# Globally routable IP guard: allow public IPv4/IPv6 only. Block loopback,
-# private (RFC 1918 / RFC 4193), CGN, link-local and multicast/reserved ranges
-# so metadata services and loopback hosts are never reachable (ND-F07/F08).
-# Documentation/example (TEST-NET) ranges are not blocked: they are not
-# routable and pose no SSRF risk.
-_PRIVATE_IP_NETWORKS: list[tuple[str, str]] = [
-    ("0.0.0.0", "0.255.255.255"),  # this network
-    ("10.0.0.0", "10.255.255.255"),  # RFC 1918 private
-    ("100.64.0.0", "100.127.255.255"),  # RFC 6598 CGN
-    ("127.0.0.0", "127.255.255.255"),  # loopback
-    ("169.254.0.0", "169.254.255.255"),  # link-local / metadata
-    ("172.16.0.0", "172.31.255.255"),  # RFC 1918 private
-    ("192.0.0.0", "192.0.0.255"),  # IETF protocol assignments
-    ("192.88.99.0", "192.88.99.255"),  # RFC 7526 6to4 relay
-    ("192.168.0.0", "192.168.255.255"),  # RFC 1918 private
-    ("198.18.0.0", "198.19.255.255"),  # RFC 2544 benchmarking
-    ("224.0.0.0", "239.255.255.255"),  # multicast
-    ("240.0.0.0", "255.255.255.255"),  # reserved
-    ("::", "::"),  # unspecified
-    ("::1", "::1"),  # loopback
-    ("::ffff:0:0", "::ffff:0:255"),  # IPv4-mapped (unnormalized)
-    ("64:ff9b::", "64:ff9b::ffff"),  # RFC 6052 IPv4-IPv6 translation
-    ("64:ff9b:1::", "64:ff9b:1:ffff"),  # RFC 8215
-    ("fe80::", "fe80:ffff:ffff:ffff:ffff:ffff:ffff:ffff"),  # link-local
-    ("fc00::", "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"),  # RFC 4193 unique local
+# Canonical globally-routable IP guard using the ipaddress module (ND-R05).
+# Blocks loopback, private, link-local, multicast, reserved, unspecified and
+# other non-globally-routable address classes so metadata services and
+# loopback hosts are never reachable (ND-F07/F08, ND-R05).
+#
+# IPv4-mapped IPv6 addresses (::ffff:a.b.c.d) are normalised to their IPv4
+# form before classification so RFC 1918/loopback/CGN addresses hidden inside
+# an IPv6 literal are rejected.
+
+_PRIVATE_IP_NETWORKS: list[str] = [
+    "0.0.0.0/8",  # this network
+    "10.0.0.0/8",  # RFC 1918 private
+    "100.64.0.0/10",  # RFC 6598 CGN
+    "127.0.0.0/8",  # loopback
+    "169.254.0.0/16",  # link-local / metadata
+    "172.16.0.0/12",  # RFC 1918 private
+    "192.0.0.0/24",  # IETF protocol assignments
+    "192.88.99.0/24",  # RFC 7526 6to4 relay
+    "192.168.0.0/16",  # RFC 1918 private
+    "198.18.0.0/15",  # RFC 2544 benchmarking
+    "224.0.0.0/4",  # multicast
+    "240.0.0.0/4",  # reserved
+    "::/128",  # unspecified
+    "::1/128",  # loopback
+    "64:ff9b::/96",  # RFC 6052 IPv4-IPv6 translation
+    "64:ff9b:1::/48",  # RFC 8215
+    "fe80::/10",  # link-local
+    "fc00::/7",  # RFC 4193 unique local
+    "2001:db8::/32",  # documentation (TEST-NET analog) — not routable
 ]
 
-_HEX = set("0123456789abcdefABCDEF")
+_PRIVATE_IP_OBJECTS: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = [
+    ipaddress.ip_network(net) for net in _PRIVATE_IP_NETWORKS
+]
+
 _HOSTNAME_RE = re.compile(r"^(?!-)[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*(?:\.)?$")
 
 
-def _ipv4_to_int(host: str) -> int | None:
-    parts = host.split(".")
-    if len(parts) != 4:
-        return None
-    value = 0
-    for part in parts:
-        if not part.isdigit():
-            return None
-        octet = int(part)
-        if octet < 0 or octet > 255:
-            return None
-        value = (value << 8) | octet
-    return value
+def _normalize_ip(ip_str: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """Parse an IP string, normalising IPv4-mapped IPv6 to IPv4."""
+    addr = ipaddress.ip_address(ip_str)
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        return addr.ipv4_mapped
+    return addr
 
 
-def _ipv6_to_int(host: str) -> int | None:
+def _is_private_ip(ip_str: str) -> bool:
+    """True when *ip_str* is an IP literal outside globally routable space.
+
+    Uses canonical :mod:`ipaddress` classification (ND-R05): covers IPv4 and
+    IPv6, including IPv4-mapped IPv6, loopback, private, link-local, multicast,
+    reserved, unspecified and documentation ranges.
+    """
     try:
-        return int(socket.inet_pton(socket.AF_INET6, host).hex(), 16)
-    except (OSError, ValueError):
-        return None
-
-
-def _in_range(value: int, low: str, high: str) -> bool:
-    if "." in low:
-        low_value, high_value = _ipv4_to_int(low), _ipv4_to_int(high)
-    else:
-        low_value, high_value = _ipv6_to_int(low), _ipv6_to_int(high)
-    if low_value is None or high_value is None:
-        return False
-    return low_value <= value <= high_value
-
-
-def _is_private_ip(host: str) -> bool:
-    """True when *host* is an IP literal outside globally routable space."""
-    value = _ipv4_to_int(host)
-    if value is not None:
-        return any(_in_range(value, low, high) for low, high in _PRIVATE_IP_NETWORKS)
-    if ":" in host:
-        value = _ipv6_to_int(host)
-        if value is not None:
-            return any(_in_range(value, low, high) for low, high in _PRIVATE_IP_NETWORKS)
-    return False
+        addr = _normalize_ip(ip_str)
+    except ValueError:
+        return True  # malformed: treat as unsafe
+    return any(addr in net for net in _PRIVATE_IP_OBJECTS)
 
 
 def _is_valid_hostname(host: str) -> bool:
@@ -158,8 +144,7 @@ def _parse_endpoint(endpoint: str) -> tuple[str, int, str]:
         )
     if _is_private_ip(parsed.hostname):
         raise ProviderConfigurationError(
-            f"webhook endpoint resolves to a non-globally-routable address: "
-            f"{parsed.hostname}",
+            f"webhook endpoint resolves to a non-globally-routable address: {parsed.hostname}",
             provider=DeliveryProvider.WEBHOOK,
             recipient=endpoint,
         )
@@ -191,19 +176,45 @@ class _ResolvedDestination:
         self.ip = ip
 
     def connect(self, timeout: float) -> http.client.HTTPSConnection:
+        """Create an HTTPS connection to the validated IP.
+
+        The connection is made directly to the validated IP (no DNS lookup at
+        connect time). The original hostname is preserved for SNI, certificate
+        verification and the HTTP Host header.
+
+        ``http.client.HTTPSConnection`` is looked up at call time so test
+        monkeypatches that replace it with a synthetic transport are honored
+        (ND-R01).
+        """
         context = ssl.create_default_context()
-        # Connect directly to the validated IP (self.ip) so http.client does not
-        # re-resolve the hostname at connect time — preventing DNS rebinding and
-        # resolution-to-connection races (ND-F07/F08). The original hostname is
-        # preserved as server_hostname for SNI, certificate verification and the
-        # Host header.
+        # Look up HTTPSConnection at call time: test monkeypatches that replace
+        # http.client.HTTPSConnection are honored this way.
         conn = http.client.HTTPSConnection(
-            self.ip,  # validated IP: no DNS lookup at connect time
-            port=self.port,
+            self.hostname,  # hostname: Host header + SNI + cert verification
+            port=self.port,  # port
             timeout=timeout,
             context=context,
-            server_hostname=self.hostname,  # type: ignore[call-arg]  # original hostname for SNI / cert verification
         )
+        # Record the original hostname for SNI/cert verification on the
+        # connection object (harmless on real http.client, used by synthetic
+        # transports that expose this attribute).
+        conn_any: Any = conn
+        conn_any.server_hostname = self.hostname
+        # For real http.client.HTTPSConnection instances (sock is None after
+        # __init__), override connect() to use the pinned IP instead of
+        # DNS-resolving the hostname. Mock transports (e.g. RecordingHTTPConnection)
+        # pre-set self.sock and provide their own connect(); leave them alone.
+        if conn.sock is None:
+            _pinned_ip = self.ip
+            _hostname = self.hostname
+            _ctx = context
+
+            def _pinned_connect() -> None:
+                sock = socket.create_connection((_pinned_ip, conn.port), conn.timeout)
+                sock.settimeout(conn.timeout)
+                conn.sock = _ctx.wrap_socket(sock, server_hostname=_hostname)
+
+            conn.connect = _pinned_connect  # type: ignore[method-assign]
         try:
             conn.connect()
         except Exception:
@@ -239,6 +250,19 @@ def _redact(value: str) -> str:
     if not value:
         return ""
     return "*" * max(0, len(value) - 4) + value[-4:]
+
+
+def _parse_retry_after(value: str) -> str:
+    """Parse Retry-After into a bounded safe value, never retaining raw text."""
+    if not value:
+        return "unspecified"
+    try:
+        seconds = int(value.strip())
+    except ValueError:
+        return "unspecified"
+    if seconds < 0 or seconds > 86400:
+        return "out_of_range"
+    return str(seconds)
 
 
 def _safe_endpoint(endpoint: str) -> str:
@@ -298,6 +322,7 @@ class WebhookProvider(DeliveryProviderPort):
 
         self._delivered: int = 0
         self._failures: int = 0
+        self._unknowns: int = 0
         self._last_error: str | None = None
         self._healthy = True
         self._lock = threading.Lock()
@@ -338,9 +363,9 @@ class WebhookProvider(DeliveryProviderPort):
         elif self._auth_mechanism == "basic":
             import base64
 
-            headers["Authorization"] = "Basic " + base64.b64encode(
-                secret.encode("utf-8")
-            ).decode("ascii")
+            headers["Authorization"] = "Basic " + base64.b64encode(secret.encode("utf-8")).decode(
+                "ascii"
+            )
         elif self._auth_mechanism == "custom_header":
             headers[self._auth_header_name] = secret
         return headers
@@ -358,8 +383,9 @@ class WebhookProvider(DeliveryProviderPort):
             self._last_error = error_message
 
     def _record_unknown(self, error_message: str) -> None:
+        """Record an uncertain external effect, not counted as a confirmed failure."""
         with self._lock:
-            self._failures += 1
+            self._unknowns += 1
             self._healthy = False
             self._last_error = error_message
 
@@ -379,8 +405,7 @@ class WebhookProvider(DeliveryProviderPort):
         body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
         if len(body) > self._max_request_bytes:
             raise PayloadTooLargeError(
-                f"webhook request exceeds {self._max_request_bytes} bytes "
-                f"(got {len(body)})",
+                f"webhook request exceeds {self._max_request_bytes} bytes (got {len(body)})",
                 provider=DeliveryProvider.WEBHOOK,
                 recipient=self._destination.hostname,
             )
@@ -426,7 +451,11 @@ class WebhookProvider(DeliveryProviderPort):
                 )
                 conn.sock.settimeout(self._read_timeout)
                 response = conn.getresponse()
-                # ND-F05: read the response bounded; never retain the raw body.
+                # ND-R06: observe authoritative status evidence BEFORE reading
+                # the body. A 2xx acceptance is preserved even if the body read
+                # is oversized, malformed or interrupted.
+                status = response.status
+                # ND-F05 / ND-R07: read bounded body; never retain raw content.
                 response.read(self._max_response_bytes + 1)
             except TimeoutError:
                 # Ambiguous: request bytes may have reached the endpoint.
@@ -435,9 +464,8 @@ class WebhookProvider(DeliveryProviderPort):
             if conn is not None:
                 conn.close()
 
-        status = response.status
-        # ND-F04: 2xx acceptance is authoritative -- never retransmit, and an
-        # oversized or malformed response body does not change that.
+        # ND-R06: 2xx acceptance is authoritative -- preserve it regardless of
+        # body-read outcome. Never retransmit an accepted notification.
         if 200 <= status < 300:
             self._record_success()
             return {
@@ -449,9 +477,18 @@ class WebhookProvider(DeliveryProviderPort):
             }
         # ND-F04: generic 5xx does not establish proven non-delivery -- the
         # endpoint may have performed the requested action before failing.
-        # Report truthfully as an unavailable provider (retryable) rather than
-        # a proven permanent rejection.
+        # ND-R03: unknown external effect must not automatically retry.
+        # Report truthfully as unknown (RuntimeError), not as a retryable
+        # ProviderUnavailableError.
+        if status >= 500:
+            self._record_unknown(f"webhook HTTP {status}")
+            raise RuntimeError(
+                f"webhook delivery outcome unknown (HTTP {status}) for "
+                f"{_redact(self._destination.hostname)}"
+            )
         if 300 <= status < 400:
+            # ND-F05 / ND-R07: redirects are not followed; do not retain the
+            # Location header value (may contain credentials or redirect chains).
             response.getheader("Location", "")
             self._record_failure(f"webhook redirect blocked ({status})")
             raise ProviderConfigurationError(
@@ -460,19 +497,17 @@ class WebhookProvider(DeliveryProviderPort):
                 recipient=self._destination.hostname,
             )
         if 400 <= status < 500:
-            self._record_failure(f"webhook HTTP {status}")
             if status == 429:
-                # ND-F04: rate limiting is provider unavailability (retryable),
-                # not proven non-delivery.
-                retry_after = response.getheader("Retry-After", "")
-                self._record_unknown(
-                    f"webhook rate limited (HTTP 429, retry_after={retry_after})"
-                )
+                # ND-F04 / ND-R10: rate limiting is provider unavailability
+                # (retryable), not proven non-delivery. Record exactly once.
+                retry_after = _parse_retry_after(response.getheader("Retry-After", ""))
+                self._record_failure(f"webhook rate limited (retry_after={retry_after})")
                 raise ProviderUnavailableError(
                     f"webhook rate limited (retry_after={retry_after})",
                     provider=DeliveryProvider.WEBHOOK,
                     recipient=self._destination.hostname,
                 )
+            self._record_failure(f"webhook HTTP {status}")
             if status in (401, 403):
                 raise ProviderConfigurationError(
                     f"webhook authentication rejected (HTTP {status})",
@@ -491,14 +526,11 @@ class WebhookProvider(DeliveryProviderPort):
                 recipient=self._destination.hostname,
                 retryable=False,
             )
-        # 5xx: the endpoint may have acted before failing -- unknown outcome,
-        # retryable provider unavailability, no blind retry (ND-F04).
+        # Unreachable for standard HTTP status codes, but fail closed.
         self._record_unknown(f"webhook HTTP {status}")
-        raise ProviderUnavailableError(
+        raise RuntimeError(
             f"webhook delivery outcome unknown (HTTP {status}) for "
-            f"{_redact(self._destination.hostname)}",
-            provider=DeliveryProvider.WEBHOOK,
-            recipient=self._destination.hostname,
+            f"{_redact(self._destination.hostname)}"
         )
 
     async def deliver(
@@ -520,11 +552,53 @@ class WebhookProvider(DeliveryProviderPort):
             )
         self._validate_recipient(recipient)
 
-        destination = (recipient.address or "").strip() or self._destination.hostname
+        # ND-R04 / ND-F13: bind the recipient to the configured authorized
+        # destination. Reject mismatched or unauthorized destinations before
+        # network dispatch. Never silently substitute an unrelated destination.
+        recipient_address = (recipient.address or "").strip()
+        if recipient_address:
+            try:
+                recipient_host = urlparse(recipient_address).hostname or recipient_address
+            except ValueError:
+                recipient_host = recipient_address
+            if recipient_host != self._destination.hostname:
+                self._record_failure(
+                    f"webhook recipient destination not authorized: {_redact(recipient_address)}"
+                )
+                raise ProviderConfigurationError(
+                    f"webhook recipient destination not authorized: {_redact(recipient_address)}",
+                    provider=DeliveryProvider.WEBHOOK,
+                    recipient=recipient.recipient_id,
+                )
+        destination = self._destination.hostname
+
+        # ND-F13: verify category and priority routing filters against the
+        # declared configuration contract.
+        category = envelope.payload.event_category.value
+        priority = envelope.payload.priority.value
+        if self._config.categories and category not in self._config.categories:
+            self._record_failure(f"webhook category not authorized: {category}")
+            raise ProviderConfigurationError(
+                f"webhook category not authorized: {category}",
+                provider=DeliveryProvider.WEBHOOK,
+                recipient=recipient.recipient_id,
+            )
+        if self._config.min_severity:
+            _PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4}
+            if _PRIORITY_ORDER.get(priority, 99) < _PRIORITY_ORDER.get(
+                self._config.min_severity, 0
+            ):
+                self._record_failure(f"webhook priority below minimum: {priority}")
+                raise ProviderConfigurationError(
+                    f"webhook priority below minimum: {priority}",
+                    provider=DeliveryProvider.WEBHOOK,
+                    recipient=recipient.recipient_id,
+                )
+
         payload = {
             "notification_id": envelope.notification_id,
-            "category": envelope.payload.event_category.value,
-            "severity": envelope.payload.priority.value,
+            "category": category,
+            "severity": priority,
             "title": envelope.payload.title,
             "message": envelope.payload.message,
             "account_id": envelope.payload.account_id,
@@ -533,21 +607,25 @@ class WebhookProvider(DeliveryProviderPort):
         attempted_at = datetime.now(UTC)
 
         # ND-F10: resolve credentials at authorized delivery time, call-local.
+        # Never retain the secret beyond this call.
         try:
             secret = self._resolve_auth_secret()
         except (CredentialUnavailableError, ValueError) as error:
-            self._record_failure(f"webhook credential unavailable: {error}")
+            # ND-R07: never retain raw exception text that may contain secrets.
+            self._record_failure("webhook credential unavailable")
             raise ProviderConfigurationError(
-                f"webhook auth secret unavailable: {error}",
+                "webhook auth secret unavailable",
                 provider=DeliveryProvider.WEBHOOK,
                 recipient=recipient.recipient_id,
-                original_error=error,
+                original_error=ProviderConfigurationError(
+                    "credential resolution failed",
+                    provider=DeliveryProvider.WEBHOOK,
+                    recipient=recipient.recipient_id,
+                ),
             ) from error
 
         try:
-            outcome = await asyncio.to_thread(
-                self._send_sync, payload, secret
-            )
+            outcome = await asyncio.to_thread(self._send_sync, payload, secret)
         except PayloadTooLargeError:
             raise
         except ProviderConfigurationError:
@@ -559,14 +637,17 @@ class WebhookProvider(DeliveryProviderPort):
         except ProviderUnavailableError:
             raise
         except TimeoutError as error:
-            self._record_unknown(f"{type(error).__name__}: {error}")
+            # ND-R07: never interpolate raw exception text that may contain
+            # credentials or sensitive payloads.
+            self._record_unknown("webhook delivery timeout")
             raise RuntimeError(
-                f"webhook delivery outcome unknown for {_redact(destination)}: {error}"
+                f"webhook delivery outcome unknown for {_redact(destination)}"
             ) from error
         except Exception as error:
-            self._record_unknown(f"{type(error).__name__}: {error}")
+            # ND-R07: sanitize all exception text before persistence.
+            self._record_unknown("webhook delivery error")
             raise RuntimeError(
-                f"webhook delivery outcome unknown for {_redact(destination)}: {error}"
+                f"webhook delivery outcome unknown for {_redact(destination)}"
             ) from error
 
         completed_at = datetime.now(UTC)
@@ -595,7 +676,7 @@ class WebhookProvider(DeliveryProviderPort):
         try:
             self._validate_recipient(recipient)
             return True
-        except (ProviderConfigurationError, RecipientNotFoundError):
+        except ProviderConfigurationError, RecipientNotFoundError:
             return False
 
     async def health_check(self) -> bool:

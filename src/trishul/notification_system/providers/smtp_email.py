@@ -93,6 +93,7 @@ class SmtpEmailProvider(DeliveryProviderPort):
 
         self._delivered: int = 0
         self._failures: int = 0
+        self._unknowns: int = 0
         self._last_error: str | None = None
         self._healthy = True
         self._lock = threading.Lock()
@@ -113,10 +114,14 @@ class SmtpEmailProvider(DeliveryProviderPort):
     def max_payload_size(self) -> int:
         return self._max_message_chars
 
-    def _build_message(self, recipient: RecipientConfig, envelope: NotificationEnvelope) -> EmailMessage:
+    def _build_message(
+        self, recipient: RecipientConfig, envelope: NotificationEnvelope
+    ) -> EmailMessage:
         msg = EmailMessage()
         msg["From"] = (
-            f"{self._sender_name} <{self._sender_address}>" if self._sender_name else self._sender_address
+            f"{self._sender_name} <{self._sender_address}>"
+            if self._sender_name
+            else self._sender_address
         )
         msg["To"] = recipient.address
         msg["Subject"] = envelope.payload.title
@@ -155,8 +160,9 @@ class SmtpEmailProvider(DeliveryProviderPort):
             self._last_error = error_message
 
     def _record_unknown(self, error_message: str) -> None:
+        """Record an uncertain external effect, not counted as a confirmed failure."""
         with self._lock:
-            self._failures += 1
+            self._unknowns += 1
             self._healthy = False
             self._last_error = error_message
 
@@ -277,7 +283,9 @@ class SmtpEmailProvider(DeliveryProviderPort):
                             server.quit()
                         except Exception:
                             pass
-                    self._record_failure(f"SMTP connect/setup failed: {self._safe_smtp_detail(error) if isinstance(error, smtplib.SMTPResponseException) else error}")
+                    self._record_failure(
+                        f"SMTP connect/setup failed: {self._safe_smtp_detail(error) if isinstance(error, smtplib.SMTPResponseException) else error}"
+                    )
                     raise ProviderConfigurationError(
                         f"SMTP setup failed for {self._host}:{self._port}",
                         provider=DeliveryProvider.EMAIL,
@@ -355,23 +363,46 @@ class SmtpEmailProvider(DeliveryProviderPort):
             # Transmission is potentially started ONLY once DATA is sent.
             # A timeout during or after DATA is ambiguous (unknown), not
             # proven non-delivery (ND-F02).
+            # ND-R02: smtplib.SMTP.data() returns (code, resp) and may return
+            # a negative final response code without raising. Inspect the code
+            # so a rejected DATA is never reported as success.
             try:
-                server.data(msg.as_bytes())
+                code, _response = server.data(msg.as_bytes())
             except TimeoutError as error:
-                self._record_unknown(f"SMTP DATA timeout: {error}")
+                # Ambiguous: DATA bytes may have been transmitted before timeout.
+                self._record_unknown("SMTP DATA timeout")
                 raise RuntimeError(
-                    f"SMTP delivery outcome unknown for {recipient.address}: {error}"
+                    f"SMTP delivery outcome unknown for {recipient.address}"
                 ) from error
             except smtplib.SMTPResponseException as error:
                 self._classify_smtp(error, recipient.recipient_id)
+                raise  # _classify_smtp always raises
 
-            self._record_success()
-            return {
-                "ok": True,
-                "tls": started_tls,
-                "recipient": recipient.address,
-                "provider": "smtp",
-            }
+            if 200 <= code < 300:
+                # Confirmed SMTP acceptance (250 = message accepted for delivery).
+                self._record_success()
+                return {
+                    "ok": True,
+                    "tls": started_tls,
+                    "recipient": recipient.address,
+                    "provider": "smtp",
+                }
+            if 400 <= code < 500:
+                # Temporary rejection: message not accepted, retryable.
+                self._record_failure(f"SMTP DATA temporary rejection ({code})")
+                raise ProviderUnavailableError(
+                    f"SMTP DATA temporary rejection ({code})",
+                    provider=DeliveryProvider.EMAIL,
+                    recipient=recipient.recipient_id,
+                )
+            # 5xx: permanent rejection — message definitively not accepted.
+            self._record_failure(f"SMTP DATA permanent rejection ({code})")
+            raise DeliveryError(
+                f"SMTP DATA permanent rejection ({code})",
+                provider=DeliveryProvider.EMAIL,
+                recipient=recipient.recipient_id,
+                retryable=False,
+            )
         except TimeoutError as error:
             # Connect phase: proven non-delivery, safe to retry.
             self._record_failure(f"SMTP connect timeout: {error}")
@@ -458,9 +489,10 @@ class SmtpEmailProvider(DeliveryProviderPort):
         except ProviderUnavailableError:
             raise
         except Exception as error:
-            # Ambiguous outcome: no blind retry.
-            self._record_unknown(f"{type(error).__name__}: {error}")
-            raise RuntimeError(f"SMTP delivery outcome unknown for {recipient.address}: {error}") from error
+            # Ambiguous outcome: no blind retry. Never retain raw exception
+            # text that may contain credentials or sensitive data (ND-R07).
+            self._record_unknown("SMTP delivery error")
+            raise RuntimeError(f"SMTP delivery outcome unknown for {recipient.address}") from error
 
         completed_at = datetime.now(UTC)
         latency_ms = int((completed_at - attempted_at).total_seconds() * 1000)

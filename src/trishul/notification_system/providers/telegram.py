@@ -106,13 +106,17 @@ class TelegramProvider(DeliveryProviderPort):
             self._bot_token_reference = config.bot_token_reference
             self._chat_id = config.chat_id
             self._parse_mode = config.parse_mode
-            self._max_message_chars = max(1, min(int(config.max_message_chars), TELEGRAM_MAX_MESSAGE_CHARS))
+            self._max_message_chars = max(
+                1, min(int(config.max_message_chars), TELEGRAM_MAX_MESSAGE_CHARS)
+            )
             self._enabled = bool(config.enabled)
         else:
             self._bot_token_reference = bot_token_reference
             self._chat_id = chat_id
             self._parse_mode = parse_mode
-            self._max_message_chars = max(1, min(int(max_message_chars), TELEGRAM_MAX_MESSAGE_CHARS))
+            self._max_message_chars = max(
+                1, min(int(max_message_chars), TELEGRAM_MAX_MESSAGE_CHARS)
+            )
             self._enabled = bool(enabled)
 
         self._connect_timeout = float(connect_timeout_seconds)
@@ -131,6 +135,7 @@ class TelegramProvider(DeliveryProviderPort):
 
         self._delivered: int = 0
         self._failures: int = 0
+        self._unknowns: int = 0
         self._last_error: str | None = None
         self._healthy = True
         self._lock = threading.Lock()
@@ -148,6 +153,12 @@ class TelegramProvider(DeliveryProviderPort):
         return self._max_message_chars
 
     def _target_chat_id(self, recipient: RecipientConfig) -> str:
+        """Resolve the authorized chat destination.
+
+        Uses the recipient's address when provided; falls back to the
+        configured default chat_id. Per-recipient chat_ids are expected for
+        Telegram and are not rejected for differing from the default.
+        """
         return (recipient.address or "").strip() or self._chat_id
 
     def _validate_target(self, chat_id: str) -> None:
@@ -179,8 +190,9 @@ class TelegramProvider(DeliveryProviderPort):
             self._last_error = error_message
 
     def _record_unknown(self, error_message: str) -> None:
+        """Record an uncertain external effect, not counted as a confirmed failure."""
         with self._lock:
-            self._failures += 1
+            self._unknowns += 1
             self._healthy = False
             self._last_error = error_message
 
@@ -203,8 +215,7 @@ class TelegramProvider(DeliveryProviderPort):
 
         if len(text) > self._max_message_chars:
             raise PayloadTooLargeError(
-                f"Telegram message exceeds {self._max_message_chars} characters "
-                f"(got {len(text)})",
+                f"Telegram message exceeds {self._max_message_chars} characters (got {len(text)})",
                 provider=DeliveryProvider.TELEGRAM,
                 recipient=chat_id,
             )
@@ -256,7 +267,9 @@ class TelegramProvider(DeliveryProviderPort):
                 )
                 conn.sock.settimeout(timeout_seconds if timeout_seconds else self._read_timeout)
                 response = conn.getresponse()
-                body = response.read()
+                # ND-R09: bound the response read so an oversized or
+                # interrupted response cannot exhaust memory.
+                body = response.read(TELEGRAM_MAX_MESSAGE_CHARS + 1)
             except TimeoutError:
                 # Ambiguous: the request may have reached Telegram before the
                 # acknowledgement was lost. Unknown outcome, no blind retry.
@@ -268,7 +281,7 @@ class TelegramProvider(DeliveryProviderPort):
         if 200 <= status < 300:
             try:
                 result = json.loads(body.decode("utf-8"))
-            except (ValueError, UnicodeDecodeError):
+            except ValueError, UnicodeDecodeError:
                 result = {}
             if not isinstance(result, dict) or not result.get("ok", False):
                 return self._handle_api_error(
@@ -285,9 +298,22 @@ class TelegramProvider(DeliveryProviderPort):
                 "message_id": message,
                 "provider": "telegram",
             }
-        return self._handle_api_error(
-            {"ok": False, "error_code": status, "description": "non-success HTTP status"},
-            chat_id,
+        # ND-R03: non-2xx HTTP status — still parse the body for a Telegram
+        # API error_code so 429/401/403/400/5xx classification comes from the
+        # API error body, not just the HTTP status. Generic HTTP 5xx does not
+        # establish proven non-delivery; unknown outcomes are RuntimeError,
+        # not retryable ProviderUnavailableError.
+        try:
+            result = json.loads(body.decode("utf-8"))
+        except ValueError, UnicodeDecodeError:
+            result = {}
+        if isinstance(result, dict) and result.get("error_code"):
+            return self._handle_api_error(result, chat_id)
+        # No classifiable API error in the body: unknown external effect,
+        # no blind retry.
+        self._record_unknown(f"telegram HTTP {status}")
+        raise RuntimeError(
+            f"Telegram delivery outcome unknown (HTTP {status}) for {_redact(chat_id)}"
         )
 
     def _handle_api_error(self, result: dict[str, Any], chat_id: str) -> dict[str, Any]:
@@ -300,12 +326,12 @@ class TelegramProvider(DeliveryProviderPort):
         parameters = result.get("parameters") or {}
         retry_after = parameters.get("retry_after")
 
-        with self._lock:
-            self._failures += 1
-            self._healthy = False
-
         if error_code == 429:
-            self._last_error = f"telegram rate limited (retry_after={retry_after})"
+            detail = f"telegram rate limited ({error_code}"
+            if retry_after is not None:
+                detail += f", retry_after={retry_after}"
+            detail += ")"
+            self._record_failure(detail)
             raise ProviderUnavailableError(
                 f"Telegram rate limited for {_redact(chat_id)}",
                 provider=DeliveryProvider.TELEGRAM,
@@ -313,33 +339,38 @@ class TelegramProvider(DeliveryProviderPort):
                 original_error=None,
             )
         if error_code in (401, 403):
-            self._last_error = "telegram authentication failure"
+            self._record_failure(f"telegram authentication failure ({error_code})")
             raise ProviderConfigurationError(
                 f"Telegram authentication failed for {_redact(chat_id)}",
                 provider=DeliveryProvider.TELEGRAM,
                 recipient=chat_id,
             )
         if error_code == 400:
-            self._last_error = "telegram request rejected"
+            self._record_failure(f"telegram request rejected ({error_code})")
             raise RecipientNotFoundError(
                 f"Telegram rejected message for {_redact(chat_id)}",
                 provider=DeliveryProvider.TELEGRAM,
                 recipient=chat_id,
             )
         if 500 <= error_code < 600:
-            self._last_error = f"telegram server error {error_code}"
-            raise ProviderUnavailableError(
-                f"Telegram server error {error_code} for {_redact(chat_id)}",
+            # ND-R03: Telegram server error — the endpoint may have acted
+            # before failing. Unknown outcome, not a retryable error.
+            self._record_unknown(f"telegram server error {error_code}")
+            raise RuntimeError(
+                f"Telegram delivery outcome unknown (server error {error_code}) for "
+                f"{_redact(chat_id)}"
+            )
+        # Other 4xx codes (not 400/401/403/429): definitive rejection, no retry.
+        if 400 <= error_code < 500:
+            self._record_failure(f"telegram API error {error_code}")
+            raise DeliveryError(
+                f"Telegram API error {error_code} for {_redact(chat_id)}",
                 provider=DeliveryProvider.TELEGRAM,
                 recipient=chat_id,
+                retryable=False,
             )
-        self._last_error = f"telegram error {error_code}"
-        raise DeliveryError(
-            f"Telegram API error {error_code} for {_redact(chat_id)}",
-            provider=DeliveryProvider.TELEGRAM,
-            recipient=chat_id,
-            retryable=False,
-        )
+        self._record_unknown(f"telegram error {error_code}")
+        raise RuntimeError(f"Telegram API error {error_code} for {_redact(chat_id)}")
 
     async def deliver(
         self,
@@ -378,19 +409,17 @@ class TelegramProvider(DeliveryProviderPort):
         # ND-F10: resolve credentials at authorized delivery time, call-local.
         try:
             token = self._resolve_token()
-        except (CredentialUnavailableError, ValueError) as error:
-            self._record_failure(f"Telegram credential unavailable: {error}")
+        except (CredentialUnavailableError, ValueError) as err:
+            # ND-R07: never retain raw exception text that may contain secrets.
+            self._record_failure("Telegram credential unavailable")
             raise ProviderConfigurationError(
-                f"Telegram bot token reference unavailable: {error}",
+                "Telegram bot token reference unavailable",
                 provider=DeliveryProvider.TELEGRAM,
                 recipient=recipient.recipient_id,
-                original_error=error,
-            ) from error
+            ) from err
 
         try:
-            outcome = await asyncio.to_thread(
-                self._send_sync, chat_id, text, token, timeout
-            )
+            outcome = await asyncio.to_thread(self._send_sync, chat_id, text, token, timeout)
         except PayloadTooLargeError:
             raise
         except ProviderConfigurationError:
@@ -404,15 +433,16 @@ class TelegramProvider(DeliveryProviderPort):
         except TimeoutError as error:
             # Timeout after transmission may have started: ambiguous (unknown),
             # no blind retry (ND-F03).
-            self._record_unknown(f"{type(error).__name__}: {error}")
+            self._record_unknown("telegram delivery timeout")
             raise RuntimeError(
-                f"Telegram delivery outcome unknown for {_redact(chat_id)}: {error}"
+                f"Telegram delivery outcome unknown for {_redact(chat_id)}"
             ) from error
         except Exception as error:
-            # Ambiguous outcome: no blind retry.
-            self._record_unknown(f"{type(error).__name__}: {error}")
+            # Ambiguous outcome: no blind retry. Never retain raw exception
+            # text that may contain credentials or sensitive data (ND-R07).
+            self._record_unknown("telegram delivery error")
             raise RuntimeError(
-                f"Telegram delivery outcome unknown for {_redact(chat_id)}: {error}"
+                f"Telegram delivery outcome unknown for {_redact(chat_id)}"
             ) from error
 
         completed_at = datetime.now(UTC)
@@ -488,7 +518,7 @@ class TelegramProvider(DeliveryProviderPort):
             conn.request("GET", f"/bot{token}/getMe")
             conn.sock.settimeout(self._read_timeout)
             response = conn.getresponse()
-            body = response.read()
+            body = response.read(TELEGRAM_MAX_MESSAGE_CHARS + 1)
         finally:
             conn.close()
         if response.status != 200:
