@@ -10,16 +10,21 @@ outcome may deliver a duplicate message. Unknown outcomes are therefore
 reported as ``unknown`` (no blind retry) rather than retried.
 Telegram API acceptance confirms the message was queued by Telegram, not
 that the recipient read it.
+
+Credential handling (ND-F10): the credential *reference* is probe-validated
+at construction (fail-fast configuration error), but the resolved token is
+never retained -- it is resolved in call-local variables at authorized
+delivery time, so revocation between deliveries is honored.
 """
 
 from __future__ import annotations
 
 import asyncio
-import html
 import http.client
 import json
 import logging
 import ssl
+import threading
 from datetime import UTC, datetime
 from typing import Any
 
@@ -54,8 +59,20 @@ def _redact(value: str) -> str:
     return "*" * max(0, len(value) - 4) + value[-4:]
 
 
+def _safe_identity_part(value: str) -> str:
+    """Sanitize a string for use in a stable delivery attempt ID.
+
+    Replaces characters outside the DeliveryAttempt attempt_id pattern
+    ([A-Za-z0-9_.:-]) with a hyphen so the durable identity remains valid
+    even when the destination address contains characters such as '@'.
+    """
+    return "".join(c if (c.isalnum() or c in "_.:-") else "-" for c in value)
+
+
 def _escape_html(text: str) -> str:
     """Escape a message body for safe HTML parse mode."""
+    import html
+
     return html.escape(text, quote=False)
 
 
@@ -66,38 +83,57 @@ class TelegramProvider(DeliveryProviderPort):
         self,
         *,
         credential_resolver: CredentialResolver,
-        bot_token_reference: str,
-        chat_id: str,
+        config: Any | None = None,
+        bot_token_reference: str = "",
+        chat_id: str = "",
         parse_mode: str = "HTML",
         max_message_chars: int = TELEGRAM_MAX_MESSAGE_CHARS,
         connect_timeout_seconds: float = TELEGRAM_CONNECT_TIMEOUT,
         read_timeout_seconds: float = TELEGRAM_READ_TIMEOUT,
+        enabled: bool = False,
     ) -> None:
         """Initialize the Telegram provider.
 
-        The bot token is resolved through the credential resolver and held in
-        memory only; the reference is never logged.
+        Accepts either a :class:`TelegramProviderConfig` (via ``config``) or
+        individual keyword arguments. The credential reference is
+        probe-validated at construction so a misconfigured provider fails
+        fast with a configuration error, but the resolved token is never
+        stored on the instance (ND-F10).
         """
+        self._credential_resolver = credential_resolver
+
+        if config is not None:
+            self._bot_token_reference = config.bot_token_reference
+            self._chat_id = config.chat_id
+            self._parse_mode = config.parse_mode
+            self._max_message_chars = max(1, min(int(config.max_message_chars), TELEGRAM_MAX_MESSAGE_CHARS))
+            self._enabled = bool(config.enabled)
+        else:
+            self._bot_token_reference = bot_token_reference
+            self._chat_id = chat_id
+            self._parse_mode = parse_mode
+            self._max_message_chars = max(1, min(int(max_message_chars), TELEGRAM_MAX_MESSAGE_CHARS))
+            self._enabled = bool(enabled)
+
+        self._connect_timeout = float(connect_timeout_seconds)
+        self._read_timeout = float(read_timeout_seconds)
+
+        # Probe-validate the reference without retaining the secret.
+        # Resolution for delivery happens again, call-local, at each deliver.
         try:
-            self._bot_token = credential_resolver.resolve(bot_token_reference)
+            self._credential_resolver.resolve(self._bot_token_reference)
         except (CredentialUnavailableError, ValueError) as error:
             raise ProviderConfigurationError(
-                f"Telegram bot token reference unavailable: {bot_token_reference!r}",
+                f"Telegram bot token reference unavailable: {error}",
                 provider=DeliveryProvider.TELEGRAM,
                 recipient="",
-                original_error=error,
             ) from error
-
-        self._chat_id = chat_id
-        self._parse_mode = parse_mode
-        self._max_message_chars = max(1, min(max_message_chars, TELEGRAM_MAX_MESSAGE_CHARS))
-        self._connect_timeout = connect_timeout_seconds
-        self._read_timeout = read_timeout_seconds
 
         self._delivered: int = 0
         self._failures: int = 0
         self._last_error: str | None = None
         self._healthy = True
+        self._lock = threading.Lock()
 
     @property
     def provider_type(self) -> DeliveryProvider:
@@ -122,13 +158,47 @@ class TelegramProvider(DeliveryProviderPort):
                 recipient=chat_id or "<none>",
             )
 
+    def _resolve_token(self) -> str:
+        """Resolve the Telegram bot token at delivery time (call-local).
+
+        The resolved token is never stored on the instance (ND-F10), so
+        revocation between deliveries is honored.
+        """
+        return self._credential_resolver.resolve(self._bot_token_reference)
+
+    def _record_success(self) -> None:
+        with self._lock:
+            self._delivered += 1
+            self._last_error = None
+            self._healthy = True
+
+    def _record_failure(self, error_message: str) -> None:
+        with self._lock:
+            self._failures += 1
+            self._healthy = False
+            self._last_error = error_message
+
+    def _record_unknown(self, error_message: str) -> None:
+        with self._lock:
+            self._failures += 1
+            self._healthy = False
+            self._last_error = error_message
+
     def _send_sync(
         self,
         chat_id: str,
         text: str,
+        token: str,
         timeout_seconds: float,
     ) -> dict[str, Any]:
-        """Synchronous HTTPS call to Telegram sendMessage (runs in a thread)."""
+        """Synchronous HTTPS call to Telegram sendMessage (runs in a thread).
+
+        Connection establishment is separated from request transmission
+        (ND-F03). Dispatch is marked potentially started BEFORE any operation
+        that might transmit request bytes. A connect failure is proven
+        non-delivery; a timeout after transmission may have started is
+        ambiguous (unknown), not proven non-delivery.
+        """
         self._validate_target(chat_id)
 
         if len(text) > self._max_message_chars:
@@ -149,41 +219,48 @@ class TelegramProvider(DeliveryProviderPort):
             ensure_ascii=False,
         ).encode("utf-8")
 
-        # Connect timeout then read timeout, distinguished so a connect failure
-        # is proven non-delivery (retryable) while a response-loss timeout is
-        # ambiguous (unknown, no blind retry).
+        headers = {
+            "Content-Type": "application/json; charset=utf-8",
+            "Content-Length": str(len(payload)),
+        }
+
         conn = http.client.HTTPSConnection(
             TELEGRAM_API_HOST,
             timeout=self._connect_timeout,
             context=ssl.create_default_context(),
         )
         try:
-            headers_sent = False
+            # Phase 1: connection establishment only. No request bytes sent yet.
             try:
-                conn.request(
-                    "POST",
-                    f"/bot{self._bot_token}/sendMessage",
-                    body=payload,
-                    headers={
-                        "Content-Type": "application/json; charset=utf-8",
-                        "Content-Length": str(len(payload)),
-                    },
-                )
-                # request() returned: the request was sent. Any later timeout
-                # is ambiguous because Telegram may have accepted the message.
-                headers_sent = True
-                conn.sock.settimeout(timeout_seconds if timeout_seconds else self._read_timeout)
-                response = conn.getresponse()
-                body = response.read()
+                conn.connect()
             except TimeoutError as error:
-                if headers_sent:
-                    # Ambiguous: re-raise so deliver reports unknown (no retry).
-                    raise
                 raise ProviderUnavailableError(
                     f"Telegram connect timeout to {TELEGRAM_API_HOST}: {error}",
                     provider=DeliveryProvider.TELEGRAM,
                     recipient=chat_id,
                 ) from error
+            except Exception as error:
+                raise ProviderUnavailableError(
+                    f"Telegram connection failed to {TELEGRAM_API_HOST}: {type(error).__name__}",
+                    provider=DeliveryProvider.TELEGRAM,
+                    recipient=chat_id,
+                ) from error
+
+            # Phase 2: mark potentially started BEFORE any byte is transmitted.
+            try:
+                conn.request(
+                    "POST",
+                    f"/bot{token}/sendMessage",
+                    body=payload,
+                    headers=headers,
+                )
+                conn.sock.settimeout(timeout_seconds if timeout_seconds else self._read_timeout)
+                response = conn.getresponse()
+                body = response.read()
+            except TimeoutError:
+                # Ambiguous: the request may have reached Telegram before the
+                # acknowledgement was lost. Unknown outcome, no blind retry.
+                raise
         finally:
             conn.close()
 
@@ -193,11 +270,15 @@ class TelegramProvider(DeliveryProviderPort):
                 result = json.loads(body.decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
                 result = {}
-            if not result.get("ok", False):
-                return self._handle_api_error(result, chat_id)
+            if not isinstance(result, dict) or not result.get("ok", False):
+                return self._handle_api_error(
+                    result if isinstance(result, dict) else {},
+                    chat_id,
+                )
+            # Provider-generated message_id is result evidence, NOT durable
+            # identity (ND-F09).
             message = (result.get("result") or {}).get("message_id")
-            self._delivered += 1
-            self._last_error = None
+            self._record_success()
             return {
                 "ok": True,
                 "status": status,
@@ -205,8 +286,59 @@ class TelegramProvider(DeliveryProviderPort):
                 "provider": "telegram",
             }
         return self._handle_api_error(
-            {"ok": False, "error_code": status, "description": body.decode("utf-8", "replace")},
+            {"ok": False, "error_code": status, "description": "non-success HTTP status"},
             chat_id,
+        )
+
+    def _handle_api_error(self, result: dict[str, Any], chat_id: str) -> dict[str, Any]:
+        """Classify a non-ok Telegram API response; raise the matching error.
+
+        Only safe, bounded diagnostics are retained -- never raw response
+        bodies (ND-F05).
+        """
+        error_code = int(result.get("error_code", 0) or 0)
+        parameters = result.get("parameters") or {}
+        retry_after = parameters.get("retry_after")
+
+        with self._lock:
+            self._failures += 1
+            self._healthy = False
+
+        if error_code == 429:
+            self._last_error = f"telegram rate limited (retry_after={retry_after})"
+            raise ProviderUnavailableError(
+                f"Telegram rate limited for {_redact(chat_id)}",
+                provider=DeliveryProvider.TELEGRAM,
+                recipient=chat_id,
+                original_error=None,
+            )
+        if error_code in (401, 403):
+            self._last_error = "telegram authentication failure"
+            raise ProviderConfigurationError(
+                f"Telegram authentication failed for {_redact(chat_id)}",
+                provider=DeliveryProvider.TELEGRAM,
+                recipient=chat_id,
+            )
+        if error_code == 400:
+            self._last_error = "telegram request rejected"
+            raise RecipientNotFoundError(
+                f"Telegram rejected message for {_redact(chat_id)}",
+                provider=DeliveryProvider.TELEGRAM,
+                recipient=chat_id,
+            )
+        if 500 <= error_code < 600:
+            self._last_error = f"telegram server error {error_code}"
+            raise ProviderUnavailableError(
+                f"Telegram server error {error_code} for {_redact(chat_id)}",
+                provider=DeliveryProvider.TELEGRAM,
+                recipient=chat_id,
+            )
+        self._last_error = f"telegram error {error_code}"
+        raise DeliveryError(
+            f"Telegram API error {error_code} for {_redact(chat_id)}",
+            provider=DeliveryProvider.TELEGRAM,
+            recipient=chat_id,
+            retryable=False,
         )
 
     async def deliver(
@@ -218,6 +350,23 @@ class TelegramProvider(DeliveryProviderPort):
         timeout_seconds: float = 30.0,
     ) -> DeliveryAttempt:
         """Deliver a notification to a Telegram chat."""
+        # ND-F13: enforce provider enablement at the trusted boundary.
+        if not self._enabled:
+            self._record_failure("Telegram provider is not enabled")
+            raise ProviderConfigurationError(
+                "Telegram provider is not enabled",
+                provider=DeliveryProvider.TELEGRAM,
+                recipient=recipient.recipient_id,
+            )
+        # ND-F13: reject mismatched provider/recipient identities.
+        if recipient.provider != DeliveryProvider.TELEGRAM:
+            self._record_failure("Telegram provider received non-telegram recipient")
+            raise ProviderConfigurationError(
+                "Telegram provider cannot deliver to non-telegram recipient",
+                provider=DeliveryProvider.TELEGRAM,
+                recipient=recipient.recipient_id,
+            )
+
         chat_id = self._target_chat_id(recipient)
         text = envelope.payload.message
         if self._parse_mode == "HTML":
@@ -226,8 +375,22 @@ class TelegramProvider(DeliveryProviderPort):
         attempted_at = datetime.now(UTC)
         timeout = timeout_seconds if timeout_seconds and timeout_seconds > 0 else self._read_timeout
 
+        # ND-F10: resolve credentials at authorized delivery time, call-local.
         try:
-            outcome = await asyncio.to_thread(self._send_sync, chat_id, text, timeout)
+            token = self._resolve_token()
+        except (CredentialUnavailableError, ValueError) as error:
+            self._record_failure(f"Telegram credential unavailable: {error}")
+            raise ProviderConfigurationError(
+                f"Telegram bot token reference unavailable: {error}",
+                provider=DeliveryProvider.TELEGRAM,
+                recipient=recipient.recipient_id,
+                original_error=error,
+            ) from error
+
+        try:
+            outcome = await asyncio.to_thread(
+                self._send_sync, chat_id, text, token, timeout
+            )
         except PayloadTooLargeError:
             raise
         except ProviderConfigurationError:
@@ -236,23 +399,29 @@ class TelegramProvider(DeliveryProviderPort):
             raise
         except DeliveryError:
             raise
-        except Exception as error:
-            # Ambiguous outcome: the request may have reached Telegram before
-            # the acknowledgement was lost. Report unknown (no blind retry).
-            self._failures += 1
-            self._last_error = f"{type(error).__name__}: {error}"
-            self._healthy = False
+        except ProviderUnavailableError:
+            raise
+        except TimeoutError as error:
+            # Timeout after transmission may have started: ambiguous (unknown),
+            # no blind retry (ND-F03).
+            self._record_unknown(f"{type(error).__name__}: {error}")
             raise RuntimeError(
-                f"Telegram delivery outcome unknown for {chat_id}: {error}"
+                f"Telegram delivery outcome unknown for {_redact(chat_id)}: {error}"
+            ) from error
+        except Exception as error:
+            # Ambiguous outcome: no blind retry.
+            self._record_unknown(f"{type(error).__name__}: {error}")
+            raise RuntimeError(
+                f"Telegram delivery outcome unknown for {_redact(chat_id)}: {error}"
             ) from error
 
         completed_at = datetime.now(UTC)
         latency_ms = int((completed_at - attempted_at).total_seconds() * 1000)
-        self._delivered += 1
-        self._last_error = None
-        self._healthy = True
+        # Count exactly once: _send_sync recorded success under the lock.
         return DeliveryAttempt(
-            attempt_id=f"tg-{outcome.get('message_id', 'unknown')}-{attempt}",
+            # Stable identity: notification ID + provider + destination + attempt
+            # (ND-F09). Provider message_id is result evidence only.
+            attempt_id=f"tg-{envelope.notification_id}-{_safe_identity_part(chat_id)}-{attempt}",
             notification_id=envelope.notification_id,
             provider=self.provider_type,
             recipient=recipient.recipient_id,
@@ -268,55 +437,6 @@ class TelegramProvider(DeliveryProviderPort):
             latency_ms=latency_ms,
         )
 
-    def _handle_api_error(self, result: dict[str, Any], chat_id: str) -> dict[str, Any]:
-        """Classify a non-ok Telegram API response; raise the matching error."""
-        error_code = int(result.get("error_code", 0) or 0)
-        description = str(result.get("description", "") or "")
-        parameters = result.get("parameters") or {}
-        retry_after = parameters.get("retry_after")
-
-        self._failures += 1
-        self._healthy = False
-
-        if error_code == 429:
-            self._last_error = f"telegram rate limited (retry_after={retry_after}): {description}"
-            raise ProviderUnavailableError(
-                f"Telegram rate limited for {_redact(chat_id)}: {description}",
-                provider=DeliveryProvider.TELEGRAM,
-                recipient=chat_id,
-                original_error=None,
-            )
-        if error_code in (401, 403):
-            self._last_error = f"telegram authentication failure: {description}"
-            raise ProviderConfigurationError(
-                f"Telegram authentication failed for {_redact(chat_id)}: {description}",
-                provider=DeliveryProvider.TELEGRAM,
-                recipient=chat_id,
-            )
-        if error_code == 400:
-            # Bad request: typically an invalid chat_id or malformed message.
-            self._last_error = f"telegram request rejected: {description}"
-            raise RecipientNotFoundError(
-                f"Telegram rejected message for {_redact(chat_id)}: {description}",
-                provider=DeliveryProvider.TELEGRAM,
-                recipient=chat_id,
-            )
-        if 500 <= error_code < 600:
-            self._last_error = f"telegram server error {error_code}: {description}"
-            raise ProviderUnavailableError(
-                f"Telegram server error {error_code} for {_redact(chat_id)}: {description}",
-                provider=DeliveryProvider.TELEGRAM,
-                recipient=chat_id,
-            )
-        # Any other 4xx: definitive rejection, no retry.
-        self._last_error = f"telegram error {error_code}: {description}"
-        raise DeliveryError(
-            f"Telegram API error {error_code} for {_redact(chat_id)}: {description}",
-            provider=DeliveryProvider.TELEGRAM,
-            recipient=chat_id,
-            retryable=False,
-        )
-
     async def validate_recipient(self, recipient: RecipientConfig) -> bool:
         """Validate that a recipient targets a usable Telegram chat."""
         chat_id = self._target_chat_id(recipient)
@@ -326,23 +446,46 @@ class TelegramProvider(DeliveryProviderPort):
         return bool(chat_id) and len(chat_id) <= 256
 
     async def health_check(self) -> bool:
-        """Check the Telegram bot token by calling getMe."""
+        """Check the Telegram bot token by calling getMe.
+
+        Token is resolved at health-check time; no credentials travel over
+        plaintext (HTTPS only).
+        """
+        if not self._enabled:
+            self._healthy = False
+            return False
         try:
             await asyncio.to_thread(self._get_me_sync)
             self._healthy = True
         except Exception as error:
             self._healthy = False
-            logger.warning("Telegram health check failed: %s", error)
+            logger.warning("Telegram health check failed: %s", type(error).__name__)
         return self._healthy
 
     def _get_me_sync(self) -> dict[str, Any]:
+        # ND-F10: resolve token at health-check time (call-local).
+        token = self._resolve_token()
         conn = http.client.HTTPSConnection(
             TELEGRAM_API_HOST,
             timeout=self._connect_timeout,
             context=ssl.create_default_context(),
         )
         try:
-            conn.request("GET", f"/bot{self._bot_token}/getMe")
+            try:
+                conn.connect()
+            except TimeoutError as error:
+                raise ProviderUnavailableError(
+                    f"Telegram connect timeout to {TELEGRAM_API_HOST}: {error}",
+                    provider=DeliveryProvider.TELEGRAM,
+                    recipient="",
+                ) from error
+            except Exception as error:
+                raise ProviderUnavailableError(
+                    f"Telegram connection failed to {TELEGRAM_API_HOST}: {type(error).__name__}",
+                    provider=DeliveryProvider.TELEGRAM,
+                    recipient="",
+                ) from error
+            conn.request("GET", f"/bot{token}/getMe")
             conn.sock.settimeout(self._read_timeout)
             response = conn.getresponse()
             body = response.read()
@@ -354,7 +497,14 @@ class TelegramProvider(DeliveryProviderPort):
                 provider=DeliveryProvider.TELEGRAM,
                 recipient="",
             )
-        result = json.loads(body.decode("utf-8"))
+        try:
+            result = json.loads(body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError) as error:
+            raise ProviderConfigurationError(
+                "Telegram getMe returned an unparseable response",
+                provider=DeliveryProvider.TELEGRAM,
+                recipient="",
+            ) from error
         if not isinstance(result, dict):
             raise ProviderConfigurationError(
                 "Telegram getMe returned a non-object response",
@@ -370,8 +520,9 @@ class TelegramProvider(DeliveryProviderPort):
         return result
 
     async def get_delivery_metrics(self) -> dict[str, float]:
-        return {
-            "total_delivered": float(self._delivered),
-            "total_failures": float(self._failures),
-            "healthy": float(1 if self._healthy else 0),
-        }
+        with self._lock:
+            return {
+                "total_delivered": float(self._delivered),
+                "total_failures": float(self._failures),
+                "healthy": float(1 if self._healthy else 0),
+            }
