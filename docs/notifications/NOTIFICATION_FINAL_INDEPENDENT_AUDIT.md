@@ -1,5 +1,11 @@
 # Notification Delivery final independent audit
 
+This is the preserved **failing-before audit of 5e7c717**, not a verdict on the
+subsequent owner-authorized v2 implementation. Current candidate evidence and
+remaining gates are in [the final qualification matrix](NOTIFICATION_FINAL_QUALIFICATION_MATRIX.md)
+and [worker implementation report](NOTIFICATION_WORKER_LIFECYCLE_IMPLEMENTATION_REPORT.md).
+The original findings, counts and stop decision below remain historical evidence.
+
 Date: 2026-12-26. Verdict: **BLOCKED / NOT QUALIFIED**.
 
 This audit reproduces defects; it does not report a corrected implementation.

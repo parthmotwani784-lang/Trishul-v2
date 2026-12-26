@@ -1513,7 +1513,7 @@ unknown external effects are never automatically retried.
 
 Local implementation/report commits are recorded in git and exact archive
 provenance/diffs; the subsequent report commit records the implementation SHA.
-The regenerated ZIP preserves both prior review archives, includes complete
+Packaging preserves both prior review archives separately. The regenerated ZIP includes complete
 notification source/tests/docs/evidence and a verified SHA-256 manifest, and
 excludes credentials, databases, environments, caches and historical datasets.
 
@@ -1521,3 +1521,12 @@ Next gate: independent owner review of this corrected offline candidate and
 separate disposition of open Linux/operational/migration gates. No push, merge,
 native credential-store mutation, real notification, broker/trading operation,
 Phase 7.7 workload or other worktree change. No automatic next phase.
+
+Implementation/evidence checkpoint:
+`6942c5ccb0701d593c0757fb793385c2dfd4dc33`. The subsequent local report/package
+commit includes this reference and is the final review HEAD recorded by the
+archive builder. The builder additionally compares every archived notification
+source file to the installed-wheel qualification hash before publishing the ZIP.
+Raw pytest indentation is preserved; source/docs whitespace checks exclude only
+the unmodified raw `.txt` outputs. Final delivery provides the exact report HEAD
+and verified archive SHA-256. Independent review/acceptance remains the next gate.

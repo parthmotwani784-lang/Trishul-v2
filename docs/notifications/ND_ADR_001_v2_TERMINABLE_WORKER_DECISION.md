@@ -1,7 +1,9 @@
 # ND-ADR-001 v2 — Terminable provider operations
 
-Status: **Alternative 3 selected and authorized by owner; implementation and
-qualification pending**. Supersedes v1's unselected-alternative status, preserving
+Status: **Alternative 3 selected and authorized by owner; implemented candidate
+awaiting independent offline acceptance**. Qualification scope and open gates are
+recorded in `NOTIFICATION_FINAL_QUALIFICATION_MATRIX.md`.
+Supersedes v1's unselected-alternative status, preserving
 that proposal and the original audit. Scope: Notification Delivery offline only.
 Starting review HEAD: `f25c96bc51dfd5355e70066eb1434b7989715e73`.
 

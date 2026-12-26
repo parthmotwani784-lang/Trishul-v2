@@ -1,5 +1,30 @@
 # Notification Delivery — Provider Qualification
 
+## Current ND-ADR-001 v2 result — corrected offline review candidate
+
+Owner selection of Alternative 3 resolved the architecture decision blocker.
+The bounded terminable worker boundary and ND-V01–V08 corrections are now
+implemented. The [final qualification matrix](NOTIFICATION_FINAL_QUALIFICATION_MATRIX.md)
+and [worker implementation report](NOTIFICATION_WORKER_LIFECYCLE_IMPLEMENTATION_REPORT.md)
+supersede historical blanket claims and the earlier blocked disposition below.
+
+Windows synthetic provider/lifecycle/actual termination/guarded recovery checks
+pass **513 tests** (232 existing + 281 added qualification cases), with **9**
+separate application regressions. No skips/xfails on this Windows run.
+CPython 3.14.11, exact 24/24 dependency inventory,
+worktree imports, strict mypy, Ruff/format, pip check and installed-wheel
+notification hash/process checks are recorded in `evidence/nd-v-final/`.
+No skipped/unverified requirement is counted as passed. The original 17-failure,
+2-control counterexamples and all prior evidence remain unchanged.
+
+Linux runtime, operational DM-1 credential adapter, mixed-version active-store
+migration, physical durability, real providers, host load and production remain
+open. No real delivery, secret/native-store mutation, broker operation, push,
+merge, phase promotion or external exactly-once claim. Owner independent offline
+implementation review is the next gate.
+
+## Historical qualification entries (preserved)
+
 ## 2026-12-26 ND-V01–V10 superseding qualification result
 
 **BLOCKED / NOT QUALIFIED.** The historical qualification text below is

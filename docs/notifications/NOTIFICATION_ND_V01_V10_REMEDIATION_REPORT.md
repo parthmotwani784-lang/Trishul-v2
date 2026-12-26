@@ -1,5 +1,51 @@
 # ND-V01–V10 remediation report
 
+## Current v2 remediation — 2026-12-26
+
+The owner selected Alternative 3 and authorized implementation from
+`f25c96bc51dfd5355e70066eb1434b7989715e73`. Decision commit:
+`edc338f883333ae980295b742d34debb6efd2240`. The previous blocked report below
+is retained as history; the architecture selection blocker is resolved.
+Implementation/evidence checkpoint:
+`6942c5ccb0701d593c0757fb793385c2dfd4dc33`.
+
+ND-V01–V08 corrections and the terminable ND-V09 boundary are implemented in
+the existing providers/dispatcher/SQLite infrastructure. See
+[implementation report](NOTIFICATION_WORKER_LIFECYCLE_IMPLEMENTATION_REPORT.md)
+and [defect/fault acceptance matrix](NOTIFICATION_FINAL_QUALIFICATION_MATRIX.md)
+for exact source/test mappings, before/after logs, gate dispositions and limits.
+
+The final candidate preserves all original ancestry, the unchanged historical
+counterexamples and prior raw evidence. An isolated original-source run still
+reproduces 17 failed assertions and 2 controls. Corrected protocol/process
+equivalents, existing notification suites and application regressions pass in
+the dedicated CPython 3.14.11 environment. Exact dependency inventory now matches
+24/24 locked distributions after authorized local offline synchronization.
+Installed-wheel import/hash and contained-process checks are separately recorded.
+
+Changes include exact operation bindings, owned job/process supervision,
+preparation/worker lifetime guards, durable pending-before-permission, monotonic
+watchdog, termination confirmation/quarantine, monotonic acceptance, fenced
+parent accounting, canonical destinations, all-DNS-answer policy, real TLS
+verification tests, typed Telegram acknowledgement and complete shared filters.
+Only the existing notification database is extended; no second delivery system
+or credential store is introduced.
+
+ND-V10 now includes the complete notification source/contracts/ports/services,
+relevant tests, raw before/after evidence, interpreter/import/dependency and wheel
+provenance, exact ancestry/inventories/diffs and verified member SHA-256 manifest.
+The prior archive is preserved. Final exact local commit and ZIP digest are
+reported at delivery and in archive provenance; no push or merge.
+
+Windows synthetic lifecycle, termination, recovery and listed provider gates
+pass. Linux runtime, operational process-safe DM-1 integration, mixed-version
+active-store migration, real delivery, physical durability and production remain
+open. No physical termination deadline or external exactly-once guarantee. This
+is a corrected independent **offline implementation review candidate**, not owner
+acceptance, phase promotion or production authorization.
+
+## Historical blocked report at f25c96b (preserved)
+
 Date: 2026-12-26. Status: **BLOCKED BEFORE IMPLEMENTATION**.
 
 Source checkpoint: `5e7c7171a689935d86a39d0c5cadc85cee8892bb`.

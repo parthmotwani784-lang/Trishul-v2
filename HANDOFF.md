@@ -275,3 +275,55 @@ tests, reports, raw evidence, ancestry/diffs, provenance and SHA-256 manifest.
 Prior review archive and commit history are preserved. The final delivery and
 archive provenance identify exact local commit SHAs and archive digest. No push,
 merge, external delivery, other worktree change or phase promotion.
+
+### ND-ADR-001 v2 corrected offline candidate (2026-12-26)
+
+Owner selected Alternative 3 from the earlier blocked gate. Decision:
+`edc338f883333ae980295b742d34debb6efd2240`; implementation/evidence:
+`6942c5ccb0701d593c0757fb793385c2dfd4dc33`. All earlier commits, original
+counterexamples and raw review evidence are preserved. Final report HEAD and
+archive digest are recorded by final delivery and ZIP provenance.
+
+Read `docs/notifications/NOTIFICATION_FINAL_QUALIFICATION_MATRIX.md`,
+`NOTIFICATION_WORKER_LIFECYCLE_IMPLEMENTATION_REPORT.md`, the updated delivery/
+recovery contract, provider qualification and ND-V01–V10 remediation report.
+They supersede historical qualification/blocked conclusions for this candidate.
+
+Actual results on dedicated CPython 3.14.11: **513 passed** across the full
+notification unit/integration and new qualification cases; **9 application
+regressions passed**; no skipped/xfail cases in this Windows run. Exact original
+source plus unchanged historical assertions reproduce **17 failed, 2 passed**.
+Strict package-wide mypy (38 source files), Ruff/format and pip check pass.
+Dependency inventory is **24/24 locked distributions**, synchronized from
+existing local artifacts without changing uv.lock/pyproject or shared environments.
+Installed wheel source hashes and an actual contained child process also pass;
+raw commands, failures and before/after evidence are in `evidence/nd-v-final/`.
+
+External operations require a persisted exact attempt/claim binding, owned
+containment, a live guard and permission before credentials/DNS/network. A total
+monotonic watchdog initiates termination. Ownership remains held until confirmed
+quiescence; unconfirmed termination quarantines capacity and reports blocked,
+including through a restarted manager's health view. Unknown effects never
+auto-retry. Confirmed acceptance survives cleanup and lost persistence ACKs.
+Immediate/retry/batch paths reuse existing SQLite authority; public unmanaged
+external submission and in-memory external fallback fail closed. Health probes
+are isolated, bounded and nonmutating. Financial/protective paths are unchanged.
+
+Windows synthetic lifecycle, actual termination, guarded recovery and listed
+provider gates pass. **Linux runtime remains open/not run**. Operational DM-1
+process transfer remains open; unsupported resolver transfer fails closed and
+the existing resolve protocol/DM-1 worktree/native store were not changed.
+Mixed-version active-store migration, real providers, physical durability,
+host load/isolation and production remain open. Never mix old writers or legacy
+active external attempts with this ownership protocol without separate review.
+
+Review ZIP includes complete notification source/contracts/ports/services,
+tests, reports, raw evidence, ancestry/inventories/diffs and verified SHA-256
+manifest. Both prior ZIPs remain separate preserved files. Keys, databases,
+environments, build caches and historical datasets are excluded. Packaging checks
+each notification member against installed-wheel qualification hashes.
+
+Stop at independent owner **offline implementation review**. No push, merge,
+real notification, broker/trading action, native-store mutation, other worktree
+change or phase promotion. No external exactly-once, physical termination
+deadline or production-readiness claim.

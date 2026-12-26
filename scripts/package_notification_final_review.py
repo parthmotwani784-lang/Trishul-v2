@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import zipfile
+from pathlib import Path
 
 from package_notification_review import BASE, ROOT, git, selected, sha
 
@@ -58,6 +59,14 @@ def main() -> None:
     assert match and "EXIT: 0" in result
     provenance = json.loads((final / "provenance.json").read_text(encoding="utf-8"))
     assert all(item["matches"] for item in provenance["packages"])
+    installed_text = (final / "installed-wheel.txt").read_text(encoding="utf-8")
+    assert "Exit: 0" in installed_text
+    installed, _ = json.JSONDecoder().raw_decode(installed_text.lstrip())
+    for relative, digest in installed["source_hashes"].items():
+        name = "src/trishul/notification_system/" + Path(relative).as_posix()
+        assert sha(members[name]) == digest, (
+            "archive source differs from installed-wheel qualification"
+        )
     if not PREVIOUS.exists():
         assert (
             sha(TARGET.read_bytes())
