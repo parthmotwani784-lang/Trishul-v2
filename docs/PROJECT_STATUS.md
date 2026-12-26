@@ -1530,3 +1530,45 @@ source file to the installed-wheel qualification hash before publishing the ZIP.
 Raw pytest indentation is preserved; source/docs whitespace checks exclude only
 the unmodified raw `.txt` outputs. Final delivery provides the exact report HEAD
 and verified archive SHA-256. Independent review/acceptance remains the next gate.
+
+## 2026-12-26 — Notification Delivery final offline freeze accepted
+
+**Windows offline implementation accepted — operational integration pending**.
+The owner accepted the independently reviewed tested Windows scope at
+`07a335875617c3d538aecca624b9acb6118da95a` on
+`feature/notification-delivery`. Exact branch/HEAD and initial status verified:
+no tracked modifications; only existing `.qualification/`, two previous ZIPs,
+the current review ZIP and checksum sidecar untracked. All are preserved.
+
+Accepted prior qualification: **513 notification tests passed**, **9 application
+regressions passed**, **CPython 3.14.11**, exact locked dependencies **24/24**,
+installed-wheel verification passed, strict mypy over 38 notification source
+files passed, Ruff/formatting and pip check passed. Existing evidence in
+`docs/notifications/evidence/nd-v-final/` was inspected; these are accepted prior
+runtime results, not new measurements. The unchanged historical failing-before
+counterexamples and all intermediate failures remain preserved.
+
+Changed files for this freeze only: `HANDOFF.md`, this file and
+`docs/notifications/NOTIFICATION_DELIVERY_FINAL_FREEZE_REPORT.md`. No product
+code, tests, contracts, raw evidence, dependencies or review artifacts changed.
+Tests/checks actually run for this task: branch/HEAD/status inspection,
+documentation diff/whitespace check and documentation-only commit inventory;
+**no test-suite, mypy, Ruff, pip check, environment sync or wheel-build rerun**.
+The single local commit containing this entry is the freeze commit; its exact
+SHA is reported in the final reply and git history. Accepted implementation
+remains pinned at `07a335875617c3d538aecca624b9acb6118da95a`.
+
+Preserved operational gates, all open: Linux runtime qualification; shared DM-1
+credential service integration; Dashboard Management and System Launcher
+integration; existing database migration and mixed-version compatibility;
+authorized external delivery qualification; physical durability, operational
+workload and production qualification. The freeze report records the required
+integration evidence. This acceptance does not establish operational readiness,
+physical termination guarantees or external exactly-once delivery.
+
+Next gate: a separately authorized owner-selected operational integration or
+qualification task. No automatic phase progression; Notification Delivery is
+frozen and this session stops after final reporting. No active database change,
+real credentials, external notification, push, merge, production promotion or
+interference with BRAHMA, VISHNU, Night Backtester, HistData, Dashboard Management,
+Phase 7.7 or other worktrees. TRISHUL, ROLEX and frozen V11 remain preserved.

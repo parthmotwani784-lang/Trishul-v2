@@ -327,3 +327,38 @@ Stop at independent owner **offline implementation review**. No push, merge,
 real notification, broker/trading action, native-store mutation, other worktree
 change or phase promotion. No external exactly-once, physical termination
 deadline or production-readiness claim.
+
+### Notification Delivery final offline freeze — owner accepted (2026-12-26)
+
+**Windows offline implementation accepted — operational integration pending**.
+The owner accepted the independently reviewed Windows scope at
+`07a335875617c3d538aecca624b9acb6118da95a`, branch
+`feature/notification-delivery`. That exact branch/HEAD and the absence of
+tracked modifications were verified before this documentation-only freeze.
+The single local freeze commit updates this handoff, `docs/PROJECT_STATUS.md`
+and [the final freeze report](docs/notifications/NOTIFICATION_DELIVERY_FINAL_FREEZE_REPORT.md).
+It does not change the accepted implementation pin.
+
+Accepted existing evidence: **513 notification tests**, **9 application
+regressions**, CPython **3.14.11**, exact locked dependencies **24/24**, passed
+installed-wheel verification, strict mypy, Ruff/formatting and pip check.
+Raw evidence remains under `docs/notifications/evidence/nd-v-final/`.
+No suites or qualification checks were rerun for the freeze. Earlier candidate/
+pending-review wording is historical; this owner acceptance supersedes it only
+for the tested Windows offline implementation scope.
+
+Operational gates remain explicitly **open**: Linux runtime qualification;
+shared DM-1 credential service integration; Dashboard Management and System
+Launcher integration; existing database migration and mixed-version
+compatibility; separately authorized external delivery qualification; physical
+durability, operational workload and production qualification. The freeze report
+states the integration evidence needed. None is automatically authorized.
+
+All commits, source, tests, historical counterexamples, raw evidence and review
+artifacts are preserved. Existing `.qualification/`, previous ZIPs, current ZIP
+and checksum sidecar remain untracked and untouched. The current ZIP retains
+its accepted implementation provenance; no freeze-time archive regeneration.
+No product changes, dependencies, real credentials/deliveries, active database
+changes, push, merge or production/phase promotion. Independent workstreams,
+TRISHUL, ROLEX and frozen V11 remain unchanged. Notification Delivery is frozen;
+stop this session after reporting the local freeze commit and status.
