@@ -1,5 +1,32 @@
 # Notification Delivery — Provider Qualification
 
+## 2026-12-26 ND-V01–V10 superseding qualification result
+
+**BLOCKED / NOT QUALIFIED.** The historical qualification text below is
+preserved as prior evidence; its blanket remediation/ownership/redaction claims
+are superseded by the [final independent audit](NOTIFICATION_FINAL_INDEPENDENT_AUDIT.md).
+Source remains at `5e7c7171a689935d86a39d0c5cadc85cee8892bb`.
+
+New native-transport counterexamples: **17 failed, 2 passed**, no skips/xfails.
+Existing notification unit/integration: **216 + 16 passed**. Relevant offline
+launcher regression: **9 passed**. Strict mypy over all 33 notification source
+files, Ruff, formatting and pip check passed. CPython 3.14.11 and worktree import
+paths verified. Exact locked environment **failed**: 19/24 distributions match;
+four are absent and Pygments differs. No installation was performed.
+
+ND-V09 reproduces ownership finalization before worker quiescence, plus late
+transmission after cancellation and expired-claim recovery. The requested stop
+condition applies. See [ND-ADR-001 v1](ND_ADR_001_BLOCKING_WORKER_LIFECYCLE_PROPOSAL.md)
+for the unapproved lifecycle/deadline decision and
+[the remediation report](NOTIFICATION_ND_V01_V10_REMEDIATION_REPORT.md) for all
+unimplemented corrections and deferred acceptance coverage. No application source
+was changed, and no passing-after remediation evidence exists.
+
+The regenerated review ZIP is a blocked audit package. No production readiness,
+phase promotion, push, merge, external delivery, or external exactly-once claim.
+
+## Historical qualification (preserved)
+
 **Workstream:** Notification Delivery (A5/A6 + independent review remediation ND-F + ND-R)
 **Branch:** feature/notification-delivery
 **Baseline:** eb60f49 (origin/main reviewed consolidated baseline)

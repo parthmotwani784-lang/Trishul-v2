@@ -1424,6 +1424,9 @@ implemented. This triggers the owner's explicit document-and-stop instruction.
 
 The task's local evidence/report commits are recorded in git and the regenerated
 review ZIP's exact HEAD ancestry and diffs; final delivery identifies their SHAs.
+Evidence checkpoint: `e9c854b88b6506981f1b082ee4f5249b9561b7cb` (tests,
+runner, raw results and initial blocked status). The subsequent local report
+commit contains this reference and is the archive's exact review HEAD.
 The review archive is a blocked audit checkpoint, with a SHA-256 manifest and
 external digest. The prior ZIP is preserved. No defects are claimed fixed and
 the requested corrected implementation gate is **not reached**.

@@ -238,3 +238,40 @@ Verification (Python 3.14.11, venv `.venv314\Scripts\python.exe`, PYTHONPATH=src
 Constraints: no real external delivery; no real credentials (synthetic fixtures only); no new dependencies; no dependency installs; no push or merge; other worktrees untouched (Codex Phase 7.7, Dashboard Management); Trishul and ROLEX preserved. Review ZIP `TRISHUL_V2_Notification_Delivery_Review.zip` regenerated with SHA-256 manifest (not committed). Stop at corrected independent offline implementation review gate; no phase promotion. Production readiness not claimed.
 
 External notification idempotency and uncertain-effect reconciliation remain open acceptance gates inherited from the baseline.
+
+### ND-V01–V10 final qualification: blocked audit checkpoint (2026-12-26)
+
+The owner-authorized final Notification Delivery qualification reproduced
+ND-V01–V09 against requested checkpoint
+`5e7c7171a689935d86a39d0c5cadc85cee8892bb`. **Implementation stopped at ND-V09's
+explicit architecture/governance blocker rule. No application source changed.**
+This entry supersedes earlier blanket remediation statements while preserving
+their historical evidence.
+
+Read `docs/notifications/NOTIFICATION_FINAL_INDEPENDENT_AUDIT.md` and
+`NOTIFICATION_ND_V01_V10_REMEDIATION_REPORT.md`; proposed decision:
+`ND_ADR_001_BLOCKING_WORKER_LIFECYCLE_PROPOSAL.md` (v1, not approved).
+New qualification tests retain native HTTP connection/response implementation
+with synthetic sockets, plus actual manager/routing/dispatch/SQLite ownership.
+
+Actual results: new safety counterexamples **17 failed, 2 passed**; existing
+notification unit/integration **216/16 passed**; offline launcher regression
+**9 passed**. Strict package-wide mypy, Ruff, formatting and pip check passed.
+CPython 3.14.11 and worktree import provenance verified; locked environment
+**failed (19/24 match)**. Raw results and failed initial harness/import attempts
+are retained under `docs/notifications/evidence/nd-v-gate/`. No passing-after
+remediation evidence exists; no skips or xfails hide open safety assertions.
+
+The timeout test finalizes a durable claim while its worker can send; after
+cancellation and expired-claim recovery the original worker can transmit late.
+Recovery correctly avoids a second automatic submission, but cannot stop the
+old socket operation. Waiting for the thread alone does not establish a hard
+total DNS/resolver/network deadline. Owner lifecycle/quiescence/termination
+decision and environment reconciliation precede resumed implementation.
+
+The regenerated review ZIP is a **blocked audit**, not corrected implementation
+acceptance. It contains full notification contracts/ports/providers/services,
+tests, reports, raw evidence, ancestry/diffs, provenance and SHA-256 manifest.
+Prior review archive and commit history are preserved. The final delivery and
+archive provenance identify exact local commit SHAs and archive digest. No push,
+merge, external delivery, other worktree change or phase promotion.
