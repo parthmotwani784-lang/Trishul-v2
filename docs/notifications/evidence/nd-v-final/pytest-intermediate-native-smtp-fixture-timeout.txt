@@ -1,0 +1,28 @@
+UTC: 2026-12-26T13:14:05.841115+00:00
+CWD: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery
+COMMAND: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.venv314\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/unit/notification_system", "tests/integration/notification_system", "tests/qualification/notification_system/test_provider_corrections.py", "tests/qualification/notification_system/test_process_boundary.py", "tests/qualification/notification_system/test_managed_process_delivery.py", "tests/qualification/notification_system/test_native_tls.py", "--tb=short"]
+PYTHONPATH: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\src; VIRTUAL_ENV removed
+EXIT: 1
+
+STDOUT:
+........................................................................ [ 14%]
+........................................................................ [ 28%]
+........................................................................ [ 42%]
+........................................................................ [ 56%]
+........................................................................ [ 70%]
+........................................................................ [ 84%]
+...................................................................F.... [ 98%]
+......                                                                   [100%]
+================================== FAILURES ===================================
+____________ test_native_smtp_through_manager_dispatch_and_sqlite _____________
+tests\qualification\notification_system\test_managed_process_delivery.py:186: in test_native_smtp_through_manager_dispatch_and_sqlite
+    assert row.status == "delivered" and row.attempts[0].status == "success"
+E   AssertionError: assert ('dead_letter' == 'delivered'
+E     
+E     - delivered
+E     + dead_letter)
+=========================== short test summary info ===========================
+FAILED tests/qualification/notification_system/test_managed_process_delivery.py::test_native_smtp_through_manager_dispatch_and_sqlite
+1 failed, 509 passed in 40.98s
+
+STDERR:

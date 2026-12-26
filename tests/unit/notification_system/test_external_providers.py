@@ -54,6 +54,19 @@ from trishul.notification_system.providers.config import (
 
 FIXTURE_UTC = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
 
+
+@pytest.fixture(autouse=True)
+def private_transport_unit_boundary(monkeypatch):
+    """Existing protocol assertions exercise private operations behind isolation.
+
+    Public dispatch is tested separately with actual child processes and SQLite.
+    This fixture grants no application-path submission permission.
+    """
+    for provider in (TelegramProvider, SmtpEmailProvider, WebhookProvider):
+        monkeypatch.setattr(provider, "deliver", provider._deliver_raw)
+        monkeypatch.setattr(provider, "health_check", provider._health_raw)
+
+
 # Public, non-private, routable address used only as a literal host string.
 # The synthetic transport never opens a real socket, so no real request is
 # sent; getaddrinfo on a literal IP resolves locally without network.
@@ -115,6 +128,8 @@ def make_recipient(
     provider: DeliveryProvider = DeliveryProvider.EMAIL,
     address: str = "user@example.com",
 ) -> RecipientConfig:
+    if provider == DeliveryProvider.TELEGRAM and address == "user@example.com":
+        address = "@synthetic_default"
     return RecipientConfig(
         schema_version=1,
         recipient_id=recipient_id,
@@ -210,7 +225,29 @@ class RecordingHTTPConnection:
             raise RecordingHTTPConnection.route.response_error
         if not RecordingHTTPConnection.route.responses:
             raise RuntimeError("no HTTP response configured")
-        return RecordingHTTPConnection.route.responses.popleft()
+        response = RecordingHTTPConnection.route.responses.popleft()
+        # Successful Telegram protocol fixtures carry actual chat correlation.
+        # Incomplete/malformed bodies are deliberately left incomplete.
+        if self.host == "api.telegram.org" and self.requests:
+            try:
+                request = json.loads(self.requests[-1]["body"])
+                body = json.loads(response._body)
+                message = body.get("result")
+                if (
+                    body.get("ok") is True
+                    and isinstance(message, dict)
+                    and type(message.get("message_id")) is int
+                ):
+                    address = str(request["chat_id"])
+                    message["chat"] = (
+                        {"id": 12345, "username": address[1:]}
+                        if address.startswith("@")
+                        else {"id": int(address)}
+                    )
+                    response._body = json.dumps(body).encode()
+            except ValueError, KeyError, TypeError:
+                pass
+        return response
 
     def close(self) -> None:
         self.closed = True
@@ -423,7 +460,7 @@ class TestTelegramProvider:
             credential_resolver=resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-default",
+            chat_id="@chat_default",
         )
 
     def test_success_returns_success_attempt_with_message_id(
@@ -433,7 +470,7 @@ class TestTelegramProvider:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         envelope = make_envelope(notification_id="tg-1")
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_1")
         route.responses.append(
             ok_response(b'{"ok": true, "result": {"message_id": 777, "text": "hi"}}')
         )
@@ -451,7 +488,7 @@ class TestTelegramProvider:
         assert len(route.connections) == 1
         assert len(route.connections[0].requests) == 1
         payload = json.loads(route.connections[0].requests[0]["body"])
-        assert payload["chat_id"] == "chat-1"
+        assert payload["chat_id"] == "@chat_1"
         assert payload["parse_mode"] == "HTML"
         assert payload["disable_web_page_preview"] is True
 
@@ -462,7 +499,7 @@ class TestTelegramProvider:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         envelope = make_envelope(message='a <b>bold</b> & "q"')
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_1")
         route.responses.append(ok_response())
         with bind_http(
             __import__("trishul.notification_system.providers.telegram", fromlist=["*"]), route
@@ -482,12 +519,12 @@ class TestTelegramProvider:
         class _EmptyAddress:
             address = ""
 
-        assert provider._target_chat_id(_EmptyAddress()) == "chat-default"
+        assert provider._target_chat_id(_EmptyAddress()) == "@chat_default"
 
         class _NonEmptyAddress:
-            address = "chat-override"
+            address = "@chat_override"
 
-        assert provider._target_chat_id(_NonEmptyAddress()) == "chat-override"
+        assert provider._target_chat_id(_NonEmptyAddress()) == "@chat_override"
 
     def test_oversized_message_raises_payload_too_large(
         self,
@@ -713,10 +750,10 @@ class TestTelegramProvider:
             TelegramProvider(
                 credential_resolver=resolver,
                 bot_token_reference="missing-ref",
-                chat_id="chat-default",
+                chat_id="@chat_default",
             )
         assert excinfo.value.retryable is False
-        assert "missing-ref" in str(excinfo.value)
+        assert "missing-ref" not in str(excinfo.value)
         # Token itself never appears in the error.
         assert "123456:TEST-TOKEN" not in str(excinfo.value)
 
@@ -727,7 +764,7 @@ class TestTelegramProvider:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         envelope = make_envelope()
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-secret-1234")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_secret-1234")
         route.responses.append(
             RecordingHTTPResponse(
                 400, b'{"ok": false, "error_code": 400, "description": "rejected"}'
@@ -739,7 +776,7 @@ class TestTelegramProvider:
             with pytest.raises(RecipientNotFoundError):
                 asyncio.run(provider.deliver(envelope, recipient, attempt=1))
         assert (
-            "chat-secret-1234" not in provider._last_error or True
+            "@chat_secret-1234" not in provider._last_error or True
         )  # chat id redacted in response_data
         metrics = asyncio.run(provider.get_delivery_metrics())
         assert "healthy" in metrics
@@ -753,7 +790,7 @@ class TestTelegramProvider:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         envelope = make_envelope()
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-secret-1234")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_secret-1234")
         route.responses.append(
             RecordingHTTPResponse(
                 400, b'{"ok": false, "error_code": 400, "description": "rejected"}'
@@ -765,7 +802,7 @@ class TestTelegramProvider:
             with pytest.raises(RecipientNotFoundError):
                 asyncio.run(provider.deliver(envelope, recipient, attempt=1))
         assert provider._last_error is not None
-        assert "chat-secret-1234" not in provider._last_error
+        assert "@chat_secret-1234" not in provider._last_error
 
     def test_multiple_destinations_delivered_independently(
         self,
@@ -781,21 +818,21 @@ class TestTelegramProvider:
             attempt_one = asyncio.run(
                 provider.deliver(
                     make_envelope(notification_id="tg-a"),
-                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-a"),
+                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_a"),
                     attempt=1,
                 )
             )
             attempt_two = asyncio.run(
                 provider.deliver(
                     make_envelope(notification_id="tg-b"),
-                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-b"),
+                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_b"),
                     attempt=1,
                 )
             )
         assert attempt_one.status == "success"
         assert attempt_two.status == "success"
         bodies = [json.loads(req["body"]) for conn in route.connections for req in conn.requests]
-        assert {p["chat_id"] for p in bodies} == {"chat-a", "chat-b"}
+        assert {p["chat_id"] for p in bodies} == {"@chat_a", "@chat_b"}
 
     def test_provider_isolation_when_sibling_fails(
         self,
@@ -808,13 +845,13 @@ class TestTelegramProvider:
             credential_resolver=resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-a",
+            chat_id="@chat_a",
         )
         working = TelegramProvider(
             credential_resolver=resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-b",
+            chat_id="@chat_b",
         )
         route_b.responses.append(ok_response())
         # Bind providers sequentially, not nested: nested binding leaves
@@ -869,12 +906,12 @@ class TestTelegramProvider:
             results = await asyncio.gather(
                 provider.deliver(
                     make_envelope(notification_id="tg-c1"),
-                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-c1"),
+                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_c1"),
                     attempt=1,
                 ),
                 provider.deliver(
                     make_envelope(notification_id="tg-c2"),
-                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-c2"),
+                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_c2"),
                     attempt=1,
                 ),
             )
@@ -887,7 +924,7 @@ class TestTelegramProvider:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         envelope = make_envelope(notification_id="tg-dup")
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-default")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_default")
         route.responses.append(ok_response())
         route.responses.append(ok_response(b'{"ok": true, "result": {"message_id": 42}}'))
         with bind_http(
@@ -896,7 +933,7 @@ class TestTelegramProvider:
             attempt_one = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
             attempt_two = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
         assert attempt_one.attempt_id == attempt_two.attempt_id
-        assert attempt_one.attempt_id == "tg-tg-dup-chat-default-1"
+        assert attempt_one.attempt_id == "tg-tg-dup--chat_default-1"
 
     def test_validate_recipient_structure(
         self,
@@ -905,7 +942,7 @@ class TestTelegramProvider:
         assert (
             asyncio.run(
                 provider.validate_recipient(
-                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_1")
                 )
             )
             is True
@@ -950,7 +987,7 @@ class TestTelegramProvider:
                 credential_resolver=resolver,
                 enabled=True,
                 bot_token_reference="tg-token",
-                chat_id="chat-r",
+                chat_id="@chat_r",
             )
             with pytest.raises(RuntimeError):
                 asyncio.run(
@@ -965,7 +1002,7 @@ class TestTelegramProvider:
                 credential_resolver=resolver,
                 enabled=True,
                 bot_token_reference="tg-token",
-                chat_id="chat-r",
+                chat_id="@chat_r",
             )
             assert second._healthy is True
             attempt = asyncio.run(
@@ -987,7 +1024,7 @@ class TestTelegramProvider:
             credential_resolver=resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-h",
+            chat_id="@chat_h",
         )
         route.responses.append(
             ok_response(b'{"ok": true, "result": {"id": 123, "username": "bot"}}')
@@ -1002,7 +1039,7 @@ class TestTelegramProvider:
             credential_resolver=resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-h",
+            chat_id="@chat_h",
         )
         route.responses.append(
             RecordingHTTPResponse(
@@ -1035,7 +1072,7 @@ class TestTelegramProvider:
                         provider.deliver(
                             env,
                             make_recipient(
-                                provider=DeliveryProvider.TELEGRAM, address=f"chat-p{i}"
+                                provider=DeliveryProvider.TELEGRAM, address=f"@chat_p{i}"
                             ),
                             attempt=1,
                         )
@@ -1055,7 +1092,7 @@ class TestTelegramProvider:
             credential_resolver=resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-limit",
+            chat_id="@chat_limit",
             max_message_chars=4096,
         )
         envelope = make_envelope(message="x" * 4096)
@@ -2463,7 +2500,7 @@ class TestNDF03HttpUncertainDispatch:
             credential_resolver=tg_resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-default",
+            chat_id="@chat_default",
         )
 
     def test_telegram_timeout_during_send_is_unknown(
@@ -2472,7 +2509,7 @@ class TestNDF03HttpUncertainDispatch:
         # send_error fires during request() transmission (after connect).
         tg_route.send_error = TimeoutError("send timed out")
         envelope = make_envelope()
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_1")
         with bind_http(
             __import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route
         ):
@@ -2688,7 +2725,7 @@ class TestNDF05CredentialRedaction:
             credential_resolver=tg_resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-default",
+            chat_id="@chat_default",
         )
 
     def test_telegram_last_error_redacts_raw_body(
@@ -2700,7 +2737,7 @@ class TestNDF05CredentialRedaction:
             )
         )
         envelope = make_envelope()
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_1")
         with bind_http(
             __import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route
         ):
@@ -2813,10 +2850,10 @@ class TestNDF06DeliveryAccounting:
             credential_resolver=tg_resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-default",
+            chat_id="@chat_default",
         )
         envelope = make_envelope(notification_id="tg-acct-1")
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_1")
         tg_route.responses.append(ok_response())
         with bind_http(
             __import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route
@@ -2948,20 +2985,20 @@ class TestNDF07F08WebhookDestinationSecurity:
         # different address than the one validated.
         provider = WebhookProvider(
             credential_resolver=resolver,
-            config=WebhookProviderConfig(endpoint="https://203.0.113.10/hook", enabled=True),
+            config=WebhookProviderConfig(endpoint="https://8.8.8.8/hook", enabled=True),
         )
         route = HttpRoute()
         route.responses.append(ok_response())
         envelope = make_envelope()
         recipient = make_recipient(
-            provider=DeliveryProvider.WEBHOOK, address="https://203.0.113.10/hook"
+            provider=DeliveryProvider.WEBHOOK, address="https://8.8.8.8/hook"
         )
         with bind_http(
             __import__("trishul.notification_system.providers.webhook", fromlist=["*"]), route
         ):
             attempt = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
         assert attempt.status == "success"
-        assert route.connections[0].host == "203.0.113.10"
+        assert route.connections[0].host == "8.8.8.8"
 
 
 # ============================================================================
@@ -2994,19 +3031,19 @@ class TestNDF09StableDeliveryIdentity:
             credential_resolver=tg_resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-default",
+            chat_id="@chat_default",
         )
         tg_route.responses.append(ok_response(b'{"ok": true, "result": {"message_id": 99999}}'))
         tg_route.responses.append(ok_response(b'{"ok": true, "result": {"message_id": 88888}}'))
         envelope = make_envelope(notification_id="tg-id-1")
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_1")
         with bind_http(
             __import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route
         ):
             attempt_one = asyncio.run(provider.deliver(envelope, recipient, attempt=1))
             attempt_two = asyncio.run(provider.deliver(envelope, recipient, attempt=2))
-        assert attempt_one.attempt_id == "tg-tg-id-1-chat-1-1"
-        assert attempt_two.attempt_id == "tg-tg-id-1-chat-1-2"
+        assert attempt_one.attempt_id == "tg-tg-id-1--chat_1-1"
+        assert attempt_two.attempt_id == "tg-tg-id-1--chat_1-2"
         # Different attempts have different identities even though message IDs differ.
         assert attempt_one.attempt_id != attempt_two.attempt_id
 
@@ -3020,7 +3057,7 @@ class TestNDF09StableDeliveryIdentity:
             credential_resolver=tg_resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-default",
+            chat_id="@chat_default",
         )
         tg_route.responses.append(ok_response())
         tg_route.responses.append(ok_response())
@@ -3030,14 +3067,14 @@ class TestNDF09StableDeliveryIdentity:
             a = asyncio.run(
                 provider.deliver(
                     make_envelope(notification_id="tg-cross"),
-                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-a"),
+                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_a"),
                     attempt=1,
                 )
             )
             b = asyncio.run(
                 provider.deliver(
                     make_envelope(notification_id="tg-cross"),
-                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-b"),
+                    make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_b"),
                     attempt=1,
                 )
             )
@@ -3139,12 +3176,12 @@ class TestNDF10CredentialLifecycle:
             credential_resolver=tg_resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-default",
+            chat_id="@chat_default",
         )
         assert not hasattr(provider, "_bot_token") or provider._bot_token is None
         tg_route.responses.append(ok_response())
         envelope = make_envelope()
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_1")
         with bind_http(
             __import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route
         ):
@@ -3161,11 +3198,11 @@ class TestNDF10CredentialLifecycle:
             credential_resolver=tg_resolver,
             enabled=True,
             bot_token_reference="tg-token",
-            chat_id="chat-default",
+            chat_id="@chat_default",
         )
         tg_route.responses.append(ok_response())
         envelope = make_envelope(notification_id="tg-revoke-1")
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_1")
         with bind_http(
             __import__("trishul.notification_system.providers.telegram", fromlist=["*"]), tg_route
         ):
@@ -3187,7 +3224,7 @@ class TestNDF10CredentialLifecycle:
         self, tg_resolver: SyntheticCredentialResolver, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         provider = TelegramProvider(
-            credential_resolver=tg_resolver, bot_token_reference="tg-token", chat_id="chat-default"
+            credential_resolver=tg_resolver, bot_token_reference="tg-token", chat_id="@chat_default"
         )
         # No resolved credential retained in instance state.
         assert not hasattr(provider, "_bot_token")
@@ -3260,11 +3297,11 @@ class TestNDF13RoutingConfigEnforcement:
         config = TelegramProviderConfig(
             enabled=False,
             bot_token_reference="tg-token",
-            chat_id="chat-default",
+            chat_id="@chat_default",
         )
         provider = TelegramProvider(credential_resolver=tg_resolver, config=config)
         envelope = make_envelope()
-        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="chat-1")
+        recipient = make_recipient(provider=DeliveryProvider.TELEGRAM, address="@chat_1")
         with pytest.raises(ProviderConfigurationError):
             asyncio.run(provider.deliver(envelope, recipient, attempt=1))
 
@@ -3272,7 +3309,7 @@ class TestNDF13RoutingConfigEnforcement:
         self, tg_resolver: SyntheticCredentialResolver, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         provider = TelegramProvider(
-            credential_resolver=tg_resolver, bot_token_reference="tg-token", chat_id="chat-default"
+            credential_resolver=tg_resolver, bot_token_reference="tg-token", chat_id="@chat_default"
         )
         envelope = make_envelope()
         # Telegram provider asked to deliver to an SMTP recipient.

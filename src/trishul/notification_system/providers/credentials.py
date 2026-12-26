@@ -64,6 +64,14 @@ class SyntheticCredentialResolver:
     def references(self) -> list[str]:
         return sorted(self._secrets)
 
+    def worker_snapshot(self, references: tuple[str, ...]) -> SyntheticCredentialResolver:
+        """Bounded, call-local synthetic fixture transfer; never a live-store API."""
+        selected = {key: self._secrets[key] for key in references if key in self._secrets}
+        if (len(references) > 3 or any(type(key) is not str or len(key) > 256 for key in references)
+            or any(type(value) is not str or len(value) > 8192 for value in selected.values())):
+            raise ValueError("synthetic resolver payload exceeds worker limit")
+        return SyntheticCredentialResolver(selected)
+
 
 class CredentialUnavailableError(RuntimeError):
     """A configured credential reference could not be resolved."""

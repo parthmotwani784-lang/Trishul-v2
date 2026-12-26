@@ -35,13 +35,15 @@ from ..ports.provider import (
 )
 from .config import SmtpEmailProviderConfig, TlsMode
 from .credentials import CredentialResolver, CredentialUnavailableError
+from .external import ExternalProviderBoundary, raw_delivery, safe_constructor
 
 logger = logging.getLogger(__name__)
 
 
-class SmtpEmailProvider(DeliveryProviderPort):
+class SmtpEmailProvider(ExternalProviderBoundary, DeliveryProviderPort):
     """Authenticated SMTP delivery adapter."""
 
+    @safe_constructor
     def __init__(
         self,
         *,
@@ -68,28 +70,15 @@ class SmtpEmailProvider(DeliveryProviderPort):
         self._username_reference = config.username_reference
         self._password_reference = config.password_reference
 
-        # Fail-fast: probe-validate credential references at construction so a
-        # misconfigured provider surfaces a configuration error immediately.
-        # Resolved values are never retained; delivery re-resolves call-local
-        # each time (ND-F10).
-        if self._username_reference:
-            try:
-                self._credential_resolver.resolve(self._username_reference)
-            except (CredentialUnavailableError, ValueError) as error:
-                raise ProviderConfigurationError(
-                    f"SMTP credential reference unavailable: {error}",
-                    provider=DeliveryProvider.EMAIL,
-                    recipient="",
-                ) from error
-        if self._password_reference:
-            try:
-                self._credential_resolver.resolve(self._password_reference)
-            except (CredentialUnavailableError, ValueError) as error:
-                raise ProviderConfigurationError(
-                    f"SMTP credential reference unavailable: {error}",
-                    provider=DeliveryProvider.EMAIL,
-                    recipient="",
-                ) from error
+        from .credentials import SyntheticCredentialResolver
+
+        if type(credential_resolver) is SyntheticCredentialResolver:
+            for reference in (
+                self._username_reference,
+                self._password_reference,
+            ):
+                if reference:
+                    credential_resolver.resolve(reference)
 
         self._delivered: int = 0
         self._failures: int = 0
@@ -148,23 +137,13 @@ class SmtpEmailProvider(DeliveryProviderPort):
         return username, password
 
     def _record_success(self) -> None:
-        with self._lock:
-            self._delivered += 1
-            self._last_error = None
-            self._healthy = True
+        pass  # The raw boundary owns exactly one terminal classification.
 
     def _record_failure(self, error_message: str) -> None:
-        with self._lock:
-            self._failures += 1
-            self._healthy = False
-            self._last_error = error_message
+        pass  # The raw boundary owns exactly one terminal classification.
 
     def _record_unknown(self, error_message: str) -> None:
-        """Record an uncertain external effect, not counted as a confirmed failure."""
-        with self._lock:
-            self._unknowns += 1
-            self._healthy = False
-            self._last_error = error_message
+        pass  # The raw boundary owns exactly one terminal classification.
 
     def _smtp_detail(self, error: smtplib.SMTPResponseException) -> str:
         raw = error.smtp_error
@@ -379,6 +358,9 @@ class SmtpEmailProvider(DeliveryProviderPort):
                 raise  # _classify_smtp always raises
 
             if 200 <= code < 300:
+                callback = getattr(self, "_acceptance_callback", None)
+                if callback is not None:
+                    callback({"status": code, "tls": started_tls})
                 # Confirmed SMTP acceptance (250 = message accepted for delivery).
                 self._record_success()
                 return {
@@ -421,7 +403,8 @@ class SmtpEmailProvider(DeliveryProviderPort):
                     except Exception:
                         pass
 
-    async def deliver(
+    @raw_delivery
+    async def _deliver_raw(
         self,
         envelope: NotificationEnvelope,
         recipient: RecipientConfig,
@@ -518,7 +501,7 @@ class SmtpEmailProvider(DeliveryProviderPort):
         address = (recipient.address or "").strip()
         return bool(address) and "@" in address and len(address) <= 254
 
-    async def health_check(self) -> bool:
+    async def _health_raw(self) -> bool:
         """Open an SMTP connection and (when configured) authenticate.
 
         PLAINTEXT transport with credentials is rejected; TLS negotiation
@@ -535,9 +518,9 @@ class SmtpEmailProvider(DeliveryProviderPort):
         try:
             await asyncio.to_thread(self._health_sync)
             self._healthy = True
-        except Exception as error:
+        except Exception:
             self._healthy = False
-            logger.warning("SMTP health check failed: %s", error)
+            logger.warning("SMTP health check failed")
         return self._healthy
 
     def _health_sync(self) -> None:
@@ -600,5 +583,6 @@ class SmtpEmailProvider(DeliveryProviderPort):
             return {
                 "total_delivered": float(self._delivered),
                 "total_failures": float(self._failures),
+                "total_unknowns": float(self._unknowns),
                 "healthy": float(1 if self._healthy else 0),
             }

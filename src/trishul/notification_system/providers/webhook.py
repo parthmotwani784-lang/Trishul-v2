@@ -47,6 +47,7 @@ from ..ports.provider import (
     RecipientNotFoundError,
 )
 from .credentials import CredentialResolver, CredentialUnavailableError
+from .external import ExternalProviderBoundary, raw_delivery, safe_constructor
 
 logger = logging.getLogger(__name__)
 
@@ -112,18 +113,43 @@ def _is_private_ip(ip_str: str) -> bool:
         addr = _normalize_ip(ip_str)
     except ValueError:
         return True  # malformed: treat as unsafe
-    return any(addr in net for net in _PRIVATE_IP_OBJECTS)
+    return (
+        not addr.is_global
+        or addr.is_multicast
+        or addr.is_reserved
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_unspecified
+        or any(addr in net for net in _PRIVATE_IP_OBJECTS)
+    )
 
 
 def _is_valid_hostname(host: str) -> bool:
     if not host or len(host) > 253:
         return False
-    return bool(_HOSTNAME_RE.match(host))
+    return all(
+        re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
+        for label in host.rstrip(".").split(".")
+    )
 
 
 def _parse_endpoint(endpoint: str) -> tuple[str, int, str]:
     """Parse a webhook endpoint into (host, port, path). HTTPS only."""
-    parsed = urlparse(endpoint)
+    if any(ord(char) <= 32 or ord(char) >= 127 for char in endpoint) or "\\" in endpoint:
+        raise ProviderConfigurationError(
+            "invalid webhook endpoint", provider=DeliveryProvider.WEBHOOK, recipient="redacted"
+        )
+    try:
+        parsed = urlparse(endpoint)
+        port = parsed.port if parsed.port is not None else 443
+    except ValueError:
+        raise ProviderConfigurationError(
+            "invalid webhook endpoint", provider=DeliveryProvider.WEBHOOK, recipient="redacted"
+        ) from None
+    if parsed.username is not None or parsed.password is not None or parsed.fragment:
+        raise ProviderConfigurationError(
+            "invalid webhook endpoint", provider=DeliveryProvider.WEBHOOK, recipient="redacted"
+        )
     if parsed.scheme != "https":
         raise ProviderConfigurationError(
             f"webhook endpoint must use https, got {parsed.scheme or '<none>'}",
@@ -136,19 +162,29 @@ def _parse_endpoint(endpoint: str) -> tuple[str, int, str]:
             provider=DeliveryProvider.WEBHOOK,
             recipient=endpoint,
         )
-    if not _is_valid_hostname(parsed.hostname):
+    if parsed.hostname.lower() == "localhost" or parsed.hostname.lower().endswith(
+        (".localhost", ".local", ".internal")
+    ):
+        raise ProviderConfigurationError(
+            "unsafe webhook host", provider=DeliveryProvider.WEBHOOK, recipient="redacted"
+        )
+    try:
+        literal = _normalize_ip(parsed.hostname)
+    except ValueError:
+        literal = None
+    if literal is None and not _is_valid_hostname(parsed.hostname):
         raise ProviderConfigurationError(
             f"webhook endpoint host is invalid: {parsed.hostname}",
             provider=DeliveryProvider.WEBHOOK,
             recipient=endpoint,
         )
-    if _is_private_ip(parsed.hostname):
+    if literal is not None and _is_private_ip(parsed.hostname):
         raise ProviderConfigurationError(
             f"webhook endpoint resolves to a non-globally-routable address: {parsed.hostname}",
             provider=DeliveryProvider.WEBHOOK,
             recipient=endpoint,
         )
-    port = parsed.port or 443
+    port = parsed.port if parsed.port is not None else 443
     if port < 1 or port > 65535:
         raise ProviderConfigurationError(
             f"webhook endpoint port out of range: {port}",
@@ -158,7 +194,7 @@ def _parse_endpoint(endpoint: str) -> tuple[str, int, str]:
     path = parsed.path or "/"
     if parsed.query:
         path += "?" + parsed.query
-    return parsed.hostname, port, path
+    return parsed.hostname.lower().rstrip("."), port, path
 
 
 class _ResolvedDestination:
@@ -211,8 +247,12 @@ class _ResolvedDestination:
 
             def _pinned_connect() -> None:
                 sock = socket.create_connection((_pinned_ip, conn.port), conn.timeout)
-                sock.settimeout(conn.timeout)
-                conn.sock = _ctx.wrap_socket(sock, server_hostname=_hostname)
+                try:
+                    sock.settimeout(conn.timeout)
+                    conn.sock = _ctx.wrap_socket(sock, server_hostname=_hostname)
+                except BaseException:
+                    sock.close()
+                    raise
 
             conn.connect = _pinned_connect  # type: ignore[method-assign]
         try:
@@ -235,10 +275,16 @@ def _resolve_destination(endpoint: str) -> _ResolvedDestination:
             provider=DeliveryProvider.WEBHOOK,
             recipient=hostname,
         ) from error
-    for _family, _type, _proto, _canon, sockaddr in infos:
+    addresses = []
+    for family, _type, _proto, _canon, sockaddr in infos:
         ip = str(sockaddr[0])
-        if not _is_private_ip(ip):
-            return _ResolvedDestination(hostname, port, path, ip)
+        if family not in (socket.AF_INET, socket.AF_INET6) or _is_private_ip(ip) or "%" in ip:
+            raise ProviderConfigurationError(
+                "unsafe webhook DNS answer", provider=DeliveryProvider.WEBHOOK, recipient="redacted"
+            )
+        addresses.append(str(_normalize_ip(ip)))
+    if addresses:
+        return _ResolvedDestination(hostname, port, path, addresses[0])
     raise ProviderConfigurationError(
         f"webhook endpoint {hostname} has no globally routable address",
         provider=DeliveryProvider.WEBHOOK,
@@ -267,19 +313,13 @@ def _parse_retry_after(value: str) -> str:
 
 def _safe_endpoint(endpoint: str) -> str:
     """Redact credentials that may be embedded in the endpoint URL."""
-    try:
-        parsed = urlparse(endpoint)
-    except ValueError:
-        return "<invalid endpoint>"
-    netloc = parsed.hostname or ""
-    if parsed.port:
-        netloc += f":{parsed.port}"
-    return parsed._replace(netloc=netloc).geturl()
+    return "<configured endpoint>"
 
 
-class WebhookProvider(DeliveryProviderPort):
+class WebhookProvider(ExternalProviderBoundary, DeliveryProviderPort):
     """HTTPS webhook delivery adapter with destination hardening."""
 
+    @safe_constructor
     def __init__(
         self,
         *,
@@ -295,7 +335,8 @@ class WebhookProvider(DeliveryProviderPort):
 
         # Resolve and validate the destination once at construction time
         # (ND-F07/F08). No re-resolution at connect.
-        self._destination = _resolve_destination(config.endpoint)
+        host, port, path = _parse_endpoint(config.endpoint)
+        self._destination = _ResolvedDestination(host, port, path, "")
         self._endpoint_redacted = _safe_endpoint(config.endpoint)
         self._path = self._destination.path
 
@@ -308,17 +349,12 @@ class WebhookProvider(DeliveryProviderPort):
         self._read_timeout = float(config.read_timeout_seconds)
         self._enabled = bool(config.enabled)
 
-        # Probe-validate the auth reference without retaining the secret.
-        # The secret is resolved call-local at each delivery (ND-F10).
-        if config.auth_credential_reference:
-            try:
-                self._credential_resolver.resolve(config.auth_credential_reference)
-            except (CredentialUnavailableError, ValueError) as error:
-                raise ProviderConfigurationError(
-                    f"webhook auth credential reference unavailable: {error}",
-                    provider=DeliveryProvider.WEBHOOK,
-                    recipient="",
-                ) from error
+        from .credentials import SyntheticCredentialResolver
+
+        if type(credential_resolver) is SyntheticCredentialResolver:
+            for reference in (self._auth_credential_reference,):
+                if reference:
+                    credential_resolver.resolve(reference)
 
         self._delivered: int = 0
         self._failures: int = 0
@@ -371,23 +407,13 @@ class WebhookProvider(DeliveryProviderPort):
         return headers
 
     def _record_success(self) -> None:
-        with self._lock:
-            self._delivered += 1
-            self._last_error = None
-            self._healthy = True
+        pass  # The raw boundary owns exactly one terminal classification.
 
     def _record_failure(self, error_message: str) -> None:
-        with self._lock:
-            self._failures += 1
-            self._healthy = False
-            self._last_error = error_message
+        pass  # The raw boundary owns exactly one terminal classification.
 
     def _record_unknown(self, error_message: str) -> None:
-        """Record an uncertain external effect, not counted as a confirmed failure."""
-        with self._lock:
-            self._unknowns += 1
-            self._healthy = False
-            self._last_error = error_message
+        pass  # The raw boundary owns exactly one terminal classification.
 
     def _send_sync(
         self,
@@ -419,7 +445,22 @@ class WebhookProvider(DeliveryProviderPort):
         try:
             # Phase 1: connection establishment only (connect timeout).
             try:
+                if not self._destination.ip:
+                    self._destination = _resolve_destination(self._config.endpoint)
                 conn = self._destination.connect(self._connect_timeout)
+                acceptance = getattr(self, "_acceptance_callback", None)
+                if acceptance is not None:
+                    callback = acceptance
+
+                    class AcceptanceResponse(http.client.HTTPResponse):
+                        def begin(self) -> None:
+                            super().begin()
+                            if 200 <= self.status < 300:
+                                callback({"status": self.status})
+
+                    conn.response_class = AcceptanceResponse
+            except ProviderConfigurationError:
+                raise
             except TimeoutError as error:
                 raise ProviderUnavailableError(
                     f"webhook connect timeout to {_redact(self._destination.hostname)}: {error}",
@@ -455,14 +496,22 @@ class WebhookProvider(DeliveryProviderPort):
                 # the body. A 2xx acceptance is preserved even if the body read
                 # is oversized, malformed or interrupted.
                 status = response.status
+                if 200 <= status < 300:
+                    callback = getattr(self, "_acceptance_callback", None)
+                    if callback is not None:
+                        callback({"status": status})
                 # ND-F05 / ND-R07: read bounded body; never retain raw content.
-                response.read(self._max_response_bytes + 1)
+                if not 200 <= status < 300:
+                    response.read(self._max_response_bytes + 1)
             except TimeoutError:
                 # Ambiguous: request bytes may have reached the endpoint.
                 raise
         finally:
             if conn is not None:
-                conn.close()
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
         # ND-R06: 2xx acceptance is authoritative -- preserve it regardless of
         # body-read outcome. Never retransmit an accepted notification.
@@ -501,6 +550,7 @@ class WebhookProvider(DeliveryProviderPort):
                 # ND-F04 / ND-R10: rate limiting is provider unavailability
                 # (retryable), not proven non-delivery. Record exactly once.
                 retry_after = _parse_retry_after(response.getheader("Retry-After", ""))
+                self._safe_retry_after = int(retry_after) if retry_after.isdecimal() else None
                 self._record_failure(f"webhook rate limited (retry_after={retry_after})")
                 raise ProviderUnavailableError(
                     f"webhook rate limited (retry_after={retry_after})",
@@ -533,7 +583,8 @@ class WebhookProvider(DeliveryProviderPort):
             f"{_redact(self._destination.hostname)}"
         )
 
-    async def deliver(
+    @raw_delivery
+    async def _deliver_raw(
         self,
         envelope: NotificationEnvelope,
         recipient: RecipientConfig,
@@ -557,11 +608,7 @@ class WebhookProvider(DeliveryProviderPort):
         # network dispatch. Never silently substitute an unrelated destination.
         recipient_address = (recipient.address or "").strip()
         if recipient_address:
-            try:
-                recipient_host = urlparse(recipient_address).hostname or recipient_address
-            except ValueError:
-                recipient_host = recipient_address
-            if recipient_host != self._destination.hostname:
+            if _parse_endpoint(recipient_address) != _parse_endpoint(self._config.endpoint):
                 self._record_failure(
                     f"webhook recipient destination not authorized: {_redact(recipient_address)}"
                 )
@@ -585,7 +632,7 @@ class WebhookProvider(DeliveryProviderPort):
             )
         if self._config.min_severity:
             _PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4}
-            if _PRIORITY_ORDER.get(priority, 99) < _PRIORITY_ORDER.get(
+            if _PRIORITY_ORDER.get(priority, 99) > _PRIORITY_ORDER.get(
                 self._config.min_severity, 0
             ):
                 self._record_failure(f"webhook priority below minimum: {priority}")
@@ -679,7 +726,7 @@ class WebhookProvider(DeliveryProviderPort):
         except ProviderConfigurationError, RecipientNotFoundError:
             return False
 
-    async def health_check(self) -> bool:
+    async def _health_raw(self) -> bool:
         """Transport-level health only -- no webhook POST probe (ND-F12).
 
         Verifies that a TLS connection can be established to the validated
@@ -690,6 +737,8 @@ class WebhookProvider(DeliveryProviderPort):
             self._healthy = False
             return False
         try:
+            if not self._destination.ip:
+                self._destination = _resolve_destination(self._config.endpoint)
             conn = self._destination.connect(self._connect_timeout)
             conn.close()
             self._healthy = True
@@ -703,5 +752,6 @@ class WebhookProvider(DeliveryProviderPort):
             return {
                 "total_delivered": float(self._delivered),
                 "total_failures": float(self._failures),
+                "total_unknowns": float(self._unknowns),
                 "healthy": float(1 if self._healthy else 0),
             }

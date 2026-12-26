@@ -1452,3 +1452,72 @@ the decision-record commit itself makes no runtime acceptance claim.
 This supersedes the earlier need to select an architecture, while preserving
 the earlier open findings and all raw evidence. No new dependency, lockfile
 change, active-store change, external delivery, push, merge or phase promotion.
+
+## 2026-12-26 — ND-ADR-001 v2 corrected offline implementation candidate
+
+Authorized continuation from `f25c96bc51dfd5355e70066eb1434b7989715e73`;
+decision commit `edc338f883333ae980295b742d34debb6efd2240`. ND-V01–V08 are
+corrected and ND-V09 uses an owned terminable process boundary under the
+existing dispatcher and SQLite outbox. This is the independent **offline
+implementation review gate**, not owner acceptance or production readiness.
+
+Changed implementation: new `contracts/worker.py`, `providers/external.py`,
+`services/process_ownership.py`, `provider_worker.py`, `worker_child.py`;
+modified Telegram/SMTP/webhook providers, bounded synthetic resolver transfer,
+existing dispatcher, manager and SQLite persistence. The same database gains
+an additive worker-binding/acceptance/quarantine table; no active database was
+opened or migrated. No financial/protective contract changed. Public unmanaged
+external submission and in-memory fallback are denied. Immediate/retry/batch
+paths use the same durable claim. Health is bounded and nonmutating; persisted
+quarantine reports blocked even to a restarted manager.
+
+New tests under `tests/qualification/notification_system/` cover corrected
+protocol matrices, actual subprocess/parent termination, recovery and native
+TLS over local socketpairs. The original counterexample file is unchanged.
+The 109 existing provider methods remain, with private protocol-unit adapters
+and stronger valid-target/acknowledgement/security fixtures; all prior source
+and evidence remain in git. New reproducible scripts:
+`qualify_notification_final.py`, `check_notification_installed_wheel.py` and
+`package_notification_final_review.py`. Reports/matrix/contracts, qualification,
+HANDOFF and raw evidence are updated separately around this candidate.
+
+Actually completed with dedicated CPython **3.14.11**:
+
+- Full existing notification unit/integration plus corrected qualification:
+  **513 passed, zero failures/skips/xfails** (232 existing + 281 new cases).
+- Relevant existing offline application regressions: **9 passed**.
+- Exact original source snapshot with unchanged historical counterexamples:
+  **17 failed, 2 passed**, expected failing-before evidence, preserved separately.
+- Strict mypy over the complete notification package: **38 source files passed**.
+- Ruff lint/format passed; pip check passed; exact locked inventory **24/24**.
+- Authorized environment correction used the preexisting local uv cache and
+  `--offline`; no lockfile/pyproject/dependency-version/shared-environment change.
+- Local no-index wheel build/install passed. Installed notification files match
+  all 38 source hashes, and an actual contained installed-wheel child exited.
+  Wheel SHA-256: `23b08561e9d68a8b89834cbfd6c986ef9460110eae6f140a5f73d751b28c3d39`.
+
+Raw results: `docs/notifications/evidence/nd-v-final/`. Intermediate typing and
+native SMTP fixture timeout failures are retained, with development accounting.
+The final SMTP hostname resolution is synthetic; an earlier local FQDN lookup
+was not packet-captured. No external SMTP socket/delivery occurred. Existing
+Git OpenSSL generated disposable synthetic TLS fixtures; keys are excluded.
+
+Windows synthetic lifecycle, termination, guarded process/restart recovery,
+dependency and listed provider gates pass. Linux runtime is **not executed and
+remains open**. Operational process-safe DM-1 transfer is open/fails closed;
+its resolver protocol and worktree are unchanged. Mixed-version active-store
+migration, physical durability, host load/isolation, real providers and
+production remain open. No physical termination deadline or external exactly-once
+claim. Unconfirmed termination retains ownership/capacity and blocks service;
+unknown external effects are never automatically retried.
+
+Local implementation/report commits are recorded in git and exact archive
+provenance/diffs; the subsequent report commit records the implementation SHA.
+The regenerated ZIP preserves both prior review archives, includes complete
+notification source/tests/docs/evidence and a verified SHA-256 manifest, and
+excludes credentials, databases, environments, caches and historical datasets.
+
+Next gate: independent owner review of this corrected offline candidate and
+separate disposition of open Linux/operational/migration gates. No push, merge,
+native credential-store mutation, real notification, broker/trading operation,
+Phase 7.7 workload or other worktree change. No automatic next phase.
