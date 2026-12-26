@@ -5,6 +5,7 @@ from .credentials import CredentialResolver, CredentialUnavailableError, Synthet
 from .failure_injection import FailureInjectionProvider, FailureMode
 from .in_memory import InMemoryProvider
 from .local_durable import LocalDurableProvider
+from .smtp_email import SmtpEmailProvider
 from .telegram import TelegramProvider
 
 __all__ = [
@@ -13,6 +14,7 @@ __all__ = [
     "FailureInjectionProvider",
     "FailureMode",
     "ControlPlaneProvider",
+    "SmtpEmailProvider",
     "TelegramProvider",
     "CredentialResolver",
     "SyntheticCredentialResolver",
