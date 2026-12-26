@@ -41,3 +41,15 @@ A11 remains proposed. A12–A23 approved as offline directions; see [decision re
 | A21 | No additional paid infrastructure | existing host, locked tools; no new dependency without approval |
 | A22 | Safety parity and recovery before promotion | persistent holds, unknown ACK, fences, oracle tests |
 | A23 | Focused time-boxed redesign before separate offline Shiva decision | stop for review; existing pre-P8 gate remains until explicit owner revision |
+
+## 2026-12-26 — Notification Delivery ND-ADR-001 v2
+
+The owner selected Alternative 3: a bounded, terminable provider operation
+boundary owned by the existing NotificationManager, dispatcher and SQLite
+outbox. See [ND-ADR-001 v2](notifications/ND_ADR_001_v2_TERMINABLE_WORKER_DECISION.md)
+for exact bindings, OS ownership, deadlines, credential/IPC boundaries,
+quarantine and required qualification. This authorizes the specified offline
+implementation; it does not close implementation, Linux runtime, operational
+credential integration, durability or production gates. No additional manager,
+dispatcher, scheduler, database, credential store or risk authority is approved.
+Original v1 and audit evidence remain preserved. No blueprint or phase change.

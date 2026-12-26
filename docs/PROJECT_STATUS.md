@@ -1436,3 +1436,19 @@ then explicitly resumed remediation/independent qualification. Full priority,
 destination, secret-surface, TLS, cancellation/resource and all-provider
 end-to-end matrices remain open. No production readiness, phase promotion,
 network delivery, trading, push or merge. No Phase 7.7 workload was run.
+
+## 2026-12-26 — ND-ADR-001 v2 owner decision recorded
+
+Starting HEAD `f25c96bc51dfd5355e70066eb1434b7989715e73` matched the owner request.
+Owner explicitly selected Alternative 3 and authorized bounded terminable
+provider operations, exact-lock local environment synchronization and final
+offline remediation. Decision recorded in
+`docs/notifications/ND_ADR_001_v2_TERMINABLE_WORKER_DECISION.md` and the
+architecture register. Existing manager, dispatcher, routing, SQLite outbox,
+credential port, financial authority and phase boundaries remain unchanged in
+ownership. Implementation/qualification results are recorded separately below;
+the decision-record commit itself makes no runtime acceptance claim.
+
+This supersedes the earlier need to select an architecture, while preserving
+the earlier open findings and all raw evidence. No new dependency, lockfile
+change, active-store change, external delivery, push, merge or phase promotion.
