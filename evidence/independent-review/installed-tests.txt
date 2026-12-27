@@ -1,0 +1,5 @@
+COMMAND: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-vishnu\\.venv-vishnu\\Scripts\\python.exe', '-I', '-m', 'pytest', 'tests/vishnu', '-q']
+EXIT: 0
+........................................................................ [ 50%]
+.......................................................................  [100%]
+143 passed in 6.10s

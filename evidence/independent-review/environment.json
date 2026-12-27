@@ -1,0 +1,31 @@
+{
+  "dependencies": {
+    "aiofiles": "25.1.0",
+    "aiosqlite": "0.21.0",
+    "annotated-types": "0.8.0",
+    "ast-serialize": "0.13.1",
+    "colorama": "0.4.6",
+    "duckdb": "2.0.1",
+    "iniconfig": "2.3.1",
+    "librt": "0.17.0",
+    "mypy": "2.4.1",
+    "mypy-extensions": "1.2.0",
+    "packaging": "26.4",
+    "pathspec": "1.1.1",
+    "pluggy": "1.7.0",
+    "pyarrow": "26.0.1",
+    "pydantic": "2.14.4",
+    "pydantic-core": "2.50.5",
+    "pygments": "2.21.0",
+    "pytest": "9.2.0",
+    "pytest-asyncio": "1.4.0",
+    "ruff": "0.17.7",
+    "setuptools": "84.2.1",
+    "typing-extensions": "4.16.0",
+    "typing-inspection": "0.4.5",
+    "tzdata": "2026.6"
+  },
+  "executable": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-vishnu\\.venv-vishnu\\Scripts\\python.exe",
+  "lock_sha256": "474d78cc31ef24773d83d8ad8c53033919221a1624859a4f5d730e35e8154c47",
+  "python": "3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]"
+}

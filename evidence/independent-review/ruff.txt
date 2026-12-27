@@ -1,0 +1,3 @@
+COMMAND: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-vishnu\\.venv-vishnu\\Scripts\\python.exe', '-m', 'ruff', 'check', 'src/vishnu', 'tests/vishnu', 'scripts/qualify_vishnu.py', 'scripts/pin_vishnu_engine.py', 'scripts/vishnu_environment.py']
+EXIT: 0
+All checks passed!

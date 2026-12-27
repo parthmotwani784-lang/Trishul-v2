@@ -1,0 +1,3 @@
+COMMAND: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-vishnu\\.venv-vishnu\\Scripts\\python.exe', 'scripts/check_boundaries.py', 'src/trishul']
+EXIT: 0
+Foundation, core and Data Factory import boundaries passed

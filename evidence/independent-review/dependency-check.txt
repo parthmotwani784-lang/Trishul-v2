@@ -1,0 +1,5 @@
+COMMAND: ['uv', 'pip', 'check', '--python', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-vishnu\\.venv-vishnu\\Scripts\\python.exe']
+EXIT: 0
+Using Python 3.14.11 environment at: .venv-vishnu
+Checked 25 packages in 46ms
+All installed packages are compatible

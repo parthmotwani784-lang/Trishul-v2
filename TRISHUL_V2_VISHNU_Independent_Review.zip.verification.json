@@ -1,0 +1,11 @@
+{
+  "package": "TRISHUL_V2_VISHNU_Independent_Review.zip",
+  "sha256": "7f09f8ebfb63bff0e1bc22539b79a701c74d5cc3487e1131b890c8093a17910d",
+  "verified_members": 103,
+  "bytes": 726714,
+  "implementation_commit": "af062a18005214abebca71b197d1fd57695a92c8",
+  "member_hashes_lengths_crc_safe_paths": "passed",
+  "selected_worktree_bytes": "passed",
+  "qualified_wheel_hash": "passed",
+  "protected_scope": "unchanged"
+}

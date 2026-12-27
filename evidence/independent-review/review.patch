@@ -1,0 +1,1976 @@
+diff --git a/scripts/package_vishnu_review.py b/scripts/package_vishnu_review.py
+new file mode 100644
+index 0000000..61c902c
+--- /dev/null
++++ b/scripts/package_vishnu_review.py
+@@ -0,0 +1,104 @@
++"""Build and independently re-read the bounded local VISHNU review package."""
++from __future__ import annotations
++
++import hashlib
++import json
++import subprocess
++from pathlib import Path, PurePosixPath
++from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
++
++ROOT = Path(__file__).resolve().parents[1]
++BASELINE = "cfe0303"
++RESUME_BASELINE = "40426da"
++NAME = "TRISHUL_V2_VISHNU_Independent_Review.zip"
++EVIDENCE = ROOT / "evidence/independent-review"
++
++
++def git(*args: str) -> bytes:
++    return subprocess.check_output(["git", *args], cwd=ROOT, stderr=subprocess.DEVNULL)
++
++
++def digest(payload: bytes) -> str:
++    return hashlib.sha256(payload).hexdigest()
++
++
++def verify(path: Path, *, compare_files: bool) -> int:
++    with ZipFile(path) as archive:
++        names = archive.namelist()
++        assert len(names) == len(set(names)), "duplicate ZIP members"
++        for name in names:
++            member = PurePosixPath(name)
++            assert not member.is_absolute() and ".." not in member.parts and "\\" not in name
++        manifest = json.loads(archive.read("REVIEW_MANIFEST.json"))
++        assert set(names) == set(manifest) | {"REVIEW_MANIFEST.json"}
++        for name, expected in manifest.items():
++            payload = archive.read(name)
++            assert {"sha256": digest(payload), "bytes": len(payload)} == expected, name
++            if compare_files and not name.startswith("artifacts/"):
++                assert (ROOT / name).read_bytes() == payload, name
++        assert archive.testzip() is None
++    return len(names)
++
++
++assert git("branch", "--show-current").decode().strip() == "feature/vishnu-strategy-qualification"
++assert not git("diff", BASELINE, "--", ".python-version", "pyproject.toml", "uv.lock",
++               "research/backtesting", "src/night_backtester", "src/trishul"), "protected scope changed"
++scope = {
++    "baseline": git("rev-parse", BASELINE).decode().strip(),
++    "resume_baseline": git("rev-parse", RESUME_BASELINE).decode().strip(),
++    "implementation_commit": git("rev-parse", "HEAD").decode().strip(),
++    "frozen_commit": git("rev-parse", "16150c3").decode().strip(),
++    "changed_paths": sorted(set(git("diff", "--name-only", BASELINE).decode().splitlines())
++                            | set(git("ls-files", "--others", "--exclude-standard").decode().splitlines())),
++    "protected_paths_unchanged": True,
++    "runtime_evidence": "qualification.json and adjacent executed-command logs",
++    "scope_evidence": "Git source comparison, not physical durability or real-market proof",
++}
++(EVIDENCE / "review-scope.json").write_text(json.dumps(scope, indent=2, sort_keys=True) + "\n",
++                                           encoding="utf-8")
++(EVIDENCE / "review.patch").write_bytes(git("diff", "--binary", BASELINE, "--",
++    "src/vishnu", "tests/vishnu", "scripts/pin_vishnu_engine.py", "scripts/qualify_vishnu.py",
++    "scripts/vishnu_environment.py", "scripts/package_vishnu_review.py"))
++
++for line in (ROOT / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
++    expected, name = line.split("  ", 1)
++    assert digest((ROOT / name).read_bytes()) == expected, name
++
++paths = set(ROOT.glob("VISHNU_*.md"))
++paths.update(ROOT / name for name in ("HANDOFF.md", "AGENTS.md", ".python-version", ".gitignore",
++             "pyproject.toml", "uv.lock", "mypy.ini", "SHA256SUMS",
++             "docs/MASTER_BLUEPRINT.md", "docs/ROADMAP.md", "docs/PROJECT_STATUS.md",
++             "docs/ARCHITECTURE_DECISIONS.md", "docs/MIGRATION_POLICY.md"))
++for directory in ("src/vishnu", "tests/vishnu"):
++    paths.update((ROOT / directory).rglob("*.py"))
++paths.update(ROOT / "scripts" / name for name in (
++    "pin_vishnu_engine.py", "qualify_vishnu.py", "vishnu_environment.py", "package_vishnu_review.py"))
++paths.update(path for path in EVIDENCE.iterdir() if path.is_file())
++paths.update(ROOT / "evidence" / name for name in ("independent-before.txt", "independent-after-initial.txt"))
++members = {path.relative_to(ROOT).as_posix(): path.read_bytes() for path in paths}
++wheel = ROOT / ".foundation/vishnu-wheel-one/trishul_v2-0.1.0-py3-none-any.whl"
++wheel_bytes = wheel.read_bytes()
++assert digest(wheel_bytes) == (EVIDENCE / "wheel-sha256.txt").read_text().strip()
++members["artifacts/" + wheel.name] = wheel_bytes
++manifest = {name: {"bytes": len(payload), "sha256": digest(payload)}
++            for name, payload in sorted(members.items())}
++members["REVIEW_MANIFEST.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
++package = ROOT / NAME
++with ZipFile(package, "w", compression=ZIP_DEFLATED, compresslevel=9) as archive:
++    for name, payload in sorted(members.items()):
++        info = ZipInfo(name, (2026, 12, 27, 0, 0, 0))
++        info.compress_type = ZIP_DEFLATED
++        info.external_attr = 0o100644 << 16
++        archive.writestr(info, payload)
++count = verify(package, compare_files=True)
++package_digest = digest(package.read_bytes())
++sidecar = ROOT / (NAME + ".sha256")
++sidecar.write_text(f"{package_digest}  {NAME}\n", encoding="utf-8")
++assert sidecar.read_text().split("  ", 1)[0] == digest(package.read_bytes())
++verification = {"package": NAME, "sha256": package_digest, "verified_members": count,
++                "bytes": package.stat().st_size, "implementation_commit": scope["implementation_commit"],
++                "member_hashes_lengths_crc_safe_paths": "passed", "selected_worktree_bytes": "passed",
++                "qualified_wheel_hash": "passed", "protected_scope": "unchanged"}
++(ROOT / (NAME + ".verification.json")).write_text(json.dumps(verification, indent=2) + "\n",
++                                                encoding="utf-8")
++print(json.dumps(verification, indent=2))
+diff --git a/scripts/pin_vishnu_engine.py b/scripts/pin_vishnu_engine.py
+new file mode 100644
+index 0000000..d8d593f
+--- /dev/null
++++ b/scripts/pin_vishnu_engine.py
+@@ -0,0 +1,19 @@
++"""Reproduce the VISHNU-owned source manifest from the authorized freeze."""
++import hashlib
++import json
++import subprocess
++from pathlib import Path
++
++root = Path(__file__).resolve().parents[1]
++names = [line for line in subprocess.check_output(
++    ["git", "ls-tree", "--name-only", "16150c3", "research/backtesting/"], cwd=root,
++    text=True).splitlines() if line.endswith(".py") and "/test_" not in line]
++manifest = {}
++for name in names:
++    payload = subprocess.check_output(["git", "show", f"16150c3:{name}"], cwd=root)
++    manifest[Path(name).name] = hashlib.sha256(payload).hexdigest()
++destination = root / "src/vishnu/adapters/frozen_manifest.py"
++destination.write_text('"""SHA-256 source pins from git 16150c3; generated by pin_vishnu_engine.py."""\n'
++                       + "FROZEN_HASHES: dict[str, str] = " + json.dumps(manifest, indent=4, sort_keys=True)
++                       + "\n", encoding="utf-8")
++print(f"Pinned {len(manifest)} frozen research modules")
+diff --git a/scripts/qualify_vishnu.py b/scripts/qualify_vishnu.py
+new file mode 100644
+index 0000000..15c8188
+--- /dev/null
++++ b/scripts/qualify_vishnu.py
+@@ -0,0 +1,91 @@
++"""Run the bounded Windows offline qualification and installed-wheel checks."""
++from __future__ import annotations
++
++import hashlib
++import importlib.metadata
++import json
++import os
++import shutil
++import subprocess
++import sys
++import tomllib
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++EVIDENCE = ROOT / "evidence/independent-review"
++EVIDENCE.mkdir(parents=True, exist_ok=True)
++RESULTS: list[dict[str, object]] = []
++START = sys.argv[1] if len(sys.argv) > 1 else None
++
++
++def run(name: str, command: list[str], *, cwd: Path = ROOT) -> None:
++    global START
++    if START is not None and START != name:
++        assert "\nEXIT: 0\n" in (EVIDENCE / f"{name}.txt").read_text(encoding="utf-8")
++        RESULTS.append({"name": name, "exit": 0, "reused_successful_log": True})
++        return
++    START = None
++    completed = subprocess.run(command, cwd=cwd, capture_output=True, text=True,
++                               encoding="utf-8", errors="replace",
++                               env={**os.environ, "SOURCE_DATE_EPOCH": "1798329600",
++                                    "PYTHONDONTWRITEBYTECODE": "1"})
++    (EVIDENCE / f"{name}.txt").write_text(
++        f"COMMAND: {command!r}\nEXIT: {completed.returncode}\n"
++        + completed.stdout + completed.stderr, encoding="utf-8")
++    RESULTS.append({"name": name, "exit": completed.returncode})
++    print(name, completed.returncode, flush=True)
++    if completed.returncode:
++        print((completed.stdout + completed.stderr)[-6000:])
++        raise SystemExit(completed.returncode)
++
++
++assert sys.version_info[:3] == (3, 14, 11)
++assert Path(sys.prefix).name == ".venv-vishnu"
++locked = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
++versions = {}
++for package in locked["package"]:
++    if package["name"] != "trishul-v2":
++        actual = importlib.metadata.version(package["name"])
++        assert actual == package["version"], (package["name"], actual)
++        versions[package["name"]] = actual
++(EVIDENCE / "environment.json").write_text(json.dumps({
++    "python": sys.version, "executable": sys.executable, "dependencies": versions,
++    "lock_sha256": hashlib.sha256((ROOT / "uv.lock").read_bytes()).hexdigest(),
++}, indent=2, sort_keys=True), encoding="utf-8")
++
++python = sys.executable
++run("source-tests", [python, "-m", "pytest", "tests/vishnu", "research/backtesting",
++                     "tests/unit/test_a24_registry.py", "tests/contract/test_import_boundary.py", "-q"])
++run("mypy", [python, "-m", "mypy", "--strict", "src/vishnu"])
++run("ruff", [python, "-m", "ruff", "check", "src/vishnu", "tests/vishnu",
++             "scripts/qualify_vishnu.py", "scripts/pin_vishnu_engine.py", "scripts/vishnu_environment.py"])
++run("dependency-check", ["uv", "pip", "check", "--python", python])
++run("lock-check", ["uv", "lock", "--check", "--offline", "--python", python])
++run("boundaries", [python, "scripts/check_boundaries.py", "src/trishul"])
++for suffix in ("one", "two"):
++    run(f"wheel-build-{suffix}", ["uv", "build", "--wheel", "--offline", "--no-build-isolation",
++                                  "--python", python, "--out-dir", f".foundation/vishnu-wheel-{suffix}"])
++wheel_one = ROOT / ".foundation/vishnu-wheel-one/trishul_v2-0.1.0-py3-none-any.whl"
++wheel_two = ROOT / ".foundation/vishnu-wheel-two/trishul_v2-0.1.0-py3-none-any.whl"
++assert wheel_one.read_bytes() == wheel_two.read_bytes(), "wheel reproducibility failure"
++(EVIDENCE / "wheel-sha256.txt").write_text(hashlib.sha256(wheel_one.read_bytes()).hexdigest() + "\n",
++                                         encoding="utf-8")
++run("wheel-install", ["uv", "pip", "install", "--offline", "--no-deps", "--reinstall",
++                      "--python", python, str(wheel_one)])
++sandbox = ROOT / ".foundation/installed-vishnu-review"
++sandbox.mkdir(parents=True, exist_ok=True)
++shutil.copytree(ROOT / "tests/vishnu", sandbox / "tests/vishnu", dirs_exist_ok=True,
++                ignore=shutil.ignore_patterns("__pycache__"))
++shutil.copy(ROOT / "tests/conftest.py", sandbox / "tests/conftest.py")
++shutil.copy(ROOT / "pyproject.toml", sandbox / "pyproject.toml")
++run("installed-imports", [python, "-I", "-c",
++    "import vishnu, research_job; from pathlib import Path; "
++    "from vishnu.adapters.v11_adapter import compute_engine_provenance; "
++    "assert 'site-packages' in vishnu.__file__; assert 'site-packages' in research_job.__file__; "
++    "print(vishnu.__file__); print(research_job.__file__); print(compute_engine_provenance())"], cwd=sandbox)
++run("installed-tests", [python, "-I", "-m", "pytest", "tests/vishnu", "-q"], cwd=sandbox)
++fixture = "fixture-" + hashlib.sha256(wheel_one.read_bytes()).hexdigest()[:16]
++run("installed-cli", [python, "-I", "-m", "vishnu.offline", "--root", fixture], cwd=sandbox)
++run("installed-cli-resume", [python, "-I", "-m", "vishnu.offline", "--root", fixture], cwd=sandbox)
++(EVIDENCE / "qualification.json").write_text(json.dumps(RESULTS, indent=2), encoding="utf-8")
++print("All offline qualification steps passed.")
+diff --git a/scripts/vishnu_environment.py b/scripts/vishnu_environment.py
+new file mode 100644
+index 0000000..6ffebbe
+--- /dev/null
++++ b/scripts/vishnu_environment.py
+@@ -0,0 +1,17 @@
++"""Populate the dedicated venv offline from unchanged uv.lock, requiring artifact hashes."""
++import subprocess
++import sys
++from pathlib import Path
++
++root = Path(__file__).resolve().parents[1]
++assert sys.version_info[:3] == (3, 14, 11)
++assert Path(sys.prefix).name == ".venv-vishnu"
++requirements = root / ".foundation/locked-requirements.txt"
++requirements.parent.mkdir(parents=True, exist_ok=True)
++subprocess.run(["uv", "export", "--frozen", "--offline", "--no-emit-project", "--all-groups",
++                "--output-file", str(requirements)], cwd=root, check=True, stdout=subprocess.DEVNULL)
++command = ["uv", "pip", "install", "--offline", "--require-hashes", "--no-deps",
++           "--python", sys.executable, "-r", str(requirements)]
++for directory in sys.argv[1:]:
++    command.extend(["--find-links", str(Path(directory).resolve())])
++subprocess.run(command, cwd=root, check=True)
+diff --git a/src/vishnu/adapters/frozen_manifest.py b/src/vishnu/adapters/frozen_manifest.py
+new file mode 100644
+index 0000000..ac88fac
+--- /dev/null
++++ b/src/vishnu/adapters/frozen_manifest.py
+@@ -0,0 +1,22 @@
++"""SHA-256 source pins from git 16150c3; generated by pin_vishnu_engine.py."""
++FROZEN_HASHES: dict[str, str] = {
++    "contracts_v2.py": "879d6c0402dd0d71746445a5710d570d8ada4c1ca8479425ebcc40bc2aec33a3",
++    "economic_simulator.py": "3c3f3c437177ef25b304b7d700f6ffa156c5db060c81db23d2fa01b781c78cac",
++    "pipeline_v5.py": "f94276ce0987306151e098b98cf6e5a42a27d8c5777cf98b9067cd4618128103",
++    "pipeline_v6.py": "9371130e58ac1206ee80091b5423895034d4c59f86b860ab2b78822327464e46",
++    "prototype.py": "eb5adbe429d5bb082a8b55df98a6262bfeb41dec456338e1b69188c3d4b432a2",
++    "research_factory.py": "69bcd702452fb7151dc41680b6bcba294c8023eafef6499cb368e79b141c6d00",
++    "research_job.py": "46fc93e2901247359bf665c5c649319303639a093b31c85b66613e8569691041",
++    "risk_oracle_adapter.py": "80b40ba9591725ebe49a0abf51f97708029f17cb0727990db41b590c4740b1e3",
++    "scalable_screen.py": "eb32bffecc079c2b472160cd3608c1528a23fdd9b5e86e07d60355b826c7dc87",
++    "shared_features.py": "71252b7f02f54bbc183ac1b67741b9b09597afc7ff439307a371d80c7a8d25f2",
++    "strategy_v5.py": "5099f1b851abcddb680a3c9a56a28240ce268615ab08f2c8a220fda52bdcca79",
++    "strategy_v6.py": "c4e08e4639c61b7f628b876e33921fd6000db729b29acce01893eac81fde67bc",
++    "trade_analytics.py": "dcfee97d1c9d62d493d563a48a9c9c096da9fda7a9d2265eeff3a29d70755497",
++    "validation_registry.py": "bd439b7b4db0cd786ef4fdeace24ac563545c56267e7f5cc2d430d74f297a2a7",
++    "validation_v3.py": "670452561bb23fb9023e03de7b3b38579c41c6f41c1b5b42a34dc506d14ee778",
++    "validation_v8.py": "ce70cb664c8ebdabb066955bffad469a54a0cfb0ca899eb08456817f45da54aa",
++    "workflow_v4.py": "5a301195e58349766ce428ffb34143cc400d3f887773dc5d741688aa61e6629b",
++    "workflow_v5.py": "4a818f6715459ddb54ce6e878cf3fb4d656e22485a2606c567bd620cd836c129",
++    "workflow_v6.py": "ab07a263ca7823ed0e7de5a4b3c9e0a1a5cfc218696ac6f6d82bb035feeca8ae"
++}
+diff --git a/src/vishnu/adapters/v11_adapter.py b/src/vishnu/adapters/v11_adapter.py
+index f2cb0ed..25cda5a 100644
+--- a/src/vishnu/adapters/v11_adapter.py
++++ b/src/vishnu/adapters/v11_adapter.py
+@@ -22,12 +22,14 @@ from collections.abc import Iterator
+ from dataclasses import dataclass
+ from datetime import time
+ from decimal import Decimal
++from importlib.util import find_spec
+ from pathlib import Path
+ from typing import Any
+ 
+ from scalable_screen import ScreenWindow
+ 
+ from night_backtester.engine.v11_adapter import V11ResearchEngine as _V11ResearchEngine
++from research_factory import SessionGap
+ from strategy_v6 import ComposedStrategy
+ 
+ # Reuse the existing frozen-engine adapter (read-only). It lazily imports the
+@@ -36,23 +38,21 @@ from strategy_v6 import ComposedStrategy
+ from ..contracts import (
+     QualificationState,
+ )
++from .frozen_manifest import FROZEN_HASHES
+ 
+ # Authorized frozen V11 checkpoint. The engine source files on disk must match
+ # the manifest recorded against this commit; any drift aborts integration.
+ FROZEN_V11_COMMIT: str = "16150c3"
+ 
+-_FROZEN_ENGINE_MODULES = (
+-    "research_job.py",
+-    "research_factory.py",
+-    "shared_features.py",
+-    "strategy_v5.py",
+-    "strategy_v6.py",
+-    "scalable_screen.py",
+-    "validation_v8.py",
+-    "pipeline_v6.py",
+-    "economic_simulator.py",
+-    "trade_analytics.py",
+-)
++
++def _canonical_session_gaps(gaps: tuple[SessionGap, ...]) -> tuple[SessionGap, ...]:
++    """Validate declared evidence and use the same deterministic order everywhere."""
++    if len(gaps) > 64 or any(not isinstance(gap, SessionGap) for gap in gaps):
++        raise ValueError("bounded typed session-gap evidence required")
++    checked = tuple(SessionGap(gap.previous_at, gap.next_at, gap.reason) for gap in gaps)
++    if len({(gap.previous_at, gap.next_at) for gap in checked}) != len(checked):
++        raise ValueError("duplicate session-gap evidence")
++    return tuple(sorted(checked, key=lambda gap: (gap.previous_at, gap.next_at, gap.reason)))
+ 
+ 
+ class V11EngineDrift(RuntimeError):
+@@ -83,14 +83,14 @@ class V11QualificationResult:
+     engine_provenance: FrozenEngineProvenance | None = None
+ 
+ 
+-def _engine_root() -> Path:
+-    """Locate the worktree root (src/vishnu/adapters -> repo root)."""
+-    return Path(__file__).resolve().parents[3]
+-
+-
+ def _frozen_engine_files() -> dict[str, Path]:
+-    root = _engine_root()
+-    return {name: root / "research" / "backtesting" / name for name in _FROZEN_ENGINE_MODULES}
++    files = {}
++    for name in FROZEN_HASHES:
++        spec = find_spec(name.removesuffix(".py"))
++        if spec is None or spec.origin is None:
++            raise V11EngineDrift(f"missing imported engine module: {name}")
++        files[name] = Path(spec.origin)
++    return files
+ 
+ 
+ def compute_engine_provenance(commit: str = FROZEN_V11_COMMIT) -> FrozenEngineProvenance:
+@@ -101,10 +101,14 @@ def compute_engine_provenance(commit: str = FROZEN_V11_COMMIT) -> FrozenEnginePr
+     verification.
+     """
+     module_hashes: dict[str, str] = {}
++    if commit != FROZEN_V11_COMMIT:
++        raise V11EngineDrift("only the authorized 16150c3 freeze is supported")
+     for name, path in sorted(_frozen_engine_files().items()):
+         if not path.is_file():
+             raise V11EngineDrift(f"frozen engine module missing: {path}")
+         module_hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
++    if module_hashes != FROZEN_HASHES:
++        raise V11EngineDrift("imported engine files differ from the authorized 16150c3 manifest")
+     payload = json.dumps(
+         {"commit": commit, "modules": module_hashes}, sort_keys=True, separators=(",", ":")
+     ).encode()
+@@ -117,7 +121,7 @@ def verify_engine_provenance(expected: FrozenEngineProvenance) -> None:
+     """Raise :class:`V11EngineDrift` if the on-disk engine differs from the
+     expected frozen manifest."""
+     actual = compute_engine_provenance(expected.commit)
+-    if actual.module_hashes != expected.module_hashes:
++    if actual != expected:
+         differing = sorted(
+             name for name in expected.module_hashes
+             if expected.module_hashes[name] != actual.module_hashes.get(name)
+@@ -157,23 +161,33 @@ class V11FrozenEngine:
+         dataset_manifest_hash: str,
+         config: dict[str, Any],
+         seed: int,
++        session_gaps: tuple[SessionGap, ...] = (),
++        execution_plan: dict[str, Any] | None = None,
+     ) -> str:
+         """Reproducible experiment identity bound to engine provenance, the
+-        exact strategy, dataset, configuration and seed.
++        exact strategy, dataset, configuration, canonical session evidence,
++        resolved execution plan and seed. Routing job IDs/paths are excluded.
+ 
+         The same inputs always yield the same identity; any change (including
+         an engine source edit) produces a different identity.
+         """
+         payload = {
++            "schema": "vishnu.experiment.v2",
+             "commit": self.commit,
+             "engine_provenance": self._provenance.provenance_hash,
+             "strategy_digest": strategy_digest,
+             "dataset_manifest_hash": dataset_manifest_hash,
+             "config": config,
+             "seed": seed,
++            "session_gaps": [
++                {"previous_at": gap.previous_at.isoformat(), "next_at": gap.next_at.isoformat(),
++                 "reason": gap.reason}
++                for gap in _canonical_session_gaps(session_gaps)
++            ],
++            "execution_plan": execution_plan,
+         }
+         return hashlib.sha256(
+-            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
++            json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+         ).hexdigest()
+ 
+     def run_qualification_job(
+@@ -186,7 +200,7 @@ class V11FrozenEngine:
+         timeframe: str,
+         config: dict[str, Any],
+         seed: int = 0,
+-        session_gaps: tuple[Any, ...] = (),
++        session_gaps: tuple[SessionGap, ...] = (),
+     ) -> list[V11QualificationResult]:
+         """Execute a bounded V11 research job and return typed qualification
+         results without promoting any candidate.
+@@ -202,19 +216,28 @@ class V11FrozenEngine:
+             return []
+         if not 3 <= len(bars) <= 512:
+             raise ValueError("bounded synthetic bar window required")
+-        strategy_digest = strategies[0].configuration_digest
++        if not 1 <= len(strategies) <= 32:
++            raise ValueError("bounded candidate batch required")
++        if not job_id or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in job_id):
++            raise ValueError("safe local job identifier required")
++        if instrument != "SYNTH":
++            raise ValueError("synthetic instrument only; broker specifications are not inferred")
++        if any(s.instrument != instrument or s.timeframe != timeframe for s in strategies):
++            raise ValueError("strategy market scope mismatch")
++        if seed != 0:
++            raise ValueError("frozen research_job has no configurable seed; only seed=0 is supported")
++        allowed = {"spread", "max_fill", "portfolio_limit", "train", "test", "step", "decision_start"}
++        if set(config) - allowed:
++            raise ValueError("unsupported research configuration; nothing is silently ignored")
++        session_gaps = _canonical_session_gaps(session_gaps)
++        strategy_digest = hashlib.sha256(json.dumps(
++            [s.configuration_digest for s in strategies], separators=(",", ":")
++        ).encode()).hexdigest()
+         dataset_manifest_hash = hashlib.sha256(
+             json.dumps(
+                 [b.model_dump(mode="json") for b in bars], sort_keys=True, separators=(",", ":")
+             ).encode()
+         ).hexdigest()
+-        experiment_id = self.experiment_identity(
+-            strategy_digest=strategy_digest,
+-            dataset_manifest_hash=dataset_manifest_hash,
+-            config=config,
+-            seed=seed,
+-        )
+-
+         decision_start = int(config.get("decision_start", 0))
+         if not 0 <= decision_start < len(bars):
+             raise ValueError("decision_start must be within the bar window")
+@@ -296,6 +319,20 @@ class V11FrozenEngine:
+             max_replays=8,
+             candidate_source_id="vishnu_v11_qualification",
+         )
++        # Bind the effective frozen job, including wrapper-owned economic defaults,
++        # rather than only caller-supplied config. Only routing identifiers are
++        # omitted; the frozen checkpoint still binds its original job/window IDs.
++        execution_plan = v11_job.to_record()
++        execution_plan.pop("id")
++        execution_plan["window"].pop("id")
++        experiment_id = self.experiment_identity(
++            strategy_digest=strategy_digest,
++            dataset_manifest_hash=dataset_manifest_hash,
++            config=config,
++            seed=seed,
++            session_gaps=session_gaps,
++            execution_plan=execution_plan,
++        )
+ 
+         results: list[V11QualificationResult] = []
+         for result in self._engine._research_job.run_research_job(v11_job):
+diff --git a/src/vishnu/artifact.py b/src/vishnu/artifact.py
+index 75a6718..6861593 100644
+--- a/src/vishnu/artifact.py
++++ b/src/vishnu/artifact.py
+@@ -14,6 +14,7 @@ from __future__ import annotations
+ 
+ import hashlib
+ import json
++from copy import deepcopy
+ from dataclasses import dataclass, field
+ from datetime import UTC, datetime
+ from typing import Any
+@@ -25,7 +26,7 @@ from .contracts import (
+ 
+ 
+ def _canonical(payload: Any) -> bytes:
+-    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
++    return json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+ 
+ 
+ def artifact_hash_of(artifact: StrategyArtifact) -> str:
+@@ -50,6 +51,7 @@ def artifact_hash_of(artifact: StrategyArtifact) -> str:
+             for account_id, evidence in artifact.compatibility_evidence.items()
+         },
+         "state": artifact.state,
++        "approval_identity": artifact.approval_identity,
+         "rejection_reason": artifact.rejection_reason,
+     }
+     return hashlib.sha256(_canonical(payload)).hexdigest()
+@@ -67,6 +69,7 @@ class ArtifactStore:
+     _artifacts: dict[str, StrategyArtifact] = field(default_factory=dict)
+     _identities: set[tuple[str, str, int]] = field(default_factory=set)
+     _approvals: dict[str, ApprovalRecord] = field(default_factory=dict)
++    _approval_history: list[ApprovalRecord] = field(default_factory=list)
+ 
+     def store(self, artifact: StrategyArtifact) -> str:
+         """Store an artifact immutably and return its content hash.
+@@ -75,6 +78,8 @@ class ArtifactStore:
+         artifact.
+         """
+         digest = artifact_hash_of(artifact)
++        if artifact.identity.artifact_hash not in ("", digest):
++            raise ValueError("declared artifact hash does not match canonical content")
+         identity_key = (
+             artifact.identity.strategy_id,
+             artifact.identity.experiment_id,
+@@ -89,13 +94,12 @@ class ArtifactStore:
+             if existing != artifact:
+                 raise ValueError("artifact content tampered or mismatched")
+             return digest
+-        object.__setattr__(artifact, "state", artifact.state)
+-        self._artifacts[digest] = artifact
++        self._artifacts[digest] = deepcopy(artifact)
+         self._identities.add(identity_key)
+         return digest
+ 
+     def get(self, digest: str) -> StrategyArtifact | None:
+-        return self._artifacts.get(digest)
++        return deepcopy(self._artifacts.get(digest))
+ 
+     def verify(self, digest: str) -> bool:
+         """True when the stored artifact still matches its content hash
+@@ -106,11 +110,18 @@ class ArtifactStore:
+         return artifact_hash_of(artifact) == digest
+ 
+     def record_approval(self, digest: str, approval: ApprovalRecord) -> None:
++        raise PermissionError("approval must pass the trusted research lifecycle")
++
++    def _record_reviewed_approval(self, digest: str, approval: ApprovalRecord) -> None:
+         if digest not in self._artifacts:
+             raise ValueError("unknown artifact")
+         if approval.artifact_hash != digest:
+             raise ValueError("approval does not match artifact")
+         self._approvals[digest] = approval
++        self._approval_history.append(approval)
++
++    def approval_history(self) -> tuple[ApprovalRecord, ...]:
++        return tuple(self._approval_history)
+ 
+     def get_approval(self, digest: str) -> ApprovalRecord | None:
+         return self._approvals.get(digest)
+@@ -157,6 +168,8 @@ class ApprovalLifecycle:
+             raise ValueError("unknown artifact")
+         if not self.store.verify(artifact_digest):
+             raise ValueError("artifact tampered; approval refused")
++        if artifact.state.value != "qualified":
++            raise ValueError("only qualified research artifacts may be approved")
+         if reviewer not in self.trusted_reviewers:
+             raise ValueError("untrusted reviewer")
+         if reviewer == proposer:
+@@ -166,8 +179,18 @@ class ApprovalLifecycle:
+             or any(c not in "0123456789abcdef" for c in evidence_digest)
+         ):
+             raise ValueError("evidence digest must be 64-hex SHA-256")
+-        if len(scope) != len(set(scope)) or any(not 1 <= a <= 100 for a in scope):
++        if not scope or len(scope) != len(set(scope)) or any(
++            type(a) is not int or not 1 <= a <= 100 for a in scope
++        ):
+             raise ValueError("scope accounts must be unique and within 1-100")
++        if not rule_version.strip() or not proposer.strip():
++            raise ValueError("explicit proposer and rule version required")
++        for account in scope:
++            evidence = artifact.compatibility_evidence.get(account)
++            if not isinstance(evidence, dict) or evidence.get("compatible") is not True or evidence.get("rule_version") != rule_version:
++                raise ValueError("scoped compatibility evidence must bind each account and rule version")
++        if approved_at.utcoffset() is None:
++            raise ValueError("aware approval time required")
+ 
+         approval = ApprovalRecord(
+             artifact_hash=artifact_digest,
+@@ -176,10 +199,10 @@ class ApprovalLifecycle:
+             evidence_digest=evidence_digest,
+             scope=scope,
+             rule_version=rule_version,
+-            approved_at=approved_at.replace(tzinfo=UTC),
++            approved_at=approved_at.astimezone(UTC),
+             revoked=False,
+         )
+-        self.store.record_approval(artifact_digest, approval)
++        self.store._record_reviewed_approval(artifact_digest, approval)
+         return approval
+ 
+     def revoke(self, artifact_digest: str, *, revoker: str) -> ApprovalRecord:
+@@ -198,7 +221,7 @@ class ApprovalLifecycle:
+             approved_at=approval.approved_at,
+             revoked=True,
+         )
+-        self.store.record_approval(artifact_digest, revoked)
++        self.store._record_reviewed_approval(artifact_digest, revoked)
+         return revoked
+ 
+     def is_approval_valid(
+@@ -213,7 +236,15 @@ class ApprovalLifecycle:
+         if artifact is None or not self.store.verify(artifact_digest):
+             return False
+         approval = self.store.get_approval(artifact_digest)
+-        return approval is not None and not approval.revoked
++        return (
++            approval is not None and not approval.revoked
++            and approval.reviewer in self.trusted_reviewers
++            and approval.artifact_hash == artifact_digest
++            and approval.strategy_digest == artifact.identity.parameter_fingerprint
++            and bool(approval.scope) and bool(approval.rule_version.strip())
++            and now.utcoffset() is not None and approval.approved_at <= now
++            and artifact.state.value == "qualified"
++        )
+ 
+     def authorizes_broker_dispatch(self) -> bool:
+         """Approval never authorizes broker dispatch."""
+diff --git a/src/vishnu/config.py b/src/vishnu/config.py
+index b145059..58ae117 100644
+--- a/src/vishnu/config.py
++++ b/src/vishnu/config.py
+@@ -9,6 +9,7 @@ from __future__ import annotations
+ 
+ from dataclasses import dataclass, field
+ from datetime import datetime
++from decimal import Decimal
+ from typing import Any
+ 
+ 
+@@ -91,8 +92,22 @@ class ResearchConfig:
+             raise ValueError("max_concurrent_jobs must be bounded")
+         if not 1 <= self.max_seconds_per_job <= 86400:
+             raise ValueError("max_seconds_per_job must be bounded")
+-        if not self.train_window < self.test_window + self.train_window:
+-            pass
++        if not 1 <= self.max_rows <= 10_000:
++            raise ValueError("max_rows must be bounded to synthetic qualification")
++        if not (1 <= self.train_window <= 511 and 3 <= self.test_window <= 512
++                and self.train_window + self.test_window <= 512
++                and 1 <= self.step <= 32 and 0 <= self.purge < self.train_window
++                and 0 <= self.decision_start < self.max_rows
++                and 1 <= self.walk_forward_folds <= 8 and self.minimum_complete_trades >= 1):
++            raise ValueError("bounded chronological research windows required")
++        if self.compute_provider != "local":
++            raise ValueError("only local offline compute is qualified")
++        for name in ("spread", "commission_per_lot", "slippage", "max_fill", "max_drawdown_risk"):
++            value = Decimal(getattr(self, name))
++            if not value.is_finite() or value < 0:
++                raise ValueError("finite nonnegative research costs and limits required")
++        if not 0 < Decimal(self.max_drawdown_risk) <= Decimal("0.04"):
++            raise ValueError("governing 4% envelope cannot be loosened")
+         if self.kaggle_enabled:
+             raise ValueError("Kaggle is not authorized for VISHNU offline scope")
+ 
+diff --git a/src/vishnu/dataset_qualification.py b/src/vishnu/dataset_qualification.py
+index 31baa05..65117fd 100644
+--- a/src/vishnu/dataset_qualification.py
++++ b/src/vishnu/dataset_qualification.py
+@@ -13,6 +13,8 @@ from __future__ import annotations
+ 
+ from collections.abc import Iterable
+ from datetime import datetime, timedelta
++from fractions import Fraction
++from itertools import islice
+ from typing import cast
+ 
+ from validation_registry import ValidationRegistry
+@@ -55,7 +57,15 @@ class DatasetQualifier:
+         ``QUALIFIED`` only when every integrity check passes; otherwise
+         ``REJECTED`` with an explicit ``rejection_reason``.
+         """
+-        bar_tuple = tuple(bars)
++        bar_tuple = tuple(islice(bars, MAX_ROWS + 1))
++        if any(t.utcoffset() != timedelta(0) for t in (start, end, availability_cutoff)):
++            raise ValueError("UTC dataset boundaries required")
++        if start >= end or not all((version, instrument, timeframe, lineage, source_provenance)):
++            raise ValueError("complete dataset identity and ordered boundaries required")
++        if partition not in {"research", "validation"}:
++            raise ValueError("VISHNU cannot open a sealed holdout; use the separately reviewed registry path")
++        if not source_provenance.startswith("synthetic"):
++            raise ValueError("only declared synthetic provenance is authorized")
+         if not bar_tuple:
+             return QualifiedDataset(
+                 identity=DatasetIdentity(
+@@ -92,10 +102,28 @@ class DatasetQualifier:
+                 state=QualificationState.REJECTED,
+                 rejection_reason="row_count_exceeds_bound",
+             )
++        duration = {"M1": 1, "M5": 5, "M15": 15, "H1": 60}.get(timeframe)
++        gaps = {(gap.previous_at, gap.next_at) for gap in session_gaps}
++        if duration is None or len(gaps) != len(session_gaps) or len(gaps) > 64:
++            raise ValueError("supported timeframe and bounded unique synthetic gaps required")
++        interval = timedelta(minutes=duration)
++        for previous, current in zip(bar_tuple, bar_tuple[1:], strict=False):
++            delta = current.event_at - previous.event_at
++            if delta != interval and not (
++                delta > interval and delta % interval == timedelta(0)
++                and (previous.event_at, current.event_at) in gaps
++            ):
++                # Repeated or out-of-order events are rejected by the checks below;
++                # this also closes the increasing-availability duplicate bypass.
++                if delta > timedelta(0):
++                    raise ValueError("missing or mixed synthetic timeframe interval")
++                if current.available_at > previous.available_at:
++                    raise ValueError("duplicate or reversed event timestamp")
+ 
+         # Every bar must be a valid, causal, UTC bar. Bar construction already
+         # enforces OHLC, UTC, available_at >= event_at and volume pairing.
+         for bar in bar_tuple:
++            Bar.model_validate(bar.model_dump())
+             if bar.timeframe is not None and bar.timeframe != timeframe:
+                 return QualifiedDataset(
+                     identity=DatasetIdentity(
+@@ -198,7 +226,7 @@ class DatasetQualifier:
+                 )
+ 
+         # Volume provenance must be paired consistently across the dataset.
+-        volume_kinds = {bar.volume_kind for bar in bar_tuple if bar.volume is not None}
++        volume_kinds = {bar.volume_kind for bar in bar_tuple}
+         if len(volume_kinds) > 1:
+             return QualifiedDataset(
+                 identity=DatasetIdentity(
+@@ -218,9 +246,19 @@ class DatasetQualifier:
+                 rejection_reason="mixed_volume_provenance",
+             )
+         volume_kind = volume_kinds.pop() if volume_kinds else None
++        if bar_tuple[0].event_at != start or bar_tuple[-1].event_at + interval != end:
++            raise ValueError("incomplete declared synthetic dataset coverage")
+ 
+         # Build a canonical manifest and bind it immutably in the registry.
+         manifest = {
++            "schema": "vishnu-dataset-v2",
++            "source_provenance": source_provenance,
++            "source_sha256": __import__("hashlib").sha256(source_bytes).hexdigest()
++            if source_bytes is not None else None,
++            "bars": [bar.model_dump(mode="json") for bar in bar_tuple],
++            "session_gaps": [{"previous_at": gap.previous_at.isoformat(),
++                              "next_at": gap.next_at.isoformat(), "reason": gap.reason}
++                             for gap in session_gaps],
+             "version": version,
+             "instrument": instrument,
+             "timeframe": timeframe,
+@@ -241,9 +279,18 @@ class DatasetQualifier:
+         manifest_hash = hashlib.sha256(manifest_bytes).hexdigest()
+ 
+         try:
+-            digest = self.registry.register_dataset(
+-                manifest_bytes, partition, source_bytes=source_bytes
+-            )
++            # Always classify the actual payload, independently of dataset names,
++            # optional caller bytes or the partition included in the manifest.
++            source_rows = []
++            for bar in bar_tuple:
++                row = bar.model_dump(mode="json")
++                for name in ("open", "high", "low", "close", "volume"):
++                    value = getattr(bar, name)
++                    row[name] = str(Fraction(value)) if value is not None else None
++                row["timeframe"] = timeframe
++                source_rows.append(row)
++            payload_bytes = json.dumps(source_rows, sort_keys=True, separators=(",", ":")).encode()
++            digest = self.registry.register_dataset(manifest_bytes, partition, source_bytes=payload_bytes)
+         except (ValueError, PermissionError) as exc:
+             return QualifiedDataset(
+                 identity=DatasetIdentity(
+@@ -285,6 +332,8 @@ class DatasetQualifier:
+                 "first_event_at": bar_tuple[0].event_at.isoformat(),
+                 "last_event_at": bar_tuple[-1].event_at.isoformat(),
+                 "session_gaps": len(session_gaps),
++                "calendar_coverage": "unverified",
++                "qualification_scope": "synthetic_payload_integrity_only",
+             },
+         )
+ 
+diff --git a/src/vishnu/feature_qualification.py b/src/vishnu/feature_qualification.py
+index 05a9683..103650a 100644
+--- a/src/vishnu/feature_qualification.py
++++ b/src/vishnu/feature_qualification.py
+@@ -1,157 +1,87 @@
+-"""V1 — Feature qualification.
+-
+-Qualifies feature configurations: bounded ``FeatureSpec``, reproducible
+-``FeatureKey`` fingerprints, warm-up requirements and causal availability
+-timestamps. Delegates feature computation to the existing Shared Feature
+-Factory (read-only reuse).
+-"""
+-
++"""Payload-bound qualification using the exact frozen shared feature stream."""
+ from __future__ import annotations
+ 
++import hashlib
++import json
+ from collections.abc import Iterable
+ from datetime import datetime
++from itertools import islice
+ from typing import Any
+ 
+-from research_factory import Bar, Dataset, feature_key
++from research_factory import Bar, Dataset
+ from shared_features import FeatureSpec, FeatureStream
+ 
+-from .contracts import FeatureIdentity, QualificationState, QualifiedFeature
++from .contracts import MAX_ROWS, FeatureIdentity, QualificationState, QualifiedFeature
+ 
+ 
+ class FeatureQualifier:
+-    """Qualifies a feature configuration against a qualified dataset."""
+-
+     def __init__(self, factory: FeatureStream | None = None):
+         self.factory = factory
+ 
+     def qualify(
+-        self,
+-        spec: FeatureSpec,
+-        dataset: Dataset,
+-        *,
+-        implementation: str = "shared_feature_factory",
+-        bars: Iterable[Bar] | None = None,
++        self, spec: FeatureSpec, dataset: Dataset, *,
++        implementation: str = "shared_feature_factory", bars: Iterable[Bar] | None = None,
+         warmup_bars: int = 0,
+     ) -> QualifiedFeature:
+-        """Validate the spec, bind a feature identity and check warm-up.
+-
+-        Returns ``QUALIFIED`` when the spec is bounded, the feature key is
+-        reproducible and warm-up is satisfiable; otherwise ``REJECTED`` with an
+-        explicit reason.
+-        """
+-        # FeatureSpec construction already enforces supported name, bounded
+-        # periods and max_bars <= 4096. Re-validate defensively.
++        parameters = {
++            "name": spec.name, "period": str(spec.period), "fast": str(spec.fast),
++            "slow": str(spec.slow), "multiplier": str(spec.multiplier),
++            "max_bars": str(spec.max_bars), "signal_period": str(spec.signal_period),
++        }
++        identity = FeatureIdentity(dataset.version, implementation, tuple(sorted(parameters.items())),
++                                   0, dataset.lineage, "")
+         try:
+-            FeatureSpec(
+-                name=spec.name,
+-                period=spec.period,
+-                fast=spec.fast,
+-                slow=spec.slow,
+-                multiplier=spec.multiplier,
+-                max_bars=spec.max_bars,
+-                signal_period=spec.signal_period,
+-            )
++            checked = FeatureSpec(name=spec.name, period=spec.period, fast=spec.fast, slow=spec.slow,
++                                  multiplier=spec.multiplier, max_bars=spec.max_bars,
++                                  signal_period=spec.signal_period)
+         except ValueError as exc:
+-            return QualifiedFeature(
+-                identity=FeatureIdentity(
+-                    dataset_version=dataset.version,
+-                    implementation=implementation,
+-                    parameters=(),
+-                    window=0,
+-                    lineage=dataset.lineage,
+-                    fingerprint="",
+-                ),
+-                state=QualificationState.REJECTED,
+-                rejection_reason=f"invalid_feature_spec:{exc}",
+-            )
+-
+-        # Reproducible feature fingerprint bound to dataset identity and
+-        # configuration (never to outcomes).
+-        key = feature_key(
+-            dataset,
+-            implementation,
+-            {
+-                "name": spec.name,
+-                "period": str(spec.period),
+-                "fast": str(spec.fast),
+-                "slow": str(spec.slow),
+-                "multiplier": str(spec.multiplier),
+-                "max_bars": str(spec.max_bars),
+-                "signal_period": str(spec.signal_period),
+-            },
+-        )
+-        fingerprint = (
+-            f"{key.dataset_version}:{key.implementation}:{key.partition}:"
+-            f"{':'.join(f'{k}={v}' for k, v in key.parameters)}:{key.start.isoformat()}:{key.end.isoformat()}"
+-        )
+-
+-        # Feature availability timestamps: the first bar at which the feature
+-        # can produce a value, given its warm-up requirement.
+-        bar_tuple = tuple(bars or [])
++            return QualifiedFeature(identity, QualificationState.REJECTED,
++                                    rejection_reason=f"invalid_feature_spec:{exc}")
++        if not 0 <= warmup_bars <= MAX_ROWS or implementation != "shared_feature_factory":
++            raise ValueError("bounded warmup and the actual shared feature implementation required")
++        rows = tuple(islice(bars if bars is not None else (), MAX_ROWS + 1))
++        if len(rows) > MAX_ROWS:
++            raise ValueError("bounded synthetic feature input required")
++        payload = {"dataset": dataset.model_dump(mode="json"), "parameters": parameters,
++                   "implementation": implementation, "warmup": warmup_bars,
++                   "bars": [bar.model_dump(mode="json") for bar in rows]}
++        fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+         available_from: datetime | None = None
+-        if bar_tuple:
+-            period = max(spec.period + 1, spec.slow, warmup_bars + 1)
+-            if len(bar_tuple) >= period:
+-                available_from = bar_tuple[period - 1].available_at
+-
+-        warmup_required = max(spec.period, spec.slow, warmup_bars)
+-        if warmup_required > 0 and len(bar_tuple) < warmup_required + 1:
+-            return QualifiedFeature(
+-                identity=FeatureIdentity(
+-                    dataset_version=dataset.version,
+-                    implementation=implementation,
+-                    parameters=tuple(sorted(
+-                        {
+-                            "name": spec.name,
+-                            "period": str(spec.period),
+-                            "fast": str(spec.fast),
+-                            "slow": str(spec.slow),
+-                            "multiplier": str(spec.multiplier),
+-                            "max_bars": str(spec.max_bars),
+-                            "signal_period": str(spec.signal_period),
+-                        }.items()
+-                    )),
+-                    window=warmup_required,
+-                    lineage=dataset.lineage,
+-                    fingerprint=fingerprint,
+-                ),
+-                state=QualificationState.DEFERRED,
+-                rejection_reason="insufficient_feature_warmup",
+-                available_from=available_from,
+-                warmup_bars=warmup_required,
+-            )
+-
+-        return QualifiedFeature(
+-            identity=FeatureIdentity(
+-                dataset_version=dataset.version,
+-                implementation=implementation,
+-                parameters=tuple(sorted(
+-                    {
+-                        "name": spec.name,
+-                        "period": str(spec.period),
+-                        "fast": str(spec.fast),
+-                        "slow": str(spec.slow),
+-                        "multiplier": str(spec.multiplier),
+-                        "max_bars": str(spec.max_bars),
+-                        "signal_period": str(spec.signal_period),
+-                    }.items()
+-                )),
+-                window=warmup_required,
+-                lineage=dataset.lineage,
+-                fingerprint=fingerprint,
+-            ),
+-            state=QualificationState.QUALIFIED,
+-            available_from=available_from,
+-            warmup_bars=warmup_required,
+-        )
++        required = max(spec.period, spec.slow, warmup_bars)
++        identity = FeatureIdentity(dataset.version, implementation, tuple(sorted(parameters.items())),
++                                   required, dataset.lineage, fingerprint)
++        try:
++            if any(not dataset.start <= b.event_at < dataset.end
++                   or b.available_at > dataset.availability_cutoff
++                   or b.timeframe not in (None, dataset.timeframe) for b in rows):
++                raise ValueError("bar outside dataset scope or availability cutoff")
++            stream = FeatureStream(checked)
++            previous_event = None
++            for index, bar in enumerate(rows):
++                Bar.model_validate(bar.model_dump())
++                if previous_event is not None and bar.event_at <= previous_event:
++                    raise ValueError("unique increasing completed-bar events required")
++                previous_event = bar.event_at
++                value = stream.update(bar)
++                if value is not None and available_from is None and index >= warmup_bars:
++                    available_from = bar.available_at
++        except ValueError as exc:
++            return QualifiedFeature(identity, QualificationState.REJECTED,
++                                    rejection_reason=f"invalid_feature_input:{exc}")
++        ready = available_from is not None and len(rows) > required
++        return QualifiedFeature(identity,
++                                QualificationState.QUALIFIED if ready else QualificationState.DEFERRED,
++                                available_from=available_from, warmup_bars=required,
++                                rejection_reason=None if ready else "insufficient_feature_warmup")
+ 
+     def stream_value(self, spec: FeatureSpec, bars: Iterable[Bar]) -> list[dict[str, Any]]:
+-        """Compute causal feature values with the existing ``features`` primitive.
+-
+-        Delegates to ``research_factory.features`` (read-only reuse). Each
+-        emitted value is keyed by its ``available_at`` so no look-ahead is
+-        possible.
+-        """
+-        from research_factory import features
+-
+-        return list(features(bars, period=spec.period))
++        rows = tuple(islice(bars, MAX_ROWS + 1))
++        if len(rows) > MAX_ROWS:
++            raise ValueError("bounded synthetic feature input required")
++        stream = FeatureStream(spec)
++        results = []
++        for bar in rows:
++            value = stream.update(bar)
++            results.append({"available_at": bar.available_at, "value": value,
++                            "mean": value if spec.name == "sma" else None})
++        return results
+diff --git a/src/vishnu/fixtures/synthetic.py b/src/vishnu/fixtures/synthetic.py
+index 4581545..f9ace9f 100644
+--- a/src/vishnu/fixtures/synthetic.py
++++ b/src/vishnu/fixtures/synthetic.py
+@@ -27,11 +27,15 @@ def make_synthetic_bars(
+     seed_close: Decimal = Decimal("100.00"),
+     step: Decimal = Decimal("0.05"),
+     volume_kind: Literal["real", "tick"] = "real",
++    timestamp_basis: Literal["synthetic_event", "bar_open"] = "synthetic_event",
+ ) -> tuple[Bar, ...]:
+     """Generate a small, strictly ordered, causal synthetic bar stream.
+ 
+-    Each bar's ``available_at`` is one minute after its ``event_at`` so feature
+-    consumption is causal (a bar is only available after its close).
++    Default timestamps are abstract synthetic completed events, followed by a
++    one-minute availability delay, preserving frozen V11's fixture convention.
++    They are not market bar-open timestamps. Explicit bar_open fixtures become
++    available at their close; contiguous such bars expose V11's strict
++    availability-before-next-event limitation and cannot qualify through V11.
+     """
+     if start is None:
+         start = utc(0)
+@@ -42,7 +46,9 @@ def make_synthetic_bars(
+     close = seed_close
+     for index in range(count):
+         event_at = start + timedelta(minutes=duration * index)
+-        available_at = event_at + timedelta(minutes=1)
++        if timestamp_basis not in {"synthetic_event", "bar_open"}:
++            raise ValueError("explicit supported timestamp basis required")
++        available_at = event_at + timedelta(minutes=duration if timestamp_basis == "bar_open" else 1)
+         open_price = close
+         close = close + step
+         high = max(open_price, close) + Decimal("0.02")
+@@ -79,8 +85,8 @@ def make_synthetic_dataset(
+ ) -> Dataset:
+     """Build a :class:`research_factory.Dataset` over a synthetic bar stream.
+ 
+-    The dataset identity is derived from its contents so any change to bars,
+-    window or provenance produces a different manifest hash.
++    This is declared metadata only. DatasetQualifier binds the actual payload
++    and provenance into an immutable manifest when qualification is requested.
+     """
+     if start is None:
+         start = utc(0)
+diff --git a/src/vishnu/offline.py b/src/vishnu/offline.py
+new file mode 100644
+index 0000000..5ca23ad
+--- /dev/null
++++ b/src/vishnu/offline.py
+@@ -0,0 +1,92 @@
++"""V7 synthetic local handover and V8 repeatable review evidence; no activation port."""
++from __future__ import annotations
++
++import argparse
++import hashlib
++import json
++from dataclasses import asdict
++from datetime import timedelta
++from decimal import Decimal
++from pathlib import Path
++from typing import Any
++
++from validation_registry import ValidationRegistry
++
++from research_factory import Dataset
++from shared_features import FeatureSpec
++from strategy_v6 import Component, executable_combinations
++
++from .adapters.v11_adapter import V11FrozenEngine
++from .contracts import QualificationState
++from .dashboard import summarize_states
++from .dataset_qualification import DatasetQualifier
++from .feature_qualification import FeatureQualifier
++from .fixtures.synthetic import make_synthetic_bars
++from .readiness import build_readiness_report
++
++
++def run_synthetic_review(root: Path) -> dict[str, Any]:
++    """Run one bounded fixture with resumable frozen checkpoints and immutable evidence.
++
++    This fixture selects no production policy, reviewers, accounts or thresholds.
++    Existing checkpoints are reused by the unchanged frozen job interface.
++    """
++    root.mkdir(parents=True, exist_ok=True)
++    bars = make_synthetic_bars(count=60, timeframe="M5")
++    ds = Dataset(version="vishnu-offline-v1", instrument="SYNTH", timeframe="M5",
++                 partition="research", start=bars[0].event_at,
++                 end=bars[-1].event_at + timedelta(minutes=5),
++                 availability_cutoff=bars[-1].available_at, lineage="synthetic")
++    qualified = DatasetQualifier(ValidationRegistry(root / "datasets.sqlite")).qualify(
++        bars, **ds.model_dump())
++    feature = FeatureQualifier().qualify(FeatureSpec(name="sma", period=14), ds, bars=bars)
++    if qualified.state != QualificationState.QUALIFIED or feature.state != QualificationState.QUALIFIED:
++        raise ValueError("synthetic dataset and feature integrity must pass before research")
++    strategies = list(executable_combinations(
++        name="synthetic", instrument="SYNTH", timeframe="M5", limit=1,
++        variants=((Component("above", "indicator", "close_above_mean", period=14,
++                             threshold=Decimal(0)),
++                   Component("below", "indicator", "close_below_mean", period=14,
++                             threshold=Decimal(0))),)))
++    engine = V11FrozenEngine(checkpoint_dir=root / "checkpoints")
++    results = engine.run_qualification_job(
++        job_id="vishnu-offline-v1", strategies=strategies, bars=bars, instrument="SYNTH",
++        timeframe="M5", config={"train": 30, "test": 15, "step": 5}, seed=0)
++    report = {
++        "schema": "vishnu-offline-review-v1",
++        "dataset_manifest_hash": qualified.identity.manifest_hash,
++        "dataset_scope": qualified.evidence["qualification_scope"],
++        "timestamp_basis": "abstract synthetic completed events; not market bar-open timestamps",
++        "frozen_timing_limit": "contiguous bar-open data available at close is refused by frozen V11",
++        "feature_fingerprint": feature.identity.fingerprint,
++        "engine_provenance": engine.provenance.provenance_hash,
++        "candidates": [{"id": r.candidate_id, "experiment_id": r.experiment_id,
++                        "state": r.state.value, "reason": r.rejection_reason} for r in results],
++        "dashboard": asdict(summarize_states(results)),
++        "readiness": asdict(build_readiness_report()),
++        "approval": "not_requested", "activation": "unavailable",
++        "night_backtester_orchestration": "separate", "kaggle": "optional_disabled",
++        "compatibility": "unverified_pending_owner_rules_and_fixtures",
++        "notification_delivery": "unavailable; local evidence only",
++    }
++    payload = json.dumps(report, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
++    digest = hashlib.sha256(payload).hexdigest()
++    path = root / f"review-{digest}.json"
++    try:
++        with path.open("xb") as stream:
++            stream.write(payload)
++    except FileExistsError:
++        if path.read_bytes() != payload:
++            raise ValueError("immutable review evidence corrupted") from None
++    return {"digest": digest, "report": report}
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--root", type=Path, required=True, help="Disposable synthetic fixture directory")
++    args = parser.parse_args()
++    print(json.dumps(run_synthetic_review(args.root), sort_keys=True, indent=2))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/src/vishnu/readiness.py b/src/vishnu/readiness.py
+index 3045feb..6e6c861 100644
+--- a/src/vishnu/readiness.py
++++ b/src/vishnu/readiness.py
+@@ -8,6 +8,8 @@ from __future__ import annotations
+ 
+ from dataclasses import dataclass
+ 
++from .adapters.v11_adapter import V11EngineDrift, compute_engine_provenance
++
+ 
+ @dataclass(frozen=True)
+ class ComponentReadiness:
+@@ -35,17 +37,22 @@ def build_readiness_report(
+     VISHNU is ready for offline qualification independent of Night Backtester
+     and Kaggle. Broker dispatch is never authorized by VISHNU.
+     """
++    try:
++        compute_engine_provenance()
++        engine_verified = True
++    except V11EngineDrift:
++        engine_verified = False
+     components = (
+         ComponentReadiness(
+             "vishnu.dataset_qualification",
+             ready=True,
+-            note="synthetic datasets only; no historical archive access",
++            note="synthetic payload integrity only; calendar coverage unverified",
+         ),
+         ComponentReadiness(
+             "vishnu.frozen_v11_integration",
+-            ready=True,
+-            missing_authoritative_dependencies=(),
+-            note="read-only adapter; frozen engine provenance verified",
++            ready=engine_verified,
++            missing_authoritative_dependencies=() if engine_verified else ("frozen_v11.source_pins",),
++            note="read-only adapter; imported source pins checked for this report",
+         ),
+         ComponentReadiness(
+             "vishnu.screening_validation",
+@@ -68,7 +75,7 @@ def build_readiness_report(
+             missing_authoritative_dependencies=()
+             if night_backtester_available
+             else ("night_backtester.research_interface",),
+-            note="typed interface only; no cross-branch integration",
++            note="caller-reported availability only; integration not verified",
+         ),
+         ComponentReadiness(
+             "vishnu.a24_registry_handover",
+@@ -78,7 +85,7 @@ def build_readiness_report(
+         ),
+     )
+     return ReadinessReport(
+-        vishnu_ready=True,
++        vishnu_ready=engine_verified,
+         components=components,
+         night_backtester_available=night_backtester_available,
+         kaggle_available=kaggle_available,
+diff --git a/src/vishnu/robustness.py b/src/vishnu/robustness.py
+index 2886449..bc7764a 100644
+--- a/src/vishnu/robustness.py
++++ b/src/vishnu/robustness.py
+@@ -12,7 +12,8 @@ Does not claim historical robustness guarantees future profitability.
+ 
+ from __future__ import annotations
+ 
+-from decimal import Decimal
++from decimal import Decimal, localcontext
++from fractions import Fraction
+ from typing import Any
+ 
+ from validation_v8 import validate_actual
+@@ -72,12 +73,15 @@ class RobustnessEngine:
+         )
+ 
+         folds = report.get("folds", [])
+-        drawdowns = [
+-            Decimal(str(fold["test"]["max_equity_drawdown"])) for fold in folds
+-        ]
+-        marked_nets = [
+-            Decimal(str(fold["test"]["marked_net"])) for fold in folds
+-        ]
++        def decimal_value(value: Any) -> Decimal:
++            with localcontext() as context:
++                context.prec = 80
++                if isinstance(value, Fraction):
++                    return Decimal(value.numerator) / Decimal(value.denominator)
++                return Decimal(str(value))
++
++        drawdowns = [decimal_value(fold["test"]["max_equity_drawdown"]) for fold in folds]
++        marked_nets = [decimal_value(fold["test"]["marked_net"]) for fold in folds]
+         max_drawdown = max(drawdowns) if drawdowns else Decimal(0)
+         worst_marked_net = min(marked_nets) if marked_nets else Decimal(0)
+         complete_samples = int(report.get("complete_trade_samples", 0))
+@@ -85,7 +89,7 @@ class RobustnessEngine:
+         return RobustnessResult(
+             candidate_id=strategy.configuration_digest,
+             state=(
+-                QualificationState.QUALIFIED if report.get("eligible_for_review")
++                QualificationState.UNVERIFIED if report.get("eligible_for_review")
+                 else QualificationState.REJECTED
+             ),
+             sensitivity={
+@@ -130,6 +134,8 @@ class CompatibilityEngine:
+         fraction of equity. Account-specific limits may be stricter."""
+         self.rule_resolver = rule_resolver
+         self.max_drawdown_risk = Decimal(max_drawdown_risk)
++        if not self.max_drawdown_risk.is_finite() or not 0 < self.max_drawdown_risk <= Decimal("0.04"):
++            raise ValueError("drawdown envelope must be finite, positive and no looser than 4%")
+ 
+     def assess_account(
+         self,
+@@ -141,17 +147,22 @@ class CompatibilityEngine:
+         """Assess whether a strategy is compatible with an account under a
+         rule version.
+ 
+-        Returns compatible=True only when the rule is authoritative, known and
+-        the strategy risk fits within the account limit. Returns
+-        compatible=None (unverified) for unsupported, unknown or ambiguous
+-        rules. Never bypasses stricter account limits.
++        A supplied maximum-drawdown bound can refuse a candidate. Passing that
++        single bound remains unverified for full account compatibility because
++        daily/trailing semantics and required fixtures are unresolved.
+         """
+         drawdown = Decimal(str(strategy_max_drawdown))
++        if type(account_id) is not int or not 1 <= account_id <= 100 or not rule_version.strip():
++            raise ValueError("explicit synthetic account and rule version required")
++        if not drawdown.is_finite() or drawdown < 0:
++            raise ValueError("finite nonnegative drawdown required")
+         # Governing strategy risk envelope: owner's 4% maximum drawdown risk.
+         limit = self.max_drawdown_risk
+         if account_drawdown_limit is not None:
+             # Account-specific limits may be stricter than the governing envelope.
+             account_limit = Decimal(str(account_drawdown_limit))
++            if not account_limit.is_finite() or account_limit <= 0:
++                raise ValueError("finite positive account limit required")
+             if account_limit < limit:
+                 limit = account_limit
+ 
+@@ -162,6 +173,16 @@ class CompatibilityEngine:
+             except Exception:
+                 rule = None
+ 
++        try:
++            if not isinstance(rule, dict):
++                raise ValueError("rule evidence missing")
++            rule_limit = Decimal(str(rule["max_drawdown"]))
++            if not rule_limit.is_finite() or rule_limit <= 0:
++                rule = None
++            else:
++                limit = min(limit, rule_limit)
++        except (TypeError, KeyError, ValueError, ArithmeticError):
++            rule = None
+         if rule is None:
+             return CompatibilityResult(
+                 account_id=account_id,
+@@ -179,13 +200,16 @@ class CompatibilityEngine:
+         return CompatibilityResult(
+             account_id=account_id,
+             rule_version=rule_version,
+-            compatible=compatible,
+-            rejection_reason=None if compatible else "strategy_drawdown_exceeds_account_limit",
++            compatible=None if compatible else False,
++            rejection_reason="full_rule_compatibility_unverified" if compatible
++            else "strategy_drawdown_exceeds_account_limit",
+             evidence={
+                 "strategy_max_drawdown": str(drawdown),
+                 "applied_limit": str(limit),
+                 "governing_envelope": str(self.max_drawdown_risk),
+                 "rule_version": rule_version,
+                 "rule_source": "authoritative",
++                "scope": "supplied_max_drawdown_only; daily/trailing and full compliance unverified",
++                "drawdown_envelope_passed": compatible,
+             },
+         )
+diff --git a/src/vishnu/screening.py b/src/vishnu/screening.py
+index 25555a1..6236cdb 100644
+--- a/src/vishnu/screening.py
++++ b/src/vishnu/screening.py
+@@ -21,6 +21,7 @@ from typing import Any
+ 
+ from economic_simulator import AccountConfig, Instrument
+ from pipeline_v6 import screen_composed
++from scalable_screen import semantic_fingerprint
+ from validation_v8 import validate_actual, walk_forward_select
+ 
+ from research_factory import Bar
+@@ -60,6 +61,9 @@ class ScreeningEngine:
+             return []
+         if not 1 <= len(strategies) <= 32:
+             raise ValueError("bounded candidate batch required")
++        fingerprints = {semantic_fingerprint(strategy) for strategy in strategies}
++        if len(fingerprints) != len(strategies):
++            raise ValueError("duplicate_candidate: equivalent strategies cannot count as independent evidence")
+ 
+         results = screen_composed(
+             tuple(strategies),
+@@ -132,12 +136,14 @@ class ValidationEngine:
+                 state=QualificationState.REJECTED,
+                 rejection_reason="empty_partition",
+             )
+-        if train[-1].available_at >= validation[0].event_at:
++        if train[-1].available_at > validation[0].event_at:
+             return ValidationResult(
+                 candidate_id=strategy.identity,
+                 state=QualificationState.REJECTED,
+                 rejection_reason="non_chronological_partitions",
+             )
++        if not 1 <= train_window <= len(train):
++            raise ValueError("training window must fit the declared training partition")
+ 
+         report = validate_actual(
+             strategy,
+@@ -151,6 +157,7 @@ class ValidationEngine:
+             train=train_window,
+             test=test_window,
+             step=step,
++            decision_start=len(train) - train_window,
+             session_gaps=session_gaps,
+         )
+         eligible = bool(report.get("eligible_for_review"))
+@@ -212,10 +219,4 @@ class ValidationEngine:
+             max_open_liability=max_open_liability,
+             session_gaps=session_gaps,
+         )
+-        return {
+-            "status": "descriptive_only",
+-            "selected": result.get("selected"),
+-            "selected_digest": result.get("selected_digest"),
+-            "evaluation": result.get("evaluation"),
+-            "note": "selection bounded to training slices; out-of-sample never re-tunes",
+-        }
++        return dict(result)
+diff --git a/tests/vishnu/test_artifact.py b/tests/vishnu/test_artifact.py
+index fb5d357..4b92fb4 100644
+--- a/tests/vishnu/test_artifact.py
++++ b/tests/vishnu/test_artifact.py
+@@ -29,7 +29,7 @@ def _artifact(*, version: int = 1, state: QualificationState = QualificationStat
+         parameter_fingerprint="param-fingerprint",
+         feature_fingerprint="feature-fingerprint",
+         dataset_manifest_hash="dataset-manifest-hash",
+-        artifact_hash="placeholder",
++        artifact_hash="",
+     )
+     artifact = StrategyArtifact(
+         identity=identity,
+@@ -37,7 +37,8 @@ def _artifact(*, version: int = 1, state: QualificationState = QualificationStat
+         cost_assumptions={"spread": "0.0001"},
+         validation_evidence={"complete_trade_samples": 10},
+         robustness_evidence={"folds": 3},
+-        compatibility_evidence={1: {"compatible": True}},
++        compatibility_evidence={a: {"compatible": True, "rule_version": "prop-firm-v1"}
++                                for a in (1, 2, 3)},
+         state=state,
+     )
+     if tamper_field == "parameters":
+@@ -193,12 +194,14 @@ def test_approval_refused_on_tampered_artifact():
+     artifact = _artifact(state=QualificationState.QUALIFIED)
+     digest = store.store(artifact)
+     object.__setattr__(artifact, "state", QualificationState.REJECTED)
+-    with pytest.raises(ValueError, match="artifact tampered; approval refused"):
+-        lifecycle.approve(
++    # External mutation cannot corrupt the retained immutable snapshot.
++    assert store.verify(digest)
++    assert store.get(digest).state == QualificationState.QUALIFIED
++    lifecycle.approve(
+             artifact_digest=digest, proposer="proposer-bob", reviewer="reviewer-alice",
+             evidence_digest="a" * 64, scope=(1,), rule_version="prop-firm-v1",
+             approved_at=datetime(2026, 1, 1, tzinfo=UTC),
+-        )
++    )
+ 
+ 
+ def test_revoke_untrusted_revoker_rejected():
+diff --git a/tests/vishnu/test_experiment_identity.py b/tests/vishnu/test_experiment_identity.py
+new file mode 100644
+index 0000000..d826129
+--- /dev/null
++++ b/tests/vishnu/test_experiment_identity.py
+@@ -0,0 +1,164 @@
++"""Behavioral identity and checkpoint isolation probes against unchanged V11."""
++from __future__ import annotations
++
++import json
++import sqlite3
++from dataclasses import replace
++from datetime import timedelta
++from decimal import Decimal
++
++import pytest
++
++from research_factory import SessionGap
++from tests.vishnu.test_screening import _strategy
++from vishnu.adapters.v11_adapter import V11FrozenEngine
++from vishnu.fixtures.synthetic import make_synthetic_bars
++
++
++def inputs():
++    original = make_synthetic_bars(count=62, timeframe="M5")
++    bars = tuple(bar for index, bar in enumerate(original) if index not in (10, 25))
++    gaps = (SessionGap(original[9].event_at, original[11].event_at, "market_closed"),
++            SessionGap(original[24].event_at, original[26].event_at, "market_closed"))
++    extra = SessionGap(original[40].event_at, original[42].event_at, "market_closed")
++    return bars, gaps, extra
++
++
++def run(engine, *, job="synthetic-identity", gaps=None, config=None, strategies=None, bars=None):
++    source, defaults, _ = inputs()
++    return engine.run_qualification_job(
++        job_id=job, strategies=[_strategy()] if strategies is None else strategies,
++        bars=source if bars is None else bars, instrument="SYNTH", timeframe="M5",
++        config={"train": 30, "test": 15, "step": 5} if config is None else config,
++        session_gaps=defaults if gaps is None else gaps,
++    )
++
++
++def checkpoint_rows(path):
++    with sqlite3.connect(path) as db:
++        return {table: db.execute(f"SELECT * FROM {table}").fetchall()
++                for table in ("plan", "outcome")}
++
++
++def test_changed_gap_evidence_changes_identity_with_same_bars_and_job(tmp_path):
++    _, gaps, extra = inputs()
++    first = run(V11FrozenEngine(checkpoint_dir=tmp_path / "first"), gaps=gaps)
++    second = run(V11FrozenEngine(checkpoint_dir=tmp_path / "second"), gaps=(*gaps, extra))
++    assert first[0].experiment_id != second[0].experiment_id
++
++
++def test_gap_order_is_canonical_for_identity_and_frozen_checkpoint_resume(tmp_path):
++    _, gaps, _ = inputs()
++    engine = V11FrozenEngine(checkpoint_dir=tmp_path)
++    first = run(engine, gaps=gaps)
++    before = checkpoint_rows(tmp_path / "synthetic-identity.sqlite")
++    reopened = run(V11FrozenEngine(checkpoint_dir=tmp_path), gaps=tuple(reversed(gaps)))
++    assert first[0].experiment_id == reopened[0].experiment_id
++    assert reopened[0].screening["resumed"] is True
++    assert checkpoint_rows(tmp_path / "synthetic-identity.sqlite") == before
++
++
++def test_changed_gaps_cannot_reuse_original_checkpoint_and_new_job_is_isolated(tmp_path):
++    _, gaps, extra = inputs()
++    engine = V11FrozenEngine(checkpoint_dir=tmp_path)
++    original = run(engine, gaps=gaps)
++    original_path = tmp_path / "synthetic-identity.sqlite"
++    before = checkpoint_rows(original_path)
++    with pytest.raises(ValueError, match="checkpoint plan or dataset identity mismatch"):
++        run(engine, gaps=(*gaps, extra))
++    assert checkpoint_rows(original_path) == before
++    changed = run(engine, job="synthetic-changed", gaps=(*gaps, extra))
++    assert changed[0].experiment_id != original[0].experiment_id
++    other = checkpoint_rows(tmp_path / "synthetic-changed.sqlite")
++    assert other["plan"][0][1] != before["plan"][0][1]
++    assert checkpoint_rows(original_path) == before
++    assert run(engine, gaps=gaps)[0].screening["resumed"] is True
++
++
++def test_identity_payload_contains_resolved_job_and_canonical_gap_evidence(tmp_path, monkeypatch):
++    engine = V11FrozenEngine(checkpoint_dir=tmp_path)
++    captured = []
++    original = engine.experiment_identity
++
++    def capture(**kwargs):
++        captured.append(kwargs)
++        return original(**kwargs)
++
++    monkeypatch.setattr(engine, "experiment_identity", capture)
++    _, gaps, _ = inputs()
++    run(engine, gaps=tuple(reversed(gaps)))
++    payload = captured[0]
++    assert payload["session_gaps"] == gaps
++    plan = payload["execution_plan"]
++    assert "id" not in plan and "id" not in plan["window"]
++    assert plan["window"]["instrument"] == "SYNTH"
++    assert plan["window"]["timeframe"] == "M5"
++    assert plan["window"]["decision_start"] == 0
++    assert plan["expected_candidates"] == 1
++    assert plan["economics"] == {"spread": "0.0001", "max_fill": "0.01", "portfolio_limit": "1"}
++    assert plan["validation"] == {"partition": "research", "train": 30, "test": 15, "step": 5}
++    assert plan["max_replays"] == 8
++    assert plan["higher_stream_digests"] == {}
++    assert len(plan["instrument_digest"]) == len(plan["account_digest"]) == 64
++
++
++def test_fixed_economic_inputs_cannot_change_without_changing_identity(tmp_path, monkeypatch):
++    import economic_simulator
++    first = run(V11FrozenEngine(checkpoint_dir=tmp_path / "first"))
++    account_config = economic_simulator.AccountConfig
++
++    def changed_account(**kwargs):
++        return replace(account_config(**kwargs), starting_balance=Decimal("11000"))
++
++    monkeypatch.setattr(economic_simulator, "AccountConfig", changed_account)
++    second = run(V11FrozenEngine(checkpoint_dir=tmp_path / "second"))
++    assert first[0].experiment_id != second[0].experiment_id
++
++
++@pytest.mark.parametrize("change", ["spread", "max_fill", "portfolio_limit", "train", "test",
++                                    "step", "decision_start", "bar_payload", "candidate_order"])
++def test_other_effective_input_changes_change_identity(tmp_path, change):
++    bars, gaps, _ = inputs()
++    config = {"train": 30, "test": 15, "step": 5}
++    strategies = [_strategy(), replace(_strategy(), name="synthetic-second")]
++    first = run(V11FrozenEngine(checkpoint_dir=tmp_path / "first"), strategies=strategies)
++    if change in {"spread", "max_fill", "portfolio_limit"}:
++        config[change] = {"spread": "0.0002", "max_fill": "0.02", "portfolio_limit": "2"}[change]
++    elif change in {"train", "test", "step", "decision_start"}:
++        config[change] = {"train": 29, "test": 14, "step": 6, "decision_start": 1}[change]
++    elif change == "bar_payload":
++        bars = tuple(bar.model_copy(update={"volume": bar.volume + 1}) for bar in bars)
++    else:
++        strategies.reverse()
++    second = run(V11FrozenEngine(checkpoint_dir=tmp_path / "second"), strategies=strategies,
++                 bars=bars, gaps=gaps, config=config)
++    assert first[0].experiment_id != second[0].experiment_id
++
++
++def test_job_and_checkpoint_location_are_routing_not_experiment_inputs(tmp_path):
++    first = run(V11FrozenEngine(checkpoint_dir=tmp_path / "first"), job="synthetic-first")
++    second = run(V11FrozenEngine(checkpoint_dir=tmp_path / "second"), job="synthetic-second")
++    assert first[0].experiment_id == second[0].experiment_id
++
++
++@pytest.mark.parametrize("kind", ["duplicate", "non_utc", "invalid_reason", "too_many", "untyped"])
++def test_invalid_gap_evidence_refused_before_checkpoint_creation(tmp_path, kind):
++    _, gaps, _ = inputs()
++    if kind == "duplicate":
++        evidence = (*gaps, gaps[0])
++    elif kind == "too_many":
++        evidence = tuple(SessionGap(gaps[0].previous_at + timedelta(days=i),
++                                    gaps[0].next_at + timedelta(days=i), "market_closed")
++                         for i in range(65))
++    elif kind == "untyped":
++        evidence = (json.loads(json.dumps({"reason": "market_closed"})),)
++    else:
++        forged = object.__new__(SessionGap)
++        object.__setattr__(forged, "previous_at", gaps[0].previous_at.replace(tzinfo=None)
++                           if kind == "non_utc" else gaps[0].previous_at)
++        object.__setattr__(forged, "next_at", gaps[0].next_at)
++        object.__setattr__(forged, "reason", "invented" if kind == "invalid_reason" else "market_closed")
++        evidence = (forged,)
++    with pytest.raises((ValueError, TypeError)):
++        run(V11FrozenEngine(checkpoint_dir=tmp_path), gaps=evidence)
++    assert not list(tmp_path.rglob("*.sqlite"))
+diff --git a/tests/vishnu/test_independent_review.py b/tests/vishnu/test_independent_review.py
+new file mode 100644
+index 0000000..9b7ed25
+--- /dev/null
++++ b/tests/vishnu/test_independent_review.py
+@@ -0,0 +1,299 @@
++"""Behavioral counterexamples from the independent offline review."""
++from dataclasses import replace
++from datetime import UTC, datetime, timedelta
++
++import pytest
++from validation_registry import ValidationRegistry
++
++from research_factory import Dataset
++from shared_features import FeatureSpec, FeatureStream
++from tests.vishnu.test_artifact import _artifact
++from tests.vishnu.test_screening import _account, _bars, _instrument, _strategy
++from vishnu.adapters import v11_adapter
++from vishnu.artifact import ApprovalLifecycle, ArtifactStore
++from vishnu.config import ResearchConfig
++from vishnu.contracts import QualificationState
++from vishnu.dataset_qualification import DatasetQualifier
++from vishnu.feature_qualification import FeatureQualifier
++from vishnu.fixtures.synthetic import make_synthetic_bars
++from vishnu.robustness import CompatibilityEngine
++from vishnu.screening import ValidationEngine
++
++
++def dataset(bars):
++    return Dataset(version="synthetic", instrument="SYNTH", timeframe="M1",
++                   partition="research", start=bars[0].event_at,
++                   end=bars[-1].event_at + timedelta(minutes=1),
++                   availability_cutoff=bars[-1].available_at, lineage="synthetic")
++
++
++def qualify(tmp_path, bars, **overrides):
++    ds = dataset(bars)
++    args = ds.model_dump()
++    args.update(overrides)
++    return DatasetQualifier(ValidationRegistry(tmp_path / "registry.sqlite")).qualify(bars, **args)
++
++
++def test_dataset_payload_bound(tmp_path):
++    bars = make_synthetic_bars(count=40)
++    changed = tuple(b.model_copy(update={"volume": b.volume + 1}) for b in bars)
++    assert qualify(tmp_path, bars).identity.manifest_hash != qualify(tmp_path, changed).identity.manifest_hash
++
++
++def test_dataset_provenance_bound(tmp_path):
++    bars = make_synthetic_bars(count=40)
++    assert qualify(tmp_path, bars).identity.manifest_hash != qualify(
++        tmp_path, bars, source_provenance="synthetic:alternate"
++    ).identity.manifest_hash
++
++
++def test_feature_payload_and_lineage_bound():
++    bars = make_synthetic_bars(count=40)
++    changed = tuple(b.model_copy(update={"volume": b.volume + 1}) for b in bars)
++    q = FeatureQualifier()
++    a = q.qualify(FeatureSpec(name="sma"), dataset(bars), bars=bars)
++    b = q.qualify(FeatureSpec(name="sma"), dataset(bars), bars=changed)
++    assert a.identity.fingerprint != b.identity.fingerprint
++
++
++@pytest.mark.parametrize("name", ["rsi", "ema", "macd_signal", "adx_wilder", "ichimoku_span_b"])
++def test_actual_feature_semantics(name):
++    bars = make_synthetic_bars(count=100)
++    spec = FeatureSpec(name=name, period=5)
++    stream = FeatureStream(spec)
++    expected = [stream.update(bar) for bar in bars]
++    actual = FeatureQualifier().stream_value(spec, bars)
++    assert [row["value"] for row in actual] == expected
++    q = FeatureQualifier().qualify(spec, dataset(bars), bars=bars)
++    first = next(bar.available_at for bar, value in zip(bars, expected, strict=True) if value is not None)
++    assert q.available_from == first
++
++
++def test_feature_future_bar_rejected():
++    bars = make_synthetic_bars(count=40)
++    ds = dataset(bars).model_copy(update={"availability_cutoff": bars[10].available_at})
++    assert FeatureQualifier().qualify(FeatureSpec(name="sma"), ds, bars=bars).state == QualificationState.REJECTED
++
++
++def test_preexisting_engine_drift_rejected(tmp_path, monkeypatch):
++    files = v11_adapter._frozen_engine_files()
++    changed = tmp_path / "research_job.py"
++    changed.write_bytes(files["research_job.py"].read_bytes() + b"\n# drift\n")
++    files["research_job.py"] = changed
++    monkeypatch.setattr(v11_adapter, "_frozen_engine_files", lambda: files)
++    with pytest.raises(v11_adapter.V11EngineDrift):
++        v11_adapter.V11FrozenEngine()
++
++
++def test_arbitrary_commit_label_rejected():
++    with pytest.raises(v11_adapter.V11EngineDrift):
++        v11_adapter.V11FrozenEngine(commit="unapproved")
++
++
++def test_rule_limit_not_ignored():
++    engine = CompatibilityEngine(rule_resolver=lambda _: {"max_drawdown": "0.01"})
++    assert engine.assess_account(1, "synthetic-rule", "0.02").compatible is False
++
++
++@pytest.mark.parametrize("rule", [{}, {"max_drawdown": "NaN"}, {"max_drawdown": "-1"}])
++def test_malformed_rules_unverified(rule):
++    assert CompatibilityEngine(rule_resolver=lambda _: rule).assess_account(
++        1, "synthetic-rule", "0.02").compatible is None
++
++
++def test_unqualified_artifact_cannot_be_approved():
++    store = ArtifactStore()
++    digest = store.store(_artifact())
++    lifecycle = ApprovalLifecycle(store, frozenset({"synthetic-reviewer"}))
++    with pytest.raises(ValueError, match="qualified"):
++        lifecycle.approve(digest, proposer="synthetic-proposer", reviewer="synthetic-reviewer",
++                          evidence_digest="a" * 64, scope=(1,), rule_version="synthetic-rule",
++                          approved_at=datetime(2026, 1, 1, tzinfo=UTC))
++
++
++def test_approval_not_valid_before_timestamp():
++    store = ArtifactStore()
++    digest = store.store(_artifact(state=QualificationState.QUALIFIED))
++    lifecycle = ApprovalLifecycle(store, frozenset({"synthetic-reviewer"}))
++    when = datetime(2026, 1, 1, tzinfo=UTC)
++    lifecycle.approve(digest, proposer="synthetic-proposer", reviewer="synthetic-reviewer",
++                      evidence_digest="a" * 64, scope=(1,), rule_version="prop-firm-v1",
++                      approved_at=when)
++    assert not lifecycle.is_approval_valid(digest, now=when - timedelta(seconds=1))
++
++
++def test_validation_folds_do_not_evaluate_training_partition():
++    bars = _bars(60)
++    result = ValidationEngine(_instrument(), _account()).validate(
++        _strategy(), bars[:30], bars[30:], train_window=20, test_window=10, step=5)
++    assert result.report["folds"]
++    assert all(fold["bounds"][1] >= 30 for fold in result.report["folds"])
++
++
++@pytest.mark.parametrize("change", [{"max_rows": 10001}, {"train_window": -1},
++                                    {"compute_provider": "kaggle"}, {"spread": "NaN"}])
++def test_config_rejects_bypass(change):
++    with pytest.raises(ValueError):
++        ResearchConfig(dataset_version="synthetic", instrument="SYNTH", timeframe="M1", **change)
++
++
++def test_artifact_approval_identity_is_hashed():
++    from vishnu.artifact import artifact_hash_of
++    artifact = _artifact()
++    assert artifact_hash_of(artifact) != artifact_hash_of(replace(artifact, approval_identity="forged"))
++
++
++def test_missing_dataset_bar_rejected(tmp_path):
++    bars = make_synthetic_bars(count=40)
++    with pytest.raises(ValueError, match="missing or mixed"):
++        qualify(tmp_path, bars[:10] + bars[11:])
++
++
++def test_duplicate_event_with_later_availability_rejected(tmp_path):
++    bars = make_synthetic_bars(count=40)
++    changed = bars[:10] + (bars[9].model_copy(update={"available_at": bars[10].available_at}),) + bars[11:]
++    with pytest.raises(ValueError, match="duplicate or reversed"):
++        qualify(tmp_path, changed)
++    assert FeatureQualifier().qualify(FeatureSpec(name="sma"), dataset(bars), bars=changed).state == QualificationState.REJECTED
++
++
++@pytest.mark.parametrize("limit", ["NaN", "Infinity", "-1", "0", "0.05"])
++def test_drawdown_envelope_cannot_be_loosened(limit):
++    with pytest.raises(ValueError):
++        CompatibilityEngine(max_drawdown_risk=limit)
++
++
++def test_artifact_get_does_not_expose_mutable_evidence():
++    store = ArtifactStore()
++    digest = store.store(_artifact())
++    snapshot = store.get(digest)
++    snapshot.parameters["period"] = 99
++    assert store.get(digest).parameters["period"] == 14
++    assert store.verify(digest)
++
++
++def test_direct_approval_injection_rejected():
++    from vishnu.contracts import ApprovalRecord
++    store = ArtifactStore()
++    digest = store.store(_artifact())
++    forged = ApprovalRecord(digest, "forged", "untrusted", "a" * 64, (1,), "rule",
++                            datetime(2026, 1, 1, tzinfo=UTC))
++    with pytest.raises(PermissionError):
++        store.record_approval(digest, forged)
++
++
++@pytest.mark.parametrize("scope,rule", [((), "prop-firm-v1"), ((True,), "prop-firm-v1"),
++                                       ((4,), "prop-firm-v1"), ((1,), "other-rule")])
++def test_approval_scope_and_rule_bypasses(scope, rule):
++    store = ArtifactStore()
++    digest = store.store(_artifact(state=QualificationState.QUALIFIED))
++    lifecycle = ApprovalLifecycle(store, frozenset({"synthetic-reviewer"}))
++    with pytest.raises(ValueError):
++        lifecycle.approve(digest, proposer="synthetic-proposer", reviewer="synthetic-reviewer",
++                          evidence_digest="a" * 64, scope=scope, rule_version=rule,
++                          approved_at=datetime(2026, 1, 1, tzinfo=UTC))
++
++
++def test_robustness_accepts_fractional_economic_evidence(monkeypatch):
++    from fractions import Fraction
++
++    from vishnu import robustness
++    monkeypatch.setattr(robustness, "validate_actual", lambda *args, **kwargs: {
++        "folds": [{"test": {"max_equity_drawdown": Fraction(1, 3), "marked_net": Fraction(2, 3)}}],
++        "complete_trade_samples": 1, "eligible_for_review": False,
++    })
++    result = robustness.RobustnessEngine(_instrument(), _account()).assess(_strategy(), _bars())
++    assert str(result.drawdown_analysis["max_equity_drawdown"]).startswith("0.333333")
++
++
++@pytest.mark.parametrize("job,seed,config", [("../escape", 0, {}), ("bounded", 1, {}),
++                                           ("bounded", 0, {"commission": "ignored"})])
++def test_v11_job_identity_and_silent_config_bypasses(tmp_path, job, seed, config):
++    engine = v11_adapter.V11FrozenEngine(checkpoint_dir=tmp_path)
++    with pytest.raises(ValueError):
++        engine.run_qualification_job(job_id=job, strategies=[_strategy()], bars=_bars(),
++                                     instrument="SYNTH", timeframe="M5", seed=seed, config=config)
++
++
++def test_source_partition_relabeling_without_source_bytes_rejected(tmp_path):
++    bars = make_synthetic_bars(count=40)
++    assert qualify(tmp_path, bars).state == QualificationState.QUALIFIED
++    relabeled = qualify(tmp_path, bars, version="renamed", partition="validation",
++                        source_bytes=b"different optional caller bytes")
++    assert relabeled.state == QualificationState.REJECTED
++    assert "same source cannot change partition" in relabeled.rejection_reason
++
++
++def test_vishnu_cannot_open_holdout(tmp_path):
++    with pytest.raises(ValueError, match="sealed holdout"):
++        qualify(tmp_path, make_synthetic_bars(count=40), partition="holdout")
++
++
++def test_screening_equivalent_candidates_rejected():
++    from vishnu.screening import ScreeningEngine
++    with pytest.raises(ValueError, match="duplicate_candidate"):
++        ScreeningEngine(_instrument(), _account()).screen([_strategy(), _strategy()], _bars())
++
++
++def test_readiness_does_not_claim_drifted_engine_is_ready(monkeypatch):
++    from vishnu import readiness
++    def drift():
++        raise v11_adapter.V11EngineDrift("synthetic drift")
++    monkeypatch.setattr(readiness, "compute_engine_provenance", drift)
++    result = readiness.build_readiness_report()
++    assert not result.vishnu_ready
++    assert not next(c for c in result.components if c.name == "vishnu.frozen_v11_integration").ready
++
++
++def test_dataset_cannot_hide_missing_boundary_bars(tmp_path):
++    bars = make_synthetic_bars(count=40)
++    with pytest.raises(ValueError, match="incomplete declared"):
++        qualify(tmp_path, bars, end=bars[-1].event_at + timedelta(minutes=2))
++
++
++def test_declared_feature_warmup_enforced():
++    bars = make_synthetic_bars(count=60)
++    result = FeatureQualifier().qualify(FeatureSpec(name="sma"), dataset(bars),
++                                        bars=bars, warmup_bars=40)
++    assert result.available_from == bars[40].available_at
++
++
++def test_numeric_reformat_cannot_relabel_source_partition(tmp_path):
++    from decimal import Decimal
++    bars = make_synthetic_bars(count=40)
++    assert qualify(tmp_path, bars).state == QualificationState.QUALIFIED
++    changed = tuple(b.model_copy(update={
++        name: Decimal(format(getattr(b, name), ".5f"))
++        for name in ("open", "high", "low", "close", "volume")
++    }) for b in bars)
++    assert qualify(tmp_path, changed, partition="validation").state == QualificationState.REJECTED
++
++
++@pytest.mark.parametrize("timeframe,minutes", [("M5", 5), ("M15", 15), ("H1", 60)])
++def test_synthetic_completed_bar_not_available_before_close(timeframe, minutes):
++    bars = make_synthetic_bars(count=10, timeframe=timeframe, timestamp_basis="bar_open")
++    assert all(b.available_at >= b.event_at + timedelta(minutes=minutes) for b in bars)
++
++
++def test_frozen_v11_refuses_contiguous_bar_open_availability(tmp_path):
++    bars = make_synthetic_bars(count=60, timeframe="M5", timestamp_basis="bar_open")
++    engine = v11_adapter.V11FrozenEngine(checkpoint_dir=tmp_path)
++    with pytest.raises(ValueError, match="noncausal timeframe availability"):
++        engine.run_qualification_job(job_id="synthetic-open-fixture", strategies=[_strategy()],
++                                     bars=bars, instrument="SYNTH", timeframe="M5",
++                                     config={"train": 30, "test": 15, "step": 5})
++
++
++def test_partial_drawdown_rule_does_not_certify_full_account_compatibility():
++    result = CompatibilityEngine(rule_resolver=lambda _: {"max_drawdown": "0.03"}).assess_account(
++        1, "synthetic-rule", "0.01")
++    assert result.compatible is None
++    assert result.evidence["drawdown_envelope_passed"] is True
++
++
++def test_descriptive_robustness_does_not_grant_qualification(monkeypatch):
++    from vishnu import robustness
++    monkeypatch.setattr(robustness, "validate_actual", lambda *args, **kwargs: {
++        "folds": [], "complete_trade_samples": 1, "eligible_for_review": True})
++    result = robustness.RobustnessEngine(_instrument(), _account()).assess(_strategy(), _bars())
++    assert result.state == QualificationState.UNVERIFIED
+diff --git a/tests/vishnu/test_offline_review.py b/tests/vishnu/test_offline_review.py
+new file mode 100644
+index 0000000..ab3089c
+--- /dev/null
++++ b/tests/vishnu/test_offline_review.py
+@@ -0,0 +1,25 @@
++"""V7/V8 independent synthetic handover, resume and evidence integrity."""
++from vishnu.offline import run_synthetic_review
++
++
++def test_synthetic_review_reopens_without_external_dependencies(tmp_path):
++    first = run_synthetic_review(tmp_path)
++    second = run_synthetic_review(tmp_path)
++    assert first == second
++    report = first["report"]
++    assert len(report["candidates"]) == 1
++    assert report["approval"] == "not_requested"
++    assert report["activation"] == "unavailable"
++    assert not report["readiness"]["broker_dispatch_authorized"]
++    assert not report["readiness"]["kaggle_available"]
++    assert not report["readiness"]["night_backtester_available"]
++
++
++def test_corrupted_review_evidence_is_never_overwritten(tmp_path):
++    import pytest
++    result = run_synthetic_review(tmp_path)
++    path = tmp_path / f"review-{result['digest']}.json"
++    path.write_text("corrupt", encoding="utf-8")
++    with pytest.raises(ValueError, match="corrupted"):
++        run_synthetic_review(tmp_path)
++    assert path.read_text() == "corrupt"
+diff --git a/tests/vishnu/test_robustness.py b/tests/vishnu/test_robustness.py
+index 1cb03a5..b4a4215 100644
+--- a/tests/vishnu/test_robustness.py
++++ b/tests/vishnu/test_robustness.py
+@@ -80,7 +80,7 @@ def test_robustness_assess_returns_descriptive_result():
+     strategy = _strategy()
+     result = engine.assess(strategy, _bars(60), train=30, test=15, step=5)
+     assert result.candidate_id == strategy.configuration_digest
+-    assert result.state.value in {"qualified", "rejected"}
++    assert result.state.value in {"unverified", "rejected"}
+     assert "variants" in result.sensitivity
+     assert "folds" in result.regime_results
+     assert "stresses" in result.cost_sensitivity
+@@ -114,7 +114,9 @@ def test_compatibility_authoritative_rule_within_limit():
+     engine = CompatibilityEngine(rule_resolver=resolver)
+     result = engine.assess_account(account_id=1, rule_version="prop-firm-v1",
+                                    strategy_max_drawdown="0.02")
+-    assert result.compatible is True
++    assert result.compatible is None
++    assert result.evidence["drawdown_envelope_passed"] is True
++    assert result.rejection_reason == "full_rule_compatibility_unverified"
+     assert result.evidence["rule_source"] == "authoritative"
+ 
+ 
+diff --git a/tests/vishnu/test_v11_adapter.py b/tests/vishnu/test_v11_adapter.py
+index b74c19f..ac0f48c 100644
+--- a/tests/vishnu/test_v11_adapter.py
++++ b/tests/vishnu/test_v11_adapter.py
+@@ -20,7 +20,7 @@ from vishnu.adapters.v11_adapter import (
+ def test_compute_engine_provenance_structure():
+     provenance = compute_engine_provenance()
+     assert provenance.commit == FROZEN_V11_COMMIT
+-    assert len(provenance.module_hashes) == 10
++    assert len(provenance.module_hashes) == 19
+     for digest in provenance.module_hashes.values():
+         assert len(digest) == 64
+     assert len(provenance.provenance_hash) == 64
