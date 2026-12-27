@@ -1,0 +1,4 @@
+command: ['git', 'diff', '--exit-code', '5f6f411c6fc47bc952d2520f9f0be9c538658afd', 'a967f2e96963e0fd84a2e44ab8cf9c34c294d644', '--', 'src/trishul/credentials', 'src/trishul/configuration', 'src/trishul/contracts', 'src/trishul/dashboard', 'tests/unit/configuration', 'tests/unit/credentials', 'pyproject.toml', 'uv.lock', '.python-version']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+
+exit_code: 0

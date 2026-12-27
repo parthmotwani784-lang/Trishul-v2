@@ -1,0 +1,22 @@
+{
+  "branch": "feature/dashboard-configuration-management",
+  "design_sha256": {
+    "DM3_ENDPOINT_AND_AUTHORIZATION_MATRIX.md": "c0a8ec448ee344628a58d8088fed601e11c986660710f2153c12b8229ac90a1c",
+    "DM3_HTTPS_SESSION_AND_REQUEST_SECURITY.md": "fc7d3d7c9b820a15c73b147871d03afc41d12be567446b04b75615d6df6695a7",
+    "DM3_IMPLEMENTATION_AND_TEST_PLAN.md": "0587e24a8b19f7924dca80e5d82b963659af62a1654be68819ad2a3a71405c0d",
+    "DM3_MANAGEMENT_API_DESIGN.md": "541c2c326edd15c84c42ddd56c08e71c6e5cd606fae3127b78a9d1dfbb6406db",
+    "DM3_RECOVERY_AND_THREAT_MODEL.md": "f0d1ebe5226796632ce1a6e10acc06274d973ff81b7bb0cd7c76ea363b10e511"
+  },
+  "development_isolated_probe": "CPython\n3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]\nC:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe\nC:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\nC:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\src\\trishul\\__init__.py\nC:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\src\\trishul\\configuration\\store.py\n",
+  "frozen_head": "5f6f411c6fc47bc952d2520f9f0be9c538658afd",
+  "frozen_runtime_tests_scripts_pins_unchanged": true,
+  "installed_isolated_probe": "CPython\n3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]\nC:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Scripts\\python.exe\nC:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\nC:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Lib\\site-packages\\trishul\\__init__.py\nC:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Lib\\site-packages\\trishul\\configuration\\store.py\n",
+  "local_markdown_links": "passed",
+  "origin": "https://github.com/parthmotwani784-lang/Trishul-v2.git",
+  "planned_source_inventory_count": 15,
+  "prior_zip_manifest_entries_verified": 442,
+  "prior_zip_sha256": "14d793705f98406ba8d279197889826ebcb92493d5111f86d0f91ec67eee4dfa",
+  "required_test_categories": "present",
+  "runtime_tests_run": 0,
+  "scope": "design and documentation only"
+}

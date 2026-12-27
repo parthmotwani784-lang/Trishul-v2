@@ -1,0 +1,107 @@
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', 'scripts/verify_dm_provenance.py']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+PYTHONPATH: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src;C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\research\backtesting
+implementation: CPython
+version: 3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]
+executable: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.venv\Scripts\python.exe
+base_prefix: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2\.foundation\p25-review\.foundation\cpython-3.14.11-20261211\python
+branch: feature/dashboard-configuration-management
+HEAD: 1559b3df2d6cec76b0cd8608e0be6bdd2eec6615
+verified ancestor: eb60f493d304a03419e8dfd3364adc8162a50f59
+verified ancestor: 3d0f771eb3cea15d329eecfdd846de9d0b8cb8f2
+import: trishul.configuration.store C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src\trishul\configuration\store.py
+import: trishul.configuration.lifecycle C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src\trishul\configuration\lifecycle.py
+import: trishul.contracts.config_management C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src\trishul\contracts\config_management.py
+import: trishul.contracts.credential C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src\trishul\contracts\credential.py
+import: trishul.credentials.synthetic C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src\trishul\credentials\synthetic.py
+import: trishul.credentials.persistence C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src\trishul\credentials\persistence.py
+import: research_factory C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\research\backtesting\research_factory.py
+distribution: pygments 2.21.0 locked
+distribution: aiofiles 25.1.0 locked
+distribution: aiosqlite 0.21.0 locked
+distribution: annotated-types 0.8.0 locked
+distribution: ast-serialize 0.13.1 locked
+distribution: colorama 0.4.6 locked
+distribution: duckdb 2.0.1 locked
+distribution: iniconfig 2.3.1 locked
+distribution: librt 0.17.0 locked
+distribution: mypy 2.4.1 locked
+distribution: mypy-extensions 1.2.0 locked
+distribution: packaging 26.4 locked
+distribution: pathspec 1.1.1 locked
+distribution: pip 26.3.1 not-in-lock
+distribution: pluggy 1.7.0 locked
+distribution: pyarrow 26.0.1 locked
+distribution: pydantic 2.14.4 locked
+distribution: pydantic-core 2.50.5 locked
+distribution: pytest 9.2.0 locked
+distribution: pytest-asyncio 1.4.0 locked
+distribution: ruff 0.17.7 locked
+distribution: trishul-v2 0.1.0 locked
+distribution: trishul-v2 0.1.0 locked
+distribution: typing-inspection 0.4.5 locked
+distribution: typing-extensions 4.16.0 locked
+distribution: tzdata 2026.6 locked
+sha256: pyproject.toml 8dbc2bc5ce1b6f998de6c552f6680ed58e78c105496af4517620538bb1b38ab7
+sha256: uv.lock 474d78cc31ef24773d83d8ad8c53033919221a1624859a4f5d730e35e8154c47
+sha256: .python-version 0274de69a1a261a3955210d5bd85e68ea0f1064f985dfd051521b9daf75ee8c0
+source scope: only DM source and its two contracts differ from baseline
+unchanged original regression assertions: 399
+inherited ignored test: tests/unit/credentials/test_dm_r_corrections.py sha256-lf: ddb42d0785a2e7711e92650e10cf15c319e095a89a37018a4d9e4f7d6ab1f09d prior-zip-members: ['tests/unit/credentials/test_dm_r_corrections.py']
+prior ZIP source matches: True
+inherited ignored test: tests/unit/credentials/test_dm_s_corrections.py sha256-lf: c980c0799656e316df00d347efe25ea6ba587caa4beb84e05f31b2b42caddf54 prior-zip-members: ['tests/unit/credentials/test_dm_s_corrections.py']
+prior ZIP source matches: True
+isolated editable import:
+ 3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]
+C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src\trishul\configuration\store.py
+
+branch-specific inventory:
+ 27356521371174a03d28ca24154058bad31ca74e eb60f493d304a03419e8dfd3364adc8162a50f59 feat(dashboard-management): DM-1 shared credential foundation
+4c3e7b88c72e615a05b39b7b72ade88bf3eceaa8 27356521371174a03d28ca24154058bad31ca74e feat(dashboard-management): DM-2 configuration persistence and lifecycle
+482e75ea62696cd1e5f1af75f00683bbfdf19608 4c3e7b88c72e615a05b39b7b72ade88bf3eceaa8 fix(dashboard-management): remediate DM-F01/F02/F03/F08 credential lifecycle
+f46646bda8dbe4d0671bab152c564c919007617a 482e75ea62696cd1e5f1af75f00683bbfdf19608 fix(dashboard-management): remediate DM-F04/F05/F06/F07 configuration lifecycle
+d161a58d925685ed7d62137fe79a05e56ed7b811 f46646bda8dbe4d0671bab152c564c919007617a fix(dashboard-management): never overwrite configuration payload history on transition
+272bd1c97d46a59191b80eeaf152faec0fa9f629 d161a58d925685ed7d62137fe79a05e56ed7b811 fix(dashboard-management): durable rotation recovery and authority-gated revocation evidence
+06d4e4a35d755f87173934061ee7a862cb749bfa 272bd1c97d46a59191b80eeaf152faec0fa9f629 docs: record DM-1/DM-2 implementation review checkpoint
+0a3fe92f0efc43ccc20f30d8958f6d4928addf7b 06d4e4a35d755f87173934061ee7a862cb749bfa Corrections 4-6: trusted approval, authoritative application, single lifecycle policy
+ac91567edcd69530d5dfce0e5f9a9728cc7081cb 0a3fe92f0efc43ccc20f30d8958f6d4928addf7b Correction 7: atomic persistence and migration qualification
+ac4bb3447069b9b143ba199feccc791b293d636c ac91567edcd69530d5dfce0e5f9a9728cc7081cb Correction 8: environment and typing fixes
+04a3329f4fe3c426f9aff9bfa1391355c23160ca ac4bb3447069b9b143ba199feccc791b293d636c docs: record DM-1/DM-2 Corrections 1-8 completion
+0b1cc3bea1fdb89f1625d70bbb14eb0ed72d8618 04a3329f4fe3c426f9aff9bfa1391355c23160ca DM-R01/DM-R02: trusted credential authorization and safe retirement
+a8eeae62fe766090100c6cffb06289db460ba682 0b1cc3bea1fdb89f1625d70bbb14eb0ed72d8618 DM-R03: trusted approval instance-level binding
+88fe3a578d726c7a4f73a1a741c0655418dea787 a8eeae62fe766090100c6cffb06289db460ba682 DM-R09: atomic credential migration
+a2c3a888dfc0adb7333dd22ae39ad11239a0653e 88fe3a578d726c7a4f73a1a741c0655418dea787 DM-R04 through DM-R11: configuration store hardening
+587b58961d129360cf35261a5b53efe79db3d479 a2c3a888dfc0adb7333dd22ae39ad11239a0653e fix(dashboard-management): lint cleanup in DM-R test files
+37287968a41186a9c1986abf26d7d58615c28b3b 587b58961d129360cf35261a5b53efe79db3d479 docs: update DM-1/DM-2 documentation for DM-R01 through DM-R11 completion
+892e24aa6e19287abd4d94aee8560ed4f88089a1 37287968a41186a9c1986abf26d7d58615c28b3b DM-S01 through DM-S08: authority and lifecycle remediation
+ede41a023d3e2acea7ace4bc3a2155d1f552d417 892e24aa6e19287abd4d94aee8560ed4f88089a1 docs: record DM-S01 through DM-S08 completion
+9e9e645a916b6c4e44689699d8a69c1058f76c5a ede41a023d3e2acea7ace4bc3a2155d1f552d417 fmt: apply ruff formatting and import fixes after DM-S01 through DM-S08
+ca2e86aa0b6da984c9c97b13047ccbb4b7ff0f59 9e9e645a916b6c4e44689699d8a69c1058f76c5a docs: update DM-1/DM-2 documentation for final commit 9e9e645
+3caedf95a54ebe18ca4e6a5738c0407b38a6bf9f ca2e86aa0b6da984c9c97b13047ccbb4b7ff0f59 fmt: apply ruff formatting across all DM test files
+3d0f771eb3cea15d329eecfdd846de9d0b8cb8f2 3caedf95a54ebe18ca4e6a5738c0407b38a6bf9f artifacts: regenerate DM-1/DM-2 implementation review ZIP after final formatting fixes
+dd528567f9d06952745fd4a86a92b9cd44aaa7d9 3d0f771eb3cea15d329eecfdd846de9d0b8cb8f2 test(dm): preserve eight checkpoint safety reproductions
+e55fb2e4ad35ff45c71190b4f67eaf8f80194d64 dd528567f9d06952745fd4a86a92b9cd44aaa7d9 fix(configuration): bind all lifecycle mutations to original authority
+1559b3df2d6cec76b0cd8608e0be6bdd2eec6615 e55fb2e4ad35ff45c71190b4f67eaf8f80194d64 fix(credentials): stage replacement and fence safe retirement
+working tree:
+ ?? DM1_DM2_AUTHORITY_CLOSURE_REPORT.md
+?? DM1_DM2_PUBLIC_MUTATION_INVARIANT_MATRIX.md
+?? docs/qualification/dm-authority-closure/affected-regression.txt
+?? docs/qualification/dm-authority-closure/broader-final.txt
+?? docs/qualification/dm-authority-closure/broader-regression.txt
+?? docs/qualification/dm-authority-closure/dm-final.txt
+?? docs/qualification/dm-authority-closure/dm-preformat.txt
+?? docs/qualification/dm-authority-closure/expanded-after.txt
+?? docs/qualification/dm-authority-closure/first-after.txt
+?? docs/qualification/dm-authority-closure/intermediate-t.txt
+?? docs/qualification/dm-authority-closure/lint-initial.txt
+?? docs/qualification/dm-authority-closure/mypy-final.txt
+?? docs/qualification/dm-authority-closure/pip-check.txt
+?? docs/qualification/dm-authority-closure/provenance.txt
+?? docs/qualification/dm-authority-closure/ruff-check.txt
+?? docs/qualification/dm-authority-closure/ruff-format.txt
+?? docs/qualification/dm-authority-closure/second-after.txt
+?? docs/qualification/dm-authority-closure/typing-initial.txt
+?? scripts/package_dm_closure.py
+?? scripts/verify_dm_provenance.py
+
+exit_code: 0

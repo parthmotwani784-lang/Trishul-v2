@@ -1,0 +1,32 @@
+88fe3a578d726c7a4f73a1a741c0655418dea787 DM-R09: atomic credential migration
+SQLiteCredentialMetadataStore.migrate() now wraps DDL and schema version
+publication in a single BEGIN IMMEDIATE/COMMIT transaction. Replaces
+executescript() (which implicitly commits) with individual execute() calls
+for each DDL statement. On failure, rolls back the entire transaction so
+schema_meta is unchanged; fresh reopen and retry succeeds.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/src/trishul/credentials/persistence.py b/src/trishul/credentials/persistence.py
+index a893680..668bddc 100644
+--- a/src/trishul/credentials/persistence.py
++++ b/src/trishul/credentials/persistence.py
+@@ -210,11 +210,14 @@ class SQLiteCredentialMetadataStore:
+             if not pending:
+                 return current
+             for version, sql in pending:
+-                # executescript implicitly commits any pending transaction before
+-                # running, so do not wrap it in an explicit BEGIN/COMMIT pair.
+-                self._conn.executescript(sql)
++                # Split multi-statement SQL into individual executes so that
++                # DDL and version publication run in a single atomic transaction.
++                # executescript is NOT used because it implicitly commits.
++                statements = [s.strip() for s in sql.split(";") if s.strip()]
+                 self._conn.execute("BEGIN IMMEDIATE")
+                 try:
++                    for statement in statements:
++                        self._conn.execute(statement)
+                     self._conn.execute(
+                         "INSERT OR REPLACE INTO credential_schema_meta (key, value) VALUES (?, ?)",
+                         ("schema_version", str(version)),

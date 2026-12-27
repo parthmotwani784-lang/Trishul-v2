@@ -1,0 +1,6 @@
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', '-m', 'pip', 'check']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+PYTHONPATH: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src;C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\research\backtesting
+No broken requirements found.
+
+exit_code: 0

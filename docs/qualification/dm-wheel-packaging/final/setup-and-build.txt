@@ -1,0 +1,67 @@
+
+=== uv version ===
+command: ['C:\\Users\\motwa\\.local\\bin\\uv.EXE', '--version']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run2\run
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+uv 0.13.14 (4cfccfead 2026-12-10 x86_64-pc-windows-msvc)
+
+exit_code: 0
+
+=== development interpreter ===
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', '-I', '-B', '--version']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run2\run
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+Python 3.14.11
+
+exit_code: 0
+
+=== vetted locked bundle ===
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', '-I', '-B', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run2\\source\\scripts\\wheel_bundle.py', 'verify', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-consolidated-offline\\.foundation\\consolidated-bundle']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run2\run
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+Verified 25 wheel hashes and license declarations
+aiofiles 25.1.0: License :: OSI Approved :: Apache Software License
+aiosqlite 0.21.0: License :: OSI Approved :: MIT License
+annotated-types 0.8.0: MIT
+ast-serialize 0.13.1: MIT
+colorama 0.4.6: License :: OSI Approved :: BSD License
+duckdb 2.0.1: License :: OSI Approved :: MIT License
+iniconfig 2.3.1: MIT
+librt 0.17.0: MIT
+mypy 2.4.1: MIT
+mypy 2.4.1: MIT
+mypy-extensions 1.2.0: MIT
+packaging 26.4: Apache-2.0 OR BSD-2-Clause
+pathspec 1.1.1: License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)
+pluggy 1.7.0: License :: OSI Approved :: MIT License
+pyarrow 26.0.1: Apache-2.0
+pydantic 2.14.4: MIT
+pydantic-core 2.50.5: MIT
+pygments 2.21.0: BSD-2-Clause
+pytest 9.2.0: MIT
+pytest-asyncio 1.4.0: Apache-2.0
+ruff 0.17.7: MIT
+setuptools 84.2.1: MIT
+typing-extensions 4.16.0: PSF-2.0
+typing-inspection 0.4.5: MIT
+tzdata 2026.6: Apache-2.0
+
+exit_code: 0
+
+=== empty disposable environment ===
+command: ['C:\\Users\\motwa\\.local\\bin\\uv.EXE', '--offline', '--no-cache', 'venv', '--no-project', '--python', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run2\\wheel-env']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run2\run
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+Using CPython 3.14.11 interpreter at: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.venv\Scripts\python.exe
+Creating virtual environment at: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run2\wheel-env
+Activate with: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run2\wheel-env\Scripts\activate
+
+exit_code: 0
+
+=== locked hashed export ===
+command: ['C:\\Users\\motwa\\.local\\bin\\uv.EXE', '--offline', '--no-cache', 'export', '--locked', '--all-groups', '--no-emit-project', '--no-annotate', '--quiet', '--format', 'requirements.txt', '--output-file', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\docs\\qualification\\dm-wheel-packaging\\final\\locked-requirements.txt']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run2\source
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+error: No interpreter found for Python 3.14.11 in managed installations, search path, or registry
+
+exit_code: 2

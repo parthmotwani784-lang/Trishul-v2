@@ -361,6 +361,43 @@ class WatchStore(EvidenceStore):
             self._decision(db, "source:" + source.source_id, approval, now)
             return digest
 
+    def current_source(self, source_id: str, policy_scope: str) -> Source | None:
+        """Read the exact current registry record under the owning policy scope."""
+        with self._txn(readonly=True) as (db, _):
+            row = db.execute("SELECT digest FROM watch_sources WHERE id=?", (source_id,)).fetchone()
+            source = _read(db, row[0], Source) if row else None
+            return source if source and source.scope.policy_scope == policy_scope else None
+
+    def registration_result(self, source: Source, review: WatchReview) -> str | None:
+        """Lookup only. Return the exact committed decision for this registered source."""
+        digest = record_digest(source)
+        if (
+            review.action != "register"
+            or review.subject != digest
+            or review.scope != source.scope.policy_scope
+            or review.proposer != source.authored_by
+            or review.predecessor != source.predecessor
+            or review.request_digest != review_payload(review)
+        ):
+            raise ValueError("Invalid original registration lookup")
+        with self._txn(readonly=True) as (db, now):
+            row = db.execute(
+                "SELECT line,digest FROM watch_reviews WHERE operation=?", (review.operation,)
+            ).fetchone()
+            if row is None:
+                return None
+            decision = _read(db, row[1], WatchDecision)
+            if (
+                row[0] != "source:" + source.source_id
+                or decision is None
+                or decision.review != review
+                or not review.issued_at <= decision.decided_at < review.expires_at
+                or decision.decided_at > now
+                or _read(db, digest, Source) != source
+            ):
+                raise ValueError("Invalid retained registration evidence")
+            return str(row[1])
+
     def _source(self, db: sqlite3.Connection, digest: str, now: datetime) -> Source | None:
         current = db.execute("SELECT 1 FROM watch_sources WHERE digest=?", (digest,)).fetchone()
         source = _read(db, digest, Source) if current else None

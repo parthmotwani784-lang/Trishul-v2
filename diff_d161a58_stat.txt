@@ -1,0 +1,5 @@
+d161a58d925685ed7d62137fe79a05e56ed7b811 fix(dashboard-management): never overwrite configuration payload history on transition
+
+ src/trishul/configuration/store.py     | 129 ++++++++++++++++++++++++++----
+ tests/unit/configuration/test_store.py | 141 +++++++++++++++++++++++++++++++++
+ 2 files changed, 255 insertions(+), 15 deletions(-)

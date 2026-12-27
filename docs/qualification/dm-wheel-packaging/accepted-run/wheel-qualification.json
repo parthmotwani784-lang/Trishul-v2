@@ -1,0 +1,11 @@
+{
+  "baseline": "eb60f493d304a03419e8dfd3364adc8162a50f59",
+  "environment": ".foundation/dm-wheel-packaging-98fd55a-run3/wheel-env",
+  "installed_dm_tests": "409 passed",
+  "installed_wheel_tests": "2 passed",
+  "python": "3.14.11",
+  "repeat_build_sha256": "46b9ee09643359c6c0ebbd10c36aaee0b047345952e6f00d11efad04d6b73179",
+  "source_commit": "98fd55a88b75e826de289ed6ef97160241da1e91",
+  "wheel_path": ".foundation/dm-wheel-packaging-98fd55a-run3/wheel-1/trishul_v2-0.1.0-py3-none-any.whl",
+  "wheel_sha256": "46b9ee09643359c6c0ebbd10c36aaee0b047345952e6f00d11efad04d6b73179"
+}

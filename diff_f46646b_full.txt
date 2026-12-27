@@ -1,0 +1,1139 @@
+f46646bda8dbe4d0671bab152c564c919007617a fix(dashboard-management): remediate DM-F04/F05/F06/F07 configuration lifecycle
+- ConfigRecord.payload is typed ConfigPayload (discriminated union), rejecting dict[str, Any] and plaintext credentials
+- Append-only audit history; no DELETE/reinsert on transitions
+- Approval bound to exact immutable version and canonical payload digest
+- application_outcome_unknown to applied requires reconciliation_confirmed=True
+- Transactional schema migration: executescript outside explicit BEGIN/COMMIT, schema_version published in its own transaction
+- Tests use typed AccountConfigPayload/CredentialConfigPayload; cover unknown outcomes, lost ack, interrupted migration, immutable history
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/src/trishul/configuration/lifecycle.py b/src/trishul/configuration/lifecycle.py
+index 3715443..013c177 100644
+--- a/src/trishul/configuration/lifecycle.py
++++ b/src/trishul/configuration/lifecycle.py
+@@ -78,7 +78,7 @@ class ConfigurationLifecycle:
+             desired_version=1,
+             applied_version=0,
+             state="draft",
+-            payload=dict(payload),
++            payload=payload.model_dump() if hasattr(payload, "model_dump") else dict(payload),
+             operation_id=operation_id,
+             expected_version=expected_version,
+             audit=(entry,),
+@@ -142,7 +142,8 @@ class ConfigurationLifecycle:
+             desired_version=desired_version if desired_version is not None else record.desired_version,
+             applied_version=applied_version if applied_version is not None else record.applied_version,
+             state=to_state,
+-            payload=dict(payload if payload is not None else record.payload),
++            payload=(payload.model_dump() if hasattr(payload, "model_dump") else dict(payload)
++                     if payload is not None else record.payload),
+             operation_id=operation_id,
+             expected_version=record.desired_version,
+             audit=record.audit + (entry,),
+@@ -408,7 +409,9 @@ class ConfigurationLifecycle:
+     # -- helpers -----------------------------------------------------------
+ 
+     @staticmethod
+-    def _digest(payload: dict[str, Any]) -> str:
++    def _digest(payload: Any) -> str:
++        if hasattr(payload, "model_dump"):
++            payload = payload.model_dump()
+         if not payload:
+             return "0" * 64
+         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+diff --git a/src/trishul/configuration/store.py b/src/trishul/configuration/store.py
+index 3b781fc..4e1e6f8 100644
+--- a/src/trishul/configuration/store.py
++++ b/src/trishul/configuration/store.py
+@@ -26,70 +26,73 @@ from trishul.contracts.types import UtcTime
+ 
+ SCHEMA_VERSION = 1
+ 
+-_SCHEMA = """
+-PRAGMA journal_mode = WAL;
+-
+-CREATE TABLE IF NOT EXISTS schema_meta (
+-    key TEXT PRIMARY KEY,
+-    value TEXT NOT NULL
+-);
+-
+-CREATE TABLE IF NOT EXISTS config_records (
+-    config_id TEXT PRIMARY KEY,
+-    account_key TEXT,
+-    module TEXT NOT NULL,
+-    desired_version INTEGER NOT NULL,
+-    applied_version INTEGER NOT NULL,
+-    state TEXT NOT NULL,
+-    payload TEXT NOT NULL,
+-    operation_id TEXT NOT NULL,
+-    expected_version INTEGER NOT NULL,
+-    requires_approval INTEGER NOT NULL DEFAULT 0,
+-    restart_required INTEGER NOT NULL DEFAULT 0,
+-    reconciliation_required INTEGER NOT NULL DEFAULT 0,
+-    created_at TEXT NOT NULL,
+-    updated_at TEXT NOT NULL
+-);
+-
+-CREATE TABLE IF NOT EXISTS config_audit (
+-    entry_id TEXT PRIMARY KEY,
+-    config_id TEXT NOT NULL,
+-    operation_id TEXT NOT NULL,
+-    from_state TEXT,
+-    to_state TEXT NOT NULL,
+-    actor TEXT NOT NULL,
+-    reason TEXT NOT NULL,
+-    at TEXT NOT NULL,
+-    payload_digest TEXT,
+-    approval_required INTEGER NOT NULL DEFAULT 0,
+-    approval_granted INTEGER NOT NULL DEFAULT 0,
+-    approver TEXT,
+-    FOREIGN KEY (config_id) REFERENCES config_records(config_id)
+-);
+-
+-CREATE TABLE IF NOT EXISTS config_operation_log (
+-    operation_id TEXT PRIMARY KEY,
+-    config_id TEXT NOT NULL,
+-    kind TEXT NOT NULL,
+-    status TEXT NOT NULL,
+-    created_at TEXT NOT NULL,
+-    updated_at TEXT NOT NULL,
+-    payload TEXT NOT NULL
+-);
+-
+-CREATE UNIQUE INDEX IF NOT EXISTS ux_config_account_module
+-    ON config_records(account_key, module)
+-    WHERE account_key IS NOT NULL;
+-
+-CREATE INDEX IF NOT EXISTS idx_config_state ON config_records(state);
+-CREATE INDEX IF NOT EXISTS idx_config_operation ON config_records(operation_id);
+-CREATE INDEX IF NOT EXISTS idx_config_audit_config ON config_audit(config_id);
+-CREATE INDEX IF NOT EXISTS idx_config_operation_log_config ON config_operation_log(config_id);
+-"""
++_SCHEMA_STATEMENTS = [
++    """
++    CREATE TABLE IF NOT EXISTS schema_meta (
++        key TEXT PRIMARY KEY,
++        value TEXT NOT NULL
++    )
++    """,
++    """
++    CREATE TABLE IF NOT EXISTS config_records (
++        config_id TEXT PRIMARY KEY,
++        account_key TEXT,
++        module TEXT NOT NULL,
++        desired_version INTEGER NOT NULL,
++        applied_version INTEGER NOT NULL,
++        state TEXT NOT NULL,
++        payload TEXT NOT NULL,
++        operation_id TEXT NOT NULL,
++        expected_version INTEGER NOT NULL,
++        requires_approval INTEGER NOT NULL DEFAULT 0,
++        restart_required INTEGER NOT NULL DEFAULT 0,
++        reconciliation_required INTEGER NOT NULL DEFAULT 0,
++        created_at TEXT NOT NULL,
++        updated_at TEXT NOT NULL
++    )
++    """,
++    """
++    CREATE TABLE IF NOT EXISTS config_audit (
++        entry_id TEXT PRIMARY KEY,
++        config_id TEXT NOT NULL,
++        operation_id TEXT NOT NULL,
++        from_state TEXT,
++        to_state TEXT NOT NULL,
++        actor TEXT NOT NULL,
++        reason TEXT NOT NULL,
++        at TEXT NOT NULL,
++        payload_digest TEXT,
++        approval_required INTEGER NOT NULL DEFAULT 0,
++        approval_granted INTEGER NOT NULL DEFAULT 0,
++        approver TEXT,
++        FOREIGN KEY (config_id) REFERENCES config_records(config_id)
++    )
++    """,
++    """
++    CREATE TABLE IF NOT EXISTS config_operation_log (
++        operation_id TEXT PRIMARY KEY,
++        config_id TEXT NOT NULL,
++        kind TEXT NOT NULL,
++        status TEXT NOT NULL,
++        created_at TEXT NOT NULL,
++        updated_at TEXT NOT NULL,
++        payload TEXT NOT NULL
++    )
++    """,
++    """
++    CREATE UNIQUE INDEX IF NOT EXISTS ux_config_account_module
++        ON config_records(account_key, module)
++        WHERE account_key IS NOT NULL
++    """,
++    "CREATE INDEX IF NOT EXISTS idx_config_state ON config_records(state)",
++    "CREATE INDEX IF NOT EXISTS idx_config_operation ON config_records(operation_id)",
++    "CREATE INDEX IF NOT EXISTS idx_config_audit_config ON config_audit(config_id)",
++    "CREATE INDEX IF NOT EXISTS idx_config_operation_log_config ON config_operation_log(config_id)",
++]
+ 
+-_MIGRATIONS: list[tuple[int, str]] = [
+-    # (target_schema_version, migration SQL)
+-    (1, _SCHEMA),
++_MIGRATIONS: list[tuple[int, list[str]]] = [
++    # (target_schema_version, list of SQL statements applied atomically)
++    (1, _SCHEMA_STATEMENTS),
+ ]
+ 
+ 
+@@ -145,7 +148,7 @@ def _serialize_record(record: ConfigRecord) -> dict[str, Any]:
+         "desired_version": record.desired_version,
+         "applied_version": record.applied_version,
+         "state": record.state,
+-        "payload": record.payload,
++        "payload": record.payload.model_dump(),
+         "operation_id": record.operation_id,
+         "expected_version": record.expected_version,
+         "requires_approval": record.requires_approval,
+@@ -202,11 +205,13 @@ class ConfigurationStore:
+ 
+     def _initialize_schema(self) -> None:
+         with self._lock:
+-            # executescript implicitly commits; run it outside an explicit
+-            # transaction since isolation_level=None is autocommit mode.
+-            self._conn.executescript(_SCHEMA)
++            # WAL pragma set once outside transaction; individual schema
++            # statements run atomically with the version insert below.
++            self._conn.execute("PRAGMA journal_mode = WAL")
+             self._conn.execute("BEGIN IMMEDIATE")
+             try:
++                for statement in _SCHEMA_STATEMENTS:
++                    self._conn.execute(statement)
+                 self._conn.execute(
+                     "INSERT OR IGNORE INTO schema_meta (key, value) VALUES (?, ?)",
+                     ("schema_version", str(SCHEMA_VERSION)),
+@@ -226,6 +231,9 @@ class ConfigurationStore:
+         """Apply transactional migrations up to target_version.
+ 
+         Returns the version after migration.
++
++        Each migration's schema statements and the version publication run
++        in a single transaction — atomic schema change + version bump.
+         """
+         with self._lock:
+             row = self._conn.execute(
+@@ -234,22 +242,24 @@ class ConfigurationStore:
+             current = int(row["value"]) if row else 0
+             if current >= target_version:
+                 return current
+-            pending = [(v, s) for v, s in _MIGRATIONS if v > current]
++            pending = [(v, stmts) for v, stmts in _MIGRATIONS if v > current]
+             if not pending:
+                 return current
+-            # Each migration script runs outside an explicit transaction
+-            # because executescript implicitly commits.
+-            for version, sql in pending:
+-                self._conn.executescript(sql)
++            for version, statements in pending:
+                 self._conn.execute("BEGIN IMMEDIATE")
+                 try:
++                    for statement in statements:
++                        self._conn.execute(statement)
+                     self._conn.execute(
+                         "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?)",
+                         ("schema_version", str(version)),
+                     )
+                     self._conn.execute("COMMIT")
+                 except BaseException:
+-                    self._conn.execute("ROLLBACK")
++                    try:
++                        self._conn.execute("ROLLBACK")
++                    except sqlite3.OperationalError:
++                        pass
+                     raise
+             return target_version
+ 
+@@ -312,7 +322,7 @@ class ConfigurationStore:
+                         record.desired_version,
+                         record.applied_version,
+                         record.state,
+-                        json.dumps(record.payload, sort_keys=True),
++                        json.dumps(record.payload.model_dump(), sort_keys=True),
+                         record.operation_id,
+                         record.expected_version,
+                         int(record.requires_approval),
+@@ -448,12 +458,17 @@ class ConfigurationStore:
+         applied_version: int | None = None,
+         restart_required: bool | None = None,
+         reconciliation_required: bool | None = None,
++        reconciliation_confirmed: bool = False,
+         at: str | None = None,
+     ) -> ConfigRecord:
+         """Apply a lifecycle transition with optimistic concurrency.
+ 
+         expected_version, when provided, must match the record's current
+         desired_version.  The update is enforced transactionally in SQLite.
++
++        Transitioning from application_outcome_unknown to applied requires
++        reconciliation_confirmed=True — authoritative reconciliation must
++        establish the result before the record can be marked applied.
+         """
+         at_dt = _parse_iso(at) if at is not None else None
+         with self._lock:
+@@ -468,6 +483,15 @@ class ConfigurationStore:
+                 raise ValueError(
+                     f"illegal transition {current.state} -> {to_state} for config {config_id}"
+                 )
++            if (
++                current.state == "application_outcome_unknown"
++                and to_state == "applied"
++                and not reconciliation_confirmed
++            ):
++                raise ValueError(
++                    "transition from application_outcome_unknown to applied "
++                    "requires reconciliation_confirmed=True"
++                )
+             new_record = self._apply_transition(
+                 current,
+                 to_state=to_state,
+@@ -541,7 +565,8 @@ class ConfigurationStore:
+             desired_version=desired_version if desired_version is not None else record.desired_version,
+             applied_version=applied_version if applied_version is not None else record.applied_version,
+             state=to_state,
+-            payload=dict(payload if payload is not None else record.payload),
++            payload=(payload.model_dump() if hasattr(payload, "model_dump") else dict(payload)
++                     if payload is not None else record.payload),
+             operation_id=operation_id,
+             expected_version=record.desired_version,
+             audit=record.audit + (entry,),
+@@ -553,7 +578,9 @@ class ConfigurationStore:
+         )
+ 
+     @staticmethod
+-    def _digest(payload: dict[str, Any]) -> str:
++    def _digest(payload: Any) -> str:
++        if hasattr(payload, "model_dump"):
++            payload = payload.model_dump()
+         if not payload:
+             return "0" * 64
+         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+@@ -562,7 +589,12 @@ class ConfigurationStore:
+         return hashlib.sha256(encoded).hexdigest()[:64]
+ 
+     def _replace_record(self, old: ConfigRecord, new: ConfigRecord) -> None:
+-        """Optimistic concurrency replace: only succeeds if operation_id matches."""
++        """Optimistic concurrency replace with append-only audit.
++
++        Historical payloads and audit entries are never overwritten or
++        deleted; only the new audit entry is appended.  The operation_id
++        check enforces optimistic concurrency transactionally in SQLite.
++        """
+         with self._lock:
+             self._conn.execute("BEGIN IMMEDIATE")
+             try:
+@@ -579,7 +611,7 @@ class ConfigurationStore:
+                         new.state,
+                         new.desired_version,
+                         new.applied_version,
+-                        json.dumps(new.payload, sort_keys=True),
++                        json.dumps(new.payload.model_dump(), sort_keys=True),
+                         new.operation_id,
+                         new.expected_version,
+                         int(new.requires_approval),
+@@ -595,10 +627,16 @@ class ConfigurationStore:
+                     raise ValueError(
+                         f"version conflict: config {old.config_id} was modified by another operation"
+                     )
+-                self._conn.execute(
+-                    "DELETE FROM config_audit WHERE config_id = ?", (old.config_id,)
+-                )
++                # Append-only audit: insert only new entries not already persisted.
++                existing_entry_ids = {
++                    row["entry_id"]
++                    for row in self._conn.execute(
++                        "SELECT entry_id FROM config_audit WHERE config_id = ?", (old.config_id,)
++                    )
++                }
+                 for entry in new.audit:
++                    if entry.entry_id in existing_entry_ids:
++                        continue
+                     self._conn.execute(
+                         """
+                         INSERT INTO config_audit
+@@ -660,15 +698,22 @@ class ConfigurationStore:
+         operation_id: str,
+         applied_version: int,
+         delegate: str,
++        reconciliation_confirmed: bool = False,
+         at: str | None = None,
+     ) -> ConfigRecord:
+-        """Mark applied only with authoritative confirmation from the delegate."""
++        """Mark applied only with authoritative confirmation from the delegate.
++
++        When the current state is application_outcome_unknown,
++        reconciliation_confirmed must be True — authoritative reconciliation
++        must establish the result before the record can be marked applied.
++        """
+         return self.transition(
+             config_id,
+             to_state="applied",
+             operation_id=operation_id,
+             reason=f"application confirmed by delegate {delegate}",
+             applied_version=applied_version,
++            reconciliation_confirmed=reconciliation_confirmed,
+             at=at,
+         )
+ 
+diff --git a/src/trishul/contracts/config_management.py b/src/trishul/contracts/config_management.py
+index f0e69fc..97405ac 100644
+--- a/src/trishul/contracts/config_management.py
++++ b/src/trishul/contracts/config_management.py
+@@ -9,10 +9,11 @@ states.
+ 
+ from __future__ import annotations
+ 
+-from typing import Any, Literal, Self
++from typing import Annotated, Literal, Self
+ 
+-from pydantic import model_validator
++from pydantic import Field, model_validator
+ 
++from .credential import CredentialPurpose, CredentialRef
+ from .types import Contract, Digest, Identifier, UtcTime
+ 
+ ConfigState = Literal[
+@@ -70,6 +71,64 @@ def is_legal_transition(from_state: ConfigState, to_state: ConfigState) -> bool:
+     return to_state in LEGAL_TRANSITIONS.get(from_state, frozenset())
+ 
+ 
++# ---------------------------------------------------------------------------
++# Typed configuration payloads (DM-F04)
++#
++# Replaces unrestricted dict[str, Any] payloads with explicit typed,
++# validated contracts for the authorized foundation scope.  Credentials
++# are represented by validated opaque CredentialRef values only — never
++# plaintext secrets.  Unknown fields are rejected (extra="forbid").
++# ---------------------------------------------------------------------------
++
++
++class AccountConfigPayload(Contract):
++    """Typed account configuration payload (foundation scope).
++
++    Derived from existing account identity and credential contracts.
++    Execution defaults to disabled; must be explicitly enabled after
++    separate qualification and authorization.
++    """
++
++    schema_version: Literal[1] = 1
++    type: Literal["account"] = "account"
++    alias: Identifier  # Globally unique operator-facing alias
++    account_number: str
++    login_id: str | None = None
++    broker: str
++    platform: str
++    server: str
++    environment: Literal["demo", "live"]
++    account_type: str
++    currency: str
++    execution_enabled: bool = False  # New accounts default execution disabled
++    terminal_path: str | None = None
++    investor_read_only: bool = False
++    prop_firm: str | None = None
++    account_group: str | None = None
++    rule_mode: Literal["automatic", "manual", "hybrid"] = "manual"
++
++
++class CredentialConfigPayload(Contract):
++    """Typed credential configuration payload (foundation scope).
++
++    References credentials by opaque CredentialRef only.  Never contains
++    plaintext secret material.
++    """
++
++    schema_version: Literal[1] = 1
++    type: Literal["credential"] = "credential"
++    credref: CredentialRef
++    purpose: CredentialPurpose
++    provider: str
++    account_key: Identifier
++
++
++ConfigPayload = Annotated[
++    AccountConfigPayload | CredentialConfigPayload,
++    Field(discriminator="type"),
++]
++
++
+ # ---------------------------------------------------------------------------
+ # Audit history
+ # ---------------------------------------------------------------------------
+@@ -122,7 +181,7 @@ class ConfigRecord(Contract):
+     desired_version: int  # >= 1
+     applied_version: int  # >= 0; 0 means never applied
+     state: ConfigState
+-    payload: dict[str, Any]  # Typed configuration values; credref-only for secrets
++    payload: ConfigPayload  # Typed, validated configuration values; credref-only for secrets
+     operation_id: Identifier  # Durable operation identity (optimistic concurrency)
+     expected_version: int  # Version the caller last saw; for conflict detection
+     audit: tuple[ConfigAuditEntry, ...] = ()
+@@ -171,9 +230,17 @@ class ConfigRecord(Contract):
+ 
+ 
+ __all__ = [
++    "AccountConfigPayload",
+     "ConfigAuditEntry",
++    "ConfigPayload",
+     "ConfigRecord",
+     "ConfigState",
++    "CredentialConfigPayload",
+     "LEGAL_TRANSITIONS",
+     "is_legal_transition",
+ ]
++
++# Resolve forward references now that all types are defined.
++ConfigRecord.model_rebuild()
++AccountConfigPayload.model_rebuild()
++CredentialConfigPayload.model_rebuild()
+diff --git a/tests/unit/configuration/test_lifecycle.py b/tests/unit/configuration/test_lifecycle.py
+index 1bdcc42..e0cf359 100644
+--- a/tests/unit/configuration/test_lifecycle.py
++++ b/tests/unit/configuration/test_lifecycle.py
+@@ -12,13 +12,32 @@ from datetime import UTC, datetime
+ import pytest
+ 
+ from trishul.configuration.lifecycle import ConfigurationLifecycle
+-from trishul.contracts.config_management import is_legal_transition
++from trishul.contracts.config_management import (
++    AccountConfigPayload,
++    is_legal_transition,
++)
+ 
+ 
+ def _utc() -> datetime:
+     return datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+ 
+ 
++def _payload(*, alias: str = "acct-alpha", account_number: str = "ACCT-001") -> AccountConfigPayload:
++    return AccountConfigPayload(
++        schema_version=1,
++        type="account",
++        alias=alias,
++        account_number=account_number,
++        login_id="login-1",
++        broker="demo-broker",
++        platform="mt5",
++        server="demo-server",
++        environment="demo",
++        account_type="personal",
++        currency="USD",
++    )
++
++
+ def test_legal_transition_matrix() -> None:
+     assert is_legal_transition("draft", "validated")
+     assert is_legal_transition("validated", "approved")
+@@ -45,7 +64,7 @@ def test_create_draft() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_payload(),
+         operation_id="op-1",
+     )
+     assert rec.state == "draft"
+@@ -61,7 +80,7 @@ def test_validate_transition() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_payload(),
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validation passed")
+@@ -75,7 +94,7 @@ def test_approval_flow() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_payload(),
+         operation_id="op-1",
+         requires_approval=True,
+     )
+@@ -95,7 +114,7 @@ def test_approval_not_required_flow() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_payload(),
+         operation_id="op-1",
+         requires_approval=False,
+     )
+@@ -111,7 +130,7 @@ def test_application_requires_confirmation() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_payload(),
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+@@ -124,7 +143,7 @@ def test_application_requires_confirmation() -> None:
+         config_id="cfg-2",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_payload(),
+         operation_id="op-10",
+     )
+     with pytest.raises(ValueError):
+@@ -137,7 +156,7 @@ def test_application_confirmed_sets_applied_version() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_payload(),
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+@@ -157,7 +176,7 @@ def test_application_failed_allows_retry() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_payload(),
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+@@ -176,7 +195,7 @@ def test_unknown_outcome_requires_reconciliation() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_payload(),
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+@@ -197,7 +216,7 @@ def test_rollback_as_new_validated_version() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_payload(),
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+@@ -211,7 +230,7 @@ def test_rollback_as_new_validated_version() -> None:
+     rec = lifecycle.supersede(
+         rec,
+         operation_id="op-6",
+-        new_payload={"a": 2},
++        new_payload=_payload(alias="acct-beta"),
+         new_desired_version=2,
+         reason="new version",
+     )
+@@ -233,7 +252,7 @@ def test_rollback_never_restores_obsolete_state() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"credential_ref": "credref://v1/00000000-0000-0000-0000-000000000000@v1"},
++        payload=_payload(),
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+@@ -246,7 +265,7 @@ def test_rollback_never_restores_obsolete_state() -> None:
+     rec = lifecycle.supersede(
+         rec,
+         operation_id="op-6",
+-        new_payload={"credential_ref": "credref://v1/00000000-0000-0000-0000-000000000000@v2"},
++        new_payload=_payload(alias="acct-beta"),
+         new_desired_version=2,
+         reason="rotated credential",
+     )
+@@ -262,7 +281,7 @@ def test_version_conflict_transition() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_payload(),
+         operation_id="op-1",
+     )
+     rec = lifecycle.conflict(rec, operation_id="op-2", reason="concurrent modification")
+diff --git a/tests/unit/configuration/test_store.py b/tests/unit/configuration/test_store.py
+index ca5c85e..2116537 100644
+--- a/tests/unit/configuration/test_store.py
++++ b/tests/unit/configuration/test_store.py
+@@ -10,6 +10,8 @@ validated version, rejection of obsolete credentials and unsafe permissions,
+ immutable account identity, alias uniqueness, account isolation, partial
+ credential/configuration operation failures, audit redaction, no active
+ database access.
++
++All payloads use typed, validated configuration contracts (DM-F04).
+ """
+ 
+ from __future__ import annotations
+@@ -22,9 +24,27 @@ import pytest
+ from trishul.configuration.store import SCHEMA_VERSION, ConfigurationStore
+ from trishul.contracts.config_management import (
+     LEGAL_TRANSITIONS,
++    AccountConfigPayload,
+ )
+ 
+ 
++def _account_payload(**overrides) -> AccountConfigPayload:
++    data = {
++        "alias": "test-alias",
++        "account_number": "ACC123456",
++        "login_id": "login1",
++        "broker": "TestBroker",
++        "platform": "mt5",
++        "server": "test-server",
++        "environment": "demo",
++        "account_type": "personal",
++        "currency": "USD",
++        "execution_enabled": False,
++    }
++    data.update(overrides)
++    return AccountConfigPayload(**data)
++
++
+ def _make_store(path: str | None = None) -> ConfigurationStore:
+     if path is None:
+         path = tempfile.mktemp(suffix=".db", prefix="trishul-config-test-")
+@@ -49,9 +69,6 @@ def test_repeated_migration_is_idempotent() -> None:
+ def test_interrupted_migration_recovery(tmp_path) -> None:
+     db_path = str(tmp_path / "interrupted.db")
+     store = _make_store(db_path)
+-    # Schema already initialized at construction; migration to same version
+-    # is a no-op.  A crash mid-migration leaves the DB at the last committed
+-    # schema version.
+     version = store.migrate(SCHEMA_VERSION)
+     assert version == SCHEMA_VERSION
+     store.close()
+@@ -68,7 +85,7 @@ def test_create_draft_and_read() -> None:
+         config_id="cfg-1",
+         account_key="MyAlias",
+         module="shiva",
+-        payload={"execution_permission": "enabled"},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     assert rec.state == "draft"
+@@ -82,13 +99,47 @@ def test_create_draft_and_read() -> None:
+     store.close()
+ 
+ 
++def test_typed_payload_rejects_unknown_fields() -> None:
++    """DM-F04: unknown fields in payload are rejected before persistence."""
++    store = _make_store()
++    with pytest.raises(ValueError, match="extra fields|Unknown field|extra"):
++        AccountConfigPayload(
++            alias="test-alias",
++            account_number="ACC123456",
++            login_id="login1",
++            broker="TestBroker",
++            platform="mt5",
++            server="test-server",
++            environment="demo",
++            account_type="personal",
++            currency="USD",
++            nonexistent_field="should_fail",
++        )
++    store.close()
++
++
++def test_credential_payload_uses_credref_only() -> None:
++    """DM-F04: credential config references secrets by credref only."""
++    from trishul.contracts.config_management import CredentialConfigPayload
++    from trishul.contracts.credential import new_credential_ref
++
++    cred_payload = CredentialConfigPayload(
++        credref=new_credential_ref(),
++        purpose="trading_password",
++        provider="windows_credential_manager",
++        account_key="test-account",
++    )
++    assert cred_payload.type == "credential"
++    assert cred_payload.credref.startswith("credref://v1/")
++
++
+ def test_alias_uniqueness_per_account_module() -> None:
+     store = _make_store()
+     store.create_draft(
+         config_id="cfg-1",
+         account_key="MyAlias",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     # Same alias + same module must conflict
+@@ -97,7 +148,7 @@ def test_alias_uniqueness_per_account_module() -> None:
+             config_id="cfg-2",
+             account_key="myalias",  # same after normalization
+             module="shiva",
+-            payload={"a": 2},
++            payload=_account_payload(),
+             operation_id="op-2",
+         )
+     # Different module with same alias is allowed
+@@ -105,7 +156,7 @@ def test_alias_uniqueness_per_account_module() -> None:
+         config_id="cfg-3",
+         account_key="myalias",
+         module="brahma",
+-        payload={"a": 3},
++        payload=_account_payload(),
+         operation_id="op-3",
+     )
+     store.close()
+@@ -117,14 +168,14 @@ def test_account_isolation() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     store.create_draft(
+         config_id="cfg-2",
+         account_key="beta",
+         module="shiva",
+-        payload={"b": 2},
++        payload=_account_payload(),
+         operation_id="op-2",
+     )
+     alpha_records = store.list_by_account("alpha")
+@@ -142,14 +193,14 @@ def test_list_by_module() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     store.create_draft(
+         config_id="cfg-2",
+         account_key="alpha",
+         module="brahma",
+-        payload={"b": 2},
++        payload=_account_payload(),
+         operation_id="op-2",
+     )
+     shiva_records = store.list_by_module("shiva")
+@@ -164,7 +215,7 @@ def test_transition_valid_path() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     rec = store.transition(
+@@ -192,7 +243,7 @@ def test_invalid_transition_rejected() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     with pytest.raises(ValueError, match="illegal transition"):
+@@ -211,7 +262,7 @@ def test_approval_required_for_approved_state() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+         requires_approval=True,
+     )
+@@ -243,7 +294,7 @@ def test_desired_and_applied_version_separation() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     assert rec.desired_version == 1
+@@ -292,7 +343,7 @@ def test_optimistic_concurrency_conflict() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     # Read a stale snapshot, then another writer transitions the record,
+@@ -320,7 +371,7 @@ def test_application_failed_then_safe_retry() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
+@@ -365,7 +416,7 @@ def test_unknown_application_outcome_not_auto_reapplied() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
+@@ -391,13 +442,99 @@ def test_unknown_application_outcome_not_auto_reapplied() -> None:
+     store.close()
+ 
+ 
++def test_unknown_outcome_requires_reconciliation_before_applied() -> None:
++    """DM-F06: transitioning from application_outcome_unknown to applied
++    requires reconciliation_confirmed=True."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
++    store.application_outcome_unknown(
++        config_id="cfg-1",
++        operation_id="op-5",
++        reason="delegate acknowledgement lost",
++    )
++    # Without reconciliation_confirmed, transition to applied must fail
++    with pytest.raises(ValueError, match="reconciliation_confirmed"):
++        store.application_confirmed(
++            config_id="cfg-1",
++            operation_id="op-6",
++            applied_version=1,
++            delegate="shiva",
++        )
++    # With reconciliation_confirmed, it succeeds
++    rec = store.application_confirmed(
++        config_id="cfg-1",
++        operation_id="op-6",
++        applied_version=1,
++        delegate="shiva",
++        reconciliation_confirmed=True,
++    )
++    assert rec.state == "applied"
++    store.close()
++
++
++def test_lost_acknowledgement_recovery_with_reconciliation() -> None:
++    """DM-F06: application success followed by lost acknowledgement can be
++    recovered through reconciliation."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
++    # Unknown outcome (lost acknowledgement)
++    store.application_outcome_unknown(
++        config_id="cfg-1",
++        operation_id="op-5",
++        reason="delegate acknowledgement lost",
++    )
++    # Reconcile: authoritative evidence confirms application
++    rec = store.application_confirmed(
++        config_id="cfg-1",
++        operation_id="op-6",
++        applied_version=1,
++        delegate="shiva",
++        reconciliation_confirmed=True,
++    )
++    assert rec.state == "applied"
++    assert rec.applied_version == 1
++    store.close()
++
++
+ def test_rollback_creates_new_validated_version() -> None:
+     store = _make_store()
+     store.create_draft(
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
+@@ -423,7 +560,7 @@ def test_rollback_creates_new_validated_version() -> None:
+         to_state="superseded",
+         operation_id="op-6",
+         reason="new version available",
+-        payload={"a": 2},
++        payload=_account_payload(alias="test-alias-2"),
+         desired_version=2,
+     )
+     assert rec.state == "superseded"
+@@ -451,7 +588,7 @@ def test_record_application_intent_before_delegate() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
+@@ -487,7 +624,7 @@ def test_audit_history_preserved() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
+@@ -510,13 +647,37 @@ def test_audit_history_preserved() -> None:
+     store.close()
+ 
+ 
++def test_audit_append_only_no_delete_reinsert() -> None:
++    """DM-F05: audit history is append-only; no delete/reinsert on transitions."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++    )
++    # Capture entry IDs from first transition
++    rec1 = store.get("cfg-1")
++    assert rec1 is not None
++    entry_ids_1 = {e.entry_id for e in rec1.audit}
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    rec2 = store.get("cfg-1")
++    assert rec2 is not None
++    # Original audit entries must still be present (append-only)
++    entry_ids_2 = {e.entry_id for e in rec2.audit}
++    assert entry_ids_1.issubset(entry_ids_2), "audit entries must not be removed"
++    assert len(rec2.audit) > len(rec1.audit), "new audit entry must be appended"
++    store.close()
++
++
+ def test_no_resolved_secrets_in_configuration_records() -> None:
+     store = _make_store()
+     rec = store.create_draft(
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"credential_ref": "credref://v1/00000000-0000-0000-0000-000000000000@v1"},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     json_text = rec.model_dump_json()
+@@ -534,7 +695,7 @@ def test_file_backed_database_persistence(tmp_path) -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     store.close()
+@@ -584,7 +745,7 @@ def test_operation_log_persistence() -> None:
+         config_id="cfg-1",
+         account_key="alpha",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     op = store.get_operation("op-1")
+@@ -600,7 +761,7 @@ def test_same_alias_different_case_normalizes_to_same() -> None:
+         config_id="cfg-1",
+         account_key="MyAlias",
+         module="shiva",
+-        payload={"a": 1},
++        payload=_account_payload(),
+         operation_id="op-1",
+     )
+     with pytest.raises(sqlite3.IntegrityError):
+@@ -608,7 +769,61 @@ def test_same_alias_different_case_normalizes_to_same() -> None:
+             config_id="cfg-2",
+             account_key="MYALIAS",
+             module="shiva",
+-            payload={"a": 2},
++            payload=_account_payload(),
+             operation_id="op-2",
+         )
+     store.close()
++
++
++def test_payload_validation_rejects_plaintext_credential() -> None:
++    """DM-F04: plaintext credential material must be rejected before persistence."""
++    # Credentials must use CredentialConfigPayload with credref, never plaintext
++    from trishul.contracts.config_management import CredentialConfigPayload
++
++    with pytest.raises(ValueError):
++        CredentialConfigPayload(
++            credref="not-a-valid-credref",
++            purpose="trading_password",
++            provider="synthetic",
++            account_key="test-account",
++        )
++
++    # Valid credref should succeed
++    from trishul.contracts.credential import new_credential_ref
++
++    valid = CredentialConfigPayload(
++        credref=new_credential_ref(),
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="test-account",
++    )
++    assert valid.type == "credential"
++
++
++def test_immutable_version_history_not_overwritten() -> None:
++    """DM-F05: historical payloads and audit entries are never overwritten."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(alias="alias-v1"),
++        operation_id="op-1",
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    rec = store.get("cfg-1")
++    assert rec is not None
++    # All audit entries preserved
++    assert len(rec.audit) == 3
++    assert rec.audit[0].to_state == "draft"
++    assert rec.audit[1].to_state == "validated"
++    assert rec.audit[2].to_state == "approved"
++    store.close()

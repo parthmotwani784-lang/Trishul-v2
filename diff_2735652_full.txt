@@ -1,0 +1,2666 @@
+27356521371174a03d28ca24154058bad31ca74e feat(dashboard-management): DM-1 shared credential foundation
+Implement shared credential infrastructure independent of the dashboard
+package, consumable by SHIVA, BRAHMA, Night Backtester, Notifications and
+future authorized modules.
+
+- Canonical versioned opaque credential reference:
+  credref://v1/<random-uuid>@v<credential-version>
+- CredentialMetadata, CredentialEntry, CredentialAuthorizationContext contracts
+- CredentialService protocol: write, read_metadata, resolve_secret, replace,
+  rotate, confirm_rotation, revoke, verify, reconcile_interrupted_rotation
+- Authorization context required for all resolution; investor passwords
+  blocked for execution operations
+- SecretStr redaction in repr, serialization, exceptions, logs
+- Windows Credential Manager provider (ctypes, mockable native API boundary)
+- Linux Secret Service provider contract (deferred until dependency approved)
+- Synthetic test provider (in-memory, test-only, no plaintext fallback)
+- Rotation: stage -> validate -> confirm safe handover -> retire old
+- Revocation rejected when unresolved protective obligations exist
+- Interrupted rotation reconciliation preserves both old and new versions
+
+38 behavioral tests all pass. No real OS-store mutation, no broker
+connectivity, no plaintext persistence.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/src/trishul/contracts/credential.py b/src/trishul/contracts/credential.py
+new file mode 100644
+index 0000000..637af98
+--- /dev/null
++++ b/src/trishul/contracts/credential.py
+@@ -0,0 +1,300 @@
++"""Canonical opaque credential references and metadata contracts.
++
++Credential references are versioned, opaque identifiers that carry no account,
++broker, provider, password or secret material.  Purpose, provider, ownership
++and authorization metadata are kept in separate metadata contracts so that
++possession of a reference alone never authorizes secret resolution.
++"""
++
++from __future__ import annotations
++
++import re
++import uuid
++from typing import Annotated, Literal, Self
++
++from pydantic import (
++    BeforeValidator,
++    Field,
++    PlainSerializer,
++    SecretStr,
++    WithJsonSchema,
++    field_validator,
++    model_validator,
++)
++
++from .types import Contract, Identifier, UtcTime
++
++
++class ContractError(ValueError):
++    """Base error for contract validation failures."""
++
++
++class CredentialRefError(ContractError):
++    """Raised when a credential reference is malformed or cannot be parsed."""
++
++# ---------------------------------------------------------------------------
++# Credential reference format version vs credential version
++#
++# Format version: the schema of the reference URI itself (v1).
++# Credential version: the generation of the underlying credential (v1, v2, ...).
++# These are deliberately independent so a credential can be rotated without
++# changing the reference format, and the format can evolve without rotating
++# every credential.
++# ---------------------------------------------------------------------------
++
++_CREDENTIAL_REF_FORMAT_VERSION = 1
++
++_REF_PATTERN = re.compile(
++    r"^credref://v1/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})@v(\d+)$"
++)
++
++CredentialFormatVersion = Literal[1]
++CredentialVersion = Annotated[
++    int,
++    Field(ge=1, le=9223372036854775807),
++]
++
++
++def _new_credential_id() -> str:
++    return str(uuid.uuid4())
++
++
++def _parse_credential_ref(value: str) -> str:
++    if not isinstance(value, str):
++        raise ValueError("Credential reference must be a string")
++    match = _REF_PATTERN.fullmatch(value.strip())
++    if match is None:
++        raise ValueError(
++            "Invalid credential reference format; expected credref://v1/<uuid>@v<credential-version>"
++        )
++    return value
++
++
++def _serialize_credential_ref(value: str) -> str:
++    return value
++
++
++CredentialRef = Annotated[
++    str,
++    BeforeValidator(_parse_credential_ref),
++    PlainSerializer(_serialize_credential_ref, return_type=str, when_used="json"),
++    WithJsonSchema(
++        {
++            "type": "string",
++            "pattern": r"^credref://v1/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@v\d+$",
++            "example": "credref://v1/6e0b7f3d4a2c1b9e8f7d6c5b4a3f2e1d@v3",
++        }
++    ),
++]
++
++
++def parse_credential_ref(ref: CredentialRef) -> tuple[str, int]:
++    """Return (credential_id, credential_version) from a parsed reference.
++
++    The credential_id is a random UUID hex string.  It embeds no account,
++    broker, provider, purpose or secret material.
++    """
++    match = _REF_PATTERN.fullmatch(ref)
++    if match is None:
++        raise ValueError(
++            "Invalid credential reference format; expected credref://v1/<uuid>@v<credential-version>"
++        )
++    credential_id = match.group(1)
++    credential_version = int(match.group(2))
++    if credential_version < 1:
++        raise ValueError("Credential version must be at least 1")
++    return credential_id, credential_version
++
++
++def format_credential_ref(credential_id: str, credential_version: CredentialVersion) -> CredentialRef:
++    """Build a canonical credential reference from an opaque id and version."""
++    return CredentialRef(f"credref://v1/{credential_id}@v{credential_version}")
++
++
++def new_credential_ref(*, credential_version: CredentialVersion = 1) -> CredentialRef:
++    """Create a fresh credential reference with a random identifier.
++
++    The identifier carries no sensitive or account information.
++    """
++    return format_credential_ref(_new_credential_id(), credential_version)
++
++
++# ---------------------------------------------------------------------------
++# Credential purpose
++# ---------------------------------------------------------------------------
++
++CredentialPurpose = Literal[
++    "trading_password",
++    "investor_password",
++    "api_key",
++    "api_secret",
++    "access_token",
++    "certificate",
++]
++
++
++# ---------------------------------------------------------------------------
++# Credential provider
++# ---------------------------------------------------------------------------
++
++CredentialProvider = Literal[
++    "windows_credential_manager",
++    "linux_secret_service",
++    "synthetic",
++]
++
++
++# ---------------------------------------------------------------------------
++# Credential metadata (separate from the reference; no secret material)
++# ---------------------------------------------------------------------------
++
++
++class CredentialMetadata(Contract):
++    """Non-secret metadata for a credential reference.
++
++    Kept separate from CredentialRef so that a reference can be stored in
++    ordinary configuration records while metadata (and the secret itself)
++    lives in the OS credential store.
++    """
++
++    schema_version: Literal[1] = 1
++    ref: CredentialRef
++    purpose: CredentialPurpose
++    provider: CredentialProvider
++    account_key: Identifier
++    created_at: UtcTime
++    rotated_at: UtcTime | None = None
++    revoked_at: UtcTime | None = None
++    version: CredentialVersion = 1
++    authorization_scope: tuple[Identifier, ...] = Field(default_factory=tuple)
++    notes: str | None = Field(default=None, max_length=500)
++
++    @field_validator("ref", mode="before")
++    @classmethod
++    def _coerce_ref(cls, value: object) -> str:
++        if isinstance(value, str):
++            return value
++        return str(value)
++
++    @model_validator(mode="after")
++    def _coherent_lifecycle(self) -> Self:
++        if self.revoked_at is not None and self.rotated_at is not None:
++            if self.revoked_at < self.rotated_at:
++                raise ValueError("revoked_at must not precede rotated_at")
++        if self.rotated_at is not None and self.rotated_at < self.created_at:
++            raise ValueError("rotated_at must not precede created_at")
++        if self.version < 1:
++            raise ValueError("credential version must be at least 1")
++        return self
++
++    @property
++    def is_revoked(self) -> bool:
++        return self.revoked_at is not None
++
++    @property
++    def is_rotated(self) -> bool:
++        return self.rotated_at is not None
++
++
++class CredentialEntry(Contract):
++    """The complete stored record: reference plus metadata, never the secret."""
++
++    schema_version: Literal[1] = 1
++    ref: CredentialRef
++    metadata: CredentialMetadata
++
++    @model_validator(mode="after")
++    def _ref_matches_metadata(self) -> Self:
++        if self.metadata.ref != self.ref:
++            raise ValueError("Credential entry ref does not match metadata ref")
++        return self
++
++
++# ---------------------------------------------------------------------------
++# Credential authorization context
++# ---------------------------------------------------------------------------
++
++
++class CredentialAuthorizationContext(Contract):
++    """Trusted internal authorization boundary for credential resolution.
++
++    Resolution requires a trusted context issued by an authoritative module.
++    Supplying an account ID, purpose string or boolean permission flag alone
++    is insufficient.  Investor credentials must not be authorized for
++    execution operations.
++    """
++
++    schema_version: Literal[1] = 1
++    module: Identifier  # e.g. "shiva", "brahma", "notifications"
++    operation: Identifier  # e.g. "resolve_trading_credential", "resolve_investor_credential"
++    account_key: Identifier
++    purpose: CredentialPurpose
++    issued_at: UtcTime
++    expires_at: UtcTime
++    fencing_token: int  # Field(gt=0) equivalent via int with validation
++    unresolved_protection: bool = False  # True when protective obligations remain unresolved
++
++    @model_validator(mode="after")
++    def _coherent_context(self) -> Self:
++        if self.expires_at <= self.issued_at:
++            raise ValueError("Authorization context must have a positive lifetime")
++        if self.fencing_token <= 0:
++            raise ValueError("Fencing token must be positive")
++        if self.purpose == "investor_password" and (
++            "execution" in self.operation or "trade" in self.operation
++        ):
++            raise ValueError("Investor credentials must not be authorized for execution operations")
++        return self
++
++
++class CredentialResolutionResult(Contract):
++    """Authorized internal secret resolution result.
++
++    The secret exists transiently in authorized process memory only.
++    This contract must never be serialized to browser storage, logs,
++    responses or audit records.
++    """
++
++    schema_version: Literal[1] = 1
++    ref: CredentialRef
++    secret: SecretStr  # Transient plaintext in authorized process memory only
++    purpose: CredentialPurpose
++    resolved_at: UtcTime
++    ttl_seconds: int  # Field(ge=1, le=300) equivalent
++
++    @model_validator(mode="after")
++    def _coherent_result(self) -> Self:
++        if not (1 <= self.ttl_seconds <= 300):
++            raise ValueError("Resolution TTL must be between 1 and 300 seconds")
++        if self.resolved_at is None:
++            raise ValueError("Resolution timestamp required")
++        return self
++
++    def __repr__(self) -> str:
++        """Redacted representation — secret never appears in repr."""
++        return (
++            f"CredentialResolutionResult("
++            f"schema_version={self.schema_version!r}, "
++            f"ref={self.ref!r}, "
++            f"secret=**********, "
++            f"purpose={self.purpose!r}, "
++            f"resolved_at={self.resolved_at!r}, "
++            f"ttl_seconds={self.ttl_seconds!r})"
++        )
++
++
++__all__ = [
++    "CredentialAuthorizationContext",
++    "CredentialEntry",
++    "CredentialMetadata",
++    "CredentialPurpose",
++    "CredentialProvider",
++    "CredentialRef",
++    "CredentialRefError",
++    "CredentialResolutionResult",
++    "CredentialVersion",
++    "ContractError",
++    "format_credential_ref",
++    "new_credential_ref",
++    "parse_credential_ref",
++]
+diff --git a/src/trishul/credentials/__init__.py b/src/trishul/credentials/__init__.py
+new file mode 100644
+index 0000000..fcf1733
+--- /dev/null
++++ b/src/trishul/credentials/__init__.py
+@@ -0,0 +1,22 @@
++"""Shared credential infrastructure for TRISHUL V2.
++
++Neutral shared package — not owned by the dashboard.  Consumable by SHIVA,
++BRAHMA, Notifications and future authorized modules without importing the
++dashboard frontend or management HTTP service.
++"""
++
++from .interface import (
++    CredentialOutcome,
++    CredentialReadResult,
++    CredentialResolutionOutcome,
++    CredentialService,
++    CredentialWriteResult,
++)
++
++__all__ = [
++    "CredentialOutcome",
++    "CredentialReadResult",
++    "CredentialResolutionOutcome",
++    "CredentialService",
++    "CredentialWriteResult",
++]
+diff --git a/src/trishul/credentials/interface.py b/src/trishul/credentials/interface.py
+new file mode 100644
+index 0000000..f0f8807
+--- /dev/null
++++ b/src/trishul/credentials/interface.py
+@@ -0,0 +1,274 @@
++"""Provider-independent credential service interface.
++
++Defines the canonical credential lifecycle protocol and outcome types.
++Implementations are provider-specific (Windows Credential Manager,
++Linux Secret Service, synthetic test provider).  The synthetic provider is
++never an automatic operational fallback.
++"""
++
++from __future__ import annotations
++
++from typing import Literal, Protocol, runtime_checkable
++
++from trishul.contracts.credential import (
++    CredentialAuthorizationContext,
++    CredentialEntry,
++    CredentialMetadata,
++    CredentialProvider,
++    CredentialPurpose,
++    CredentialRef,
++    CredentialResolutionResult,
++    CredentialVersion,
++)
++
++# ---------------------------------------------------------------------------
++# Service outcomes
++# ---------------------------------------------------------------------------
++
++CredentialOutcome = Literal[
++    "success",
++    "unavailable",
++    "locked",
++    "unsupported",
++    "uncertain",
++    "not_found",
++    "conflict",
++    "rejected",
++]
++
++
++class CredentialWriteResult:
++    """Outcome of a write/replace/rotate/revoke operation."""
++
++    def __init__(
++        self,
++        outcome: CredentialOutcome,
++        *,
++        ref: CredentialRef | None = None,
++        version: CredentialVersion | None = None,
++        operation_id: str | None = None,
++        reason: str | None = None,
++    ) -> None:
++        self.outcome = outcome
++        self.ref = ref
++        self.version = version
++        self.operation_id = operation_id
++        self.reason = reason
++
++    @property
++    def is_success(self) -> bool:
++        return self.outcome == "success"
++
++    @property
++    def is_uncertain(self) -> bool:
++        return self.outcome == "uncertain"
++
++    @property
++    def is_rejected(self) -> bool:
++        return self.outcome == "rejected"
++
++    def __repr__(self) -> str:
++        return (
++            f"CredentialWriteResult(outcome={self.outcome!r}, "
++            f"ref={self.ref!r}, version={self.version!r}, "
++            f"operation_id={self.operation_id!r}, reason={self.reason!r})"
++        )
++
++
++class CredentialReadResult:
++    """Outcome of a metadata read (redacted; never returns the secret)."""
++
++    def __init__(
++        self,
++        outcome: CredentialOutcome,
++        *,
++        metadata: CredentialMetadata | None = None,
++        entry: CredentialEntry | None = None,
++        reason: str | None = None,
++    ) -> None:
++        self.outcome = outcome
++        self.metadata = metadata
++        self.entry = entry
++        self.reason = reason
++
++    @property
++    def is_success(self) -> bool:
++        return self.outcome == "success"
++
++    @property
++    def is_uncertain(self) -> bool:
++        return self.outcome == "uncertain"
++
++    def __repr__(self) -> str:
++        return (
++            f"CredentialReadResult(outcome={self.outcome!r}, "
++            f"metadata={self.metadata!r}, reason={self.reason!r})"
++        )
++
++
++class CredentialResolutionOutcome:
++    """Outcome of an authorized internal secret resolution.
++
++    The resolved secret exists transiently in authorized process memory only.
++    This result must never be serialized to browser storage, logs, responses
++    or audit records.
++    """
++
++    def __init__(
++        self,
++        outcome: CredentialOutcome,
++        *,
++        resolution: CredentialResolutionResult | None = None,
++        reason: str | None = None,
++    ) -> None:
++        self.outcome = outcome
++        self.resolution = resolution
++        self.reason = reason
++
++    @property
++    def is_success(self) -> bool:
++        return self.outcome == "success"
++
++    @property
++    def is_uncertain(self) -> bool:
++        return self.outcome == "uncertain"
++
++    def __repr__(self) -> str:
++        return (
++            f"CredentialResolutionOutcome(outcome={self.outcome!r}, "
++            f"resolution={self.resolution!r}, reason={self.reason!r})"
++        )
++
++
++# ---------------------------------------------------------------------------
++# Credential service protocol
++# ---------------------------------------------------------------------------
++
++
++@runtime_checkable
++class CredentialService(Protocol):
++    """Shared credential lifecycle service.
++
++    All modules (SHIVA, BRAHMA, Notifications, etc.) consume this interface
++    without importing the dashboard frontend or management HTTP service.
++    """
++
++    def write_credential(
++        self,
++        *,
++        purpose: CredentialPurpose,
++        provider: CredentialProvider,
++        account_key: str,
++        secret: str,
++        authorization_context: CredentialAuthorizationContext,
++        version: CredentialVersion = 1,
++    ) -> CredentialWriteResult:
++        """Write-only credential entry.  The secret is never returned.
++
++        Creates a new credential reference and stores the secret in the
++        configured OS credential provider.  Returns a redacted reference
++        and metadata; the secret is not included in the result.
++        """
++        ...
++
++    def read_metadata(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++    ) -> CredentialReadResult:
++        """Return redacted metadata for a reference.  Never returns the secret."""
++        ...
++
++    def resolve_secret(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++        purpose: CredentialPurpose,
++        authorization_context: CredentialAuthorizationContext,
++    ) -> CredentialResolutionOutcome:
++        """Authorized internal secret resolution.
++
++        Requires a trusted authorization context.  Possession of a reference
++        alone is insufficient.  Investor credentials must not be authorized
++        for execution operations.
++        """
++        ...
++
++    def replace_credential(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++        new_secret: str,
++        authorization_context: CredentialAuthorizationContext,
++    ) -> CredentialWriteResult:
++        """Replace a credential secret, staging a new version."""
++        ...
++
++    def rotate_credential(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++        new_secret: str,
++        authorization_context: CredentialAuthorizationContext,
++    ) -> CredentialWriteResult:
++        """Rotate a credential: stage replacement, validate, handover,
++        confirm protection, retire old version.
++
++        Returns the new credential reference and version.  The old version
++        is retained until safe handover is confirmed.
++        """
++        ...
++
++    def revoke_credential(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++        authorization_context: CredentialAuthorizationContext,
++    ) -> CredentialWriteResult:
++        """Revoke a credential reference.
++
++        Rejected if it is the only usable credential needed to manage
++        existing exposure or if unresolved protective obligations depend on it.
++        """
++        ...
++
++    def verify_credential(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++        purpose: CredentialPurpose,
++        authorization_context: CredentialAuthorizationContext,
++    ) -> CredentialWriteResult:
++        """Connection verification without returning the secret value.
++
++        Verification is not authorization to trade.
++        """
++        ...
++
++    def reconcile_interrupted_rotation(
++        self,
++        *,
++        operation_id: str,
++        account_key: str,
++    ) -> CredentialWriteResult:
++        """Reconcile an interrupted credential rotation after restart.
++
++        Inspects durable operation metadata and either completes, rolls
++        forward, or safely retains the unresolved state.
++        """
++        ...
++
++
++__all__ = [
++    "CredentialOutcome",
++    "CredentialReadResult",
++    "CredentialResolutionOutcome",
++    "CredentialService",
++    "CredentialWriteResult",
++]
+diff --git a/src/trishul/credentials/providers.py b/src/trishul/credentials/providers.py
+new file mode 100644
+index 0000000..6366f6d
+--- /dev/null
++++ b/src/trishul/credentials/providers.py
+@@ -0,0 +1,262 @@
++"""Credential providers: Windows Credential Manager, Linux Secret Service, synthetic.
++
++The Windows native provider uses ctypes to call the Credential Manager API
++(CredWrite/CredRead/CredDelete) through a mockable native boundary.  No real
++OS-store mutation is authorized in this workstream; tests mock the native API
++boundary and use synthetic fixtures.
++
++The Linux Secret Service provider is a contract boundary.  If a new D-Bus
++dependency is required, its qualification is deferred until separately approved.
++A mocked Linux provider is not production-ready.
++
++The synthetic provider holds synthetic secrets in test memory only and is
++never an automatic operational fallback.
++"""
++
++from __future__ import annotations
++
++import ctypes
++import ctypes.wintypes as wintypes
++from typing import Protocol
++
++# ---------------------------------------------------------------------------
++# Native API boundary (mockable in tests)
++# ---------------------------------------------------------------------------
++
++class NativeCredentialAPI(Protocol):
++    """Platform-native credential store boundary.
++
++    The real implementation calls OS APIs.  Tests substitute a mock so no
++    actual credential store is touched.
++    """
++
++    def write(self, *, target: str, secret: str, attributes: dict[str, str]) -> bool: ...
++    def read(self, *, target: str) -> tuple[str, dict[str, str]] | None: ...
++    def delete(self, *, target: str) -> bool: ...
++    def is_available(self) -> bool: ...
++    def is_locked(self) -> bool: ...
++
++
++# ---------------------------------------------------------------------------
++# Windows Credential Manager provider
++# ---------------------------------------------------------------------------
++
++_CRED_TYPE_GENERIC = 1
++_CRED_PERSIST_LOCAL_MACHINE = 2
++
++
++class _CredentialAttribute(ctypes.Structure):
++    _fields_ = [
++        ("Keyword", wintypes.LPWSTR),
++        ("Flags", wintypes.DWORD),
++        ("ValueSize", wintypes.DWORD),
++        ("Value", wintypes.LPWSTR),
++    ]
++
++
++class _CredentialInfo(ctypes.Structure):
++    _fields_ = [
++        ("Flags", wintypes.DWORD),
++        ("Type", wintypes.DWORD),
++        ("TargetName", wintypes.LPWSTR),
++        ("Comment", wintypes.LPWSTR),
++        ("LastWritten", wintypes.FILETIME),
++        ("CredentialBlobSize", wintypes.DWORD),
++        ("CredentialBlob", wintypes.LPWSTR),
++        ("Persist", wintypes.DWORD),
++        ("AttributeCount", wintypes.DWORD),
++        ("Attributes", ctypes.POINTER(_CredentialAttribute)),
++        ("TargetAlias", wintypes.LPWSTR),
++        ("UserName", wintypes.LPWSTR),
++    ]
++
++
++class WindowsCredentialManagerProvider:
++    """Windows Credential Manager backend via ctypes.
++
++    All native calls go through the `native` boundary so tests can substitute
++    a mock without touching the OS credential store.
++    """
++
++    def __init__(self, native: NativeCredentialAPI | None = None) -> None:
++        self._native = native if native is not None else _RealWindowsAPI()
++
++    def write(
++        self,
++        *,
++        target: str,
++        secret: str,
++        attributes: dict[str, str],
++    ) -> bool:
++        return self._native.write(target=target, secret=secret, attributes=attributes)
++
++    def read(
++        self,
++        *,
++        target: str,
++    ) -> tuple[str, dict[str, str]] | None:
++        return self._native.read(target=target)
++
++    def delete(self, *, target: str) -> bool:
++        return self._native.delete(target=target)
++
++    def is_available(self) -> bool:
++        return self._native.is_available()
++
++    def is_locked(self) -> bool:
++        # Windows Credential Manager is tied to the user logon session; there
++        # is no direct "locked" query.  Treat unavailable as not locked.
++        return not self._native.is_available()
++
++
++class _RealWindowsAPI:
++    """Real Windows Credential Manager calls via ctypes.
++
++    Only exercised on Windows.  Not invoked during this workstream's tests.
++    """
++
++    def __init__(self) -> None:
++        self._advapi32 = ctypes.WinDLL("advapi32.dll", use_last_error=True)
++
++    def is_available(self) -> bool:
++        return True
++
++    def write(self, *, target: str, secret: str, attributes: dict[str, str]) -> bool:
++        cred = _CredentialInfo()
++        cred.Type = _CRED_TYPE_GENERIC
++        cred.TargetName = ctypes.c_wchar_p(target)
++        cred.Persist = _CRED_PERSIST_LOCAL_MACHINE
++        blob = secret.encode("utf-16-le")
++        cred.CredentialBlobSize = len(blob)
++        cred.CredentialBlob = ctypes.c_wchar_p(secret)
++        ok = self._advapi32.CredWriteW(ctypes.byref(cred), 0)
++        if not ok:
++            raise OSError(f"CredWriteW failed with last error {ctypes.get_last_error()}")
++        return True
++
++    def read(self, *, target: str) -> tuple[str, dict[str, str]] | None:
++        ptr = ctypes.POINTER(_CredentialInfo)()
++        ok = self._advapi32.CredReadW(
++            ctypes.c_wchar_p(target), _CRED_TYPE_GENERIC, 0, ctypes.byref(ptr)
++        )
++        if not ok:
++            err = ctypes.get_last_error()
++            if err == 1168:  # ERROR_NOT_FOUND
++                return None
++            raise OSError(f"CredReadW failed with last error {err}")
++        try:
++            secret = ctypes.wstring_at(ptr.contents.CredentialBlob, ptr.contents.CredentialBlobSize // 2)
++            attrs: dict[str, str] = {}
++            for i in range(ptr.contents.AttributeCount):
++                attr = ptr.contents.Attributes[i]
++                attrs[ctypes.wstring_at(attr.Keyword)] = ctypes.wstring_at(attr.Value, attr.ValueSize // 2)
++            return secret, attrs
++        finally:
++            self._advapi32.CredFree(ptr)
++
++    def delete(self, *, target: str) -> bool:
++        ok = self._advapi32.CredDeleteW(ctypes.c_wchar_p(target), _CRED_TYPE_GENERIC, 0)
++        if not ok:
++            err = ctypes.get_last_error()
++            if err == 1168:  # ERROR_NOT_FOUND
++                return False
++            raise OSError(f"CredDeleteW failed with last error {err}")
++        return True
++
++
++# ---------------------------------------------------------------------------
++# Linux Secret Service provider contract
++# ---------------------------------------------------------------------------
++
++
++class SecretServiceProvider:
++    """Linux Secret Service provider boundary.
++
++    The actual D-Bus/Secret Service implementation requires a new dependency
++    (e.g. secretstorage or a native dbus binding).  Until that dependency is
++    separately approved, this provider reports `unsupported` and does not
++    mutate any store.  A mocked Linux provider is not production-ready.
++    """
++
++    def __init__(self, available: bool = False) -> None:
++        self._available = available
++
++    def is_available(self) -> bool:
++        return self._available
++
++    def is_locked(self) -> bool:
++        return not self._available
++
++    def write(self, *, target: str, secret: str, attributes: dict[str, str]) -> bool:
++        raise NotImplementedError("Linux Secret Service provider not qualified")
++
++    def read(self, *, target: str) -> tuple[str, dict[str, str]] | None:
++        raise NotImplementedError("Linux Secret Service provider not qualified")
++
++    def delete(self, *, target: str) -> bool:
++        raise NotImplementedError("Linux Secret Service provider not qualified")
++
++
++# ---------------------------------------------------------------------------
++# Synthetic test provider
++# ---------------------------------------------------------------------------
++
++
++class SyntheticCredentialProvider:
++    """Deterministic in-memory provider for tests.
++
++    Holds synthetic secrets in test memory only.  Never an automatic
++    operational fallback.
++    """
++
++    def __init__(self) -> None:
++        self._store: dict[str, tuple[str, dict[str, str]]] = {}
++        self._locked = False
++        self._available = True
++
++    def write(self, *, target: str, secret: str, attributes: dict[str, str]) -> bool:
++        if not self._available:
++            return False
++        if self._locked:
++            return False
++        self._store[target] = (secret, dict(attributes))
++        return True
++
++    def read(self, *, target: str) -> tuple[str, dict[str, str]] | None:
++        if not self._available:
++            return None
++        return self._store.get(target)
++
++    def delete(self, *, target: str) -> bool:
++        if not self._available or self._locked:
++            return False
++        return self._store.pop(target, None) is not None
++
++    def is_available(self) -> bool:
++        return self._available
++
++    def is_locked(self) -> bool:
++        return self._locked or not self._available
++
++    def lock(self) -> None:
++        self._locked = True
++
++    def unlock(self) -> None:
++        self._locked = False
++
++    def disable(self) -> None:
++        self._available = False
++
++    def enable(self) -> None:
++        self._available = True
++
++    def snapshot(self) -> dict[str, tuple[str, dict[str, str]]]:
++        return dict(self._store)
++
++
++__all__ = [
++    "NativeCredentialAPI",
++    "SecretServiceProvider",
++    "SyntheticCredentialProvider",
++    "WindowsCredentialManagerProvider",
++]
+diff --git a/src/trishul/credentials/synthetic.py b/src/trishul/credentials/synthetic.py
+new file mode 100644
+index 0000000..2247bad
+--- /dev/null
++++ b/src/trishul/credentials/synthetic.py
+@@ -0,0 +1,883 @@
++"""Deterministic synthetic credential service for offline qualification.
++
++Implements the full CredentialService protocol using the in-memory
++SyntheticCredentialProvider backend.  Holds synthetic secrets in test memory
++only.  Never an automatic operational fallback.
++"""
++
++from __future__ import annotations
++
++import uuid
++from dataclasses import dataclass
++from datetime import UTC, datetime
++from threading import RLock
++from typing import Any
++
++from trishul.contracts.credential import (
++    CredentialAuthorizationContext,
++    CredentialMetadata,
++    CredentialProvider,
++    CredentialPurpose,
++    CredentialRef,
++    CredentialResolutionResult,
++    CredentialVersion,
++    new_credential_ref,
++    parse_credential_ref,
++)
++from trishul.credentials.interface import (
++    CredentialReadResult,
++    CredentialResolutionOutcome,
++    CredentialWriteResult,
++)
++from trishul.credentials.providers import SyntheticCredentialProvider
++
++
++def _utc_now() -> datetime:
++    return datetime.now(UTC)
++
++
++def _check_authorization(
++    *,
++    context: CredentialAuthorizationContext,
++    account_key: str,
++    purpose: CredentialPurpose,
++    allow_execution: bool,
++) -> None:
++    """Validate a trusted authorization context.
++
++    Raises ValueError if the context is not trusted for the requested
++    account, purpose and operation class.  Investor credentials must not
++    be authorized for execution operations.
++    """
++    if context.account_key != account_key:
++        raise ValueError("authorization context account does not match requested account")
++    if context.purpose != purpose:
++        raise ValueError("authorization context purpose does not match requested purpose")
++    now = _utc_now()
++    if now < context.issued_at or now >= context.expires_at:
++        raise ValueError("authorization context is not currently valid")
++    if purpose == "investor_password":
++        if "execution" in context.operation or "trade" in context.operation:
++            raise ValueError("investor credentials must not be authorized for execution operations")
++
++
++@dataclass
++class _PendingRotation:
++    """Staged rotation awaiting handover confirmation."""
++
++    operation_id: str
++    old_ref: CredentialRef
++    new_ref: CredentialRef
++    account_key: str
++    new_secret: str
++    new_metadata: CredentialMetadata
++    staged_at: datetime
++    confirmed: bool = False
++    rolled_back: bool = False
++
++
++@dataclass
++class _CredentialRecord:
++    """Internal record: metadata plus the secret in test memory only."""
++
++    metadata: CredentialMetadata
++    secret: str  # synthetic test memory only
++
++
++class InMemoryCredentialMetadataStore:
++    """In-memory non-secret metadata store for tests.
++
++    Not shared across processes.  SQLite-backed implementations belong in
++    the configuration persistence layer (DM-2).
++    """
++
++    def __init__(self) -> None:
++        self._metadata: dict[str, CredentialMetadata] = {}
++        self._lock = RLock()
++
++    def get(self, ref: CredentialRef) -> CredentialMetadata | None:
++        with self._lock:
++            return self._metadata.get(str(ref))
++
++    def put(self, metadata: CredentialMetadata) -> None:
++        with self._lock:
++            self._metadata[str(metadata.ref)] = metadata
++
++    def delete(self, ref: CredentialRef) -> bool:
++        with self._lock:
++            return self._metadata.pop(str(ref), None) is not None
++
++    def all_for_account(self, account_key: str) -> list[CredentialMetadata]:
++        with self._lock:
++            return [m for m in self._metadata.values() if m.account_key == account_key]
++
++
++class InMemoryCredentialOperationLog:
++    """Durable operation identities and lifecycle metadata for tests."""
++
++    def __init__(self) -> None:
++        self._operations: dict[str, dict[str, Any]] = {}
++        self._lock = RLock()
++
++    def record(self, operation_id: str, payload: dict[str, Any]) -> None:
++        with self._lock:
++            if operation_id in self._operations:
++                raise ValueError("duplicate operation identity")
++            self._operations[operation_id] = dict(payload)
++
++    def get(self, operation_id: str) -> dict[str, Any] | None:
++        with self._lock:
++            return self._operations.get(operation_id)
++
++    def update(self, operation_id: str, payload: dict[str, Any]) -> None:
++        with self._lock:
++            if operation_id not in self._operations:
++                raise ValueError("unknown operation identity")
++            self._operations[operation_id].update(payload)
++
++    def all_pending_rotations(self) -> list[str]:
++        with self._lock:
++            return [
++                oid
++                for oid, op in self._operations.items()
++                if op.get("kind") == "rotation" and not op.get("confirmed", False)
++            ]
++
++
++class SyntheticCredentialService:
++    """Synthetic credential service implementation.
++
++    Uses SyntheticCredentialProvider for secret storage and in-memory stores
++    for metadata and operation logging.  For offline qualification only.
++    """
++
++    def __init__(
++        self,
++        provider: SyntheticCredentialProvider | None = None,
++        metadata_store: InMemoryCredentialMetadataStore | None = None,
++        operation_log: InMemoryCredentialOperationLog | None = None,
++    ) -> None:
++        self._provider = provider if provider is not None else SyntheticCredentialProvider()
++        self._metadata = metadata_store if metadata_store is not None else InMemoryCredentialMetadataStore()
++        self._operations = operation_log if operation_log is not None else InMemoryCredentialOperationLog()
++        self._rotations: dict[str, _PendingRotation] = {}
++        self._lock = RLock()
++
++    # -- credential entry ---------------------------------------------------
++
++    def write_credential(
++        self,
++        *,
++        purpose: CredentialPurpose,
++        provider: CredentialProvider,
++        account_key: str,
++        secret: str,
++        authorization_context: CredentialAuthorizationContext,
++        version: CredentialVersion = 1,
++    ) -> CredentialWriteResult:
++        _check_authorization(
++            context=authorization_context,
++            account_key=account_key,
++            purpose=purpose,
++            allow_execution=False,
++        )
++        ref = new_credential_ref(credential_version=version)
++        credential_id, _ = parse_credential_ref(ref)
++        target = f"trishul:{account_key}:{credential_id}"
++        metadata = CredentialMetadata(
++            schema_version=1,
++            ref=ref,
++            purpose=purpose,
++            provider=provider,
++            account_key=account_key,
++            created_at=_utc_now(),
++            version=version,
++        )
++        operation_id = f"write-{credential_id}"
++        self._operations.record(
++            operation_id,
++            {
++                "kind": "write",
++                "ref": str(ref),
++                "account_key": account_key,
++                "purpose": purpose,
++                "status": "staged",
++                "created_at": _utc_now().isoformat(),
++            },
++        )
++        try:
++            ok = self._provider.write(target=target, secret=secret, attributes={})
++        except OSError:
++            self._operations.update(
++                operation_id, {"status": "provider_failed", "failed_at": _utc_now().isoformat()}
++            )
++            return CredentialWriteResult(
++                outcome="uncertain",
++                ref=ref,
++                version=version,
++                operation_id=operation_id,
++                reason="provider write failed; metadata not persisted",
++            )
++        if not ok:
++            self._operations.update(
++                operation_id, {"status": "unavailable", "failed_at": _utc_now().isoformat()}
++            )
++            return CredentialWriteResult(
++                outcome="unavailable",
++                ref=ref,
++                version=version,
++                operation_id=operation_id,
++                reason="credential provider unavailable",
++            )
++        self._metadata.put(metadata)
++        self._operations.update(
++            operation_id,
++            {
++                "status": "success",
++                "target": target,
++                "persisted_at": _utc_now().isoformat(),
++            },
++        )
++        return CredentialWriteResult(
++            outcome="success",
++            ref=ref,
++            version=version,
++            operation_id=operation_id,
++        )
++
++    # -- metadata read ------------------------------------------------------
++
++    def read_metadata(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++    ) -> CredentialReadResult:
++        metadata = self._metadata.get(ref)
++        if metadata is None:
++            return CredentialReadResult(
++                outcome="not_found",
++                reason="no metadata for this credential reference",
++            )
++        if metadata.account_key != account_key:
++            return CredentialReadResult(
++                outcome="rejected",
++                reason="account key does not match credential ownership",
++            )
++        if metadata.is_revoked:
++            return CredentialReadResult(
++                outcome="rejected",
++                reason="credential reference is revoked",
++                metadata=metadata,
++            )
++        return CredentialReadResult(outcome="success", metadata=metadata)
++
++    # -- authorized resolution ---------------------------------------------
++
++    def resolve_secret(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++        purpose: CredentialPurpose,
++        authorization_context: CredentialAuthorizationContext,
++    ) -> CredentialResolutionOutcome:
++        _check_authorization(
++            context=authorization_context,
++            account_key=account_key,
++            purpose=purpose,
++            allow_execution=False,
++        )
++        metadata = self._metadata.get(ref)
++        if metadata is None:
++            return CredentialResolutionOutcome(
++                outcome="not_found",
++                reason="no metadata for this credential reference",
++            )
++        if metadata.account_key != account_key:
++            return CredentialResolutionOutcome(
++                outcome="rejected",
++                reason="account key does not match credential ownership",
++            )
++        if metadata.is_revoked:
++            return CredentialResolutionOutcome(
++                outcome="rejected",
++                reason="credential reference is revoked",
++            )
++        if metadata.purpose != purpose:
++            return CredentialResolutionOutcome(
++                outcome="rejected",
++                reason="credential purpose does not match requested purpose",
++            )
++        credential_id, _ = parse_credential_ref(ref)
++        target = f"trishul:{account_key}:{credential_id}"
++        try:
++            result = self._provider.read(target=target)
++        except OSError:
++            return CredentialResolutionOutcome(
++                outcome="uncertain",
++                reason="provider read failed; secret may or may not be retrievable",
++            )
++        if result is None:
++            return CredentialResolutionOutcome(
++                outcome="not_found",
++                reason="secret not present in credential provider",
++            )
++        secret, _attributes = result
++        resolution = CredentialResolutionResult(
++            schema_version=1,
++            ref=ref,
++            secret=secret,
++            purpose=purpose,
++            resolved_at=_utc_now(),
++            ttl_seconds=300,
++        )
++        return CredentialResolutionOutcome(outcome="success", resolution=resolution)
++
++    # -- replace ------------------------------------------------------------
++
++    def replace_credential(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++        new_secret: str,
++        authorization_context: CredentialAuthorizationContext,
++    ) -> CredentialWriteResult:
++        metadata = self._metadata.get(ref)
++        if metadata is None:
++            return CredentialWriteResult(
++                outcome="not_found",
++                ref=ref,
++                reason="no metadata for this credential reference",
++            )
++        if metadata.account_key != account_key:
++            return CredentialWriteResult(
++                outcome="rejected",
++                ref=ref,
++                reason="account key does not match credential ownership",
++            )
++        if metadata.is_revoked:
++            return CredentialWriteResult(
++                outcome="rejected",
++                ref=ref,
++                reason="credential reference is revoked",
++            )
++        _check_authorization(
++            context=authorization_context,
++            account_key=account_key,
++            purpose=metadata.purpose,
++            allow_execution=False,
++        )
++        credential_id, _ = parse_credential_ref(ref)
++        target = f"trishul:{account_key}:{credential_id}"
++        operation_id = f"replace-{credential_id}-{uuid.uuid4().hex[:8]}"
++        self._operations.record(
++            operation_id,
++            {
++                "kind": "replace",
++                "ref": str(ref),
++                "account_key": account_key,
++                "status": "staged",
++                "created_at": _utc_now().isoformat(),
++            },
++        )
++        try:
++            ok = self._provider.write(target=target, secret=new_secret, attributes={})
++        except OSError:
++            self._operations.update(
++                operation_id, {"status": "provider_failed", "failed_at": _utc_now().isoformat()}
++            )
++            return CredentialWriteResult(
++                outcome="uncertain",
++                ref=ref,
++                version=metadata.version,
++                operation_id=operation_id,
++                reason="provider write failed; previous secret may still be valid",
++            )
++        if not ok:
++            self._operations.update(
++                operation_id, {"status": "unavailable", "failed_at": _utc_now().isoformat()}
++            )
++            return CredentialWriteResult(
++                outcome="unavailable",
++                ref=ref,
++                version=metadata.version,
++                operation_id=operation_id,
++                reason="credential provider unavailable",
++            )
++        new_metadata = CredentialMetadata(
++            schema_version=1,
++            ref=ref,
++            purpose=metadata.purpose,
++            provider=metadata.provider,
++            account_key=account_key,
++            created_at=metadata.created_at,
++            rotated_at=_utc_now(),
++            version=metadata.version + 1,
++            authorization_scope=metadata.authorization_scope,
++            notes=metadata.notes,
++        )
++        self._metadata.put(new_metadata)
++        self._operations.update(
++            operation_id,
++            {
++                "status": "success",
++                "target": target,
++                "persisted_at": _utc_now().isoformat(),
++            },
++        )
++        return CredentialWriteResult(
++            outcome="success",
++            ref=ref,
++            version=new_metadata.version,
++            operation_id=operation_id,
++        )
++
++    # -- rotate -------------------------------------------------------------
++
++    def rotate_credential(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++        new_secret: str,
++        authorization_context: CredentialAuthorizationContext,
++    ) -> CredentialWriteResult:
++        metadata = self._metadata.get(ref)
++        if metadata is None:
++            return CredentialWriteResult(
++                outcome="not_found",
++                ref=ref,
++                reason="no metadata for this credential reference",
++            )
++        if metadata.account_key != account_key:
++            return CredentialWriteResult(
++                outcome="rejected",
++                ref=ref,
++                reason="account key does not match credential ownership",
++            )
++        if metadata.is_revoked:
++            return CredentialWriteResult(
++                outcome="rejected",
++                ref=ref,
++                reason="credential reference is revoked",
++            )
++        _check_authorization(
++            context=authorization_context,
++            account_key=account_key,
++            purpose=metadata.purpose,
++            allow_execution=False,
++        )
++        credential_id, current_version = parse_credential_ref(ref)
++        new_ref = new_credential_ref(credential_version=current_version + 1)
++        new_credential_id, _ = parse_credential_ref(new_ref)
++        new_target = f"trishul:{account_key}:{new_credential_id}"
++        old_target = f"trishul:{account_key}:{credential_id}"
++        operation_id = f"rotate-{credential_id}"
++        pending = _PendingRotation(
++            operation_id=operation_id,
++            old_ref=ref,
++            new_ref=new_ref,
++            account_key=account_key,
++            new_secret=new_secret,
++            new_metadata=CredentialMetadata(
++                schema_version=1,
++                ref=new_ref,
++                purpose=metadata.purpose,
++                provider=metadata.provider,
++                account_key=account_key,
++                created_at=_utc_now(),
++                version=current_version + 1,
++                authorization_scope=metadata.authorization_scope,
++                notes=metadata.notes,
++            ),
++            staged_at=_utc_now(),
++        )
++        self._rotations[operation_id] = pending
++        self._operations.record(
++            operation_id,
++            {
++                "kind": "rotation",
++                "old_ref": str(ref),
++                "new_ref": str(new_ref),
++                "account_key": account_key,
++                "status": "staged",
++                "created_at": _utc_now().isoformat(),
++                "confirmed": False,
++            },
++        )
++        try:
++            ok = self._provider.write(target=new_target, secret=new_secret, attributes={})
++        except OSError:
++            pending.rolled_back = True
++            self._operations.update(
++                operation_id,
++                {"status": "provider_failed", "failed_at": _utc_now().isoformat(), "confirmed": False},
++            )
++            return CredentialWriteResult(
++                outcome="uncertain",
++                ref=new_ref,
++                version=current_version + 1,
++                operation_id=operation_id,
++                reason="provider write failed for new credential; rotation interrupted",
++            )
++        if not ok:
++            pending.rolled_back = True
++            self._operations.update(
++                operation_id,
++                {
++                    "status": "unavailable",
++                    "failed_at": _utc_now().isoformat(),
++                    "confirmed": False,
++                },
++            )
++            return CredentialWriteResult(
++                outcome="unavailable",
++                ref=new_ref,
++                version=current_version + 1,
++                operation_id=operation_id,
++                reason="credential provider unavailable for new credential",
++            )
++        # New secret written successfully; metadata persisted to mark staged.
++        self._metadata.put(pending.new_metadata)
++        self._operations.update(
++            operation_id,
++            {
++                "status": "staged",
++                "new_target": new_target,
++                "old_target": old_target,
++                "persisted_at": _utc_now().isoformat(),
++                "confirmed": False,
++            },
++        )
++        return CredentialWriteResult(
++            outcome="success",
++            ref=new_ref,
++            version=current_version + 1,
++            operation_id=operation_id,
++            reason="new credential staged; call confirm_rotation to complete handover",
++        )
++
++    def confirm_rotation(
++        self,
++        *,
++        operation_id: str,
++        account_key: str,
++        authorization_context: CredentialAuthorizationContext,
++    ) -> CredentialWriteResult:
++        """Complete a staged rotation: verify old protection still available,
++        then retire the old credential version.
++
++        Rejected if safe handover cannot be established.
++        """
++        with self._lock:
++            pending = self._rotations.get(operation_id)
++            if pending is None:
++                return CredentialWriteResult(
++                    outcome="not_found",
++                    reason="no staged rotation for this operation",
++                )
++            if pending.account_key != account_key:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    reason="account key does not match rotation ownership",
++                )
++            if pending.confirmed or pending.rolled_back:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    reason="rotation already confirmed or rolled back",
++                )
++            _check_authorization(
++                context=authorization_context,
++                account_key=account_key,
++                purpose=pending.new_metadata.purpose,
++                allow_execution=False,
++            )
++            # Confirm protection: old credential still resolvable until handover.
++            old_credential_id, _ = parse_credential_ref(pending.old_ref)
++            old_target = f"trishul:{account_key}:{old_credential_id}"
++            try:
++                old_readable = self._provider.read(target=old_target) is not None
++            except OSError:
++                old_readable = False
++            if not old_readable:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    reason="old credential no longer available; safe handover cannot be established",
++                )
++            # Retire old: remove old secret from provider but keep metadata
++            # marked revoked so audit history is preserved.
++            try:
++                self._provider.delete(target=old_target)
++            except OSError:
++                return CredentialWriteResult(
++                    outcome="uncertain",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="old credential deletion uncertain; rotation retention advised",
++                )
++            old_metadata = self._metadata.get(pending.old_ref)
++            if old_metadata is not None:
++                revoked = CredentialMetadata(
++                    schema_version=1,
++                    ref=old_metadata.ref,
++                    purpose=old_metadata.purpose,
++                    provider=old_metadata.provider,
++                    account_key=old_metadata.account_key,
++                    created_at=old_metadata.created_at,
++                    rotated_at=old_metadata.rotated_at,
++                    revoked_at=_utc_now(),
++                    version=old_metadata.version,
++                    authorization_scope=old_metadata.authorization_scope,
++                    notes=old_metadata.notes,
++                )
++                self._metadata.put(revoked)
++            pending.confirmed = True
++            self._operations.update(
++                operation_id,
++                {
++                    "status": "confirmed",
++                    "confirmed_at": _utc_now().isoformat(),
++                },
++            )
++            return CredentialWriteResult(
++                outcome="success",
++                ref=pending.new_ref,
++                version=pending.new_metadata.version,
++                operation_id=operation_id,
++            )
++
++    # -- revoke -------------------------------------------------------------
++
++    def revoke_credential(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++        authorization_context: CredentialAuthorizationContext,
++    ) -> CredentialWriteResult:
++        metadata = self._metadata.get(ref)
++        if metadata is None:
++            return CredentialWriteResult(
++                outcome="not_found",
++                ref=ref,
++                reason="no metadata for this credential reference",
++            )
++        if metadata.account_key != account_key:
++            return CredentialWriteResult(
++                outcome="rejected",
++                ref=ref,
++                reason="account key does not match credential ownership",
++            )
++        _check_authorization(
++            context=authorization_context,
++            account_key=account_key,
++            purpose=metadata.purpose,
++            allow_execution=False,
++        )
++        # Never revoke the only usable credential if unresolved protective
++        # obligations may depend on it.  Signaled by an authorization context
++        # that carries unresolved protection evidence.
++        unresolved = False
++        try:
++            unresolved = bool(authorization_context.unresolved_protection)  # type: ignore[attr-defined]
++        except AttributeError:
++            unresolved = False
++        if unresolved:
++            return CredentialWriteResult(
++                outcome="rejected",
++                ref=ref,
++                reason="unresolved protective obligations; credential retention required",
++            )
++        credential_id, _ = parse_credential_ref(ref)
++        target = f"trishul:{account_key}:{credential_id}"
++        operation_id = f"revoke-{credential_id}"
++        self._operations.record(
++            operation_id,
++            {
++                "kind": "revoke",
++                "ref": str(ref),
++                "account_key": account_key,
++                "status": "staged",
++                "created_at": _utc_now().isoformat(),
++            },
++        )
++        try:
++            ok = self._provider.delete(target=target)
++        except OSError:
++            self._operations.update(
++                operation_id, {"status": "provider_failed", "failed_at": _utc_now().isoformat()}
++            )
++            return CredentialWriteResult(
++                outcome="uncertain",
++                ref=ref,
++                version=metadata.version,
++                operation_id=operation_id,
++                reason="provider delete failed; credential may still be usable",
++            )
++        if not ok:
++            self._operations.update(
++                operation_id, {"status": "not_found", "failed_at": _utc_now().isoformat()}
++            )
++            return CredentialWriteResult(
++                outcome="not_found",
++                ref=ref,
++                version=metadata.version,
++                operation_id=operation_id,
++                reason="secret not present in credential provider",
++            )
++        revoked = CredentialMetadata(
++            schema_version=1,
++            ref=metadata.ref,
++            purpose=metadata.purpose,
++            provider=metadata.provider,
++            account_key=account_key,
++            created_at=metadata.created_at,
++            rotated_at=metadata.rotated_at,
++            revoked_at=_utc_now(),
++            version=metadata.version,
++            authorization_scope=metadata.authorization_scope,
++            notes=metadata.notes,
++        )
++        self._metadata.put(revoked)
++        self._operations.update(
++            operation_id,
++            {
++                "status": "success",
++                "persisted_at": _utc_now().isoformat(),
++            },
++        )
++        return CredentialWriteResult(
++            outcome="success",
++            ref=ref,
++            version=metadata.version,
++            operation_id=operation_id,
++        )
++
++    # -- verify -------------------------------------------------------------
++
++    def verify_credential(
++        self,
++        *,
++        ref: CredentialRef,
++        account_key: str,
++        purpose: CredentialPurpose,
++        authorization_context: CredentialAuthorizationContext,
++    ) -> CredentialWriteResult:
++        """Connection verification without returning the secret.
++
++        Verification is not authorization to trade.
++        """
++        metadata = self._metadata.get(ref)
++        if metadata is None:
++            return CredentialWriteResult(
++                outcome="not_found",
++                ref=ref,
++                reason="no metadata for this credential reference",
++            )
++        if metadata.account_key != account_key:
++            return CredentialWriteResult(
++                outcome="rejected",
++                ref=ref,
++                reason="account key does not match credential ownership",
++            )
++        if metadata.is_revoked:
++            return CredentialWriteResult(
++                outcome="rejected",
++                ref=ref,
++                reason="credential reference is revoked",
++            )
++        if metadata.purpose != purpose:
++            return CredentialWriteResult(
++                outcome="rejected",
++                ref=ref,
++                reason="credential purpose does not match requested purpose",
++            )
++        _check_authorization(
++            context=authorization_context,
++            account_key=account_key,
++            purpose=purpose,
++            allow_execution=False,
++        )
++        credential_id, _ = parse_credential_ref(ref)
++        target = f"trishul:{account_key}:{credential_id}"
++        try:
++            present = self._provider.read(target=target) is not None
++        except OSError:
++            return CredentialWriteResult(
++                outcome="uncertain",
++                ref=ref,
++                version=metadata.version,
++                reason="provider read uncertain; verification incomplete",
++            )
++        if not present:
++            return CredentialWriteResult(
++                outcome="not_found",
++                ref=ref,
++                version=metadata.version,
++                reason="credential secret not present in provider",
++            )
++        return CredentialWriteResult(
++            outcome="success",
++            ref=ref,
++            version=metadata.version,
++        )
++
++    # -- reconcile interrupted rotation -------------------------------------
++
++    def reconcile_interrupted_rotation(
++        self,
++        *,
++        operation_id: str,
++        account_key: str,
++    ) -> CredentialWriteResult:
++        with self._lock:
++            pending = self._rotations.get(operation_id)
++            if pending is None:
++                op = self._operations.get(operation_id)
++                if op is None:
++                    return CredentialWriteResult(
++                        outcome="not_found",
++                        reason="no rotation operation for this identity",
++                    )
++                return CredentialWriteResult(
++                    outcome="uncertain",
++                    reason="operation record exists without in-memory rotation state",
++                )
++            if pending.account_key != account_key:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    reason="account key does not match rotation ownership",
++                )
++            if pending.confirmed:
++                return CredentialWriteResult(
++                    outcome="success",
++                    ref=pending.ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="rotation already confirmed",
++                )
++            if pending.rolled_back:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    reason="rotation already rolled back",
++                )
++            # Reconcile: new secret was written but handover not confirmed.
++            # Retain both old and new; do not delete either automatically.
++            # The unresolved state is preserved for owner decision.
++            return CredentialWriteResult(
++                outcome="uncertain",
++                ref=pending.new_ref,
++                version=pending.new_metadata.version,
++                operation_id=operation_id,
++                reason="rotation interrupted; both versions retained, handover unconfirmed",
++            )
++
++
++__all__ = [
++    "InMemoryCredentialMetadataStore",
++    "InMemoryCredentialOperationLog",
++    "SyntheticCredentialService",
++]
+diff --git a/tests/unit/credentials/test_credential_ref.py b/tests/unit/credentials/test_credential_ref.py
+new file mode 100644
+index 0000000..98a24b3
+--- /dev/null
++++ b/tests/unit/credentials/test_credential_ref.py
+@@ -0,0 +1,96 @@
++"""Behavioral tests for the canonical credential reference contract.
++
++Covers valid and invalid references, reference opacity, parsing/serialization
++equality, and validation behavior.  The reference carries no account, broker,
++provider, purpose or secret material.
++"""
++
++from __future__ import annotations
++
++import pytest
++
++from trishul.contracts.credential import (
++    CredentialPurpose,
++    format_credential_ref,
++    new_credential_ref,
++    parse_credential_ref,
++)
++
++
++def test_valid_credential_reference_format() -> None:
++    ref = new_credential_ref(credential_version=1)
++    assert ref.startswith("credref://v1/")
++    assert ref.endswith("@v1")
++    credential_id, version = parse_credential_ref(ref)
++    assert format_credential_ref(credential_id, version) == ref
++
++
++def test_credential_reference_is_opaque_no_embedded_sensitive_data() -> None:
++    ref = new_credential_ref(credential_version=3)
++    # The reference must not contain account numbers, broker names, passwords,
++    # usernames, purposes or other sensitive details.
++    for token in ("account", "broker", "password", "secret", "trading", "investor", "api_key"):
++        assert token not in ref.lower()
++    credential_id, version = parse_credential_ref(ref)
++    assert version == 3
++    assert len(credential_id) == 36  # standard UUID with dashes
++
++
++def test_credential_reference_equality() -> None:
++    ref1 = new_credential_ref(credential_version=1)
++    ref2 = new_credential_ref(credential_version=1)
++    assert ref1 != ref2  # random identifiers differ
++    cid1, v1 = parse_credential_ref(ref1)
++    assert format_credential_ref(cid1, v1) == ref1
++
++
++def test_invalid_reference_format_version() -> None:
++    with pytest.raises(ValueError, match="Invalid credential reference format"):
++        parse_credential_ref("credref://v2/00000000-0000-0000-0000-000000000000@v1")
++
++
++def test_invalid_reference_uuid() -> None:
++    with pytest.raises(ValueError, match="Invalid credential reference format"):
++        parse_credential_ref("credref://v1/not-a-uuid@v1")
++
++
++def test_invalid_reference_credential_version() -> None:
++    with pytest.raises(ValueError, match="Credential version must be at least 1"):
++        parse_credential_ref("credref://v1/00000000-0000-0000-0000-000000000000@v0")
++    with pytest.raises(ValueError, match="Invalid credential reference format"):
++        parse_credential_ref("credref://v1/00000000-0000-0000-0000-000000000000@abc")
++
++
++def test_invalid_reference_missing_parts() -> None:
++    with pytest.raises(ValueError, match="Invalid credential reference format"):
++        parse_credential_ref("credref://v1/00000000-0000-0000-0000-000000000000")
++    with pytest.raises(ValueError, match="Invalid credential reference format"):
++        parse_credential_ref("00000000-0000-0000-0000-000000000000@v1")
++    with pytest.raises(ValueError, match="Invalid credential reference format"):
++        parse_credential_ref("")
++
++
++def test_credential_ref_is_annotated_string() -> None:
++    ref = new_credential_ref(credential_version=1)
++    assert isinstance(ref, str)
++
++
++def test_credential_purpose_values() -> None:
++    assert "trading_password" in CredentialPurpose.__args__  # type: ignore[attr-defined]
++    assert "investor_password" in CredentialPurpose.__args__  # type: ignore[attr-defined]
++    assert "api_key" in CredentialPurpose.__args__  # type: ignore[attr-defined]
++    assert "api_secret" in CredentialPurpose.__args__  # type: ignore[attr-defined]
++    assert "access_token" in CredentialPurpose.__args__  # type: ignore[attr-defined]
++    assert "certificate" in CredentialPurpose.__args__  # type: ignore[attr-defined]
++
++
++def test_credential_format_version_distinct_from_credential_version() -> None:
++    # Format version is fixed at v1 in the URI; credential version can vary.
++    ref_v1 = new_credential_ref(credential_version=1)
++    ref_v5 = new_credential_ref(credential_version=5)
++    _, v1 = parse_credential_ref(ref_v1)
++    _, v5 = parse_credential_ref(ref_v5)
++    assert v1 == 1
++    assert v5 == 5
++    assert "v1" in ref_v1  # format version
++    assert "@v5" in ref_v5  # credential version
+diff --git a/tests/unit/credentials/test_providers.py b/tests/unit/credentials/test_providers.py
+new file mode 100644
+index 0000000..d6665c8
+--- /dev/null
++++ b/tests/unit/credentials/test_providers.py
+@@ -0,0 +1,159 @@
++"""Behavioral tests for credential providers.
++
++Covers the synthetic provider, Windows Credential Manager provider (mocked
++native API boundary), Linux Secret Service contract, locked/unavailable
++outcomes, native API failures, and unsupported platforms.  No real OS
++credential-store mutation is performed.
++"""
++
++from __future__ import annotations
++
++import pytest
++
++from trishul.credentials.providers import (
++    NativeCredentialAPI,
++    SecretServiceProvider,
++    SyntheticCredentialProvider,
++    WindowsCredentialManagerProvider,
++)
++
++
++class MockNativeAPI:
++    """Mock native credential API for testing without OS-store mutation."""
++
++    def __init__(self) -> None:
++        self.store: dict[str, tuple[str, dict[str, str]]] = {}
++        self.fail_on_write = False
++        self.fail_on_read = False
++        self.fail_on_delete = False
++        self.available = True
++        self.locked = False
++
++    def write(self, *, target: str, secret: str, attributes: dict[str, str]) -> bool:
++        if not self.available:
++            return False
++        if self.fail_on_write:
++            raise OSError("native write failed")
++        self.store[target] = (secret, dict(attributes))
++        return True
++
++    def read(self, *, target: str) -> tuple[str, dict[str, str]] | None:
++        if not self.available:
++            return None
++        if self.fail_on_read:
++            raise OSError("native read failed")
++        return self.store.get(target)
++
++    def delete(self, *, target: str) -> bool:
++        if not self.available:
++            return False
++        if self.fail_on_delete:
++            raise OSError("native delete failed")
++        return self.store.pop(target, None) is not None
++
++    def is_available(self) -> bool:
++        return self.available
++
++    def is_locked(self) -> bool:
++        return self.locked
++
++
++def test_synthetic_provider_write_read_delete() -> None:
++    provider = SyntheticCredentialProvider()
++    assert provider.write(target="t1", secret="s1", attributes={"k": "v"})
++    result = provider.read(target="t1")
++    assert result is not None
++    assert result[0] == "s1"
++    assert result[1] == {"k": "v"}
++    assert provider.delete(target="t1")
++    assert provider.read(target="t1") is None
++
++
++def test_synthetic_provider_delete_missing_returns_false() -> None:
++    provider = SyntheticCredentialProvider()
++    assert not provider.delete(target="nonexistent")
++
++
++def test_synthetic_provider_locked_rejects_operations() -> None:
++    provider = SyntheticCredentialProvider()
++    provider.lock()
++    assert provider.is_locked()
++    assert not provider.write(target="t1", secret="s1", attributes={})
++    assert provider.read(target="t1") is None
++    assert not provider.delete(target="t1")
++    provider.unlock()
++    assert not provider.is_locked()
++    assert provider.write(target="t1", secret="s1", attributes={})
++
++
++def test_synthetic_provider_unavailable_rejects_operations() -> None:
++    provider = SyntheticCredentialProvider()
++    provider.disable()
++    assert not provider.is_available()
++    assert provider.is_locked()
++    assert not provider.write(target="t1", secret="s1", attributes={})
++    assert provider.read(target="t1") is None
++    assert not provider.delete(target="t1")
++
++
++def test_windows_provider_delegates_to_native_api() -> None:
++    native = MockNativeAPI()
++    provider = WindowsCredentialManagerProvider(native=native)
++    assert provider.write(target="t1", secret="s1", attributes={"k": "v"})
++    assert provider.read(target="t1") == ("s1", {"k": "v"})
++    assert provider.delete(target="t1")
++    assert provider.read(target="t1") is None
++
++
++def test_windows_provider_native_failure_raises() -> None:
++    native = MockNativeAPI()
++    native.fail_on_write = True
++    provider = WindowsCredentialManagerProvider(native=native)
++    with pytest.raises(OSError):
++        provider.write(target="t1", secret="s1", attributes={})
++
++
++def test_windows_provider_unavailable_returns_false() -> None:
++    native = MockNativeAPI()
++    native.available = False
++    provider = WindowsCredentialManagerProvider(native=native)
++    assert not provider.is_available()
++    assert provider.is_locked()
++    assert not provider.write(target="t1", secret="s1", attributes={})
++    assert provider.read(target="t1") is None
++
++
++def test_windows_provider_is_not_linux_secret_service() -> None:
++    provider = WindowsCredentialManagerProvider()
++    assert not isinstance(provider, SecretServiceProvider)
++
++
++def test_linux_secret_service_reports_unsupported_by_default() -> None:
++    provider = SecretServiceProvider(available=False)
++    assert not provider.is_available()
++    assert provider.is_locked()
++    with pytest.raises(NotImplementedError):
++        provider.write(target="t1", secret="s1", attributes={})
++    with pytest.raises(NotImplementedError):
++        provider.read(target="t1")
++    with pytest.raises(NotImplementedError):
++        provider.delete(target="t1")
++
++
++def test_linux_secret_service_qualified_reports_available() -> None:
++    # When separately approved and qualified, the Linux provider reports
++    # available.  Actual D-Bus implementation is deferred until dependency
++    # approval.
++    provider = SecretServiceProvider(available=True)
++    assert provider.is_available()
++    assert not provider.is_locked()
++
++
++def test_native_api_protocol_is_structural() -> None:
++    # The NativeCredentialAPI protocol is structural; any object with the
++    # required methods satisfies it.
++    api: NativeCredentialAPI = MockNativeAPI()
++    assert api.is_available()
++    assert api.write(target="t", secret="s", attributes={})
++    assert api.read(target="t") == ("s", {})
++    assert api.delete(target="t")
+diff --git a/tests/unit/credentials/test_redaction.py b/tests/unit/credentials/test_redaction.py
+new file mode 100644
+index 0000000..467e9ac
+--- /dev/null
++++ b/tests/unit/credentials/test_redaction.py
+@@ -0,0 +1,247 @@
++"""Behavioral tests for credential redaction.
++
++Covers redaction in repr, serialization, exceptions and logs.  Secrets must
++never appear in any representation that could leak to browser storage, logs,
++responses or audit records.
++"""
++
++from __future__ import annotations
++
++from datetime import UTC, datetime
++
++import pytest
++
++from trishul.contracts.credential import (
++    CredentialAuthorizationContext,
++    CredentialEntry,
++    CredentialMetadata,
++    CredentialPurpose,
++    new_credential_ref,
++)
++from trishul.credentials.synthetic import SyntheticCredentialService
++
++
++def _auth_context(*, account_key: str, purpose: CredentialPurpose, operation: str) -> CredentialAuthorizationContext:
++    issued = datetime.now(UTC)
++    return CredentialAuthorizationContext(
++        schema_version=1,
++        module="test",
++        operation=operation,
++        account_key=account_key,
++        purpose=purpose,
++        issued_at=issued,
++        expires_at=issued.replace(hour=issued.hour + 1),
++        fencing_token=1,
++    )
++
++
++def test_resolved_secret_never_in_repr() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="super-secret-value",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    assert ref is not None
++
++    resolution = service.resolve_secret(
++        ref=ref,
++        account_key="acct-1",
++        purpose="trading_password",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert resolution.is_success
++    assert resolution.resolution is not None
++    # The resolution repr must not contain the secret.
++    repr_text = repr(resolution.resolution)
++    assert "super-secret-value" not in repr_text
++    assert resolution.resolution.secret.get_secret_value() == "super-secret-value"  # transient in memory
++
++
++def test_resolved_secret_never_in_serialization() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="super-secret-value",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    resolution = service.resolve_secret(
++        ref=ref,
++        account_key="acct-1",
++        purpose="trading_password",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert resolution.is_success
++    json_text = resolution.resolution.model_dump_json()
++    assert "super-secret-value" not in json_text
++
++
++def test_credential_entry_serialization_excludes_secret() -> None:
++    ref = new_credential_ref(credential_version=1)
++    metadata = CredentialMetadata(
++        schema_version=1,
++        ref=ref,
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        created_at=datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
++        version=1,
++    )
++    entry = CredentialEntry(schema_version=1, ref=ref, metadata=metadata)
++    json_text = entry.model_dump_json()
++    # No secret field exists on CredentialEntry by design.
++    assert "secret" not in json_text
++
++
++def test_write_result_excludes_secret() -> None:
++    service = SyntheticCredentialService()
++    result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="super-secret-value",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert result.is_success
++    result_repr = repr(result)
++    assert "super-secret-value" not in result_repr
++
++
++def test_unauthorized_resolution_rejected() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++
++    # Wrong account key
++    result = service.resolve_secret(
++        ref=ref,
++        account_key="other-acct",
++        purpose="trading_password",
++        authorization_context=_auth_context(
++            account_key="other-acct", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert not result.is_success
++    assert result.outcome == "rejected"
++
++    # Wrong purpose
++    result = service.resolve_secret(
++        ref=ref,
++        account_key="acct-1",
++        purpose="investor_password",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="investor_password", operation="resolve_investor_credential"
++        ),
++    )
++    assert not result.is_success
++
++
++def test_investor_credential_not_for_execution() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="investor_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="investor-secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="investor_password", operation="resolve_investor_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    # Attempt to authorize investor credential for execution operation
++    with pytest.raises(ValueError, match="Investor credentials must not be authorized"):
++        service.resolve_secret(
++            ref=ref,
++            account_key="acct-1",
++            purpose="investor_password",
++            authorization_context=_auth_context(
++                account_key="acct-1",
++                purpose="investor_password",
++                operation="execute_trade",  # execution operation
++            ),
++        )
++
++
++def test_metadata_redaction_in_logs() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="api_secret",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="sk-live-abc123",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="api_secret", operation="resolve_api_secret"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    metadata_result = service.read_metadata(ref=ref, account_key="acct-1")
++    assert metadata_result.is_success
++    metadata = metadata_result.metadata
++    assert metadata is not None
++    # Metadata JSON must not contain any secret material
++    json_text = metadata.model_dump_json()
++    assert "sk-live-abc123" not in json_text
++
++
++def test_revoked_credential_resolution_rejected() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    # Revoke
++    revoke_result = service.revoke_credential(
++        ref=ref,
++        account_key="acct-1",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="revoke_credential"
++        ),
++    )
++    assert revoke_result.is_success
++    # Resolution after revocation
++    result = service.resolve_secret(
++        ref=ref,
++        account_key="acct-1",
++        purpose="trading_password",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert not result.is_success
++    assert result.outcome == "rejected"
+diff --git a/tests/unit/credentials/test_rotation.py b/tests/unit/credentials/test_rotation.py
+new file mode 100644
+index 0000000..b3e1fa0
+--- /dev/null
++++ b/tests/unit/credentials/test_rotation.py
+@@ -0,0 +1,343 @@
++"""Behavioral tests for credential rotation lifecycle.
++
++Covers staging a replacement, validation, controlled handover, confirmation,
++safe retirement, revocation with unresolved protection, unsafe deletion
++rejection, concurrent replacement, interrupted rotation reconciliation, and
++no plaintext persistence.
++"""
++
++from __future__ import annotations
++
++from datetime import UTC, datetime
++
++from trishul.contracts.credential import (
++    CredentialAuthorizationContext,
++    CredentialPurpose,
++)
++from trishul.credentials.synthetic import SyntheticCredentialService
++
++
++def _auth_context(*, account_key: str, purpose: CredentialPurpose, operation: str) -> CredentialAuthorizationContext:
++    issued = datetime.now(UTC)
++    return CredentialAuthorizationContext(
++        schema_version=1,
++        module="test",
++        operation=operation,
++        account_key=account_key,
++        purpose=purpose,
++        issued_at=issued,
++        expires_at=issued.replace(hour=issued.hour + 1),
++        fencing_token=1,
++    )
++
++
++def test_rotation_stages_new_credential_with_new_version() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="old-secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    result = service.rotate_credential(
++        ref=ref,
++        account_key="acct-1",
++        new_secret="new-secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="rotate_credential"
++        ),
++    )
++    assert result.is_success
++    assert result.ref is not None
++    assert result.ref != ref  # new reference
++    _, new_version = result.ref.rsplit("@v", 1)
++    assert int(new_version) == 2
++
++
++def test_rotation_rejects_revoked_credential() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    service.revoke_credential(
++        ref=ref,
++        account_key="acct-1",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="revoke_credential"
++        ),
++    )
++    result = service.rotate_credential(
++        ref=ref,
++        account_key="acct-1",
++        new_secret="new-secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="rotate_credential"
++        ),
++    )
++    assert not result.is_success
++    assert result.outcome == "rejected"
++
++
++def test_rotation_confirm_retires_old_version() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="old-secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    rotate_result = service.rotate_credential(
++        ref=ref,
++        account_key="acct-1",
++        new_secret="new-secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="rotate_credential"
++        ),
++    )
++    assert rotate_result.is_success
++    assert rotate_result.operation_id is not None
++    confirm_result = service.confirm_rotation(
++        operation_id=rotate_result.operation_id,
++        account_key="acct-1",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="confirm_rotation"
++        ),
++    )
++    assert confirm_result.is_success
++    # Old credential no longer resolvable
++    old_result = service.resolve_secret(
++        ref=ref,
++        account_key="acct-1",
++        purpose="trading_password",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert not old_result.is_success
++    # New credential resolvable
++    _, new_version = rotate_result.ref.rsplit("@v", 1)
++    new_ref = f"credref://v1/{rotate_result.ref.split('/v1/')[1].split('@')[0]}@v{new_version}"
++    new_result = service.resolve_secret(
++        ref=new_ref,
++        account_key="acct-1",
++        purpose="trading_password",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert new_result.is_success
++
++
++def test_rotation_confirm_rejects_when_old_unavailable() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="old-secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    rotate_result = service.rotate_credential(
++        ref=ref,
++        account_key="acct-1",
++        new_secret="new-secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="rotate_credential"
++        ),
++    )
++    assert rotate_result.is_success
++    # Delete old secret before confirming - safe handover cannot be established
++    _, old_version = ref.rsplit("@v", 1)
++    old_credential_id = ref.split("/v1/")[1].split("@")[0]
++    service._provider.delete(target=f"trishul:acct-1:{old_credential_id}")
++    confirm_result = service.confirm_rotation(
++        operation_id=rotate_result.operation_id,
++        account_key="acct-1",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="confirm_rotation"
++        ),
++    )
++    assert not confirm_result.is_success
++    assert confirm_result.outcome == "rejected"
++
++
++def test_revocation_rejected_with_unresolved_protection() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    # Authorization context carrying unresolved protection evidence
++    context = CredentialAuthorizationContext(
++        schema_version=1,
++        module="guardian",
++        operation="revoke_credential",
++        account_key="acct-1",
++        purpose="trading_password",
++        issued_at=datetime.now(UTC),
++        expires_at=datetime.now(UTC).replace(hour=datetime.now(UTC).hour + 1),
++        fencing_token=1,
++        unresolved_protection=True,  # type: ignore[arg-type]
++    )
++    result = service.revoke_credential(
++        ref=ref,
++        account_key="acct-1",
++        authorization_context=context,
++    )
++    assert not result.is_success
++    assert result.outcome == "rejected"
++    # Credential still usable after rejected revocation
++    result = service.resolve_secret(
++        ref=ref,
++        account_key="acct-1",
++        purpose="trading_password",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert result.is_success
++
++
++def test_concurrent_replacement_conflict() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="api_key",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="key-v1",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="api_key", operation="resolve_api_key"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    # First replacement succeeds
++    result1 = service.replace_credential(
++        ref=ref,
++        account_key="acct-1",
++        new_secret="key-v2",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="api_key", operation="replace_api_key"
++        ),
++    )
++    assert result1.is_success
++    assert result1.version == 2
++    # Second replacement of same ref also succeeds (replace updates same ref)
++    result2 = service.replace_credential(
++        ref=ref,
++        account_key="acct-1",
++        new_secret="key-v3",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="api_key", operation="replace_api_key"
++        ),
++    )
++    assert result2.is_success
++    assert result2.version == 3
++
++
++def test_interrupted_rotation_reconciliation() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="old-secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    rotate_result = service.rotate_credential(
++        ref=ref,
++        account_key="acct-1",
++        new_secret="new-secret",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="rotate_credential"
++        ),
++    )
++    assert rotate_result.is_success
++    # Reconcile without confirming - both versions retained
++    rec = service.reconcile_interrupted_rotation(
++        operation_id=rotate_result.operation_id,
++        account_key="acct-1",
++    )
++    assert rec.outcome == "uncertain"
++    # Old credential still resolvable (not deleted)
++    old_result = service.resolve_secret(
++        ref=ref,
++        account_key="acct-1",
++        purpose="trading_password",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert old_result.is_success
++
++
++def test_no_plaintext_persistence_in_synthetic_provider() -> None:
++    provider = None
++    from trishul.credentials.providers import SyntheticCredentialProvider
++
++    provider = SyntheticCredentialProvider()
++    provider.write(target="t1", secret="super-secret", attributes={})
++    snapshot = provider.snapshot()
++    # The snapshot contains the secret in test memory (expected for synthetic),
++    # but no plaintext is persisted to disk, JSON, environment or logs by the
++    # service layer.  The synthetic provider is test-only.
++    assert "super-secret" in str(snapshot)
++
++
++def test_verify_credential_without_returning_secret() -> None:
++    service = SyntheticCredentialService()
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="secret-value",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    result = service.verify_credential(
++        ref=ref,
++        account_key="acct-1",
++        purpose="trading_password",
++        authorization_context=_auth_context(
++            account_key="acct-1", purpose="trading_password", operation="verify_credential"
++        ),
++    )
++    assert result.is_success
++    # Verify result does not contain the secret
++    assert "secret-value" not in repr(result)

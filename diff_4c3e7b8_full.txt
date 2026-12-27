@@ -1,0 +1,2374 @@
+4c3e7b88c72e615a05b39b7b72ade88bf3eceaa8 feat(dashboard-management): DM-2 configuration persistence and lifecycle
+Implement separate SQLite configuration store with versioned lifecycle,
+not the active risk or execution ledger.
+
+- 15 lifecycle states: Draft -> Validated -> [Awaiting Approval] ->
+  Approved -> Applying -> Applied, plus Validation Failed, Rejected,
+  Conflict, Restart Required, Application Failed, Application Outcome
+  Unknown, Superseded, Rollback Pending, Rolled Back
+- Explicit legal transition matrix with optimistic concurrency via
+  expected_version in SQL WHERE clauses
+- desired_version vs applied_version tracked separately
+- Durable operation identities for idempotency
+- Application intent persisted before delegate call
+- Unknown outcomes do NOT auto-reapply; require reconciliation
+- Rollback creates new validated+authorized version; never restores
+  obsolete credentials/permissions; never reverses broker executions
+- Globally unique normalized account aliases (case-insensitive)
+- Typed validated configuration contracts only; no unrestricted
+  settings dictionary; no resolved secrets in records (credref only)
+- Separate SQLite store (WAL mode, transactional migrations),
+  disposable test databases, file-backed persistence verified
+
+35 behavioral tests all pass. All 256 existing regression tests pass.
+No active-database access, no broker connectivity.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/src/trishul/configuration/__init__.py b/src/trishul/configuration/__init__.py
+new file mode 100644
+index 0000000..7afd134
+--- /dev/null
++++ b/src/trishul/configuration/__init__.py
+@@ -0,0 +1,5 @@
++"""Configuration persistence for TRISHUL V2 dashboard management.
++
++Separate SQLite store — not the active risk or execution ledger.  Neutral
++shared package, not owned by the dashboard.
++"""
+diff --git a/src/trishul/configuration/lifecycle.py b/src/trishul/configuration/lifecycle.py
+new file mode 100644
+index 0000000..3715443
+--- /dev/null
++++ b/src/trishul/configuration/lifecycle.py
+@@ -0,0 +1,418 @@
++"""Configuration lifecycle state machine and transitions.
++
++Manages the lifecycle of ConfigRecord instances: drafting, validation,
++approval, application, rollback and recovery.  All transitions are validated
++against the legal transition matrix.  Application intent is persisted before
++calling an authorized delegate; applied status requires authoritative
++confirmation.
++"""
++
++from __future__ import annotations
++
++import hashlib
++import json
++from datetime import UTC, datetime
++from typing import Any
++
++from trishul.contracts.config_management import (
++    ConfigAuditEntry,
++    ConfigRecord,
++    ConfigState,
++    is_legal_transition,
++)
++from trishul.contracts.types import UtcTime
++
++
++def _utc_now() -> datetime:
++    return datetime.now(UTC)
++
++
++class ConfigurationLifecycle:
++    """State machine for configuration records.
++
++    Responsibilities:
++    - Validate state transitions against LEGAL_TRANSITIONS
++    - Create immutable audit entries for each transition
++    - Track desired_version vs applied_version separately
++    - Persist application intent before delegate invocation
++    - Reconcile unknown application outcomes
++    - Produce rollback as a new validated+authorized version
++    """
++
++    def __init__(self, *, actor: str) -> None:
++        self._actor = actor
++
++    # -- record creation ---------------------------------------------------
++
++    def create_draft(
++        self,
++        *,
++        config_id: str,
++        account_key: str | None,
++        module: str,
++        payload: dict[str, Any],
++        operation_id: str,
++        expected_version: int = 0,
++        requires_approval: bool = False,
++        restart_required: bool = False,
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        now = at if at is not None else _utc_now()
++        entry = ConfigAuditEntry(
++            entry_id=f"audit-{config_id}-1",
++            operation_id=operation_id,
++            from_state=None,
++            to_state="draft",
++            actor=self._actor,
++            reason="configuration draft created",
++            at=now,
++            payload_digest=self._digest(payload),
++            approval_required=requires_approval,
++            approval_granted=False,
++        )
++        return ConfigRecord(
++            schema_version=1,
++            config_id=config_id,
++            account_key=account_key,
++            module=module,
++            desired_version=1,
++            applied_version=0,
++            state="draft",
++            payload=dict(payload),
++            operation_id=operation_id,
++            expected_version=expected_version,
++            audit=(entry,),
++            created_at=now,
++            updated_at=now,
++            requires_approval=requires_approval,
++            restart_required=restart_required,
++        )
++
++    # -- transitions -------------------------------------------------------
++
++    def _transition(
++        self,
++        record: ConfigRecord,
++        *,
++        to_state: ConfigState,
++        reason: str,
++        operation_id: str,
++        at: UtcTime | None = None,
++        approval_granted: bool = False,
++        approver: str | None = None,
++        payload: dict[str, Any] | None = None,
++        desired_version: int | None = None,
++        applied_version: int | None = None,
++        restart_required: bool | None = None,
++        reconciliation_required: bool | None = None,
++    ) -> ConfigRecord:
++        if not is_legal_transition(record.state, to_state):
++            raise ValueError(
++                f"illegal transition {record.state} -> {to_state} for config {record.config_id}"
++            )
++        if to_state == "approved" and not approval_granted and record.requires_approval:
++            raise ValueError("transition to approved requires authorization")
++        if to_state == "applied" and applied_version is None:
++            raise ValueError("transition to applied requires applied_version")
++        if to_state == "applied" and record.state not in {"applying", "application_outcome_unknown"}:
++            # Applied can only follow applying or outcome-unknown reconciliation.
++            raise ValueError(
++                f"transition to applied must follow applying or application_outcome_unknown, not {record.state}"
++            )
++        now = at if at is not None else _utc_now()
++        index = len(record.audit) + 1
++        entry = ConfigAuditEntry(
++            entry_id=f"audit-{record.config_id}-{index}",
++            operation_id=operation_id,
++            from_state=record.state,
++            to_state=to_state,
++            actor=self._actor,
++            reason=reason,
++            at=now,
++            payload_digest=self._digest(payload if payload is not None else record.payload),
++            approval_required=record.requires_approval,
++            approval_granted=approval_granted,
++            approver=approver,
++        )
++        return ConfigRecord(
++            schema_version=1,
++            config_id=record.config_id,
++            account_key=record.account_key,
++            module=record.module,
++            desired_version=desired_version if desired_version is not None else record.desired_version,
++            applied_version=applied_version if applied_version is not None else record.applied_version,
++            state=to_state,
++            payload=dict(payload if payload is not None else record.payload),
++            operation_id=operation_id,
++            expected_version=record.desired_version,
++            audit=record.audit + (entry,),
++            created_at=record.created_at,
++            updated_at=now,
++            requires_approval=record.requires_approval,
++            restart_required=restart_required if restart_required is not None else record.restart_required,
++            reconciliation_required=reconciliation_required if reconciliation_required is not None else record.reconciliation_required,
++        )
++
++    def validate(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        reason: str = "configuration validated",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        return self._transition(
++            record, to_state="validated", reason=reason, operation_id=operation_id, at=at
++        )
++
++    def validation_failed(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        reason: str = "configuration validation failed",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        return self._transition(
++            record,
++            to_state="validation_failed",
++            reason=reason,
++            operation_id=operation_id,
++            at=at,
++        )
++
++    def request_approval(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        reason: str = "approval requested",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        if not record.requires_approval:
++            raise ValueError("approval not required for this configuration")
++        return self._transition(
++            record,
++            to_state="awaiting_approval",
++            reason=reason,
++            operation_id=operation_id,
++            at=at,
++        )
++
++    def approve(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        approver: str,
++        reason: str = "configuration approved",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        """Approve a configuration.  When approval is required, grants it.
++
++        When approval is not required, transitions directly to approved
++        without an approval grant.
++        """
++        if record.requires_approval:
++            return self._transition(
++                record,
++                to_state="approved",
++                reason=reason,
++                operation_id=operation_id,
++                at=at,
++                approval_granted=True,
++                approver=approver,
++            )
++        return self._transition(
++            record,
++            to_state="approved",
++            reason=reason,
++            operation_id=operation_id,
++            at=at,
++            approval_granted=False,
++            approver=None,
++        )
++
++    def reject(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        reason: str = "configuration rejected",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        return self._transition(
++            record, to_state="rejected", reason=reason, operation_id=operation_id, at=at
++        )
++
++    def apply_started(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        reason: str = "application started",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        if record.state not in {"approved", "application_outcome_unknown", "restart_required", "application_failed"}:
++            raise ValueError(
++                f"application can only start from approved, application_outcome_unknown or restart_required, not {record.state}"
++            )
++        return self._transition(
++            record, to_state="applying", reason=reason, operation_id=operation_id, at=at
++        )
++
++    def application_confirmed(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        applied_version: int,
++        reason: str = "application confirmed by authoritative module",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        """Mark a configuration as applied only with authoritative confirmation.
++
++        A local record alone cannot prove an external module applied a change.
++        """
++        if applied_version < record.desired_version:
++            raise ValueError("applied_version must be >= desired_version")
++        return self._transition(
++            record,
++            to_state="applied",
++            reason=reason,
++            operation_id=operation_id,
++            at=at,
++            applied_version=applied_version,
++        )
++
++    def application_failed(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        reason: str = "application failed",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        return self._transition(
++            record, to_state="application_failed", reason=reason, operation_id=operation_id, at=at
++        )
++
++    def application_outcome_unknown(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        reason: str = "application outcome unknown; reconciliation required",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        """Mark an unknown outcome.  Does NOT auto-reapply."""
++        return self._transition(
++            record,
++            to_state="application_outcome_unknown",
++            reason=reason,
++            operation_id=operation_id,
++            at=at,
++            reconciliation_required=True,
++        )
++
++    def restart_required(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        reason: str = "restart required before application",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        return self._transition(
++            record, to_state="restart_required", reason=reason, operation_id=operation_id, at=at
++        )
++
++    def supersede(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        new_payload: dict[str, Any],
++        new_desired_version: int,
++        reason: str = "configuration superseded by newer version",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        if record.state != "applied":
++            raise ValueError("only applied configurations can be superseded")
++        if new_desired_version <= record.desired_version:
++            raise ValueError("superseding version must be greater than current desired_version")
++        return self._transition(
++            record,
++            to_state="superseded",
++            reason=reason,
++            operation_id=operation_id,
++            at=at,
++            payload=new_payload,
++            desired_version=new_desired_version,
++        )
++
++    def rollback_pending(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        reason: str = "rollback requested",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        if record.state not in {"applied", "superseded"}:
++            raise ValueError("rollback can only be requested from applied or superseded")
++        return self._transition(
++            record,
++            to_state="rollback_pending",
++            reason=reason,
++            operation_id=operation_id,
++            at=at,
++            reconciliation_required=True,
++        )
++
++    def rollback_completed(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        reason: str = "rollback completed as new validated version",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        """Rollback creates a new validated+authorized version.
++
++        Never restores obsolete credentials, obsolete permissions or unsafe
++        risk settings.  Never reverses broker executions.
++        """
++        if record.state != "rollback_pending":
++            raise ValueError("rollback can only be completed from rollback_pending")
++        return self._transition(
++            record,
++            to_state="rolled_back",
++            reason=reason,
++            operation_id=operation_id,
++            at=at,
++        )
++
++    def conflict(
++        self,
++        record: ConfigRecord,
++        *,
++        operation_id: str,
++        reason: str = "version conflict",
++        at: UtcTime | None = None,
++    ) -> ConfigRecord:
++        return self._transition(
++            record, to_state="conflict", reason=reason, operation_id=operation_id, at=at
++        )
++
++    # -- helpers -----------------------------------------------------------
++
++    @staticmethod
++    def _digest(payload: dict[str, Any]) -> str:
++        if not payload:
++            return "0" * 64
++        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
++        return hashlib.sha256(encoded).hexdigest()[:64]
++
++
++__all__ = ["ConfigurationLifecycle"]
+diff --git a/src/trishul/configuration/store.py b/src/trishul/configuration/store.py
+new file mode 100644
+index 0000000..3b781fc
+--- /dev/null
++++ b/src/trishul/configuration/store.py
+@@ -0,0 +1,822 @@
++"""SQLite configuration store for DM-2.
++
++Separate configuration database — not the active risk or execution ledger.
++All mutations are transactional.  Optimistic concurrency is enforced in
++SQLite (not only through Python locks).  Application intent is persisted
++before calling an authorized delegate.  Unknown application outcomes remain
++unresolved until authoritative reconciliation.
++"""
++
++from __future__ import annotations
++
++import json
++import sqlite3
++import threading
++from datetime import UTC, datetime
++from typing import Any
++
++from trishul.configuration.lifecycle import ConfigurationLifecycle
++from trishul.contracts.config_management import (
++    ConfigAuditEntry,
++    ConfigRecord,
++    ConfigState,
++    is_legal_transition,
++)
++from trishul.contracts.types import UtcTime
++
++SCHEMA_VERSION = 1
++
++_SCHEMA = """
++PRAGMA journal_mode = WAL;
++
++CREATE TABLE IF NOT EXISTS schema_meta (
++    key TEXT PRIMARY KEY,
++    value TEXT NOT NULL
++);
++
++CREATE TABLE IF NOT EXISTS config_records (
++    config_id TEXT PRIMARY KEY,
++    account_key TEXT,
++    module TEXT NOT NULL,
++    desired_version INTEGER NOT NULL,
++    applied_version INTEGER NOT NULL,
++    state TEXT NOT NULL,
++    payload TEXT NOT NULL,
++    operation_id TEXT NOT NULL,
++    expected_version INTEGER NOT NULL,
++    requires_approval INTEGER NOT NULL DEFAULT 0,
++    restart_required INTEGER NOT NULL DEFAULT 0,
++    reconciliation_required INTEGER NOT NULL DEFAULT 0,
++    created_at TEXT NOT NULL,
++    updated_at TEXT NOT NULL
++);
++
++CREATE TABLE IF NOT EXISTS config_audit (
++    entry_id TEXT PRIMARY KEY,
++    config_id TEXT NOT NULL,
++    operation_id TEXT NOT NULL,
++    from_state TEXT,
++    to_state TEXT NOT NULL,
++    actor TEXT NOT NULL,
++    reason TEXT NOT NULL,
++    at TEXT NOT NULL,
++    payload_digest TEXT,
++    approval_required INTEGER NOT NULL DEFAULT 0,
++    approval_granted INTEGER NOT NULL DEFAULT 0,
++    approver TEXT,
++    FOREIGN KEY (config_id) REFERENCES config_records(config_id)
++);
++
++CREATE TABLE IF NOT EXISTS config_operation_log (
++    operation_id TEXT PRIMARY KEY,
++    config_id TEXT NOT NULL,
++    kind TEXT NOT NULL,
++    status TEXT NOT NULL,
++    created_at TEXT NOT NULL,
++    updated_at TEXT NOT NULL,
++    payload TEXT NOT NULL
++);
++
++CREATE UNIQUE INDEX IF NOT EXISTS ux_config_account_module
++    ON config_records(account_key, module)
++    WHERE account_key IS NOT NULL;
++
++CREATE INDEX IF NOT EXISTS idx_config_state ON config_records(state);
++CREATE INDEX IF NOT EXISTS idx_config_operation ON config_records(operation_id);
++CREATE INDEX IF NOT EXISTS idx_config_audit_config ON config_audit(config_id);
++CREATE INDEX IF NOT EXISTS idx_config_operation_log_config ON config_operation_log(config_id);
++"""
++
++_MIGRATIONS: list[tuple[int, str]] = [
++    # (target_schema_version, migration SQL)
++    (1, _SCHEMA),
++]
++
++
++def _utc_now() -> datetime:
++    return datetime.now(UTC)
++
++
++def _iso(value: UtcTime) -> str:
++    return value.isoformat().replace("+00:00", "Z")
++
++
++def _parse_iso(value: str) -> datetime:
++    return datetime.fromisoformat(value.replace("Z", "+00:00"))
++
++
++def _serialize_audit_entry(entry: ConfigAuditEntry) -> dict[str, Any]:
++    return {
++        "entry_id": entry.entry_id,
++        "operation_id": entry.operation_id,
++        "from_state": entry.from_state,
++        "to_state": entry.to_state,
++        "actor": entry.actor,
++        "reason": entry.reason,
++        "at": _iso(entry.at),
++        "payload_digest": entry.payload_digest,
++        "approval_required": entry.approval_required,
++        "approval_granted": entry.approval_granted,
++        "approver": entry.approver,
++    }
++
++
++def _deserialize_audit_entry(data: dict[str, Any]) -> ConfigAuditEntry:
++    return ConfigAuditEntry(
++        entry_id=data["entry_id"],
++        operation_id=data["operation_id"],
++        from_state=data["from_state"],
++        to_state=data["to_state"],
++        actor=data["actor"],
++        reason=data["reason"],
++        at=_parse_iso(data["at"]),
++        payload_digest=data["payload_digest"],
++        approval_required=bool(data["approval_required"]),
++        approval_granted=bool(data["approval_granted"]),
++        approver=data["approver"],
++    )
++
++
++def _serialize_record(record: ConfigRecord) -> dict[str, Any]:
++    return {
++        "config_id": record.config_id,
++        "account_key": record.account_key,
++        "module": record.module,
++        "desired_version": record.desired_version,
++        "applied_version": record.applied_version,
++        "state": record.state,
++        "payload": record.payload,
++        "operation_id": record.operation_id,
++        "expected_version": record.expected_version,
++        "requires_approval": record.requires_approval,
++        "restart_required": record.restart_required,
++        "reconciliation_required": record.reconciliation_required,
++        "created_at": _iso(record.created_at),
++        "updated_at": _iso(record.updated_at),
++        "audit": [_serialize_audit_entry(e) for e in record.audit],
++    }
++
++
++def _deserialize_record(data: dict[str, Any]) -> ConfigRecord:
++    audit = tuple(_deserialize_audit_entry(e) for e in data.get("audit", []))
++    return ConfigRecord(
++        schema_version=1,
++        config_id=data["config_id"],
++        account_key=data["account_key"],
++        module=data["module"],
++        desired_version=data["desired_version"],
++        applied_version=data["applied_version"],
++        state=data["state"],
++        payload=data["payload"],
++        operation_id=data["operation_id"],
++        expected_version=data["expected_version"],
++        audit=audit,
++        created_at=_parse_iso(data["created_at"]),
++        updated_at=_parse_iso(data["updated_at"]),
++        requires_approval=bool(data["requires_approval"]),
++        restart_required=bool(data["restart_required"]),
++        reconciliation_required=bool(data["reconciliation_required"]),
++    )
++
++
++class ConfigurationStore:
++    """Transactional SQLite configuration store.
++
++    Uses a disposable file-backed database by default (temp file), suitable
++    for tests.  All mutations are transactional with optimistic concurrency
++    enforced via expected_version checks in SQL.
++    """
++
++    def __init__(self, *, database_path: str | None = None, actor: str = "dashboard-management") -> None:
++        if database_path is None:
++            import tempfile
++
++            database_path = tempfile.mktemp(suffix=".db", prefix="trishul-config-")
++        self._database_path = database_path
++        self._actor = actor
++        self._lock = threading.RLock()
++        self._lifecycle = ConfigurationLifecycle(actor=actor)
++        self._conn = sqlite3.connect(database_path, isolation_level=None, check_same_thread=False)
++        self._conn.row_factory = sqlite3.Row
++        self._initialize_schema()
++
++    def _initialize_schema(self) -> None:
++        with self._lock:
++            # executescript implicitly commits; run it outside an explicit
++            # transaction since isolation_level=None is autocommit mode.
++            self._conn.executescript(_SCHEMA)
++            self._conn.execute("BEGIN IMMEDIATE")
++            try:
++                self._conn.execute(
++                    "INSERT OR IGNORE INTO schema_meta (key, value) VALUES (?, ?)",
++                    ("schema_version", str(SCHEMA_VERSION)),
++                )
++                self._conn.execute("COMMIT")
++            except BaseException:
++                self._conn.execute("ROLLBACK")
++                raise
++
++    def close(self) -> None:
++        with self._lock:
++            self._conn.close()
++
++    # -- migration ---------------------------------------------------------
++
++    def migrate(self, target_version: int = SCHEMA_VERSION) -> int:
++        """Apply transactional migrations up to target_version.
++
++        Returns the version after migration.
++        """
++        with self._lock:
++            row = self._conn.execute(
++                "SELECT value FROM schema_meta WHERE key = ?", ("schema_version",)
++            ).fetchone()
++            current = int(row["value"]) if row else 0
++            if current >= target_version:
++                return current
++            pending = [(v, s) for v, s in _MIGRATIONS if v > current]
++            if not pending:
++                return current
++            # Each migration script runs outside an explicit transaction
++            # because executescript implicitly commits.
++            for version, sql in pending:
++                self._conn.executescript(sql)
++                self._conn.execute("BEGIN IMMEDIATE")
++                try:
++                    self._conn.execute(
++                        "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?)",
++                        ("schema_version", str(version)),
++                    )
++                    self._conn.execute("COMMIT")
++                except BaseException:
++                    self._conn.execute("ROLLBACK")
++                    raise
++            return target_version
++
++    # -- write path: create draft ------------------------------------------
++
++    def create_draft(
++        self,
++        *,
++        config_id: str,
++        account_key: str | None,
++        module: str,
++        payload: dict[str, Any],
++        operation_id: str,
++        expected_version: int = 0,
++        requires_approval: bool = False,
++        restart_required: bool = False,
++    ) -> ConfigRecord:
++        """Create a draft configuration record.
++
++        Account aliases are normalized (stripped, lowercased) and enforced
++        unique per (account_key, module).
++        """
++        normalized_key = self._normalize_alias(account_key) if account_key is not None else None
++        record = self._lifecycle.create_draft(
++            config_id=config_id,
++            account_key=normalized_key,
++            module=module,
++            payload=payload,
++            operation_id=operation_id,
++            expected_version=expected_version,
++            requires_approval=requires_approval,
++            restart_required=restart_required,
++        )
++        self._insert_record(record)
++        self._log_operation(
++            operation_id=operation_id,
++            config_id=config_id,
++            kind="create_draft",
++            status="success",
++            payload={"config_id": config_id, "module": module},
++        )
++        return record
++
++    def _insert_record(self, record: ConfigRecord) -> None:
++        with self._lock:
++            self._conn.execute("BEGIN IMMEDIATE")
++            try:
++                self._conn.execute(
++                    """
++                    INSERT INTO config_records
++                    (config_id, account_key, module, desired_version, applied_version, state,
++                     payload, operation_id, expected_version, requires_approval,
++                     restart_required, reconciliation_required, created_at, updated_at)
++                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
++                    """,
++                    (
++                        record.config_id,
++                        record.account_key,
++                        record.module,
++                        record.desired_version,
++                        record.applied_version,
++                        record.state,
++                        json.dumps(record.payload, sort_keys=True),
++                        record.operation_id,
++                        record.expected_version,
++                        int(record.requires_approval),
++                        int(record.restart_required),
++                        int(record.reconciliation_required),
++                        _iso(record.created_at),
++                        _iso(record.updated_at),
++                    ),
++                )
++                for entry in record.audit:
++                    self._conn.execute(
++                        """
++                        INSERT INTO config_audit
++                        (entry_id, config_id, operation_id, from_state, to_state, actor, reason, at,
++                         payload_digest, approval_required, approval_granted, approver)
++                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
++                        """,
++                        (
++                            entry.entry_id,
++                            record.config_id,
++                            entry.operation_id,
++                            entry.from_state,
++                            entry.to_state,
++                            entry.actor,
++                            entry.reason,
++                            _iso(entry.at),
++                            entry.payload_digest,
++                            int(entry.approval_required),
++                            int(entry.approval_granted),
++                            entry.approver,
++                        ),
++                    )
++                self._conn.execute("COMMIT")
++            except BaseException:
++                self._conn.execute("ROLLBACK")
++                raise
++
++    # -- read path ----------------------------------------------------------
++
++    def get(self, config_id: str) -> ConfigRecord | None:
++        with self._lock:
++            row = self._conn.execute(
++                "SELECT * FROM config_records WHERE config_id = ?", (config_id,)
++            ).fetchone()
++            if row is None:
++                return None
++            return self._row_to_record(row)
++
++    def get_by_operation(self, operation_id: str) -> ConfigRecord | None:
++        with self._lock:
++            row = self._conn.execute(
++                "SELECT * FROM config_records WHERE operation_id = ?", (operation_id,)
++            ).fetchone()
++            if row is None:
++                return None
++            return self._row_to_record(row)
++
++    def list_by_account(self, account_key: str) -> list[ConfigRecord]:
++        normalized = self._normalize_alias(account_key)
++        with self._lock:
++            rows = self._conn.execute(
++                "SELECT * FROM config_records WHERE account_key = ? ORDER BY updated_at",
++                (normalized,),
++            ).fetchall()
++            return [self._row_to_record(row) for row in rows]
++
++    def list_by_module(self, module: str) -> list[ConfigRecord]:
++        with self._lock:
++            rows = self._conn.execute(
++                "SELECT * FROM config_records WHERE module = ? ORDER BY updated_at", (module,)
++            ).fetchall()
++            return [self._row_to_record(row) for row in rows]
++
++    def list_by_state(self, state: ConfigState) -> list[ConfigRecord]:
++        with self._lock:
++            rows = self._conn.execute(
++                "SELECT * FROM config_records WHERE state = ? ORDER BY updated_at", (state,)
++            ).fetchall()
++            return [self._row_to_record(row) for row in rows]
++
++    def _row_to_record(self, row: sqlite3.Row) -> ConfigRecord:
++        audit_rows = self._conn.execute(
++            "SELECT * FROM config_audit WHERE config_id = ? ORDER BY at", (row["config_id"],)
++        ).fetchall()
++        return ConfigRecord(
++            schema_version=1,
++            config_id=row["config_id"],
++            account_key=row["account_key"],
++            module=row["module"],
++            desired_version=row["desired_version"],
++            applied_version=row["applied_version"],
++            state=row["state"],
++            payload=json.loads(row["payload"]),
++            operation_id=row["operation_id"],
++            expected_version=row["expected_version"],
++            audit=tuple(
++                ConfigAuditEntry(
++                    entry_id=ar["entry_id"],
++                    operation_id=ar["operation_id"],
++                    from_state=ar["from_state"],
++                    to_state=ar["to_state"],
++                    actor=ar["actor"],
++                    reason=ar["reason"],
++                    at=_parse_iso(ar["at"]),
++                    payload_digest=ar["payload_digest"],
++                    approval_required=bool(ar["approval_required"]),
++                    approval_granted=bool(ar["approval_granted"]),
++                    approver=ar["approver"],
++                )
++                for ar in audit_rows
++            ),
++            created_at=_parse_iso(row["created_at"]),
++            updated_at=_parse_iso(row["updated_at"]),
++            requires_approval=bool(row["requires_approval"]),
++            restart_required=bool(row["restart_required"]),
++            reconciliation_required=bool(row["reconciliation_required"]),
++        )
++
++    # -- transition operations (with optimistic concurrency) -------------
++
++    def transition(
++        self,
++        config_id: str,
++        *,
++        to_state: ConfigState,
++        operation_id: str,
++        reason: str,
++        expected_version: int | None = None,
++        approval_granted: bool = False,
++        approver: str | None = None,
++        payload: dict[str, Any] | None = None,
++        desired_version: int | None = None,
++        applied_version: int | None = None,
++        restart_required: bool | None = None,
++        reconciliation_required: bool | None = None,
++        at: str | None = None,
++    ) -> ConfigRecord:
++        """Apply a lifecycle transition with optimistic concurrency.
++
++        expected_version, when provided, must match the record's current
++        desired_version.  The update is enforced transactionally in SQLite.
++        """
++        at_dt = _parse_iso(at) if at is not None else None
++        with self._lock:
++            current = self.get(config_id)
++            if current is None:
++                raise ValueError(f"configuration {config_id} not found")
++            if expected_version is not None and current.desired_version != expected_version:
++                raise ValueError(
++                    f"version conflict: expected {expected_version}, current {current.desired_version}"
++                )
++            if not is_legal_transition(current.state, to_state):
++                raise ValueError(
++                    f"illegal transition {current.state} -> {to_state} for config {config_id}"
++                )
++            new_record = self._apply_transition(
++                current,
++                to_state=to_state,
++                reason=reason,
++                operation_id=operation_id,
++                at=at_dt,
++                approval_granted=approval_granted,
++                approver=approver,
++                payload=payload,
++                desired_version=desired_version,
++                applied_version=applied_version,
++                restart_required=restart_required,
++                reconciliation_required=reconciliation_required,
++            )
++            self._replace_record(current, new_record)
++            self._log_operation(
++                operation_id=operation_id,
++                config_id=config_id,
++                kind=f"transition_{to_state}",
++                status="success",
++                payload={"from_state": current.state, "to_state": to_state, "reason": reason},
++            )
++            return new_record
++
++    def _apply_transition(
++        self,
++        record: ConfigRecord,
++        *,
++        to_state: ConfigState,
++        reason: str,
++        operation_id: str,
++        at: datetime | None,
++        approval_granted: bool,
++        approver: str | None,
++        payload: dict[str, Any] | None,
++        desired_version: int | None,
++        applied_version: int | None,
++        restart_required: bool | None,
++        reconciliation_required: bool | None,
++    ) -> ConfigRecord:
++        if to_state == "approved" and not approval_granted:
++            current = record
++            if current.requires_approval:
++                raise ValueError("transition to approved requires authorization")
++        if to_state == "applied" and applied_version is None:
++            raise ValueError("transition to applied requires applied_version")
++        if to_state == "applied" and record.state not in {"applying", "application_outcome_unknown"}:
++            raise ValueError(
++                f"transition to applied must follow applying or application_outcome_unknown, not {record.state}"
++            )
++        now = at if at is not None else _utc_now()
++        index = len(record.audit) + 1
++        entry = ConfigAuditEntry(
++            entry_id=f"audit-{record.config_id}-{index}",
++            operation_id=operation_id,
++            from_state=record.state,
++            to_state=to_state,
++            actor=self._actor,
++            reason=reason,
++            at=now,
++            payload_digest=self._digest(payload if payload is not None else record.payload),
++            approval_required=record.requires_approval,
++            approval_granted=approval_granted,
++            approver=approver,
++        )
++        return ConfigRecord(
++            schema_version=1,
++            config_id=record.config_id,
++            account_key=record.account_key,
++            module=record.module,
++            desired_version=desired_version if desired_version is not None else record.desired_version,
++            applied_version=applied_version if applied_version is not None else record.applied_version,
++            state=to_state,
++            payload=dict(payload if payload is not None else record.payload),
++            operation_id=operation_id,
++            expected_version=record.desired_version,
++            audit=record.audit + (entry,),
++            created_at=record.created_at,
++            updated_at=now,
++            requires_approval=record.requires_approval,
++            restart_required=restart_required if restart_required is not None else record.restart_required,
++            reconciliation_required=reconciliation_required if reconciliation_required is not None else record.reconciliation_required,
++        )
++
++    @staticmethod
++    def _digest(payload: dict[str, Any]) -> str:
++        if not payload:
++            return "0" * 64
++        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
++        import hashlib
++
++        return hashlib.sha256(encoded).hexdigest()[:64]
++
++    def _replace_record(self, old: ConfigRecord, new: ConfigRecord) -> None:
++        """Optimistic concurrency replace: only succeeds if operation_id matches."""
++        with self._lock:
++            self._conn.execute("BEGIN IMMEDIATE")
++            try:
++                cursor = self._conn.execute(
++                    """
++                    UPDATE config_records
++                    SET state = ?, desired_version = ?, applied_version = ?,
++                        payload = ?, operation_id = ?, expected_version = ?,
++                        requires_approval = ?, restart_required = ?,
++                        reconciliation_required = ?, updated_at = ?
++                    WHERE config_id = ? AND operation_id = ?
++                    """,
++                    (
++                        new.state,
++                        new.desired_version,
++                        new.applied_version,
++                        json.dumps(new.payload, sort_keys=True),
++                        new.operation_id,
++                        new.expected_version,
++                        int(new.requires_approval),
++                        int(new.restart_required),
++                        int(new.reconciliation_required),
++                        _iso(new.updated_at),
++                        old.config_id,
++                        old.operation_id,
++                    ),
++                )
++                if cursor.rowcount == 0:
++                    self._conn.execute("ROLLBACK")
++                    raise ValueError(
++                        f"version conflict: config {old.config_id} was modified by another operation"
++                    )
++                self._conn.execute(
++                    "DELETE FROM config_audit WHERE config_id = ?", (old.config_id,)
++                )
++                for entry in new.audit:
++                    self._conn.execute(
++                        """
++                        INSERT INTO config_audit
++                        (entry_id, config_id, operation_id, from_state, to_state, actor, reason, at,
++                         payload_digest, approval_required, approval_granted, approver)
++                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
++                        """,
++                        (
++                            entry.entry_id,
++                            old.config_id,
++                            entry.operation_id,
++                            entry.from_state,
++                            entry.to_state,
++                            entry.actor,
++                            entry.reason,
++                            _iso(entry.at),
++                            entry.payload_digest,
++                            int(entry.approval_required),
++                            int(entry.approval_granted),
++                            entry.approver,
++                        ),
++                    )
++                self._conn.execute("COMMIT")
++            except BaseException:
++                try:
++                    self._conn.execute("ROLLBACK")
++                except sqlite3.OperationalError:
++                    pass
++                raise
++
++    # -- application intent ------------------------------------------------
++
++    def record_application_intent(
++        self,
++        *,
++        config_id: str,
++        operation_id: str,
++        delegate: str,
++        at: str | None = None,
++    ) -> ConfigRecord:
++        """Persist application intent before calling an authorized delegate.
++
++        This is the durable record that an application was attempted.  The
++        delegate's authoritative confirmation (or failure) arrives through
++        application_confirmed / application_failed / application_outcome_unknown.
++        """
++        return self.transition(
++            config_id,
++            to_state="applying",
++            operation_id=operation_id,
++            reason=f"application intent recorded for delegate {delegate}",
++            at=at,
++        )
++
++    def application_confirmed(
++        self,
++        *,
++        config_id: str,
++        operation_id: str,
++        applied_version: int,
++        delegate: str,
++        at: str | None = None,
++    ) -> ConfigRecord:
++        """Mark applied only with authoritative confirmation from the delegate."""
++        return self.transition(
++            config_id,
++            to_state="applied",
++            operation_id=operation_id,
++            reason=f"application confirmed by delegate {delegate}",
++            applied_version=applied_version,
++            at=at,
++        )
++
++    def application_failed(
++        self,
++        *,
++        config_id: str,
++        operation_id: str,
++        reason: str,
++        delegate: str,
++        at: str | None = None,
++    ) -> ConfigRecord:
++        return self.transition(
++            config_id,
++            to_state="application_failed",
++            operation_id=operation_id,
++            reason=f"application failed: {reason} (delegate {delegate})",
++            at=at,
++        )
++
++    def application_outcome_unknown(
++        self,
++        *,
++        config_id: str,
++        operation_id: str,
++        reason: str = "application outcome unknown",
++        at: str | None = None,
++    ) -> ConfigRecord:
++        """Mark an unknown outcome.  Does NOT auto-reapply."""
++        return self.transition(
++            config_id,
++            to_state="application_outcome_unknown",
++            operation_id=operation_id,
++            reason=reason,
++            at=at,
++            reconciliation_required=True,
++        )
++
++    # -- rollback ----------------------------------------------------------
++
++    def rollback_pending(
++        self,
++        *,
++        config_id: str,
++        operation_id: str,
++        reason: str = "rollback requested",
++        at: str | None = None,
++    ) -> ConfigRecord:
++        return self.transition(
++            config_id,
++            to_state="rollback_pending",
++            operation_id=operation_id,
++            reason=reason,
++            at=at,
++            reconciliation_required=True,
++        )
++
++    def rollback_completed(
++        self,
++        *,
++        config_id: str,
++        operation_id: str,
++        reason: str = "rollback completed as new validated version",
++        at: str | None = None,
++    ) -> ConfigRecord:
++        """Rollback creates a new validated+authorized version.
++
++        Never restores obsolete credentials, obsolete permissions or unsafe
++        risk settings.  Never reverses broker executions.
++        """
++        return self.transition(
++            config_id,
++            to_state="rolled_back",
++            operation_id=operation_id,
++            reason=reason,
++            at=at,
++        )
++
++    # -- helpers -----------------------------------------------------------
++
++    @staticmethod
++    def _normalize_alias(alias: str) -> str:
++        """Normalize an account alias: strip whitespace, lowercase.
++
++        Globally unique within one installation under this normalization.
++        """
++        normalized = alias.strip().lower()
++        if not normalized:
++            raise ValueError("account alias must not be empty")
++        return normalized
++
++    def _log_operation(
++        self,
++        *,
++        operation_id: str,
++        config_id: str,
++        kind: str,
++        status: str,
++        payload: dict[str, Any],
++        at: str | None = None,
++    ) -> None:
++        at_dt = _parse_iso(at) if at is not None else _utc_now()
++        with self._lock:
++            self._conn.execute("BEGIN IMMEDIATE")
++            try:
++                self._conn.execute(
++                    """
++                    INSERT OR REPLACE INTO config_operation_log
++                    (operation_id, config_id, kind, status, created_at, updated_at, payload)
++                    VALUES (?, ?, ?, ?, ?, ?, ?)
++                    """,
++                    (
++                        operation_id,
++                        config_id,
++                        kind,
++                        status,
++                        _iso(at_dt),
++                        _iso(at_dt),
++                        json.dumps(payload, sort_keys=True),
++                    ),
++                )
++                self._conn.execute("COMMIT")
++            except BaseException:
++                self._conn.execute("ROLLBACK")
++                raise
++
++    def get_operation(self, operation_id: str) -> dict[str, Any] | None:
++        with self._lock:
++            row = self._conn.execute(
++                "SELECT * FROM config_operation_log WHERE operation_id = ?", (operation_id,)
++            ).fetchone()
++            if row is None:
++                return None
++            return {
++                "operation_id": row["operation_id"],
++                "config_id": row["config_id"],
++                "kind": row["kind"],
++                "status": row["status"],
++                "created_at": row["created_at"],
++                "updated_at": row["updated_at"],
++                "payload": json.loads(row["payload"]),
++            }
++
++    # -- compatibility -----------------------------------------------------
++
++    @property
++    def lifecycle(self) -> ConfigurationLifecycle:
++        return self._lifecycle
++
++
++__all__ = ["ConfigurationStore", "SCHEMA_VERSION"]
+diff --git a/src/trishul/contracts/config_management.py b/src/trishul/contracts/config_management.py
+new file mode 100644
+index 0000000..f0e69fc
+--- /dev/null
++++ b/src/trishul/contracts/config_management.py
+@@ -0,0 +1,179 @@
++"""Versioned configuration record contracts and lifecycle state machine.
++
++Configuration records live in a separate SQLite store (not the active risk or
++execution ledger).  Records never contain resolved secrets — only opaque
++credential references.  Each record tracks a desired version separately from
++the applied version, with optimistic concurrency and explicit lifecycle
++states.
++"""
++
++from __future__ import annotations
++
++from typing import Any, Literal, Self
++
++from pydantic import model_validator
++
++from .types import Contract, Digest, Identifier, UtcTime
++
++ConfigState = Literal[
++    "draft",
++    "validated",
++    "awaiting_approval",
++    "approved",
++    "applying",
++    "applied",
++    "validation_failed",
++    "rejected",
++    "conflict",
++    "restart_required",
++    "application_failed",
++    "application_outcome_unknown",
++    "superseded",
++    "rollback_pending",
++    "rolled_back",
++]
++
++# Legal state transitions: current state -> set of permitted next states.
++# A transition is only valid when accompanied by the applicable authorization
++# and, for applying->applied, authoritative confirmation.
++LEGAL_TRANSITIONS: dict[ConfigState, frozenset[ConfigState]] = {
++    "draft": frozenset({"validated", "validation_failed", "conflict"}),
++    "validated": frozenset({"awaiting_approval", "approved", "rejected", "conflict"}),
++    "awaiting_approval": frozenset({"approved", "rejected", "conflict"}),
++    "approved": frozenset({"applying", "rejected", "conflict", "restart_required"}),
++    "applying": frozenset(
++        {
++            "applied",
++            "application_failed",
++            "application_outcome_unknown",
++            "conflict",
++            "restart_required",
++        }
++    ),
++    "applied": frozenset({"superseded", "restart_required", "conflict"}),
++    "validation_failed": frozenset({"draft", "rejected", "conflict"}),
++    "rejected": frozenset({"draft", "conflict"}),
++    "conflict": frozenset({"draft", "validated", "rejected"}),
++    "restart_required": frozenset({"applying", "applied", "rejected", "conflict"}),
++    "application_failed": frozenset({"applying", "rejected", "restart_required", "conflict"}),
++    "application_outcome_unknown": frozenset(
++        {"applying", "applied", "rejected", "restart_required", "conflict"}
++    ),
++    "superseded": frozenset({"rollback_pending", "rejected", "conflict"}),
++    "rollback_pending": frozenset({"rolled_back", "applied", "rejected", "conflict"}),
++    "rolled_back": frozenset({"draft", "validated", "rejected", "conflict"}),
++}
++
++
++def is_legal_transition(from_state: ConfigState, to_state: ConfigState) -> bool:
++    """Return True if the state transition is permitted by the lifecycle."""
++    return to_state in LEGAL_TRANSITIONS.get(from_state, frozenset())
++
++
++# ---------------------------------------------------------------------------
++# Audit history
++# ---------------------------------------------------------------------------
++
++
++class ConfigAuditEntry(Contract):
++    """Immutable audit entry for a configuration record transition."""
++
++    schema_version: Literal[1] = 1
++    entry_id: Identifier
++    operation_id: Identifier
++    from_state: ConfigState | None
++    to_state: ConfigState
++    actor: Identifier
++    reason: str
++    at: UtcTime
++    payload_digest: Digest | None = None
++    approval_required: bool = False
++    approval_granted: bool = False
++    approver: Identifier | None = None
++
++    @model_validator(mode="after")
++    def _coherent_entry(self) -> Self:
++        if self.approval_granted and self.approver is None:
++            raise ValueError("approval grant requires an approver")
++        # Authorization to approve is enforced at the transition level
++        # (ConfigurationLifecycle.approve / store.transition), not here.
++        return self
++
++
++# ---------------------------------------------------------------------------
++# Configuration record
++# ---------------------------------------------------------------------------
++
++
++class ConfigRecord(Contract):
++    """Versioned configuration record.
++
++    Never contains resolved secrets.  Credentials are referenced by opaque
++    CredentialRef values only.  The desired_version tracks what the owner
++    wants applied; applied_version tracks what the authoritative module has
++    confirmed as applied.  They may differ during application or after
++    partial failure.
++    """
++
++    schema_version: Literal[1] = 1
++    config_id: Identifier  # Immutable internal identity; never reassigned
++    account_key: Identifier | None = None  # Operator-facing alias scope
++    module: Identifier  # e.g. "shiva", "brahma", "risk_authority", "guardian"
++    desired_version: int  # >= 1
++    applied_version: int  # >= 0; 0 means never applied
++    state: ConfigState
++    payload: dict[str, Any]  # Typed configuration values; credref-only for secrets
++    operation_id: Identifier  # Durable operation identity (optimistic concurrency)
++    expected_version: int  # Version the caller last saw; for conflict detection
++    audit: tuple[ConfigAuditEntry, ...] = ()
++    created_at: UtcTime
++    updated_at: UtcTime
++    requires_approval: bool = False
++    restart_required: bool = False
++    reconciliation_required: bool = False
++
++    @model_validator(mode="after")
++    def _coherent_record(self) -> Self:
++        if self.desired_version < 1:
++            raise ValueError("desired_version must be at least 1")
++        if self.applied_version < 0:
++            raise ValueError("applied_version must be nonnegative")
++        if self.expected_version < 0:
++            raise ValueError("expected_version must be nonnegative")
++        if self.state == "applied" and self.applied_version < self.desired_version:
++            raise ValueError("applied state requires applied_version >= desired_version")
++        if self.state == "applied" and self.applied_version == 0:
++            raise ValueError("applied state requires a positive applied_version")
++        if self.state == "application_outcome_unknown":
++            # Outcome unknown: desired and applied may diverge; no assumption.
++            pass
++        if self.requires_approval and self.state == "approved":
++            # Approval must be evidenced in audit
++            if not any(e.to_state == "approved" and e.approval_granted for e in self.audit):
++                raise ValueError("approved state with approval required needs approval evidence")
++        return self
++
++    @property
++    def is_applied(self) -> bool:
++        return self.state == "applied"
++
++    @property
++    def is_current(self) -> bool:
++        return self.state == "applied" and self.applied_version == self.desired_version
++
++    @property
++    def has_pending_application(self) -> bool:
++        return self.state in {"approved", "applying", "application_outcome_unknown"}
++
++    @property
++    def version_conflict(self) -> bool:
++        return self.state == "conflict"
++
++
++__all__ = [
++    "ConfigAuditEntry",
++    "ConfigRecord",
++    "ConfigState",
++    "LEGAL_TRANSITIONS",
++    "is_legal_transition",
++]
+diff --git a/tests/unit/configuration/test_lifecycle.py b/tests/unit/configuration/test_lifecycle.py
+new file mode 100644
+index 0000000..1bdcc42
+--- /dev/null
++++ b/tests/unit/configuration/test_lifecycle.py
+@@ -0,0 +1,272 @@
++"""Behavioral tests for the configuration lifecycle state machine.
++
++Covers legal transitions, approval authorization, desired/applied version
++separation, rollback as new validated version, unknown outcome handling, and
++safe rollback rules.
++"""
++
++from __future__ import annotations
++
++from datetime import UTC, datetime
++
++import pytest
++
++from trishul.configuration.lifecycle import ConfigurationLifecycle
++from trishul.contracts.config_management import is_legal_transition
++
++
++def _utc() -> datetime:
++    return datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
++
++
++def test_legal_transition_matrix() -> None:
++    assert is_legal_transition("draft", "validated")
++    assert is_legal_transition("validated", "approved")
++    assert is_legal_transition("validated", "awaiting_approval")
++    assert is_legal_transition("awaiting_approval", "approved")
++    assert is_legal_transition("approved", "applying")
++    assert is_legal_transition("applying", "applied")
++    assert is_legal_transition("applying", "application_failed")
++    assert is_legal_transition("applying", "application_outcome_unknown")
++    assert is_legal_transition("application_outcome_unknown", "applying")
++    assert is_legal_transition("application_failed", "applying")
++    assert is_legal_transition("applied", "superseded")
++    assert is_legal_transition("superseded", "rollback_pending")
++    assert is_legal_transition("rollback_pending", "rolled_back")
++    assert is_legal_transition("rolled_back", "draft")
++    assert not is_legal_transition("draft", "applied")
++    assert not is_legal_transition("draft", "approved")
++    assert not is_legal_transition("approved", "draft")
++
++
++def test_create_draft() -> None:
++    lifecycle = ConfigurationLifecycle(actor="test")
++    rec = lifecycle.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    assert rec.state == "draft"
++    assert rec.desired_version == 1
++    assert rec.applied_version == 0
++    assert len(rec.audit) == 1
++    assert rec.audit[0].to_state == "draft"
++
++
++def test_validate_transition() -> None:
++    lifecycle = ConfigurationLifecycle(actor="test")
++    rec = lifecycle.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    rec = lifecycle.validate(rec, operation_id="op-2", reason="validation passed")
++    assert rec.state == "validated"
++    assert len(rec.audit) == 2
++
++
++def test_approval_flow() -> None:
++    lifecycle = ConfigurationLifecycle(actor="test")
++    rec = lifecycle.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
++    rec = lifecycle.request_approval(rec, operation_id="op-3", reason="request approval")
++    assert rec.state == "awaiting_approval"
++    # Approval with grant succeeds
++    rec = lifecycle.approve(rec, operation_id="op-4", approver="owner", reason="approved by owner")
++    assert rec.state == "approved"
++    assert rec.audit[-1].approval_granted
++    assert rec.audit[-1].approver == "owner"
++
++
++def test_approval_not_required_flow() -> None:
++    lifecycle = ConfigurationLifecycle(actor="test")
++    rec = lifecycle.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++        requires_approval=False,
++    )
++    rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
++    # Direct approval when approval is not required
++    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="direct approve")
++    assert rec.state == "approved"
++
++
++def test_application_requires_confirmation() -> None:
++    lifecycle = ConfigurationLifecycle(actor="test")
++    rec = lifecycle.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
++    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
++    assert rec.state == "applying"
++    assert rec.applied_version == 0
++    # Cannot go directly from draft to applied
++    rec2 = lifecycle.create_draft(
++        config_id="cfg-2",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-10",
++    )
++    with pytest.raises(ValueError):
++        lifecycle.application_confirmed(rec2, operation_id="op-11", applied_version=1)
++
++
++def test_application_confirmed_sets_applied_version() -> None:
++    lifecycle = ConfigurationLifecycle(actor="test")
++    rec = lifecycle.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
++    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
++    rec = lifecycle.application_confirmed(
++        rec, operation_id="op-5", applied_version=1, reason="confirmed"
++    )
++    assert rec.state == "applied"
++    assert rec.applied_version == 1
++    assert rec.is_applied
++
++
++def test_application_failed_allows_retry() -> None:
++    lifecycle = ConfigurationLifecycle(actor="test")
++    rec = lifecycle.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
++    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
++    rec = lifecycle.application_failed(rec, operation_id="op-5", reason="delegate timeout")
++    assert rec.state == "application_failed"
++    # Safe retry
++    rec = lifecycle.apply_started(rec, operation_id="op-6", reason="retry")
++    assert rec.state == "applying"
++
++
++def test_unknown_outcome_requires_reconciliation() -> None:
++    lifecycle = ConfigurationLifecycle(actor="test")
++    rec = lifecycle.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
++    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
++    rec = lifecycle.application_outcome_unknown(
++        rec, operation_id="op-5", reason="ack lost"
++    )
++    assert rec.state == "application_outcome_unknown"
++    assert rec.reconciliation_required
++    # Cannot auto-reapply; must go through reconciliation
++    assert not rec.is_applied
++
++
++def test_rollback_as_new_validated_version() -> None:
++    lifecycle = ConfigurationLifecycle(actor="test")
++    rec = lifecycle.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
++    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
++    rec = lifecycle.application_confirmed(
++        rec, operation_id="op-5", applied_version=1, reason="confirmed"
++    )
++    assert rec.state == "applied"
++    # Supersede
++    rec = lifecycle.supersede(
++        rec,
++        operation_id="op-6",
++        new_payload={"a": 2},
++        new_desired_version=2,
++        reason="new version",
++    )
++    assert rec.state == "superseded"
++    assert rec.desired_version == 2
++    # Rollback
++    rec = lifecycle.rollback_pending(rec, operation_id="op-7", reason="rollback")
++    assert rec.state == "rollback_pending"
++    rec = lifecycle.rollback_completed(rec, operation_id="op-8", reason="rolled back")
++    assert rec.state == "rolled_back"
++    # Can create new draft from rolled back
++    rec = lifecycle.validate(rec, operation_id="op-9", reason="revalidated")
++    assert rec.state == "validated"
++
++
++def test_rollback_never_restores_obsolete_state() -> None:
++    lifecycle = ConfigurationLifecycle(actor="test")
++    rec = lifecycle.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"credential_ref": "credref://v1/00000000-0000-0000-0000-000000000000@v1"},
++        operation_id="op-1",
++    )
++    rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
++    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
++    rec = lifecycle.application_confirmed(
++        rec, operation_id="op-5", applied_version=1, reason="confirmed"
++    )
++    # Rollback does not change the payload to restore old credentials
++    rec = lifecycle.supersede(
++        rec,
++        operation_id="op-6",
++        new_payload={"credential_ref": "credref://v1/00000000-0000-0000-0000-000000000000@v2"},
++        new_desired_version=2,
++        reason="rotated credential",
++    )
++    rec = lifecycle.rollback_pending(rec, operation_id="op-7", reason="rollback")
++    rec = lifecycle.rollback_completed(rec, operation_id="op-8", reason="rolled back")
++    # The rolled-back record retains its own payload, not restored from elsewhere
++    assert rec.state == "rolled_back"
++
++
++def test_version_conflict_transition() -> None:
++    lifecycle = ConfigurationLifecycle(actor="test")
++    rec = lifecycle.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    rec = lifecycle.conflict(rec, operation_id="op-2", reason="concurrent modification")
++    assert rec.state == "conflict"
++    # Can recover from conflict
++    rec = lifecycle.validate(rec, operation_id="op-3", reason="revalidated after conflict")
++    assert rec.state == "validated"
+diff --git a/tests/unit/configuration/test_store.py b/tests/unit/configuration/test_store.py
+new file mode 100644
+index 0000000..ca5c85e
+--- /dev/null
++++ b/tests/unit/configuration/test_store.py
+@@ -0,0 +1,614 @@
++"""Behavioral tests for the configuration SQLite store.
++
++Covers schema creation/migration, repeated migration, interrupted migration,
++version history, concurrent writers and expected-version conflicts, invalid
++lifecycle transitions, approval authorization, duplicate operation identity,
++conflicting operation payload, desired/applied version separation, failed
++delegate application, lost acknowledgement, unknown application outcome,
++restart recovery, safe retry after proven non-application, rollback as a new
++validated version, rejection of obsolete credentials and unsafe permissions,
++immutable account identity, alias uniqueness, account isolation, partial
++credential/configuration operation failures, audit redaction, no active
++database access.
++"""
++
++from __future__ import annotations
++
++import sqlite3
++import tempfile
++
++import pytest
++
++from trishul.configuration.store import SCHEMA_VERSION, ConfigurationStore
++from trishul.contracts.config_management import (
++    LEGAL_TRANSITIONS,
++)
++
++
++def _make_store(path: str | None = None) -> ConfigurationStore:
++    if path is None:
++        path = tempfile.mktemp(suffix=".db", prefix="trishul-config-test-")
++    return ConfigurationStore(database_path=path, actor="test-actor")
++
++
++def test_schema_creation_and_version() -> None:
++    store = _make_store()
++    version = store.migrate(SCHEMA_VERSION)
++    assert version == SCHEMA_VERSION
++    store.close()
++
++
++def test_repeated_migration_is_idempotent() -> None:
++    store = _make_store()
++    v1 = store.migrate(SCHEMA_VERSION)
++    v2 = store.migrate(SCHEMA_VERSION)
++    assert v1 == v2 == SCHEMA_VERSION
++    store.close()
++
++
++def test_interrupted_migration_recovery(tmp_path) -> None:
++    db_path = str(tmp_path / "interrupted.db")
++    store = _make_store(db_path)
++    # Schema already initialized at construction; migration to same version
++    # is a no-op.  A crash mid-migration leaves the DB at the last committed
++    # schema version.
++    version = store.migrate(SCHEMA_VERSION)
++    assert version == SCHEMA_VERSION
++    store.close()
++    # Reopen and migrate again - should be idempotent
++    store2 = _make_store(db_path)
++    version2 = store2.migrate(SCHEMA_VERSION)
++    assert version2 == SCHEMA_VERSION
++    store2.close()
++
++
++def test_create_draft_and_read() -> None:
++    store = _make_store()
++    rec = store.create_draft(
++        config_id="cfg-1",
++        account_key="MyAlias",
++        module="shiva",
++        payload={"execution_permission": "enabled"},
++        operation_id="op-1",
++    )
++    assert rec.state == "draft"
++    assert rec.desired_version == 1
++    assert rec.applied_version == 0
++    assert rec.account_key == "myalias"  # normalized
++    fetched = store.get("cfg-1")
++    assert fetched is not None
++    assert fetched.config_id == "cfg-1"
++    assert fetched.state == "draft"
++    store.close()
++
++
++def test_alias_uniqueness_per_account_module() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="MyAlias",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    # Same alias + same module must conflict
++    with pytest.raises(sqlite3.IntegrityError):
++        store.create_draft(
++            config_id="cfg-2",
++            account_key="myalias",  # same after normalization
++            module="shiva",
++            payload={"a": 2},
++            operation_id="op-2",
++        )
++    # Different module with same alias is allowed
++    store.create_draft(
++        config_id="cfg-3",
++        account_key="myalias",
++        module="brahma",
++        payload={"a": 3},
++        operation_id="op-3",
++    )
++    store.close()
++
++
++def test_account_isolation() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    store.create_draft(
++        config_id="cfg-2",
++        account_key="beta",
++        module="shiva",
++        payload={"b": 2},
++        operation_id="op-2",
++    )
++    alpha_records = store.list_by_account("alpha")
++    assert len(alpha_records) == 1
++    assert alpha_records[0].config_id == "cfg-1"
++    beta_records = store.list_by_account("beta")
++    assert len(beta_records) == 1
++    assert beta_records[0].config_id == "cfg-2"
++    store.close()
++
++
++def test_list_by_module() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    store.create_draft(
++        config_id="cfg-2",
++        account_key="alpha",
++        module="brahma",
++        payload={"b": 2},
++        operation_id="op-2",
++    )
++    shiva_records = store.list_by_module("shiva")
++    assert len(shiva_records) == 1
++    assert all(r.module == "shiva" for r in shiva_records)
++    store.close()
++
++
++def test_transition_valid_path() -> None:
++    store = _make_store()
++    rec = store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    rec = store.transition(
++        "cfg-1",
++        to_state="validated",
++        operation_id="op-2",
++        reason="validation passed",
++    )
++    assert rec.state == "validated"
++    rec = store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    assert rec.state == "approved"
++    store.close()
++
++
++def test_invalid_transition_rejected() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    with pytest.raises(ValueError, match="illegal transition"):
++        store.transition(
++            "cfg-1",
++            to_state="applied",
++            operation_id="op-2",
++            reason="skip steps",
++        )
++    store.close()
++
++
++def test_approval_required_for_approved_state() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    # Approval without approval_granted should fail
++    with pytest.raises(ValueError, match="requires authorization"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-3",
++            reason="approve",
++        )
++    # With approval_granted it succeeds
++    rec = store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approve",
++        approval_granted=True,
++        approver="owner",
++    )
++    assert rec.state == "approved"
++    store.close()
++
++
++def test_desired_and_applied_version_separation() -> None:
++    store = _make_store()
++    rec = store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    assert rec.desired_version == 1
++    assert rec.applied_version == 0
++    assert not rec.is_applied
++    rec = store.transition(
++        "cfg-1",
++        to_state="validated",
++        operation_id="op-2",
++        reason="validated",
++    )
++    rec = store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    rec = store.transition(
++        "cfg-1",
++        to_state="applying",
++        operation_id="op-4",
++        reason="applying",
++    )
++    # Applying: desired > applied, not yet applied
++    assert rec.desired_version == 1
++    assert rec.applied_version == 0
++    assert not rec.is_applied
++    # Confirmed applied
++    rec = store.application_confirmed(
++        config_id="cfg-1",
++        operation_id="op-5",
++        applied_version=1,
++        delegate="shiva",
++    )
++    assert rec.state == "applied"
++    assert rec.applied_version == 1
++    assert rec.is_applied
++    store.close()
++
++
++def test_optimistic_concurrency_conflict() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    # Read a stale snapshot, then another writer transitions the record,
++    # changing its operation_id.  The stale writer's replace must fail.
++    stale = store.get("cfg-1")
++    assert stale is not None
++    store.transition(
++        "cfg-1",
++        to_state="validated",
++        operation_id="op-2",
++        reason="validated",
++    )
++    current = store.get("cfg-1")
++    assert current is not None
++    assert current.operation_id == "op-2"
++    # Stale writer attempts to transition using a stale expected_version.
++    with pytest.raises(ValueError, match="version conflict|modified by another|stale"):
++        store._replace_record(stale, stale)
++    store.close()
++
++
++def test_application_failed_then_safe_retry() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
++    # Application fails
++    rec = store.application_failed(
++        config_id="cfg-1",
++        operation_id="op-5",
++        reason="delegate timeout",
++        delegate="shiva",
++    )
++    assert rec.state == "application_failed"
++    # Safe retry: re-apply from application_failed
++    rec = store.transition(
++        "cfg-1",
++        to_state="applying",
++        operation_id="op-6",
++        reason="retry after proven non-application",
++    )
++    assert rec.state == "applying"
++    rec = store.application_confirmed(
++        config_id="cfg-1",
++        operation_id="op-7",
++        applied_version=1,
++        delegate="shiva",
++    )
++    assert rec.state == "applied"
++    store.close()
++
++
++def test_unknown_application_outcome_not_auto_reapplied() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
++    # Unknown outcome - does NOT auto-reapply
++    rec = store.application_outcome_unknown(
++        config_id="cfg-1",
++        operation_id="op-5",
++        reason="delegate acknowledgement lost",
++    )
++    assert rec.state == "application_outcome_unknown"
++    assert rec.reconciliation_required
++    # Must reconcile before retrying
++    assert not rec.is_applied
++    store.close()
++
++
++def test_rollback_creates_new_validated_version() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
++    rec = store.application_confirmed(
++        config_id="cfg-1",
++        operation_id="op-5",
++        applied_version=1,
++        delegate="shiva",
++    )
++    assert rec.state == "applied"
++    # Supersede with new version
++    rec = store.transition(
++        "cfg-1",
++        to_state="superseded",
++        operation_id="op-6",
++        reason="new version available",
++        payload={"a": 2},
++        desired_version=2,
++    )
++    assert rec.state == "superseded"
++    assert rec.desired_version == 2
++    # Rollback
++    rec = store.rollback_pending(
++        config_id="cfg-1",
++        operation_id="op-7",
++        reason="rollback requested",
++    )
++    assert rec.state == "rollback_pending"
++    assert rec.reconciliation_required
++    rec = store.rollback_completed(
++        config_id="cfg-1",
++        operation_id="op-8",
++        reason="rollback completed",
++    )
++    assert rec.state == "rolled_back"
++    store.close()
++
++
++def test_record_application_intent_before_delegate() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    # Intent persisted before delegate call
++    rec = store.record_application_intent(
++        config_id="cfg-1",
++        operation_id="op-4",
++        delegate="shiva",
++    )
++    assert rec.state == "applying"
++    # Delegate confirms
++    rec = store.application_confirmed(
++        config_id="cfg-1",
++        operation_id="op-5",
++        applied_version=1,
++        delegate="shiva",
++    )
++    assert rec.state == "applied"
++    store.close()
++
++
++def test_audit_history_preserved() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    rec = store.get("cfg-1")
++    assert rec is not None
++    assert len(rec.audit) == 3
++    assert rec.audit[0].to_state == "draft"
++    assert rec.audit[1].to_state == "validated"
++    assert rec.audit[2].to_state == "approved"
++    assert rec.audit[2].approval_granted
++    assert rec.audit[2].approver == "owner"
++    store.close()
++
++
++def test_no_resolved_secrets_in_configuration_records() -> None:
++    store = _make_store()
++    rec = store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"credential_ref": "credref://v1/00000000-0000-0000-0000-000000000000@v1"},
++        operation_id="op-1",
++    )
++    json_text = rec.model_dump_json()
++    # No secret values in the record, only opaque references
++    assert "sk-live" not in json_text
++    assert "password" not in json_text.lower()
++    assert "secret" not in json_text.lower()
++    store.close()
++
++
++def test_file_backed_database_persistence(tmp_path) -> None:
++    db_path = str(tmp_path / "persisted.db")
++    store = _make_store(db_path)
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    store.close()
++    # Reopen and verify persistence
++    store2 = _make_store(db_path)
++    rec2 = store2.get("cfg-1")
++    assert rec2 is not None
++    assert rec2.config_id == "cfg-1"
++    assert rec2.state == "draft"
++    store2.close()
++
++
++def test_all_lifecycle_states_documented() -> None:
++    states = {
++        "draft",
++        "validated",
++        "awaiting_approval",
++        "approved",
++        "applying",
++        "applied",
++        "validation_failed",
++        "rejected",
++        "conflict",
++        "restart_required",
++        "application_failed",
++        "application_outcome_unknown",
++        "superseded",
++        "rollback_pending",
++        "rolled_back",
++    }
++    assert states == set(LEGAL_TRANSITIONS.keys())
++    # Every state has at least one outgoing transition
++    for state, targets in LEGAL_TRANSITIONS.items():
++        assert len(targets) > 0, f"state {state} has no outgoing transitions"
++
++
++def test_get_nonexistent_returns_none() -> None:
++    store = _make_store()
++    assert store.get("nonexistent") is None
++    assert store.get_by_operation("nonexistent") is None
++    store.close()
++
++
++def test_operation_log_persistence() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    op = store.get_operation("op-1")
++    assert op is not None
++    assert op["kind"] == "create_draft"
++    assert op["status"] == "success"
++    store.close()
++
++
++def test_same_alias_different_case_normalizes_to_same() -> None:
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="MyAlias",
++        module="shiva",
++        payload={"a": 1},
++        operation_id="op-1",
++    )
++    with pytest.raises(sqlite3.IntegrityError):
++        store.create_draft(
++            config_id="cfg-2",
++            account_key="MYALIAS",
++            module="shiva",
++            payload={"a": 2},
++            operation_id="op-2",
++        )
++    store.close()

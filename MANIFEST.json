@@ -1,0 +1,230 @@
+{
+  "src/trishul/contracts/credential.py": {
+    "sha256": "6b516493237856e63db480a6b83969d2876730b7f33c3d1d3336b90a492b9717",
+    "size": 26896
+  },
+  "src/trishul/contracts/config_management.py": {
+    "sha256": "c778e3f924d1078941091f8c8ad2be92933a63bfd5b9317cd054a42943580fbd",
+    "size": 24324
+  },
+  "src/trishul/credentials/__init__.py": {
+    "sha256": "af418ce861e7966e993c9821b9209c4f52a138f99cb4d83d297a517f5bd29e3f",
+    "size": 572
+  },
+  "src/trishul/credentials/interface.py": {
+    "sha256": "f20cfd5dc6889d09f04bc055d9191c94f2f61eeeaf0fefebfc47bf2dd8f99ef1",
+    "size": 7758
+  },
+  "src/trishul/credentials/persistence.py": {
+    "sha256": "d2044a93a52c9e814f88a1d60fa452a9cbc64eb427c6baec8d503f46f27862db",
+    "size": 17826
+  },
+  "src/trishul/credentials/providers.py": {
+    "sha256": "2bcf2e71c71d7e9a1ab6d4fa8ce34a13ab29581378f89a4e6e36a123a1b03a28",
+    "size": 9052
+  },
+  "src/trishul/credentials/synthetic.py": {
+    "sha256": "bb92a256ac25410c7513fa986ed91a3a099d0ee284290493263e82f423efad18",
+    "size": 52587
+  },
+  "src/trishul/configuration/__init__.py": {
+    "sha256": "98faeeb566bff0ffb3e841543af467f463e2753e4f1b40db396f1091a8552988",
+    "size": 191
+  },
+  "src/trishul/configuration/store.py": {
+    "sha256": "b7ab6c79a860fd06ac95bcfd5d36c7493801aa268289ab6604790f4e0da98b21",
+    "size": 59572
+  },
+  "src/trishul/configuration/lifecycle.py": {
+    "sha256": "331c83e07575f3f9d25620ed3f5dfdc1621887efc0913a3e6840d9fc710f104e",
+    "size": 17245
+  },
+  "tests/unit/credentials/test_credential_ref.py": {
+    "sha256": "1582e8079ecb4f4991de4fa231364fe02e74ba51f483c0719efef54f021cec53",
+    "size": 4079
+  },
+  "tests/unit/credentials/test_providers.py": {
+    "sha256": "46809ec4f90bdb5b7cc5ac379a4106482613334126c498876981d1d7b99e9204",
+    "size": 5609
+  },
+  "tests/unit/credentials/test_redaction.py": {
+    "sha256": "6471ca21c9987186116cd96f5f6ea58ab0e12f1fe34743d95eba06c624558838",
+    "size": 10742
+  },
+  "tests/unit/credentials/test_rotation.py": {
+    "sha256": "5518047ddfeeb9a0d4bb825f804d33165bf8ec60b7d3e194973f3a7f6787eace",
+    "size": 31338
+  },
+  "tests/unit/credentials/test_dm_r_corrections.py": {
+    "sha256": "ddb42d0785a2e7711e92650e10cf15c319e095a89a37018a4d9e4f7d6ab1f09d",
+    "size": 18508
+  },
+  "tests/unit/credentials/test_dm_s_corrections.py": {
+    "sha256": "c980c0799656e316df00d347efe25ea6ba587caa4beb84e05f31b2b42caddf54",
+    "size": 18561
+  },
+  "tests/unit/configuration/test_store.py": {
+    "sha256": "ff5009faa90e4a99089496026313f799dfc88df14c3450e5dbaf8665ff532761",
+    "size": 62200
+  },
+  "tests/unit/configuration/test_lifecycle.py": {
+    "sha256": "f24c259187cce2d9d231bfdbd4df22da5417170436f6c59b986d4e31a56ef865",
+    "size": 15267
+  },
+  "tests/unit/configuration/test_migrations.py": {
+    "sha256": "b91faf3acbccf2f55a68ac37e1be0858f1ffd17f258bb92cb48888c2a155c890",
+    "size": 21371
+  },
+  "tests/unit/configuration/test_dm_r_corrections.py": {
+    "sha256": "f6dc0fda9c82cd54b9e50bb80ce1da776e9afde1492013fba37afa09d154578d",
+    "size": 33602
+  },
+  "tests/unit/configuration/test_dm_s_corrections.py": {
+    "sha256": "b4de61bbc7d0551934393ed3a14a95f28b50c03f4011553fd94bea200e784092",
+    "size": 29114
+  },
+  "DM1_DM2_QUALIFICATION_REPORT.md": {
+    "sha256": "17bb41435758926c9472fb6c912f3fff7f8d0d90ce0bef5f399620b397b6d597",
+    "size": 18896
+  },
+  "DM1_DM2_SELF_REVIEW.md": {
+    "sha256": "303b783f817da24dfc86f632bf49a7c14d0cefdad0ace740353d723f0efb8f7a",
+    "size": 24093
+  },
+  "HANDOFF.md": {
+    "sha256": "2c0a0eed25e9e4ed09969c1bfe321f221978ebb0c26f549c8de0bfbc09f8ded8",
+    "size": 16365
+  },
+  "docs/PROJECT_STATUS.md": {
+    "sha256": "688e80e4661b7c936451593c45145178043bdd2eae67fd0851824e474fb43ea4",
+    "size": 117900
+  },
+  "docs/MASTER_BLUEPRINT.md": {
+    "sha256": "a165b2d09a28fe53589f21cb04338e2e5b9e592e78568e40e1f8dc00c32b1389",
+    "size": 21134
+  },
+  "docs/ARCHITECTURE_DECISIONS.md": {
+    "sha256": "92129208dfaf08f02e3c9bac2101e7500e40e4c8dc84c89965cda103004dfbbb",
+    "size": 4767
+  },
+  "DASHBOARD_MANAGEMENT_CAPABILITY_AUDIT.md": {
+    "sha256": "01b56b17109252e7205368770dea6adf6ae840e32dcb0334c6e7751b74f39c8e",
+    "size": 12297
+  },
+  "DASHBOARD_MANAGEMENT_FIELD_INVENTORY.md": {
+    "sha256": "8c40308f0c469b453b1cfcc03571ad277ba4db2ed9fcf67703b254081625ae98",
+    "size": 22523
+  },
+  "DASHBOARD_MANAGEMENT_ARCHITECTURE.md": {
+    "sha256": "abc62c751aa931f86d6984299b712517a77eda441a76a33ea2c7be97d034ffac",
+    "size": 22746
+  },
+  "DASHBOARD_MANAGEMENT_SECURITY_AND_RECOVERY.md": {
+    "sha256": "b69b3cf6597392e85d6dba0af5bbfbb23be921cb2e5fc59db69d76af6b3aff4c",
+    "size": 15151
+  },
+  "DASHBOARD_MANAGEMENT_IMPLEMENTATION_PLAN.md": {
+    "sha256": "4649f405902c94751ce88618bafefb52a70ee5a7bc5c149ad2d0a0a3c6cbe670",
+    "size": 27874
+  },
+  "GIT_COMMIT_INVENTORY.txt": {
+    "sha256": "b37eb7781d6fe922e06b5fa57e7eceb3a6453cb4a501d9cc19d0ea68b027e5c9",
+    "size": 32159
+  },
+  "CUMULATIVE_BASELINE_DIFF.txt": {
+    "sha256": "2c66c183194803552f7205d875e2a715597d055914e656022c3f2c0295e44eef",
+    "size": 2011378
+  },
+  "per_commit_diffs/3caedf95.diff": {
+    "sha256": "c82a683920d22bb9ab96542bb58cbaef3949eb88eb325ffaf60cba3cd96c646a",
+    "size": 27290
+  },
+  "per_commit_diffs/ca2e86aa.diff": {
+    "sha256": "003ff08b03aed65529e8f646f724611f802194102f4ce6713e242f032da0d035",
+    "size": 5585
+  },
+  "per_commit_diffs/9e9e645a.diff": {
+    "sha256": "db01ce64970af75e2d840c19b1c71114d97eafbc437b619ada04056fa9adc7df",
+    "size": 7625
+  },
+  "per_commit_diffs/ede41a02.diff": {
+    "sha256": "4c69c81a7e4b479dcfb70c904fd048b3e89ad3d697e4d5b9a13202a47c8008c9",
+    "size": 33291
+  },
+  "per_commit_diffs/892e24aa.diff": {
+    "sha256": "8233301fd496d7170ef1fcad759296f2e7368d5e1464c7cd6b5f690f3fc14ce0",
+    "size": 1600027
+  },
+  "per_commit_diffs/37287968.diff": {
+    "sha256": "f8f9e3401f13b7ad3ec3770215a7514aebb504b7f7a07be82acedeff0667e28c",
+    "size": 37481
+  },
+  "per_commit_diffs/587b5896.diff": {
+    "sha256": "11833ae25338e8c970187e57133081bd8c1e13528d1fda53eeb15a3b5570caa3",
+    "size": 7536
+  },
+  "per_commit_diffs/a2c3a888.diff": {
+    "sha256": "59104db9165dae3bc2931386a87f546f9fa028f19edafb2c14a65ffb6f0ee475",
+    "size": 79360
+  },
+  "per_commit_diffs/88fe3a57.diff": {
+    "sha256": "0291ba86bc637cb91fa48d9e096942daf219a657ea441afc4908f5020e7c0498",
+    "size": 1284
+  },
+  "per_commit_diffs/a8eeae62.diff": {
+    "sha256": "017cd2179e7bef0b7b500b779a00125b9ebecc3a97ccd33b3dfec06b1e74e3f6",
+    "size": 1453
+  },
+  "per_commit_diffs/0b1cc3be.diff": {
+    "sha256": "f47c391d88ea556e8efe8ed6cf3a0a10d253459f890f5b604fecc69fd1335196",
+    "size": 7135
+  },
+  "per_commit_diffs/04a3329f.diff": {
+    "sha256": "9a8180803d82a001dd8c7fe11f602119cb3506c66acbb4190be62101edcf7cdc",
+    "size": 6668
+  },
+  "per_commit_diffs/ac4bb344.diff": {
+    "sha256": "7a1a146ed9d51ed37fc39af514763b9427a920a02e9835f73d83669be79841bc",
+    "size": 3766
+  },
+  "per_commit_diffs/ac91567e.diff": {
+    "sha256": "81873e897d453934c79198dc3b8d7aeb6c9c00569faefdde7e1c87abb0c48d80",
+    "size": 21186
+  },
+  "per_commit_diffs/0a3fe92f.diff": {
+    "sha256": "5b59ccb8853d4b2ef637e4eeabbab48df0c3cda75a62de115327679fd3edf410",
+    "size": 77052
+  },
+  "per_commit_diffs/06d4e4a3.diff": {
+    "sha256": "66a77402f84f44f9aeb2220d7702e70a053a6ffbee1bb57953f47994008c4ad3",
+    "size": 3932
+  },
+  "per_commit_diffs/272bd1c9.diff": {
+    "sha256": "d8bba200f5fe9df3042657c22a7e5268e6f8f4896bfa20c85bd89ffb9f657e04",
+    "size": 45475
+  },
+  "per_commit_diffs/d161a58d.diff": {
+    "sha256": "83c95845382189f6ae3c9a4678d92f0faa6a8b3b28bbdb8b46f60bf55eebe93b",
+    "size": 16543
+  },
+  "per_commit_diffs/f46646bd.diff": {
+    "sha256": "26fafc3d5289713f980d2ee8bb8d60e325ecf361413f09bdbf574563ac7faf9b",
+    "size": 42198
+  },
+  "per_commit_diffs/482e75ea.diff": {
+    "sha256": "c157c01211ddf3dac909ae79cb43d27a97dec20cde0575d48057fbae13cb76f9",
+    "size": 107849
+  },
+  "per_commit_diffs/4c3e7b88.diff": {
+    "sha256": "77bc42fe3159963dd046f5a1d06a3b6b0e2b43278458408207a5cfff8c5bcd4f",
+    "size": 83637
+  },
+  "per_commit_diffs/27356521.diff": {
+    "sha256": "fe6b6a5a79e26fb6d168c56a3d3589476a4c20a66de7d2c706ae6317be756f16",
+    "size": 94499
+  },
+  "MANIFEST.json": {
+    "sha256": "52bebe273a7d84c2e621a7f94bf9e8aaf348cbe358ddc3843314e96ccc5fc30e",
+    "size": 8218
+  }
+}

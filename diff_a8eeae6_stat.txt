@@ -1,0 +1,4 @@
+a8eeae62fe766090100c6cffb06289db460ba682 DM-R03: trusted approval instance-level binding
+
+ src/trishul/contracts/config_management.py | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)

@@ -27,6 +27,7 @@ from .observer import FixtureObserver
 from .research import ResearchWorker
 from .runtime import OfflineRuntime
 from .settings import OfflineSettings
+from .startup import StartupLock, StartupLockHeld
 
 
 class OperationalClock:
@@ -274,14 +275,13 @@ def main() -> None:
                 step = FillStep.model_validate_json(line)
             steps.append(step)
     try:
-        raise SystemExit(
-            asyncio.run(
-                _run(args.root.resolve(strict=True), settings, tuple(steps), watch=args.watch)
-            )
-        )
+        root = args.root.resolve(strict=True)
+        with StartupLock(root / "trishul-launcher.lock") as lock:
+            lock.acquire(root)
+            raise SystemExit(asyncio.run(_run(root, settings, tuple(steps), watch=args.watch)))
     except KeyboardInterrupt:
         raise SystemExit(130) from None
-    except OSError, ValueError:
+    except OSError, ValueError, StartupLockHeld:
         _report("configuration_or_execution_failed")
         raise SystemExit(1) from None
 

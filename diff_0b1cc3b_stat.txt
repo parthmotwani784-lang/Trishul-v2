@@ -1,0 +1,4 @@
+0b1cc3bea1fdb89f1625d70bbb14eb0ed72d8618 DM-R01/DM-R02: trusted credential authorization and safe retirement
+
+ src/trishul/credentials/synthetic.py | 76 ++++++++++++++++++++++++++++++------
+ 1 file changed, 64 insertions(+), 12 deletions(-)

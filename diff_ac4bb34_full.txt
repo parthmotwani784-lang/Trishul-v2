@@ -1,0 +1,103 @@
+ac4bb3447069b9b143ba199feccc791b293d636c Correction 8: environment and typing fixes
+- Establish dedicated Dashboard Management venv with CPython 3.14.11
+  (matching .python-version requirement; venv at .venv/)
+- Sync locked dependencies from uv.lock (no changes to lockfile)
+- mypy dependencies now installed: ast-serialize, librt, mypy-extensions, pathspec
+- pip check: no broken requirements
+- Fix mypy type errors: ConfigPayload type annotations in create_draft,
+  _transition, and supersede methods; simplify payload expression
+- ruff: clean on all modified files
+- mypy: clean on store.py, lifecycle.py, config_management.py
+- Tests: 126 passed in configuration + credentials suites
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/src/trishul/configuration/lifecycle.py b/src/trishul/configuration/lifecycle.py
+index 16eb1c2..45c0146 100644
+--- a/src/trishul/configuration/lifecycle.py
++++ b/src/trishul/configuration/lifecycle.py
+@@ -18,6 +18,7 @@ from trishul.contracts.config_management import (
+     ApplicationConfirmation,
+     ApprovalEvidence,
+     ConfigAuditEntry,
++    ConfigPayload,
+     ConfigRecord,
+     ConfigState,
+     is_legal_transition,
+@@ -52,7 +53,7 @@ class ConfigurationLifecycle:
+         config_id: str,
+         account_key: str | None,
+         module: str,
+-        payload: dict[str, Any],
++        payload: ConfigPayload,
+         operation_id: str,
+         expected_version: int = 0,
+         requires_approval: bool = False,
+@@ -80,7 +81,7 @@ class ConfigurationLifecycle:
+             desired_version=1,
+             applied_version=0,
+             state="draft",
+-            payload=payload.model_dump() if hasattr(payload, "model_dump") else dict(payload),
++            payload=payload,
+             operation_id=operation_id,
+             expected_version=expected_version,
+             audit=(entry,),
+@@ -102,7 +103,7 @@ class ConfigurationLifecycle:
+         at: UtcTime | None = None,
+         approval_evidence: ApprovalEvidence | None = None,
+         application_confirmation: ApplicationConfirmation | None = None,
+-        payload: dict[str, Any] | None = None,
++        payload: ConfigPayload | None = None,
+         desired_version: int | None = None,
+         applied_version: int | None = None,
+         restart_required: bool | None = None,
+@@ -157,8 +158,7 @@ class ConfigurationLifecycle:
+             desired_version=desired_version if desired_version is not None else record.desired_version,
+             applied_version=applied_version if applied_version is not None else record.applied_version,
+             state=to_state,
+-            payload=(payload.model_dump() if hasattr(payload, "model_dump") else dict(payload)
+-                     if payload is not None else record.payload),
++            payload=payload if payload is not None else record.payload,
+             operation_id=operation_id,
+             expected_version=record.desired_version,
+             audit=record.audit + (entry,),
+@@ -352,7 +352,7 @@ class ConfigurationLifecycle:
+         record: ConfigRecord,
+         *,
+         operation_id: str,
+-        new_payload: dict[str, Any],
++        new_payload: ConfigPayload,
+         new_desired_version: int,
+         reason: str = "configuration superseded by newer version",
+         at: UtcTime | None = None,
+diff --git a/src/trishul/configuration/store.py b/src/trishul/configuration/store.py
+index edab555..c10f317 100644
+--- a/src/trishul/configuration/store.py
++++ b/src/trishul/configuration/store.py
+@@ -20,6 +20,7 @@ from trishul.contracts.config_management import (
+     ApplicationConfirmation,
+     ApprovalEvidence,
+     ConfigAuditEntry,
++    ConfigPayload,
+     ConfigRecord,
+     ConfigState,
+     SyntheticApplicationDelegate,
+@@ -323,7 +324,7 @@ class ConfigurationStore:
+         config_id: str,
+         account_key: str | None,
+         module: str,
+-        payload: dict[str, Any],
++        payload: ConfigPayload,
+         operation_id: str,
+         expected_version: int = 0,
+         requires_approval: bool = False,
+@@ -541,7 +542,7 @@ class ConfigurationStore:
+         expected_version: int | None = None,
+         approval_evidence: ApprovalEvidence | None = None,
+         application_confirmation: ApplicationConfirmation | None = None,
+-        payload: dict[str, Any] | None = None,
++        payload: ConfigPayload | None = None,
+         desired_version: int | None = None,
+         applied_version: int | None = None,
+         restart_required: bool | None = None,

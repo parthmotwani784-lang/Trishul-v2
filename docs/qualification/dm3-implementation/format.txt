@@ -1,0 +1,5 @@
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', '-I', '-B', '-m', 'ruff', 'format', '--check', 'src/trishul/management_api', 'tests/unit/management_api', 'tests/integration/management_api', 'scripts/qualify_dm3.py']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+22 files already formatted
+
+exit_code: 0

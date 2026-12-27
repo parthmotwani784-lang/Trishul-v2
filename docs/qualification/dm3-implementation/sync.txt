@@ -1,0 +1,32 @@
+command: ['C:\\Users\\motwa\\.local\\bin\\uv.EXE', '--offline', '--no-cache', '--no-python-downloads', 'pip', 'sync', '--python', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\venv\\Scripts\\python.exe', '--no-index', '--require-hashes', '--only-binary', ':all:', '--link-mode', 'copy', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\locked-requirements.txt', '--find-links', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-consolidated-offline\\.foundation\\consolidated-bundle\\wheels']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm3-qualification-04
+Using Python 3.14.11 environment at: venv
+Resolved 24 packages in 1ms
+Prepared 24 packages in 13.00s
+Installed 24 packages in 18.11s
+ + aiofiles==25.1.0
+ + aiosqlite==0.21.0
+ + annotated-types==0.8.0
+ + ast-serialize==0.13.1
+ + colorama==0.4.6
+ + duckdb==2.0.1
+ + iniconfig==2.3.1
+ + librt==0.17.0
+ + mypy==2.4.1
+ + mypy-extensions==1.2.0
+ + packaging==26.4
+ + pathspec==1.1.1
+ + pluggy==1.7.0
+ + pyarrow==26.0.1
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pygments==2.21.0
+ + pytest==9.2.0
+ + pytest-asyncio==1.4.0
+ + ruff==0.17.7
+ + setuptools==84.2.1
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + tzdata==2026.6
+
+exit_code: 0

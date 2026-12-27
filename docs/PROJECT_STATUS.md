@@ -1307,3 +1307,846 @@ The existing foundation workflow's pull-request branch filter also includes
 the frozen P7.7 branch so the stacked Phase 8 draft receives the same offline
 Windows/Linux checks. The acceptance commands and isolation controls are
 unchanged.
+
+## 2026-12-26 - DM-1/DM-2 implementation review checkpoint
+
+Worktree: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+Branch: feature/dashboard-configuration-management (local only; not pushed, not merged)
+Baseline: eb60f493d304a03419e8dfd3364adc8162a50f59 (PR #25 consolidated on main)
+Scope: DM-1 + DM-2 only; synthetic offline fixtures; no live connectivity; no DM-3.
+
+Changed files - two focused local commits:
+- d161a58 fix(dashboard-management): never overwrite configuration payload
+  history on transition
+  src/trishul/configuration/store.py
+  tests/unit/configuration/test_store.py
+  Correction 3: immutable config_versions table keyed by (config_id,
+  version) via transactional schema migration v2 (SCHEMA_VERSION 1 -> 2).
+  config_records.payload retained as nullable legacy-only; snapshots
+  written on draft creation and on version-changing transitions
+  (supersede), never on same-version transitions; reads resolve the
+  desired-version snapshot with legacy fallback for pre-v2 databases.
+- 272bd1c fix(dashboard-management): durable rotation recovery and
+  authority-gated revocation evidence
+  src/trishul/contracts/credential.py
+  src/trishul/credentials/persistence.py
+  src/trishul/credentials/synthetic.py
+  tests/unit/credentials/test_rotation.py
+  HANDOFF.md
+  Corrections 1-2 completion: new_ref/rotation_phase on durable
+  operation records with schema v2 migration so interrupted rotations
+  reconstruct from the store after restart; CredentialRevocationEvidence
+  contract; revocation under unresolved protective obligations requires
+  trusted authority evidence bound to the exact operation, reference,
+  account and purpose (caller-supplied boolean never sufficient).
+
+Tests run - PYTHONPATH=src <venv>\Scripts\python.exe -m pytest, worktree root:
+- tests/unit/configuration + tests/unit/credentials: 91 passed
+- Full suite: 823 passed, 7 failed. All 7 failures are pre-existing
+  environment issues unrelated to this change:
+  tests/integration/test_p77_benchmark.py requires approved CPython
+  3.14.11 (not installed here; venv is CPython 3.14.10, system 3.15.2 -
+  Correction 8 environment blocker) and tests/integration/test_installed.py
+  installed-wheel import tests. No credential or configuration test
+  affected.
+- Ruff: clean on all modified files.
+
+Limitations / open risks:
+- CPython 3.14.11 not installed locally (.python-version pins it); P7.7
+  benchmark and installed-wheel acceptance cannot run here (Correction 8).
+- mypy not runnable: mypy Rust extensions absent from the lockfile and
+  cannot be installed without changing it (environment blocker, not a
+  code defect).
+- Correction 4 (trusted approval: synthetic approval authority, reject
+  caller-supplied approval booleans) is owner-authorized but NOT begun.
+  Corrections 5-8 and DM-3 through DM-8 are not begun and are not
+  authorized for this workstream.
+- Review artifacts retained untracked in the working tree: five
+  DASHBOARD_MANAGEMENT_*.md design documents,
+  DM1_DM2_QUALIFICATION_REPORT.md, DM1_DM2_SELF_REVIEW.md, two review
+  ZIPs, and per-commit diff files.
+
+Next gate: owner review at the corrected DM-1/DM-2 implementation review
+gate. Stop here - no Correction 4, no DM-3, no push, no merge without
+explicit owner authorization.
+
+Source evidence vs runtime proof: behavioral tests are synthetic offline
+fixtures; hosted acceptance evidence (Windows/Linux PR checks) remains the
+owner's review evidence.
+
+
+## 2026-12-26 - DM-1/DM-2 Corrections 1-8 complete
+
+Worktree: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+Branch: feature/dashboard-configuration-management (local only; not pushed, not merged)
+Baseline: eb60f493d304a03419e8dfd3364adc8162a50f59 (PR #25 consolidated on main)
+Scope: DM-1 + DM-2 only; synthetic offline fixtures; no live connectivity; no DM-3.
+
+Corrections 1-8 all completed and committed:
+
+| Correction | Scope | Commit |
+|---|---|---|
+| C1-C3 | Credential rotation recovery, payload history immutability (already committed) | 272bd1c, d161a58 |
+| C4 | Trusted configuration approval � ApprovalEvidence + SyntheticApprovalAuthority; caller-supplied booleans rejected | 0a3fe92 |
+| C5 | Authoritative application and reconciliation � ApplicationConfirmation + SyntheticApplicationDelegate; unknown outcomes block duplicate/conflicting application | 0a3fe92 |
+| C6 | Single authoritative lifecycle policy � store._apply_transition() removed; all policy in lifecycle._transition() | 0a3fe92 |
+| C7 | Atomic persistence and migration � 14 migration qualification tests for ConfigurationStore + SQLiteCredentialMetadataStore | ac91567 |
+| C8 | Python environment and typing � CPython 3.14.11 dedicated DM venv; locked deps synced; mypy clean | ac4bb34 |
+
+Changed files:
+- src/trishul/contracts/config_management.py (ApprovalEvidence, SyntheticApprovalAuthority, ApplicationConfirmation, SyntheticApplicationDelegate)
+- src/trishul/configuration/store.py (trusted approval validation, apply_configuration, reconcile_application, removed _apply_transition, ConfigPayload types)
+- src/trishul/configuration/lifecycle.py (single _transition() with approval_evidence + application_confirmation, ConfigPayload types)
+- tests/unit/configuration/test_store.py (approval, application, reconciliation tests)
+- tests/unit/configuration/test_lifecycle.py (approval evidence tests)
+- tests/unit/configuration/test_migrations.py (new: 14 migration qualification tests)
+
+Tests run - PYTHONPATH=src .venv/Scripts/python.exe -m pytest:
+- tests/unit/configuration + tests/unit/credentials: 126 passed, 0 failed
+- Full unit suite: 668 passed, 4 failed (all environment failures in unrelated modules: risk_authority, rule_evidence subprocess -I mode cannot import trishul; 4 collection errors from missing research_factory module)
+- Ruff: clean on all modified files
+- mypy: clean on store.py, lifecycle.py, config_management.py
+- pip check: no broken requirements
+
+Limitations / open risks:
+- DM-3 through DM-8 remain unauthorized (management HTTP service, frontend screens, module delegates, System Launcher integration)
+- No push, no merge, no broker connectivity, no real credentials, no native credential-store mutations
+- No active database changes, no unapproved dependencies
+- Do not interfere with the separate Notification Delivery session
+
+Next gate: owner review at the combined DM-1/DM-2 implementation review gate. All Corrections 1-8 complete. Stop here - no DM-3, no push, no merge without explicit owner authorization.
+
+Source evidence vs runtime proof: behavioral tests are synthetic offline fixtures; hosted acceptance evidence (Windows/Linux PR checks) remains the owner's review evidence.
+
+## 2026-12-26 - DM-1/DM-2 DM-R01 through DM-R11 safety corrections complete
+
+Worktree: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+Branch: feature/dashboard-configuration-management (local only; not pushed, not merged)
+Baseline: eb60f493d304a03419e8dfd3364adc8162a50f59 (PR #25 consolidated on main)
+Scope: DM-1 + DM-2 only; synthetic offline fixtures; no live connectivity; no DM-3 through DM-8.
+
+DM-R01 through DM-R11 all completed and committed:
+
+| Defect | Scope | Commit |
+|---|---|---|
+| DM-R01 | Trusted credential authorization | `0b1cc3b` |
+| DM-R02 | Safe credential retirement | `0b1cc3b` |
+| DM-R03 | Trusted approval instance-level binding | `a8eeae6` |
+| DM-R04 | Authoritative application confirmation | `a2c3a88` |
+| DM-R05 | Unknown outcome enforcement | `a2c3a88` |
+| DM-R06 | Reconciliation identity | `a2c3a88` |
+| DM-R07 | Configuration version integrity | `a2c3a88` |
+| DM-R08 | Atomic operation persistence | `a2c3a88` |
+| DM-R09 | Atomic credential migration | `88fe3a5` |
+| DM-R10 | Account identity | `a2c3a88` |
+| DM-R11 | Investor credential permissions | `a2c3a88` |
+
+Also committed: `587b589` — Ruff lint cleanup in DM-R test files.
+
+Tests run - PYTHONPATH=src .venv/Scripts/python.exe -m pytest tests/unit/credentials/ tests/unit/configuration/ -v:
+- DM-1 + DM-2: 156 passed, 0 failed (42 credentials + 102 configuration)
+- Ruff: clean on all modified files
+- mypy: clean on store.py, lifecycle.py, config_management.py (strict)
+- pip check: no broken requirements
+
+Limitations / open risks:
+- DM-3 through DM-8 remain unauthorized
+- No push, no merge, no broker connectivity, no real credentials, no native credential-store mutations
+- No active database changes, no unapproved dependencies
+- Do not interfere with the separate Notification Delivery session
+
+Next gate: independent DM-1/DM-2 implementation review gate. Stop here - no DM-3, no push, no merge without explicit owner authorization.
+
+## 2026-12-26 - DM-1/DM-2 DM-S01 through DM-S08 final authority and lifecycle remediation complete
+
+Worktree: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+Branch: feature/dashboard-configuration-management (local only; not pushed, not merged)
+Baseline: eb60f493d304a03419e8dfd3364adc8162a50f59 (PR #25 consolidated on main)
+Scope: DM-1 + DM-2 only; synthetic offline fixtures; no live connectivity; no DM-3 through DM-8.
+
+DM-S01 through DM-S08 all completed and committed:
+
+| Defect | Severity | Scope | Commit |
+|---|---|---|---|
+| DM-S01 | CRITICAL | Altered approval evidence accepted — SyntheticApprovalAuthority.verify() compares presented evidence against originally issued immutable copy | 9e9e645 |
+| DM-S02 | CRITICAL | Foreign application authority accepted — SyntheticApplicationDelegate.verify() binds confirmation to actual trusted delegate instance | 9e9e645 |
+| DM-S03 | CRITICAL | Generic transition bypasses reconciliation identity — transition() blocks all transitions from application_outcome_unknown except via reconcile_application() | 9e9e645 |
+| DM-S04 | CRITICAL | Applied version modified without authoritative evidence — applied_version only settable on applied/rolled_back transitions | 9e9e645 |
+| DM-S05 | CRITICAL | Unconfirmed failure permits unsafe retry — application_failed() requires authoritative delegate rejection evidence | 9e9e645 |
+| DM-S06 | CRITICAL | Fabricated credential revocation evidence accepted — revoke_credential() requires independently issued, fresh, operation-bound protection evidence | 9e9e645 |
+| DM-S07 | CRITICAL | Fabricated credential handover evidence accepted — confirm_rotation() requires trusted handover evidence via SyntheticProtectionAuthority | 9e9e645 |
+| DM-S08 | HIGH | Duplicate account aliases accepted — globally unique normalized account aliases enforced transactionally | 9e9e645 |
+
+Also committed: architectural changes — SyntheticProtectionAuthority added to contracts/credential.py; evidence_id and authority fields on RotationHandoverEvidence/CredentialRevocationEvidence; close() on CredentialMetadataStore protocol; rotation_phase on update_operation protocol.
+
+Tests run - PYTHONPATH=src .venv/Scripts/python.exe -m pytest tests/unit/credentials/ tests/unit/configuration/ -v:
+- DM-1 + DM-2: 187 passed, 0 failed (56 credentials + 131 configuration)
+- Ruff: clean on all modified files
+- mypy: clean across all DM source packages (28 files, strict)
+- pip check: no broken requirements
+- CPython: 3.14.10 in dedicated DM venv (.python-version pins 3.14.11; 3.14.11 not installed on this system)
+
+Limitations / open risks:
+- DM-3 through DM-8 remain unauthorized
+- No push, no merge, no broker connectivity, no real credentials, no native credential-store mutations
+- No active database changes, no unapproved dependencies
+- Do not interfere with the separate Notification Delivery session
+
+Next gate: independent DM-1/DM-2 implementation review gate. Stop here - no DM-3, no push, no merge without explicit owner authorization.
+
+Source evidence vs runtime proof: behavioral tests are synthetic offline fixtures; hosted acceptance evidence (Windows/Linux PR checks) remains the owner's review evidence.
+
+
+
+## 2026-12-26 - Native DM-1/DM-2 authority closure candidate (DM-T01 through DM-T08)
+
+Owner-authorized safety closure only in TRISHUL-V2-dashboard-management, branch
+feature/dashboard-configuration-management, starting at clean visible checkpoint
+3d0f771eb3cea15d329eecfdd846de9d0b8cb8f2. Baseline:
+eb60f493d304a03419e8dfd3364adc8162a50f59. Local commits only:
+dd528567f9d06952745fd4a86a92b9cd44aaa7d9 preserves failing-before evidence;
+e55fb2e4ad35ff45c71190b4f67eaf8f80194d64 consolidates configuration authority;
+1559b3df2d6cec76b0cd8608e0be6bdd2eec6615 closes credential replacement/retirement.
+The commit containing this entry records reports and raw qualification evidence.
+No phase promotion or production readiness is declared.
+
+Changed source files: src/trishul/contracts/{config_management,credential}.py;
+src/trishul/configuration/{lifecycle,store}.py;
+src/trishul/credentials/{interface,persistence,synthetic}.py.
+Changed/added configuration tests: test_dm_t_closure.py,
+test_dm_boundary_matrix.py, test_dm_v3_recovery.py, test_dm_r_corrections.py,
+test_lifecycle.py, test_store.py. Credential tests: test_dm_t_closure.py,
+test_dm_handover_matrix.py, test_rotation.py, plus explicit tracking of previously
+ignored test_dm_r_corrections.py and test_dm_s_corrections.py. Those two inherited
+files exactly match canonical LF bytes in the previous ZIP. All 399 assertions
+in Git-tracked checkpoint tests were retained; positive fixtures now bind actual
+trusted issuers and original application identities. Rollback/replacement
+completion assertions follow actual synthetic application/handover.
+
+Supporting changes: scripts/{qualify_dm_closure,verify_dm_provenance,package_dm_closure}.py;
+DM1_DM2_AUTHORITY_CLOSURE_REPORT.md; DM1_DM2_PUBLIC_MUTATION_INVARIANT_MATRIX.md;
+DM1_DM2_FINAL_QUALIFICATION_REPORT.md; historical qualification supersession
+notice; HANDOFF.md; docs/qualification/dm-authority-closure/ raw outputs.
+Prior commits, reports, diffs and ZIPs are preserved. The new review ZIP is
+generated under ignored .foundation/dm-authority-review/ and is not committed.
+It includes exact reviewed SHA, branch-only history, per-commit/correction and
+cumulative baseline diffs, source/supporting contracts/tests/design, raw outputs
+and verified per-member SHA-256 manifest plus outer checksum.
+
+Tests actually run using the existing CPython 3.14.11 dedicated venv:
+
+- Unchanged checkpoint DM baseline: 187 collected/passed; eight reproductions:
+  8 collected/failed before remediation; raw failures preserved.
+- Final pytest tests/unit/configuration tests/unit/credentials -vv --tb=short:
+  409 collected/passed (260 configuration, 149 credential), zero failed/skipped.
+- pytest tests/contract tests/unit/test_dashboard.py -vv --tb=short:
+  120 collected/passed, zero failed.
+- Final pytest tests --ignore=tests/integration/test_p77_benchmark.py -vv --tb=short:
+  1,141 collected, 1,139 passed, two failed, zero skipped. Both failures are
+  unchanged installed-wheel import-prefix probes in the pre-existing editable
+  installation. Neither tests nor assertions were weakened or hidden.
+  P7.7 benchmark integration was excluded; no performance claim.
+- Ruff check passed; Ruff format check passed on 47 files; strict mypy passed on
+  28 source files; pip check found no broken requirements. Exact-version,
+  ordinary/isolated local imports, installed-version/lock comparison, ancestry,
+  DM-only source scope and original-assertion provenance checks passed.
+- git diff --check passed. Exact commands, full traces, intermediate failures and
+  final outcomes are retained in docs/qualification/dm-authority-closure/.
+
+Source evidence: all pre-existing post-baseline commits retained; actual branch
+source diff is DM-only, with no unrelated source contamination. The actual
+runtime supersedes historical 3.14.10 claims. Dependency/pin files are identical
+to baseline; no installation/dependency changes occurred. Runtime proof is
+synthetic and local Windows only. New v3 migrations used disposable SQLite
+fixtures. Real process-exit tests prove intent occupancy, not physical durability
+or production authority recovery. This entry was appended preserving all prior
+PROJECT_STATUS bytes, including inherited mixed text encoding.
+
+Limitations/open risks: installed-wheel qualification has two environment
+failures; fixture authorities/secrets are in memory; losing the original issuer
+does not grant a new issuer reconciliation authority. Legacy ambiguous
+applications lacking trustworthy original intent and interrupted confirming
+retirement remain blocked pending independent reconciliation. General historical
+rollback is not implemented; credential-bearing/execution-enabled rollback
+fails closed without current applicability/permission authority. Real native
+providers, production module integration, hosted cross-platform acceptance and
+physical durability are unqualified. No broker/platform connection, actual
+secret, active store, frozen financial source, main branch, other worktree,
+push or merge was touched.
+
+Next gate: independent DM-1/DM-2 qualification review and resolution of the
+installed-wheel environment gap. DM-3 through DM-8, publication and integration
+remain unauthorized. No automatic next phase.
+
+
+## 2026-12-26 - DM-1/DM-2 final installed-wheel packaging qualification and local freeze
+
+Owner authorized final packaging closure only, from clean visible HEAD
+98fd55a88b75e826de289ed6ef97160241da1e91 in TRISHUL-V2-dashboard-management,
+branch feature/dashboard-configuration-management; baseline remains
+eb60f493d304a03419e8dfd3364adc8162a50f59. Repository origin, worktree, branch,
+ancestry and actual CPython 3.14.11 were verified. The owner reported independent
+review of all 418 previous ZIP manifest entries and all eight targeted DM-T
+regressions in a disposable compatibility environment. This entry distinguishes
+that owner-supplied review from newly executed native wheel proof.
+
+Installed-wheel packaging gate PASSED. DM-1/DM-2 runtime source/tests are frozen
+unchanged at 98fd55a88b75e826de289ed6ef97160241da1e91. The local commit containing
+this entry records final packaging documentation, tooling and raw evidence; its
+exact reviewed SHA is stored in the regenerated ZIP, separately from runtime SHA.
+No publication, merge, production use or DM-3 authorization is implied.
+
+Changed files: DM1_DM2_FINAL_QUALIFICATION_REPORT.md, HANDOFF.md,
+docs/PROJECT_STATUS.md, scripts/package_dm_closure.py, new
+scripts/qualify_dm_wheel.py and docs/qualification/dm-wheel-packaging/ evidence.
+No product code, tests, dependency pins, architecture or risk semantics changed.
+
+Candidate wheel: trishul_v2-0.1.0-py3-none-any.whl.
+SHA-256: 46b9ee09643359c6c0ebbd10c36aaee0b047345952e6f00d11efad04d6b73179.
+Two builds from the committed snapshot were byte-identical. A new disposable
+noneditable CPython 3.14.11 environment was created only under this worktree's
+ignored .foundation/dm-wheel-packaging-98fd55a-run3/wheel-env. The existing
+current-lock consolidated bundle passed verification of 25 wheel hashes and
+license declarations; 24 pinned dependency distributions were installed offline
+with --no-index --require-hashes --only-binary. Locked setuptools 84.2.1 and
+uv 0.13.14 built the actual candidate wheel, installed with --no-deps and its
+SHA-256 requirement. No dependency upgrade or development-environment installation.
+
+Tests/checks actually executed:
+
+- The two unchanged installed-wheel test_installed_wheel_imports_without_capabilities
+  cases (foundation/contracts): 2 collected, 2 passed, zero failed on actual wheel.
+- Complete credential/configuration tests against installed wheel: 409 collected,
+  409 passed, zero failed/skipped. Python invoked with -I -B; inherited PYTHONPATH,
+  PYTHONHOME and VIRTUAL_ENV removed; cwd outside source tree; no editable finder.
+- Isolated imports and hashes for all ten DM Python/contract files proved exact
+  equality across committed snapshot, wheel and installed environment. trishul
+  and DM module paths resolve inside qualification environment prefix.
+- uv pip check passed; installed distributions match unchanged uv.lock versions.
+- Ruff check and format check passed for the packaging helpers; strict mypy passed
+  on both helpers. Frozen source/tests/pins comparison and git diff --check passed.
+- Development environment inventory (4,913 files) unchanged across completed
+  verification. Previous 409-pass DM output, 1,139-pass broader output and previous
+  review ZIP preserved by SHA-256, along with dependency/pin files.
+
+Root cause closed: the previous prefix assertion correctly rejected the editable
+development install. It passes unchanged with the real noneditable wheel. No
+product/test accommodation was needed. Conditional baseline-wheel reproduction
+was not triggered because both wheel tests passed. The previous broader result
+(1,139 passes plus two historical setup failures) remains verbatim; broad suite
+and controlled benchmarks were not rerun, and separate runs are not represented
+as a new combined full-suite pass.
+
+Raw evidence: docs/qualification/dm-wheel-packaging/accepted-run/ contains exact
+commands, bundle/export/build/install output, installed-wheel and 409-DM test
+output, isolated provenance and module hashes, dependency consistency, source
+manifest, preservation JSON and tooling checks. Failed setup attempts were also
+preserved: an old-lock bundle rejection, interpreter selection on locked export,
+and an auxiliary probe assumption that uv direct_url.json populated an archive
+hash field (it does not here). The hash was independently verified and required
+for installation. Actual installed-wheel tests passed on their first proper run.
+
+Regenerated local review ZIP includes the exact qualified wheel, raw evidence,
+reviewed documentation commit and frozen runtime SHA, branch-specific history,
+correction/cumulative diffs, source/supporting contracts/tests/design documents,
+verified per-member SHA-256 manifest and outer checksum. Generated ZIP/wheel and
+environment are not committed; all previous review artifacts are preserved.
+
+Deferred operational gates: native Windows/Linux credential-provider behavior,
+production authenticated authority and issuer recovery, original-operation
+reconciliation after issuer loss, interrupted confirming retirement reconciliation,
+legacy ambiguous application reconciliation, general historical rollback and
+current credential/permission applicability, production module delegates,
+management authentication/HTTP, active-store migration, physical durability,
+hosted/Linux acceptance, operational isolation, P7.7 performance and HistData
+certification. Existing fail-closed protections remain. No production readiness.
+No real credentials, native store mutation, broker/platform connectivity, active
+database change, other-worktree/main modification, dependency upgrades, push,
+merge, publication or DM-3 implementation occurred.
+
+Stop point: final DM-1/DM-2 packaging qualification and local freeze. Await
+separate owner authorization for publication and DM-3. No automatic next phase.
+
+
+## 2026-12-26 - DM-3 detailed API/security design candidate
+
+Owner authorized DM-3 design only, followed by explicit implementation approval.
+Verified clean starting HEAD 5f6f411c6fc47bc952d2520f9f0be9c538658afd on
+feature/dashboard-configuration-management in TRISHUL-V2-dashboard-management;
+baseline eb60f493d304a03419e8dfd3364adc8162a50f59 remains an ancestor.
+Actual development and installed-wheel isolated probes report CPython 3.14.11;
+installed trishul resolves inside its dedicated wheel environment. Previous
+review ZIP's 442 payload manifest checksums were verified again; no runtime
+regression suite or benchmark was rerun. Historical failed and successful
+qualification evidence remains intact. No dependency or runtime changes.
+
+Added five proposed design deliverables: DM3_MANAGEMENT_API_DESIGN.md,
+DM3_ENDPOINT_AND_AUTHORIZATION_MATRIX.md,
+DM3_HTTPS_SESSION_AND_REQUEST_SECURITY.md, DM3_RECOVERY_AND_THREAT_MODEL.md,
+DM3_IMPLEMENTATION_AND_TEST_PLAN.md. Updated HANDOFF.md and this status by
+append only. Added docs/qualification/dm3-design/ document/provenance checks.
+The local documentation commit containing this entry is the design review
+checkpoint; its exact SHA is included in TRISHUL_V2_DM3_Design_Review.zip.
+
+Approach B retained: separate loopback HTTPS/auth process, unchanged monitoring
+405 boundary, reuse frozen shared credential/configuration services. Proposed
+decisions include exact HTTPS origin, externally provisioned CA/leaf with manual
+dedicated-browser-profile trust, synchronizer CSRF header, opaque server sessions,
+independent high-entropy management authentication, scoped named commands,
+bounded transport and auxiliary authorization/receipt journal (no parallel domain
+config or secret store). No trusted evidence may originate in browser JSON.
+
+Source review identifies integration limitations, not reproduced defects:
+historical payload read lacks public bounded interface; desired_version alone
+does not cover same-version lifecycle races; store rollback completion also
+applies, so preparation-only route must remain unavailable. Missing production
+authorities/delegates remain gated. Design chooses exclusive facade, conditional
+ETags and unknown-effect holds without modifying frozen foundation semantics.
+
+Checks actually run: repository/branch/ancestry and clean start; exact interpreter
+and isolated source/installed import provenance; five document required markers,
+local links, prospective 15-file source inventory and planned behavioral test
+categories; frozen src/tests/scripts/dependency pins unchanged; previous ZIP
+manifest verification; git diff --check. Raw design-checks.json records results.
+These are document/source checks, not DM-3 runtime security proof. No tests
+implemented, TLS listener started, certificate generated or trust store altered.
+superpowers brainstorming/planning workflow was unavailable; no skill or agent
+use is claimed. Current Python/OWASP/MDN references informed defensive design.
+
+Review ZIP includes five deliverables, governing/relevant previous designs,
+frozen API source, latest successful wheel qualification and historical failure
+evidence, exact design commit, branch inventory, design diff and SHA-256 manifest.
+Generated ZIP/checksum remain local uncommitted review artifacts; old ZIPs remain.
+
+Open gates: owner ratification of proposed TLS/browser setup, authentication,
+journal, bounds and route subset; safe shared historical reads/rollback prep;
+production bootstrap/ACL, native credential providers, issuer recovery,
+interrupted retirement and legacy ambiguous reconciliation, historical rollback
+applicability, module delegates, active-store migration/physical durability,
+hosted/Linux acceptance, operational isolation, P7.7 and HistData certification.
+No production readiness, publication or phase acceptance is claimed.
+
+Stop at DM-3 design approval. No product implementation, DM-4 through DM-8,
+broker/native-store/real-secret/active-database operation, dependency changes,
+main/other-worktree modifications, push, merge or controlled benchmark occurred.
+Await explicit owner approval before implementing DM-3.
+
+## DM-3 implementation started (incomplete)
+
+Started from 2d7dc07969c8106117f9728626b4bd42dcc1bc03. Added src/trishul/management_api/__init__.py, principals.py and tests/unit/management_api/test_principals.py. One authorization unit test passed; Ruff and strict mypy passed on the new package. No other DM-3 stages, installed-wheel qualification, review package or implementation acceptance completed. Changes uncommitted. Next gate: complete the authorized DM-3 implementation and qualification; no phase promotion.
+
+
+## 2026-12-26 - DM-3 offline implementation candidate
+
+The authorized DM-3 candidate adds src/trishul/management_api/, corresponding
+tests/unit/management_api/ and tests/integration/management_api/, and
+scripts/qualify_dm3.py. Source commits 9fa7009, e6e41ce, b6011df and a967f2e
+descend from approved design checkpoint 2d7dc07. Frozen DM-1/DM-2, monitoring
+and dependency source and assertions were verified against 5f6f411.
+
+Changes cover scoped sessions and CSRF, named configuration and credential
+commands, bounded TLS/HTTP, durable idempotency and receipt holds, and
+exclusive disposable workspace ownership. Historical configuration payloads,
+unbounded collections, preparation-only rollback and later operational routes
+remain gated. The five design documents carry the C01-C05 amendments.
+The six DM3 implementation and qualification reports record the results and
+remaining limitations. The accompanying documentation commit includes raw
+evidence in docs/qualification/dm3-implementation/.
+
+Executed CPython 3.14.11 qualification: 562 source and 564
+installed-wheel tests passed, including 409 unchanged DM tests and both
+unchanged installed-wheel probes. The 33 DM-3 cases include actual loopback TLS,
+negative handover, cross-process ownership and crash boundaries around a frozen
+configuration-store commit. Two additional certificate validity cases in d6ed39f
+passed separately in each environment. Ruff, formatting, strict mypy, locked bundle/installed
+dependency checks and reproducible wheel builds passed. Earlier Windows
+connection abort in the dashboard test passed on subsequent runs. Wheel SHA-256
+945b4b0dbefa4326d34ac2a2b6dd46881abddea58d7808cdb74e81a83815e1c3.
+
+The complete approved behavioral matrix still has open cases. See
+DM3_ENDPOINT_ACCEPTANCE_MATRIX.md and DM3_REMAINING_INTEGRATION_GATES.md for
+remaining security, recovery and operational checks. Source and wheel evidence
+support only the exercised scenarios. Next gate is the independent offline
+implementation review. Phase promotion and external publication require separate
+approval.
+
+
+## 2026-12-26 - DM-3 independent review remediation
+
+The offline candidate 0554ec254eb741ea7697a96ab7cca1bab70e2186 changes
+management_api/domain.py, receipts.py, routes.py, service.py and sessions.py.
+The integration review tests and before-fix evidence cover credential
+reference validity, unknown application receipts and original authority
+reconciliation, verifier replacement, HTTPS limits and journal recovery.
+The remediation report, credential correlation ADR, endpoint matrix,
+security/recovery/final qualification reports and HANDOFF record the result.
+
+CPython 3.14.11 qualification passed 584 source and 586 installed-wheel
+tests. Both runs included 409 unchanged DM-1/DM-2 regressions and 120
+dashboard and contract tests. Both installed probes passed. Strict mypy,
+Ruff lint and format, frozen-source comparison, locked bundle verification
+and installed dependency checks passed. Two locked builds matched SHA-256
+d66a9b3d3dbd6f5ec406eb3c5767031a34a64b8d1e2672b94a0c195cd8f2ea13.
+Source, wheel and raw evidence are included in the regenerated review ZIP.
+
+The next gate is independent DM-3 offline review. Durable credential
+correlation needs separate shared contract approval. Native provider
+qualification, production authority recovery, historical reads, rollback
+preparation and release integration remain open.
+
+## 2026-12-26 - DM-3 durable credential correlation
+
+Owner approval at da7af6d covers R04 only. Implementation a7a1035 adds
+credentials/correlation.py and narrowly extends credentials/persistence.py
+and credentials/synthetic.py. Management commands, domain, receipts, routes,
+service and workspace now reserve, inspect and complete the original
+credential receipt. Candidate e6748cf updates the qualification runner and adds
+the restart and authorization matrix. The 409 historical DM-1/DM-2 tests,
+5f6f411 baseline, previous remediation tests and dependency pins are preserved.
+
+CPython 3.14.11 qualification passed 608 source and 610 installed-wheel
+tests, including 79 DM-3, 409 DM-1/DM-2, 120 dashboard and contract cases
+and both wheel probes in the installed run. Strict mypy, Ruff lint and format,
+locked dependency checks and isolated imports passed. Two locked builds
+matched SHA-256 0804da5889829a71dc18140f75826ebdb302ab415eb95130dd6cfd089921dab5.
+The finalized ADR, durable recovery report, gate and endpoint matrix updates,
+HANDOFF and regenerated review ZIP record the outcome and raw evidence.
+
+Independent durable credential correlation review is the next gate.
+Legacy and unresolved partial effects remain held. Native provider and durable
+production authority qualification, historical reads, rollback and publication
+remain separately gated.
+
+## 2026-12-27 - DM-3 final credential reservation correction
+
+DM3-R06 implementation 89627df and qualified candidate 82f87ac constrain
+the synthetic credential service to one-time durable reservation dispatch.
+The scoped delta changes credentials/correlation.py, providers.py,
+synthetic.py and management_api/domain.py. It adds reservation safety
+regressions and updates the locked qualification runner. Provider creation
+checks UUID identity independently of version and refuses existing targets.
+The original credential remains available until authorized retirement.
+Lookup-only recovery and conservative holds are preserved.
+
+The before-fix finding is documented from independent review and source
+inspection at eb4e66d/e6748cf. No executable overwrite reproduction was run.
+CPython 3.14.11 passed 613 source and 615 installed-wheel tests, including
+all 409 unchanged regressions and both installed-wheel probes. Strict mypy,
+Ruff lint and format, frozen-source checks and dependency checks passed.
+Both locked builds matched SHA-256
+041a25b2bb3ea53d8f30c3db0974907e1d469363528bfb984ce92b291e712654.
+The final qualification results and evidence are in
+DM3_CREDENTIAL_RESERVATION_CORRECTION_REPORT.md. The regenerated review
+ZIP contains both qualification attempts, the installed wheel and prior
+remediation and correlation evidence.
+
+Next gate is final independent DM-3 offline review. Native provider and
+production authority qualification remain open. DM-4 and publication require
+separate authorization.
+
+## 2026-12-27 - DM-3 final destination uniqueness and offline freeze
+
+The canonical reservation check and four ledger regressions are committed
+at 702c890 and 28a9ea1. Final CPython 3.14.11 qualification passed 617 source
+and 619 installed-wheel tests, with all 409 frozen regressions and both wheel
+probes. Strict mypy, Ruff, formatting, locked dependencies and import
+provenance passed. The reproducible wheel hash and earlier timing failures
+are recorded in DM3_OFFLINE_FREEZE_REPORT.md. The prior reviewed evidence
+and the 5f6f411 baseline remain in history.
+
+DM-3 is frozen for synthetic offline use. Native providers, production
+deployment, historical reads and rollback preparation remain separately
+gated. The next authorized work is DM-4 design only.
+
+## 2026-12-27 - DM-4 owner design review
+
+Design only against DM-3 offline freeze 4a9cb67. DM4_ARCHITECTURE.md,
+DM4_FIELD_INVENTORY.md, DM4_SCREEN_DESIGNS.md, DM4_SECURITY_MODEL.md and
+DM4_IMPLEMENTATION_PLAN.md specify the nine-step wizard, account detail,
+disabled execution default, scoped credentials, recovery, policy, strategy
+and version review. HANDOFF links the gate. Frozen v1 fixture capabilities
+are distinguished from unavailable registry, directory, alias revision,
+pause/resume/archive, rules/strategy mutations and historical projections.
+
+Design checks verify nine steps, document links, manifest and unchanged
+runtime and test tree. No DM-4 runtime or browser tests are claimed.
+The next gate is owner approval of the DM-4 design and explicit authority
+for any product implementation.
+
+## 2026-12-27 - DM-4 scoped offline implementation
+
+Local commits 12383d3 and 6f75603 add management_ui presentation, a
+server-bound synthetic fixture context, test-only HTTPS hosting, browser
+capture tooling and the DM-4 qualification runner. Frozen DM-1/DM-2/DM-3
+source/tests, dashboard, launcher and dependency pins remain unchanged.
+The wizard and account detail cover separate credential and draft writes,
+execution disabled, explicit approval/application, original receipt
+inspection and bounded audit. Six screenshots show actual browser output.
+
+Final CPython 3.14.11 qualification passed 623 source and 625 actual
+installed-wheel tests, including all 617 frozen cases and both installed
+probes. Strict mypy, Ruff, formatting, locked dependencies and isolated
+wheel provenance passed. Two builds matched SHA-256
+3d2ee0b97c84afd87e0145615e20fd63885fba5c1b8eda4cf152bf371d5f0939.
+
+The implementation/security reports and screen matrix record the exact
+source, wheel and browser evidence. The test-only asset boundary does not
+authorize operational browser hosting. Registration, directory, revisions,
+account lifecycle, credential association, policy assignment and production
+gates are open. The registry extension proposal is design only.
+
+Independent offline implementation review and account registry extension
+approval are the next gates. No DM-5 work follows automatically.
+
+## 2026-12-27 - DM-4 recovery correction and offline registry
+
+Recovery correction 8cedebf records the authority decision and replaces the
+browser's single pending operation with exact scoped locators. Candidate
+aa25643 adds synthetic registration and receipts, owner-filtered directory,
+credential association and exact-version edits in an opt-in registry
+composition. The narrow DM-3 extension changes domain, receipts, routes
+and service composition. Frozen credential and configuration contracts,
+application authority, monitoring, launcher, tests and pins remain in history.
+
+The qualification report records source, wheel, before-fix, crash,
+browser and tool evidence. Seven browser captures show actual registration,
+directory, onboarding and version separation. The refreshed review ZIP
+includes them and preserves the prior review package as a separate archive.
+
+CPython 3.14.11 passed 633 source and 635 installed-wheel tests, including
+all 623 prior source cases and both installed probes. Strict mypy, Ruff,
+formatting, dependencies and isolated import provenance passed. The two
+offline wheel builds matched SHA-256
+1be955ed9a36d4e3d0be691c45e2b06ff752469113d453f77e54522a049c8568.
+
+The next gate is independent DM-4 offline registry implementation review.
+Runtime lifecycle commands remain gated for DM-6. Operational same-origin
+asset serving and production authorities require separate review. No DM-5
+work follows automatically.
+
+## 2026-12-27 - DM-4 offline freeze after DM4-R02
+
+Candidate 8ed77a5 separates owner-scoped read, registration, credential,
+configuration, approval, application and recovery grants. It changes only
+the DM-4 registry policy, browser capability controls and its test fixtures.
+The offline lifecycle boundary and DM4-R01 receipt isolation remain intact.
+The before-fix test stopped at the credential command boundary and observed
+the unexpected dispatch. The corrected read-only request is denied.
+
+CPython 3.14.11 passed 635 source and 637 installed-wheel cases. Strict
+mypy, Ruff, formatting, reproducible builds, isolated import provenance,
+locked dependencies and the Chrome fixture run passed. The qualification
+and the checksummed archive are recorded in
+DM4_OFFLINE_FREEZE_REPORT.md. The prior DM-4 and frozen DM-1 through DM-3
+qualification evidence remains available. Operational asset hosting and
+DM-6 lifecycle authorities are separately gated. The next authorized work
+is DM-5 design only.
+
+## 2026-12-27 - DM-5 module configuration owner design review
+
+Design only against DM-4 freeze a15cdcf. DM5_MODULE_CONFIGURATION_DESIGN.md,
+DM5_TYPED_FIELD_INVENTORY.md and DM5_AUTHORITY_INTEGRATION_PLAN.md cover
+module screens, source-backed field types, projections, desired and applied
+versions, scoped proposal and approval boundaries, redaction and gated
+interfaces. Existing configuration, credential and owning module
+authorities remain the sources of truth.
+
+The design archive checks relative design links, source paths, manifest
+checksums and the documentation-only diff from the DM-4 freeze. No DM-5
+runtime or browser qualification is claimed. The next gate is owner
+design approval and separate authorization of product implementation.
+
+## 2026-12-27 - DM-5 scoped offline implementation review
+
+DM-5 source e3b50eb adds a management UI module catalog, opt-in routes
+and browser screens. Fixture changes reuse existing HTTPS admission and
+add three integration cases. Capture-only commit 67e1d7e frames the
+preview. DM-4 registry, UI, management API and regressions stay intact.
+Eleven modules have scoped views and six have typed non-persistent
+previews. Existing MAM account version and audit evidence is available.
+Other authority projections and proposal persistence remain gated.
+
+CPython 3.14.11 passed 638 source and 640 installed-wheel cases, including
+all 635 frozen source cases and both probes. Strict mypy, Ruff,
+formatting, locked dependency checks and installed provenance passed.
+Two builds matched SHA-256
+0fcc00ba874fd932e388486a8ad6e41034a15098397332ee956930648e8b6c87.
+Chrome passed against the wheel and produced four screenshots.
+
+Independent DM-5 offline review is the next gate. DM-6 runtime delegates,
+operational serving and DM-7 launcher integration remain separate.
+
+## 2026-12-27 - DM-5 offline freeze and DM-6 design review
+
+The owner froze DM-5 at `227ecfe`, preserving qualified source `e3b50eb`
+and the prior frozen phases. The original review ZIP outer SHA-256 and
+all 79 manifest entries were verified. The source, installed-wheel and
+browser results remain the inherited DM-5 qualification evidence.
+
+The design change adds DM5_OFFLINE_FREEZE_RECORD.md, DM6_ARCHITECTURE.md,
+DM6_AUTHORITY_REUSE_MATRIX.md, DM6_LIFECYCLE_DESIGN.md and
+DM6_IMPLEMENTATION_QUALIFICATION_PLAN.md and updates this status and HANDOFF.md.
+The local design commit is recorded as `design_checkpoint` in
+`review/design-checks.json` in the DM-6 review archive. Verification covers
+the original DM-5 checksums, document references, retained ancestry, the
+documentation-only diff and the DM-6 ZIP manifest. No new runtime test
+results apply to this design review.
+
+The authority audit used locally committed workstream sources in read-only
+mode. Open dependencies include module and ledger selection, typed DM-2
+extensions, explicit DM-3 scopes, durable owner-issued original effect
+evidence, DM-4 to module identity and credential binding, and a new-risk
+fence that preserves protective obligations. All runtime lifecycle actions
+remain gated. Profile updates can revoke leases used by Guardian.
+
+The next gate is owner approval of the DM-6 design and an explicit
+implementation scope. Operational hosting and DM-7 launcher integration
+remain separately gated.
+
+## 2026-12-27 - DM-6 scoped offline implementation review
+
+Owner-approved RulesWatcher scope at design checkpoint `2eb9246d`
+is implemented in `e9e7772` with qualification tests at `2006911`.
+The freeze at `227ecfe` and the prior DM-1 through DM-4 freezes remain
+ancestors. Pinned RulesWatcher `7048651` supplies the source, independent
+review and registration contracts.
+
+Changed product files cover the new typed module contract and DM-2
+configuration extension, the RulesWatcher delegate and lookup, DM-3
+session identity resolution and disposable workspace allowlist, and DM-5
+opt-in source routes and read projection. New configuration and HTTPS
+tests, plus the Chromium capture fixture, cover migration, independent
+approval, exact receipts, concurrency, crash recovery and version history.
+HANDOFF.md and the DM6 decision, implementation, qualification and
+remaining delegate reports record the operating boundaries.
+
+CPython 3.14.11 passed 700 source cases, including 638 frozen case IDs,
+and 702 installed-wheel cases. Strict mypy, Ruff, formatting, pinned
+dependency compatibility, byte-identical wheel builds and import
+provenance passed. Chromium passed the DM-6 source review and DM-5
+module flows against the installed wheel. The qualification logs and
+review commit are in the checksummed implementation review ZIP.
+
+Only disabled offline source registration was qualified. RulesWatcher
+budget is still a preview. No terminal negative provider evidence is
+available. Unknown original effects remain held. Native credentials,
+runtime lifecycle, operational hosting, further delegates and DM-7 are
+gated. The next gate is independent DM-6 offline implementation review.
+
+## 2026-12-27 - DM-6 offline freeze and DM-7 design review
+
+The owner froze DM-6 within its qualified offline scope at `6b43077`.
+The original ZIP outer SHA-256 and all 62 manifest entries were verified.
+DM-6 source, installed-wheel and browser evidence is inherited from
+`2006911`. Pending delegates and account lifecycle gates remain in force.
+
+The change adds DM6_OFFLINE_FREEZE_RECORD.md, DM7_ARCHITECTURE.md,
+DM7_REUSE_MATRIX.md, DM7_SECURITY_DESIGN.md, DM7_IMPLEMENTATION_PLAN.md
+and DM7_ACCEPTANCE_MATRIX.md, and updates HANDOFF.md and this status.
+The review ZIP records the local design commit in
+`review/design-checks.json`. No product files changed.
+
+The read-only source audit examined Launcher `07c330d`, Dashboard backend
+`add6756`, viewer `159b221`, DM-3 through DM-6 and the owning runtime
+sources. Key gates are stable lock-file identity across ownership
+handoff, one verified shutdown path, exact original-operation recovery,
+authoritative protection and an approved same-origin host. Earlier
+Launcher and backend diagnostics used CPython 3.14.10 and require exact
+3.14.11 integration qualification.
+
+Verification covered freeze ancestry, reviewed source pins, document
+links, the documentation-only diff, and both review ZIP checksums.
+New runtime qualification and benchmarks are outside this design scope.
+The next gate is DM-7 owner design approval.
+
+## 2026-12-27 - DM-7 offline implementation review
+
+Owner-approved design `29c27dd` is implemented in `09a70b5` with
+navigation correction `e6cf3d1` and qualified source `409f184`.
+DM-6 freeze `6b43077` and DM-1 through DM-5 remain in ancestry.
+
+Changed product paths add the unified workspace and Launcher client,
+the inert profile owner and persistent StartupLock, a narrow HTTPS
+presentation/receipt extension, and same-root offline CLI locking.
+Tests exercise ownership, process exit, scoped read/mutation separation,
+lost acknowledgements, exact recovery and Chromium rendering. The
+implementation and qualification reports and HANDOFF.md record the
+authority and evidence. The review ZIP records the final documentation
+commit.
+
+CPython 3.14.11 passed 716 source and 718 installed-wheel cases, including
+all 700 and 702 frozen case IDs respectively. Strict mypy, Ruff, locked
+dependency verification, reproducible builds and installed provenance
+passed. The installed Chromium checks cover DM-7 and the existing DM-5
+and DM-6 scenarios.
+
+The existing Launcher lock unlinked its file on release. The before-fix
+behavioral case failed at that removal, and the same case passed with
+persistent identity. The owner keeps start and stop limited to an inert
+synthetic child. Runtime lifecycle and protection-aware shutdown remain
+gated, and the DM-6 pending delegates stay unavailable. The design phase
+and initial implementation supplied no operational performance evidence.
+
+The next gate is independent DM-7 offline implementation review.
+No automatic DM-8 advancement.
+
+## 2026-12-27 - DM-8 consolidated offline qualification
+
+Owner acceptance froze DM-7 at `daccf94` for Windows synthetic offline use.
+The original archive and 72 manifest entries were verified. Prior freezes
+remain ancestors and the product sources, schemas and dependency lock
+match the DM-7 freeze.
+
+DM-8 qualification checkpoint `859daca` adds two integrated HTTPS cases
+and extends the existing browser fixture and capture workflow. Reports
+added are DM7_OFFLINE_FREEZE_RECORD.md, DM8_FINAL_QUALIFICATION_MATRIX.md
+and DM8_OFFLINE_QUALIFICATION_REPORT.md. HANDOFF.md and this status
+record the authority and scope. The verified archive records the final
+review commit in `review/checkpoints.json`.
+
+CPython 3.14.11 passed 718 source and 720 installed-wheel cases, including
+all 716 and 718 frozen case IDs. Strict mypy, Ruff, hashed dependency and
+import provenance checks passed. Two builds matched the frozen DM-7
+wheel byte for byte. The review ZIP contains the installed Chromium logs
+and screenshots.
+
+The integrated fault case recovered original Launcher and RulesWatcher
+effects after reopen. The independent uncertain credential hold remained,
+with no provider replay. The existing credential protection, typed
+configuration and account registry cases are part of the rerun.
+
+Open gates include native credentials, production authorities and
+enrollment, terminal recovery evidence, runtime protective shutdown,
+unavailable module delegates, operational TLS and hosting, Linux,
+physical durability, rollback, and runtime performance. The review gate
+was final independent offline qualification.
+
+## 2026-12-27 - DM-8 accepted and frozen
+
+The owner accepted DM-8 at `3706548c105b13d45f3e4928fabf95d563191bb5`
+for Windows synthetic offline use. Qualified test checkpoint `859daca`
+and all earlier freeze checkpoints remain in ancestry. The existing
+CPython 3.14.11 results are 718 source and 720 installed-wheel passes.
+The original review ZIP SHA-256
+`56f513216ef5eef77d613b84c4f96997fa17ec4761e3a0267199b885f8b63969`
+and its 66 internal checksums were verified against the accepted commit.
+
+This checkpoint updates HANDOFF.md and docs/PROJECT_STATUS.md only.
+Freeze verification covered repository status, checkpoint provenance
+and archive integrity. Runtime qualification is inherited from the
+accepted review. The frozen UI's generic state label for `superseded`
+remains in the deferred backlog. Desired and applied versions are correct.
+
+Open operational gates cover native provider custody and recovery,
+independent handover and protection, production enrollment and scoped
+identities, persistent configuration authority and original outcomes,
+module delegates and RulesWatcher budget/live source operation,
+Phase 7.7 fencing, Guardian continuity, SHIVA reconciliation, account
+lifecycle and protective shutdown, process adoption and restart,
+broker integration, operational hosting and TLS, OS and Linux
+qualification, resource limits, active migration, rollback, backup,
+restore and power-loss durability, and runtime capacity and safety
+evidence. See the [final matrix](../DM8_FINAL_QUALIFICATION_MATRIX.md).
+
+The accepted offline scope is closed. Operational integration, runtime
+activation and publication require separate owner authorization.

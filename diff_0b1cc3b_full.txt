@@ -1,0 +1,141 @@
+0b1cc3bea1fdb89f1625d70bbb14eb0ed72d8618 DM-R01/DM-R02: trusted credential authorization and safe retirement
+DM-R01: SyntheticAuthorizationVerifier.verify() now compares the presented
+context field-by-field against the originally issued context (keyed by
+fencing token, not by str(operation) which mutates with field changes).
+Rejects altered protection flags, account identity, purpose, validity
+windows, and capabilities even when caller-supplied params match.
+
+DM-R02: SyntheticCredentialService.confirm_rotation() now verifies
+replacement availability by actually reading from the provider (not
+trusting handover_evidence.new_credential_available boolean), and checks
+handover_evidence.verifier_module against authorization_context.module.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/src/trishul/credentials/synthetic.py b/src/trishul/credentials/synthetic.py
+index 994bf70..411b5fc 100644
+--- a/src/trishul/credentials/synthetic.py
++++ b/src/trishul/credentials/synthetic.py
+@@ -98,7 +98,7 @@ class SyntheticAuthorizationVerifier:
+             unresolved_protection=unresolved_protection,
+         )
+         with self._lock:
+-            self._issued_contexts[str(context.operation) + ":" + str(context.fencing_token)] = context
++            self._issued_contexts[str(context.fencing_token)] = context
+         return context
+ 
+     def verify(
+@@ -114,6 +114,12 @@ class SyntheticAuthorizationVerifier:
+         Raises ValueError if the context is forged, expired, revoked, stale,
+         wrong-account, wrong-purpose, wrong-operation, or the fencing evidence
+         does not match the authority's records.
++
++        The presented context is compared field-by-field against the context
++        originally issued by this authority instance (keyed by operation +
++        fencing token).  Altered protection flags, account identity, purpose,
++        validity windows, or capabilities are rejected even when the
++        caller-supplied requested parameters match the mutated context.
+         """
+         now = _utc_now()
+ 
+@@ -121,15 +127,43 @@ class SyntheticAuthorizationVerifier:
+         if now < context.issued_at or now >= context.expires_at:
+             raise ValueError("authorization context is not currently valid")
+ 
+-        # Account must match
++        # Look up the originally issued context by fencing token (unique per
++        # issuance), not by str(operation) which changes when fields are mutated.
++        context_key = str(context.fencing_token)
++        with self._lock:
++            issued = self._issued_contexts.get(context_key)
++        if issued is None:
++            raise ValueError("authorization context was not issued by a trusted authority")
++
++        # Compare every field of the presented context against the originally
++        # issued context.  Reject any alteration of protection flags, account
++        # identity, purpose, validity windows, or capabilities.
++        if context.module != issued.module:
++            raise ValueError("authorization context module does not match issued context")
++        if context.account_key != issued.account_key:
++            raise ValueError("authorization context account does not match issued context")
++        if context.purpose != issued.purpose:
++            raise ValueError("authorization context purpose does not match issued context")
++        if context.issued_at != issued.issued_at:
++            raise ValueError("authorization context issued_at does not match issued context")
++        if context.expires_at != issued.expires_at:
++            raise ValueError("authorization context expires_at does not match issued context")
++        if context.fencing_token != issued.fencing_token:
++            raise ValueError("authorization context fencing token does not match issued context")
++        if context.unresolved_protection != issued.unresolved_protection:
++            raise ValueError("authorization context unresolved_protection does not match issued context")
++        if context.operation.module != issued.operation.module:
++            raise ValueError("authorization context operation module does not match issued context")
++        if context.operation.operation != issued.operation.operation:
++            raise ValueError("authorization context operation does not match issued context")
++        if context.operation.is_execution != issued.operation.is_execution:
++            raise ValueError("authorization context execution flag does not match issued context")
++
++        # Requested parameters must match the issued context as well.
+         if context.account_key != account_key:
+             raise ValueError("authorization context account does not match requested account")
+-
+-        # Purpose must match
+         if context.purpose != purpose:
+             raise ValueError("authorization context purpose does not match requested purpose")
+-
+-        # Operation capability must match exactly
+         if context.operation.module != capability.module:
+             raise ValueError("authorization context module does not match requested capability")
+         if context.operation.operation != capability.operation:
+@@ -145,12 +179,6 @@ class SyntheticAuthorizationVerifier:
+         if self.is_revoked(fencing_token=context.fencing_token):
+             raise ValueError("authorization context fencing token has been revoked")
+ 
+-        # Context must have been issued by this authority
+-        context_key = str(context.operation) + ":" + str(context.fencing_token)
+-        with self._lock:
+-            if context_key not in self._issued_contexts:
+-                raise ValueError("authorization context was not issued by a trusted authority")
+-
+     def is_revoked(self, *, fencing_token: Fence) -> bool:
+         """Return True if the fencing token has been revoked by the authority."""
+         with self._lock:
+@@ -890,6 +918,14 @@ class SyntheticCredentialService:
+                     operation_id=operation_id,
+                     reason="handover evidence account does not match rotation account",
+                 )
++            if handover_evidence.verifier_module != authorization_context.module:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="handover evidence verifier module does not match authorization context module",
++                )
+             if not handover_evidence.new_credential_available:
+                 return CredentialWriteResult(
+                     outcome="rejected",
+@@ -898,6 +934,22 @@ class SyntheticCredentialService:
+                     operation_id=operation_id,
+                     reason="replacement credential availability not confirmed",
+                 )
++            # Verify replacement availability by actually reading from the
++            # provider, not by trusting a caller-supplied boolean.
++            new_credential_id, _ = parse_credential_ref(pending.new_ref)
++            new_target = f"trishul:{account_key}:{new_credential_id}"
++            try:
++                replacement_present = self._provider.read(target=new_target) is not None
++            except OSError:
++                replacement_present = False
++            if not replacement_present:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="replacement credential not resolvable from provider; safe handover cannot be established",
++                )
+             if not handover_evidence.required_permissions_verified:
+                 return CredentialWriteResult(
+                     outcome="rejected",

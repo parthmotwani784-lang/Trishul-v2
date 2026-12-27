@@ -1,0 +1,8 @@
+272bd1c97d46a59191b80eeaf152faec0fa9f629 fix(dashboard-management): durable rotation recovery and authority-gated revocation evidence
+
+ HANDOFF.md                              | 115 +++++++++++
+ src/trishul/contracts/credential.py     |  26 +++
+ src/trishul/credentials/persistence.py  | 106 +++++++---
+ src/trishul/credentials/synthetic.py    | 180 +++++++++++++---
+ tests/unit/credentials/test_rotation.py | 355 ++++++++++++++++++++++++++++++++
+ 5 files changed, 730 insertions(+), 52 deletions(-)

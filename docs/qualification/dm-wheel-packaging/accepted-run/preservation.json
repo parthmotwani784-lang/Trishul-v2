@@ -1,0 +1,12 @@
+{
+  "development_environment_file_count": 4913,
+  "development_environment_inventory_unchanged": true,
+  "preserved_sha256": {
+    ".foundation/dm-authority-review/TRISHUL_V2_DM1_DM2_Authority_Closure_98fd55a88b75.zip": "894c16fbe3056d40266595616f5943bb7fa38fdb8a4a489b1c69921289d35a71",
+    ".python-version": "0274de69a1a261a3955210d5bd85e68ea0f1064f985dfd051521b9daf75ee8c0",
+    "docs/qualification/dm-authority-closure/broader-final.txt": "b55de578a8e22c7eca1360ea901272d685feac220e1d5a8755b38a0b7597e3ae",
+    "docs/qualification/dm-authority-closure/dm-final.txt": "c4ee2d94d7fe3777f28626f766dd60539910f5a9bf1f85491f112fe000adf9e4",
+    "pyproject.toml": "8dbc2bc5ce1b6f998de6c552f6680ed58e78c105496af4517620538bb1b38ab7",
+    "uv.lock": "474d78cc31ef24773d83d8ad8c53033919221a1624859a4f5d730e35e8154c47"
+  }
+}

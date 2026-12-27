@@ -1,0 +1,409 @@
+command: ['C:\\Users\\motwa\\.local\\bin\\uv.EXE', '--offline', '--no-cache', '--no-python-downloads', 'build', '--wheel', '--no-build-isolation', '--force-pep517', '--python', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\venv\\Scripts\\python.exe', '--out-dir', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\wheel-2', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\source']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm3-qualification-04
+Building wheel...
+running bdist_wheel
+running build
+running build_py
+running egg_info
+writing research/backtesting\trishul_v2.egg-info\PKG-INFO
+writing dependency_links to research/backtesting\trishul_v2.egg-info\dependency_links.txt
+writing requirements to research/backtesting\trishul_v2.egg-info\requires.txt
+writing top-level names to research/backtesting\trishul_v2.egg-info\top_level.txt
+reading manifest file 'research/backtesting\trishul_v2.egg-info\SOURCES.txt'
+writing manifest file 'research/backtesting\trishul_v2.egg-info\SOURCES.txt'
+installing to build\bdist.win-amd64\wheel
+running install
+running install_lib
+creating build\bdist.win-amd64\wheel
+copying build\lib\contracts_v2.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\economic_simulator.py -> build\bdist.win-amd64\wheel\.
+creating build\bdist.win-amd64\wheel\night_backtester
+copying build\lib\night_backtester\cli.py -> build\bdist.win-amd64\wheel\.\night_backtester
+creating build\bdist.win-amd64\wheel\night_backtester\contracts
+copying build\lib\night_backtester\contracts\checkpoint.py -> build\bdist.win-amd64\wheel\.\night_backtester\contracts
+copying build\lib\night_backtester\contracts\research.py -> build\bdist.win-amd64\wheel\.\night_backtester\contracts
+copying build\lib\night_backtester\contracts\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester\contracts
+creating build\bdist.win-amd64\wheel\night_backtester\engine
+copying build\lib\night_backtester\engine\interfaces.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\mock_engines.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\v11_adapter.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\v11_strategy_generator.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\engine\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester\engine
+copying build\lib\night_backtester\orchestrator.py -> build\bdist.win-amd64\wheel\.\night_backtester
+creating build\bdist.win-amd64\wheel\night_backtester\ports
+copying build\lib\night_backtester\ports\compute.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\ports\persistence.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\ports\persistence_impl.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\ports\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester\ports
+copying build\lib\night_backtester\reporter.py -> build\bdist.win-amd64\wheel\.\night_backtester
+copying build\lib\night_backtester\__init__.py -> build\bdist.win-amd64\wheel\.\night_backtester
+copying build\lib\pipeline_v5.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\pipeline_v6.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\prototype.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\research_factory.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\research_job.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\risk_oracle_adapter.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\scalable_screen.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\shared_features.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\strategy_v5.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\strategy_v6.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\trade_analytics.py -> build\bdist.win-amd64\wheel\.
+creating build\bdist.win-amd64\wheel\trishul
+creating build\bdist.win-amd64\wheel\trishul\a24
+copying build\lib\trishul\a24\brahma.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\decision.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\features.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\feedback_journal.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\lifecycle.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\protected_reservation.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\protective_exit.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\registry.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\runtime.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\a24\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\a24
+copying build\lib\trishul\account_management.py -> build\bdist.win-amd64\wheel\.\trishul
+creating build\bdist.win-amd64\wheel\trishul\configuration
+copying build\lib\trishul\configuration\lifecycle.py -> build\bdist.win-amd64\wheel\.\trishul\configuration
+copying build\lib\trishul\configuration\store.py -> build\bdist.win-amd64\wheel\.\trishul\configuration
+copying build\lib\trishul\configuration\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\configuration
+creating build\bdist.win-amd64\wheel\trishul\contracts
+copying build\lib\trishul\contracts\accounts.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\checkpoint_rebuild.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\config_management.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\credential.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\decision.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\events.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\execution.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\firm.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\guardian.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\identity.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\market.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\policy_integration.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\risk.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\ruleswatcher.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\rule_evidence.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\rule_policy.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\strategy_feedback.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\strategy_protection.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\types.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+copying build\lib\trishul\contracts\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\contracts
+creating build\bdist.win-amd64\wheel\trishul\credentials
+copying build\lib\trishul\credentials\interface.py -> build\bdist.win-amd64\wheel\.\trishul\credentials
+copying build\lib\trishul\credentials\persistence.py -> build\bdist.win-amd64\wheel\.\trishul\credentials
+copying build\lib\trishul\credentials\providers.py -> build\bdist.win-amd64\wheel\.\trishul\credentials
+copying build\lib\trishul\credentials\synthetic.py -> build\bdist.win-amd64\wheel\.\trishul\credentials
+copying build\lib\trishul\credentials\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\credentials
+creating build\bdist.win-amd64\wheel\trishul\dashboard
+copying build\lib\trishul\dashboard\adapters.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\models.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\service.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\synthetic.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\terminal.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\web.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+copying build\lib\trishul\dashboard\__main__.py -> build\bdist.win-amd64\wheel\.\trishul\dashboard
+creating build\bdist.win-amd64\wheel\trishul\data_factory
+copying build\lib\trishul\data_factory\calendar.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\comparison.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\dukascopy.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\files.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\histdata.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\mt5_history.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\store.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\ticks.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\data_factory\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\data_factory
+copying build\lib\trishul\environment.py -> build\bdist.win-amd64\wheel\.\trishul
+copying build\lib\trishul\firm_intelligence.py -> build\bdist.win-amd64\wheel\.\trishul
+creating build\bdist.win-amd64\wheel\trishul\management_api
+copying build\lib\trishul\management_api\commands.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\contracts.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\domain.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\errors.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\http.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\principals.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\receipts.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\routes.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\service.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\sessions.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\tls.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\workspace.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+copying build\lib\trishul\management_api\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\management_api
+creating build\bdist.win-amd64\wheel\trishul\notification_system
+creating build\bdist.win-amd64\wheel\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\notification.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\report.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\routing.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\types.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+copying build\lib\trishul\notification_system\contracts\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\contracts
+creating build\bdist.win-amd64\wheel\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\dispatch.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\intake.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\monitoring.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\persistence.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\provider.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\reporting.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\routing.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+copying build\lib\trishul\notification_system\ports\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\ports
+creating build\bdist.win-amd64\wheel\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\control_plane.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\failure_injection.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\in_memory.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\local_durable.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+copying build\lib\trishul\notification_system\providers\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\providers
+creating build\bdist.win-amd64\wheel\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\dispatch.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\intake.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\manager.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\monitoring.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\persistence.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\reporting.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\routing.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\sqlite_persistence.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\services\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system\services
+copying build\lib\trishul\notification_system\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\notification_system
+creating build\bdist.win-amd64\wheel\trishul\offline
+copying build\lib\trishul\offline\observer.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\research.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\runtime.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\settings.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+copying build\lib\trishul\offline\__main__.py -> build\bdist.win-amd64\wheel\.\trishul\offline
+creating build\bdist.win-amd64\wheel\trishul\ports
+copying build\lib\trishul\ports\clock.py -> build\bdist.win-amd64\wheel\.\trishul\ports
+copying build\lib\trishul\ports\persistence.py -> build\bdist.win-amd64\wheel\.\trishul\ports
+copying build\lib\trishul\ports\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\ports
+creating build\bdist.win-amd64\wheel\trishul\risk_authority
+copying build\lib\trishul\risk_authority\authorization.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\checkpoints.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\continuous_state.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\eligibility.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\exposure_index.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian_adapter.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian_scheduler.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\guardian_store.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\integration_store.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\ledger.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\ledger_schema.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\policy_checks.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\policy_ledger.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\prepared_accounts.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\priority_writer.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\sizing.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+copying build\lib\trishul\risk_authority\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\risk_authority
+creating build\bdist.win-amd64\wheel\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\content.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\registry.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\store.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\transport.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\worker.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+copying build\lib\trishul\ruleswatcher\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\ruleswatcher
+creating build\bdist.win-amd64\wheel\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\evaluate.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\policies.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\research.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\store.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+copying build\lib\trishul\rule_evidence\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\rule_evidence
+creating build\bdist.win-amd64\wheel\trishul\shiva
+copying build\lib\trishul\shiva\execution.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\shiva\protected_fixture.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\shiva\simulator.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\shiva\__init__.py -> build\bdist.win-amd64\wheel\.\trishul\shiva
+copying build\lib\trishul\structured_logging.py -> build\bdist.win-amd64\wheel\.\trishul
+copying build\lib\trishul\__init__.py -> build\bdist.win-amd64\wheel\.\trishul
+copying build\lib\validation_registry.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\validation_v3.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\validation_v8.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\workflow_v4.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\workflow_v5.py -> build\bdist.win-amd64\wheel\.
+copying build\lib\workflow_v6.py -> build\bdist.win-amd64\wheel\.
+running install_egg_info
+Copying research/backtesting\trishul_v2.egg-info to build\bdist.win-amd64\wheel\.\trishul_v2-0.1.0-py3.14.egg-info
+running install_scripts
+creating build\bdist.win-amd64\wheel\trishul_v2-0.1.0.dist-info\WHEEL
+creating 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\wheel-2\\.tmp-zi3_v7mh\\trishul_v2-0.1.0-py3-none-any.whl' and adding 'build\\bdist.win-amd64\\wheel' to it
+adding 'contracts_v2.py'
+adding 'economic_simulator.py'
+adding 'pipeline_v5.py'
+adding 'pipeline_v6.py'
+adding 'prototype.py'
+adding 'research_factory.py'
+adding 'research_job.py'
+adding 'risk_oracle_adapter.py'
+adding 'scalable_screen.py'
+adding 'shared_features.py'
+adding 'strategy_v5.py'
+adding 'strategy_v6.py'
+adding 'trade_analytics.py'
+adding 'validation_registry.py'
+adding 'validation_v3.py'
+adding 'validation_v8.py'
+adding 'workflow_v4.py'
+adding 'workflow_v5.py'
+adding 'workflow_v6.py'
+adding 'night_backtester/__init__.py'
+adding 'night_backtester/cli.py'
+adding 'night_backtester/orchestrator.py'
+adding 'night_backtester/reporter.py'
+adding 'night_backtester/contracts/__init__.py'
+adding 'night_backtester/contracts/checkpoint.py'
+adding 'night_backtester/contracts/research.py'
+adding 'night_backtester/engine/__init__.py'
+adding 'night_backtester/engine/interfaces.py'
+adding 'night_backtester/engine/mock_engines.py'
+adding 'night_backtester/engine/v11_adapter.py'
+adding 'night_backtester/engine/v11_strategy_generator.py'
+adding 'night_backtester/ports/__init__.py'
+adding 'night_backtester/ports/compute.py'
+adding 'night_backtester/ports/persistence.py'
+adding 'night_backtester/ports/persistence_impl.py'
+adding 'trishul/__init__.py'
+adding 'trishul/account_management.py'
+adding 'trishul/environment.py'
+adding 'trishul/firm_intelligence.py'
+adding 'trishul/structured_logging.py'
+adding 'trishul/a24/__init__.py'
+adding 'trishul/a24/brahma.py'
+adding 'trishul/a24/decision.py'
+adding 'trishul/a24/features.py'
+adding 'trishul/a24/feedback_journal.py'
+adding 'trishul/a24/lifecycle.py'
+adding 'trishul/a24/protected_reservation.py'
+adding 'trishul/a24/protective_exit.py'
+adding 'trishul/a24/registry.py'
+adding 'trishul/a24/runtime.py'
+adding 'trishul/configuration/__init__.py'
+adding 'trishul/configuration/lifecycle.py'
+adding 'trishul/configuration/store.py'
+adding 'trishul/contracts/__init__.py'
+adding 'trishul/contracts/accounts.py'
+adding 'trishul/contracts/checkpoint_rebuild.py'
+adding 'trishul/contracts/config_management.py'
+adding 'trishul/contracts/credential.py'
+adding 'trishul/contracts/decision.py'
+adding 'trishul/contracts/events.py'
+adding 'trishul/contracts/execution.py'
+adding 'trishul/contracts/firm.py'
+adding 'trishul/contracts/guardian.py'
+adding 'trishul/contracts/identity.py'
+adding 'trishul/contracts/market.py'
+adding 'trishul/contracts/policy_integration.py'
+adding 'trishul/contracts/risk.py'
+adding 'trishul/contracts/rule_evidence.py'
+adding 'trishul/contracts/rule_policy.py'
+adding 'trishul/contracts/ruleswatcher.py'
+adding 'trishul/contracts/strategy_feedback.py'
+adding 'trishul/contracts/strategy_protection.py'
+adding 'trishul/contracts/types.py'
+adding 'trishul/credentials/__init__.py'
+adding 'trishul/credentials/interface.py'
+adding 'trishul/credentials/persistence.py'
+adding 'trishul/credentials/providers.py'
+adding 'trishul/credentials/synthetic.py'
+adding 'trishul/dashboard/__init__.py'
+adding 'trishul/dashboard/__main__.py'
+adding 'trishul/dashboard/adapters.py'
+adding 'trishul/dashboard/models.py'
+adding 'trishul/dashboard/service.py'
+adding 'trishul/dashboard/synthetic.py'
+adding 'trishul/dashboard/terminal.py'
+adding 'trishul/dashboard/web.py'
+adding 'trishul/data_factory/__init__.py'
+adding 'trishul/data_factory/calendar.py'
+adding 'trishul/data_factory/comparison.py'
+adding 'trishul/data_factory/dukascopy.py'
+adding 'trishul/data_factory/files.py'
+adding 'trishul/data_factory/histdata.py'
+adding 'trishul/data_factory/mt5_history.py'
+adding 'trishul/data_factory/store.py'
+adding 'trishul/data_factory/ticks.py'
+adding 'trishul/management_api/__init__.py'
+adding 'trishul/management_api/commands.py'
+adding 'trishul/management_api/contracts.py'
+adding 'trishul/management_api/domain.py'
+adding 'trishul/management_api/errors.py'
+adding 'trishul/management_api/http.py'
+adding 'trishul/management_api/principals.py'
+adding 'trishul/management_api/receipts.py'
+adding 'trishul/management_api/routes.py'
+adding 'trishul/management_api/service.py'
+adding 'trishul/management_api/sessions.py'
+adding 'trishul/management_api/tls.py'
+adding 'trishul/management_api/workspace.py'
+adding 'trishul/notification_system/__init__.py'
+adding 'trishul/notification_system/contracts/__init__.py'
+adding 'trishul/notification_system/contracts/notification.py'
+adding 'trishul/notification_system/contracts/report.py'
+adding 'trishul/notification_system/contracts/routing.py'
+adding 'trishul/notification_system/contracts/types.py'
+adding 'trishul/notification_system/ports/__init__.py'
+adding 'trishul/notification_system/ports/dispatch.py'
+adding 'trishul/notification_system/ports/intake.py'
+adding 'trishul/notification_system/ports/monitoring.py'
+adding 'trishul/notification_system/ports/persistence.py'
+adding 'trishul/notification_system/ports/provider.py'
+adding 'trishul/notification_system/ports/reporting.py'
+adding 'trishul/notification_system/ports/routing.py'
+adding 'trishul/notification_system/providers/__init__.py'
+adding 'trishul/notification_system/providers/control_plane.py'
+adding 'trishul/notification_system/providers/failure_injection.py'
+adding 'trishul/notification_system/providers/in_memory.py'
+adding 'trishul/notification_system/providers/local_durable.py'
+adding 'trishul/notification_system/services/__init__.py'
+adding 'trishul/notification_system/services/dispatch.py'
+adding 'trishul/notification_system/services/intake.py'
+adding 'trishul/notification_system/services/manager.py'
+adding 'trishul/notification_system/services/monitoring.py'
+adding 'trishul/notification_system/services/persistence.py'
+adding 'trishul/notification_system/services/reporting.py'
+adding 'trishul/notification_system/services/routing.py'
+adding 'trishul/notification_system/services/sqlite_persistence.py'
+adding 'trishul/offline/__init__.py'
+adding 'trishul/offline/__main__.py'
+adding 'trishul/offline/observer.py'
+adding 'trishul/offline/research.py'
+adding 'trishul/offline/runtime.py'
+adding 'trishul/offline/settings.py'
+adding 'trishul/ports/__init__.py'
+adding 'trishul/ports/clock.py'
+adding 'trishul/ports/persistence.py'
+adding 'trishul/risk_authority/__init__.py'
+adding 'trishul/risk_authority/authorization.py'
+adding 'trishul/risk_authority/checkpoints.py'
+adding 'trishul/risk_authority/continuous_state.py'
+adding 'trishul/risk_authority/eligibility.py'
+adding 'trishul/risk_authority/exposure_index.py'
+adding 'trishul/risk_authority/guardian.py'
+adding 'trishul/risk_authority/guardian_adapter.py'
+adding 'trishul/risk_authority/guardian_scheduler.py'
+adding 'trishul/risk_authority/guardian_store.py'
+adding 'trishul/risk_authority/integration_store.py'
+adding 'trishul/risk_authority/ledger.py'
+adding 'trishul/risk_authority/ledger_schema.py'
+adding 'trishul/risk_authority/policy_checks.py'
+adding 'trishul/risk_authority/policy_ledger.py'
+adding 'trishul/risk_authority/prepared_accounts.py'
+adding 'trishul/risk_authority/priority_writer.py'
+adding 'trishul/risk_authority/sizing.py'
+adding 'trishul/rule_evidence/__init__.py'
+adding 'trishul/rule_evidence/evaluate.py'
+adding 'trishul/rule_evidence/policies.py'
+adding 'trishul/rule_evidence/research.py'
+adding 'trishul/rule_evidence/store.py'
+adding 'trishul/ruleswatcher/__init__.py'
+adding 'trishul/ruleswatcher/content.py'
+adding 'trishul/ruleswatcher/registry.py'
+adding 'trishul/ruleswatcher/store.py'
+adding 'trishul/ruleswatcher/transport.py'
+adding 'trishul/ruleswatcher/worker.py'
+adding 'trishul/shiva/__init__.py'
+adding 'trishul/shiva/execution.py'
+adding 'trishul/shiva/protected_fixture.py'
+adding 'trishul/shiva/simulator.py'
+adding 'trishul_v2-0.1.0.dist-info/METADATA'
+adding 'trishul_v2-0.1.0.dist-info/WHEEL'
+adding 'trishul_v2-0.1.0.dist-info/top_level.txt'
+adding 'trishul_v2-0.1.0.dist-info/RECORD'
+removing build\bdist.win-amd64\wheel
+Successfully built wheel-2\trishul_v2-0.1.0-py3-none-any.whl
+
+exit_code: 0

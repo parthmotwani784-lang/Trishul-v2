@@ -1,0 +1,5 @@
+ac4bb3447069b9b143ba199feccc791b293d636c Correction 8: environment and typing fixes
+
+ src/trishul/configuration/lifecycle.py | 12 ++++++------
+ src/trishul/configuration/store.py     |  5 +++--
+ 2 files changed, 9 insertions(+), 8 deletions(-)

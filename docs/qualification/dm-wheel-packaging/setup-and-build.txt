@@ -1,0 +1,30 @@
+
+=== uv version ===
+command: ['C:\\Users\\motwa\\.local\\bin\\uv.EXE', '--version']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run1\run
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+uv 0.13.14 (4cfccfead 2026-12-10 x86_64-pc-windows-msvc)
+
+exit_code: 0
+
+=== development interpreter ===
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', '-I', '-B', '--version']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run1\run
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+Python 3.14.11
+
+exit_code: 0
+
+=== vetted locked bundle ===
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', '-I', '-B', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run1\\source\\scripts\\wheel_bundle.py', 'verify', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\bundle']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run1\run
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+Traceback (most recent call last):
+  File "C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run1\source\scripts\wheel_bundle.py", line 168, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run1\source\scripts\wheel_bundle.py", line 140, in main
+    raise RuntimeError("Wheel bundle has missing or unreviewed files")
+RuntimeError: Wheel bundle has missing or unreviewed files
+
+exit_code: 1

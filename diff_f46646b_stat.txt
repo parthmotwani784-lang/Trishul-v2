@@ -1,0 +1,8 @@
+f46646bda8dbe4d0671bab152c564c919007617a fix(dashboard-management): remediate DM-F04/F05/F06/F07 configuration lifecycle
+
+ src/trishul/configuration/lifecycle.py     |   9 +-
+ src/trishul/configuration/store.py         | 209 +++++++++++++---------
+ src/trishul/contracts/config_management.py |  73 +++++++-
+ tests/unit/configuration/test_lifecycle.py |  49 ++++--
+ tests/unit/configuration/test_store.py     | 269 ++++++++++++++++++++++++++---
+ 5 files changed, 479 insertions(+), 130 deletions(-)

@@ -1,0 +1,28 @@
+# DM-7 source and reuse matrix
+
+Source inspection used committed snapshots from the local worktrees.
+The management branch starts at `6b43077`. The Launcher and the additional
+Dashboard backend adapters are independent candidates. Integrating any
+source in a subsequent implementation requires a reviewed file-level
+selection and exact-baseline qualification.
+
+| Boundary and source | Existing behavior and evidence | Reuse and required decision |
+|---|---|---|
+| Offline composition `39b5291`, `offline/__main__.py`, `runtime.py`, `observer.py` | One synthetic entry point, existing runtime and observer composition, scoped read-only Dashboard, result bits | Keep existing CLI and fixture semantics. Use the current owner to supervise the selected fixture. Prove cold observation isolation. |
+| Launcher `07c330d`, `offline/readiness.py` | `run_preflight` returns structured checks without opening trading stores. Dependencies/modules are checked by import. `evaluate_operational_readiness` exists but has no runtime caller at this pin. Preflight accepts CPython 3.14.x. | Reuse preflight and reason codes. Wrap in approved exact 3.14.11/artifact policy. Prove allowlisted imports are side-effect-free. Wire explicit authoritative post-recovery evidence in any later runtime integration. |
+| Launcher `07c330d`, `offline/startup.py`, `offline/__main__.py` | Uses OS file-descriptor lock before fixture runtime and revalidates preflight under the lock. Source rejects BLOCKED/UNAVAILABLE despite inconsistent wording in the historical qualification narrative. Release unlocks before unlinking. | Reuse StartupLock, with a narrowly approved stable-file correction, exact platform/path identity tests and one CLI/UI namespace. Keep start gated pending qualification. |
+| Launcher `07c330d`, `offline/shutdown.py`, `__main__.py`, `research.py` | Separate shutdown helper has stop/drain steps. The CLI still executes its own inline cleanup. Research uses one subprocess and filtered environment. The CLI's bounded join alone does not prove quiescence. | Select a single coordinated shutdown path at the owning Launcher after approval. Extend identity and final drain evidence for owned workers. Use inherited research bounds only as source evidence. Keep research inactive in the initial profile. |
+| Dashboard backend `add6756`, `dashboard/service.py`, `models.py`, `sources/{cached_source,composite}.py` | `SnapshotSource`, `DashboardService.view`, `ModuleView`, scoped ownership, bounded caches and synthetic read-only tests | Reuse typed projections and bounds. Use one redacted readiness adapter in the existing source graph, with Launcher owner and generation. No duplication of module adapters or independent runtime truth. |
+| Professional viewer `159b221`, `dashboard/terminal.py`, `dashboard/web.py` | Standalone rendering and local read-only viewer. Its viewer credentials and listener are separate from DM-3 management. | Reuse rendering and licensed in-repo assets in the unified shell after checking compatibility. Preserve the existing viewer. Do not use its viewer credential flow for commands. |
+| Management transport and auth `4a9cb67` / frozen `6b43077`, `management_api/{http,tls,sessions,commands,receipts,service}.py` | Bounded loopback HTTPS, explicit authority, receipt and owner-scoped recovery primitives | Reuse DM-3 admission, sessions and exact original claims. Add only separately approved profile-scoped route contracts, package asset hosting and Launcher owner-outcome integration. |
+| DM-1/DM-2 `5f6f411`, DM-4 `a15cdcf`, DM-5 `227ecfe`, DM-6 `6b43077` | Credential protection, typed configuration, account registration, scoped module views and previews, one disabled synthetic RulesWatcher writer | Reuse existing panels and authoritative read surfaces. Keep DM-6 pending delegates, protected credential handover, execution-disabled defaults and configuration holds. No second configuration or credential authority. |
+| A24 `eabd61f` / `39b5291`, `a24/decision.py`, `offline/runtime.py` | Constructor calls `DecisionEngine.recover`; `stop_intake` delegates to `stop_entries`, and original exit/reconciliation remains separately authorized | Reuse fixture entry fence and existing recovery. Adapt exact completion evidence and prove whole-runtime quiescence before controller-driven stop. |
+| MAM phase 6 `1a84f44`, Phase 7.7 `38dc01d` and `f264127`, `risk_authority/{ledger,guardian}.py` | Account leases, new-risk admission, Guardian protection and reconciliation. Profile changes may revoke leases that Guardian uses. | Require a selected ledger lineage, approved new-risk fence and obligation evidence. Launcher never edits profiles or revokes leases to achieve process shutdown. Cross-reference [DM-6 lifecycle gates](DM6_LIFECYCLE_DESIGN.md). |
+| SHIVA `de61024`, `shiva/execution.py` and broker port | Existing account-affine original submit/reconcile paths | Use authoritative original outcomes in a future reviewed interface. Launcher issues neither order commands nor runtime broker activity. |
+| Notifications, data and research `96e276a`, `224f5ce`, `29bbe03` | Owning notification delivery, dataset evidence and research scheduling exist in separate workstreams | Reuse qualified redacted health only. External delivery, data mutation and research workloads remain gated. |
+
+The Launcher qualification at `07c330d` reports 32 passes and one
+Windows path-equivalence skip on CPython 3.14.10. The backend at
+`add6756` reports 36 synthetic passes on 3.14.10. These historical results
+guide reuse. DM-6's CPython 3.14.11 results do not qualify the combined
+Launcher, Dashboard backend, and management composition.

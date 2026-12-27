@@ -1,0 +1,18 @@
+
+=== isolated installed provenance ===
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Scripts\\python.exe', '-I', '-B', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\docs\\qualification\\dm-wheel-packaging\\accepted-run\\installed_probe.py', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\source', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-1\\trishul_v2-0.1.0-py3-none-any.whl']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\run
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+version: 3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]
+executable: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Scripts\python.exe
+prefix: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env
+base_prefix: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2\.foundation\p25-review\.foundation\cpython-3.14.11-20261211\python
+sys.path: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\cpython-3.14.11-20261211\\python\\python314.zip", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\cpython-3.14.11-20261211\\python\\DLLs", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\cpython-3.14.11-20261211\\python\\Lib", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\cpython-3.14.11-20261211\\python", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Lib\\site-packages"]
+trishul.__file__: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\__init__.py
+Traceback (most recent call last):
+  File "C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\docs\qualification\dm-wheel-packaging\accepted-run\installed_probe.py", line 35, in <module>
+    assert direct["archive_info"]["hashes"]["sha256"] == digest
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+KeyError: 'hashes'
+
+exit_code: 1
