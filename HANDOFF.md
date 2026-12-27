@@ -642,3 +642,28 @@ outer SHA-256 and all 66 internal manifest entries were reverified.
 See the full [operational gate inventory](DM8_FINAL_QUALIFICATION_MATRIX.md).
 Offline acceptance closes this task. Further work requires separate owner
 authorization.
+
+## Dashboard Frontend final Windows synthetic offline freeze
+
+The owner authorized the Windows synthetic offline freeze on passing
+installed-wheel qualification. The qualified Dashboard Frontend is
+`2f907057a230d86f54818c3564c363701dbd86a0` on
+`feature/dashboard-frontend-refinement`. Two CPython 3.14.11 builds
+produced the same wheel bytes.
+
+Wheel SHA-256
+`0d0aee1529b501a3251949d53a3524759a72908aca3d0547ab04a4b0f97d0638`.
+
+The isolated installation passed 721 cases, comprising all 719 source
+regressions and both installed-only probes. Installed Chromium passed
+the frontend, onboarding, module, delegate and unified Launcher flows.
+**Superseded** now appears in the frontend branch with desired v2 and
+applied v1 after reload. This closes the display backlog item for this
+branch.
+
+See the [final qualification report](docs/DASHBOARD_FRONTEND_FINAL_QUALIFICATION.md).
+The verified review ZIP, wheel and SHA-256 manifest are in the frontend
+worktree under `.foundation/frontend-wheel-final/review/`.
+The stop point is independent final review. The DM-8 operational gates
+continue to apply to Linux, live integration, custody, deployment and
+durability.

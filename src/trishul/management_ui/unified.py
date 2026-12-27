@@ -43,11 +43,15 @@ _MONITOR_CSP = (
     f"default-src 'none'; script-src 'sha256-{SCRIPT_HASH}'; style-src 'unsafe-inline'; "
     "frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox allow-scripts"
 )
-_SHELL = HTML.replace(
-    '<div id="workspace" hidden>',
-    '<nav id="shell-nav" aria-label="Dashboard sections" hidden></nav>'
-    '<section id="shell-panel" class="card" hidden></section><div id="workspace" hidden>',
-).replace("Account management", "Control terminal")
+_SHELL = (
+    HTML.replace(
+        '<div id="workspace" hidden>',
+        '<nav id="shell-nav" aria-label="Dashboard sections" hidden></nav>'
+        '<section id="shell-panel" class="card" hidden></section><div id="workspace" hidden>',
+    )
+    .replace("<title>Account management", "<title>Control terminal")
+    .replace("<small>Account management", "<small>Control terminal")
+)
 _CSS = (
     CSS
     + """
@@ -56,10 +60,16 @@ _CSS = (
 .shell-hide-management>#directory,.shell-hide-management>section:not(#reauth){
   display:none!important
 }
-#shell-panel iframe{width:100%;height:75vh;border:0}
-#shell-nav{display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--edge);
-padding-bottom:12px;margin:15px 0 22px}
-#shell-nav [aria-pressed=true]{border-color:var(--accent)}
+main:has(#shell-nav){max-width:1680px}
+body:has(#shell-panel iframe){display:flex;flex-direction:column;height:100dvh}
+main:has(#shell-panel iframe){display:flex;flex:1;flex-direction:column;width:100%;
+min-height:0;margin:0 auto;padding-bottom:12px}
+#shell-panel:has(iframe){display:flex;flex:1;min-height:340px;padding:0;overflow:hidden}
+#shell-panel iframe{display:block;width:100%;border:0}
+#shell-nav{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--edge);
+padding-bottom:8px;margin:0 0 12px}
+#shell-nav [aria-pressed=true]{border-color:var(--accent);background:var(--selection);color:var(--accent)}
+#shell-panel>button{margin:0 6px 6px 0}
 """
 )
 _ASSETS = {
@@ -125,7 +135,9 @@ class UnifiedRoutes(DelegateRoutes):
         except Denied as error:
             return Response(error.status, {"code": error.code})
         return PageResponse(
-            render_dashboard(snapshot).encode(), "text/html; charset=utf-8", _MONITOR_CSP
+            render_dashboard(snapshot, embedded=True).encode(),
+            "text/html; charset=utf-8",
+            _MONITOR_CSP,
         )
 
     def _principal(self, request: Request, *, command: bool = False) -> Principal:

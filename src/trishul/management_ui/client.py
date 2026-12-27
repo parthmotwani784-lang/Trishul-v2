@@ -4,6 +4,10 @@ JS = r"""
 "use strict";
 const base = "/management/v1";
 const $ = id => document.getElementById(id);
+const themePicker = $("theme");
+themePicker.addEventListener("change", () => {
+  document.documentElement.dataset.theme = themePicker.value;
+});
 const steps = ["Platform & account type", "Account identity", "Credentials", "Validation",
   "Verification", "Prop-firm rules", "Strategy compatibility", "Execution permissions", "Review & save"];
 const purposes = {trading_password:"Trading password", investor_password:"Investor password",
@@ -20,7 +24,7 @@ const actionScope = {"validation-requests":"config:validate", "approval-requests
   approvals:"config:approve", "application-requests":"config:apply",
   "reconciliation-requests":"config:reconcile"};
 const states = {draft:"Draft", validated:"Validated", awaiting_approval:"Awaiting approval",
-  approved:"Approved", applying:"Applying", applied:"Applied", rejected:"Rejected",
+  approved:"Approved", applying:"Applying", applied:"Applied", rejected:"Rejected", superseded:"Superseded",
   application_outcome_unknown:"Application outcome unknown", application_failed:"Application failed"};
 const errors = {authentication_required:"Sign in again. Use the original receipt to check any pending request.",
   recent_authentication_required:"Reauthenticate, then review the current version before continuing.",
@@ -690,6 +694,9 @@ function render() {
   $("detail").hidden=directoryVisible || !detailVisible;
   $("show-detail").disabled=!context || !!enrollment;
   $("show-wizard").disabled=!context && !enrollment;
+  $("show-directory").setAttribute("aria-pressed",String(directoryVisible));
+  $("show-wizard").setAttribute("aria-pressed",String(!directoryVisible && !detailVisible));
+  $("show-detail").setAttribute("aria-pressed",String(!directoryVisible && detailVisible));
   if (directoryVisible) {directoryPanel();return;}
   const trail = $("steps"); trail.replaceChildren();
   steps.forEach((step,i) => {
@@ -698,8 +705,6 @@ function render() {
     node("span",String(i+1),row).className = "number"; node("span",step,row);
   });
   $("setup").hidden = detailVisible; $("detail").hidden = !detailVisible;
-  $("show-wizard").setAttribute("aria-pressed",String(!detailVisible));
-  $("show-detail").setAttribute("aria-pressed",String(detailVisible));
   if (detailVisible) { detailPanel(); return; }
   const panel = $("panel"); panel.replaceChildren();
   node("p","Step " + (activeStep + 1) + " of 9",panel).className = "step-label";

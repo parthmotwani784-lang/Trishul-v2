@@ -2150,3 +2150,68 @@ evidence. See the [final matrix](../DM8_FINAL_QUALIFICATION_MATRIX.md).
 
 The accepted offline scope is closed. Operational integration, runtime
 activation and publication require separate owner authorization.
+
+## 2026-12-28 - Dashboard frontend refinement candidate
+
+The dedicated `TRISHUL-V2-dashboard-frontend` worktree and
+`feature/dashboard-frontend-refinement` branch start at the final
+accepted DM-8 documentation checkpoint `c2cfc75`. The presentation
+commits are `54fc0ed` and `2f90705`.
+
+- `src/trishul/dashboard/terminal.py` and `theme.py` provide the compact
+  snapshot overview, module navigation, scoped filters and theme tokens.
+- `src/trishul/management_ui/client.py`, `module_client.py`, `page.py`,
+  `launcher_client.py` and `unified.py` refine the existing DM views and
+  HTTPS shell. Desired v2 and applied v1 coexist with the corrected
+  **Superseded** label in the exercised fixture.
+- `tests/unit/test_dashboard.py`,
+  `tests/integration/management_ui/capture_browser.py` and
+  `browser_review.ps1` cover stale data, scoped display, all 11 management
+  module views, navigation and filtering, theme switching, responsive
+  containment, and projected version evidence after reload.
+- [Frontend qualification](DASHBOARD_FRONTEND_QUALIFICATION.md) records
+  source provenance, behavior, review evidence and coverage limits.
+
+Windows CPython 3.14.11 passed 719 source cases, including all 718
+DM-8 case IDs and one frontend case. Chromium passed the integrated
+frontend, onboarding, module, delegate and Launcher workflows. Visual
+review covered 1440 x 1000 and 390 x 844 in Dark and Light. Ruff, strict
+mypy, dependency and whitespace checks passed. The review package
+`TRISHUL_V2_Dashboard_Frontend_Review.zip` contains screenshots, command
+outputs and commit provenance under the frontend worktree's ignored
+`.foundation/frontend-review` directory.
+
+The evidence covers the Windows synthetic fixture. Installed-wheel,
+Linux, operational TLS, credentials, runtime integration and the other
+DM-8 gates remain open. Historical series and unsupported projections
+remain unavailable. The next gate is independent offline review.
+
+## 2026-12-28 - Dashboard Frontend final installed-wheel freeze
+
+The Dashboard Frontend worktree freezes `2f90705` for Windows synthetic
+offline use after the owner-authorized installed-wheel gate. The change
+records the result in `HANDOFF.md`, this status, and the
+[final qualification report](DASHBOARD_FRONTEND_FINAL_QUALIFICATION.md).
+The qualified product is the same source commit as the frontend
+candidate.
+
+Two CPython 3.14.11 builds from separate extracts produced identical
+`trishul_v2-0.1.0-py3-none-any.whl` bytes with SHA-256
+`0d0aee1529b501a3251949d53a3524759a72908aca3d0547ab04a4b0f97d0638`.
+The Windows lock verified 25 bundle wheels and 24 dependency
+distributions. Import provenance, 200 packaged payloads, HTML, CSS,
+JavaScript and the monitoring CSP verified in a noneditable
+environment.
+
+All 719 source case IDs and both installed-only probes passed with
+zero skips. The installed browser passed five workflows, including
+desktop and mobile coverage of the refined frontend and the corrected
+**Superseded** label. The source audit and installed cases cover the
+frozen DM-1 through DM-8 authority and recovery paths. The local
+review ZIP, wheel and SHA-256 manifest are in
+`.foundation/frontend-wheel-final/review/` of the frontend worktree.
+
+This freeze qualifies synthetic Windows use. Linux, native credentials,
+operational TLS and hosting, runtime integration, protection continuity,
+production storage and physical durability remain open. The next gate
+is independent final review.

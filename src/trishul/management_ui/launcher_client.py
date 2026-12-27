@@ -8,6 +8,11 @@ const launcherUrl = "/workspace/launcher";
 let shellGeneration = 0;
 let launcherPending = null;
 let launcherInFlight = false;
+function syncMonitorTheme() {
+  // The sandbox has an opaque origin. Send only the public theme preference.
+  shellPanel.querySelector("iframe")?.contentWindow.postMessage({trishulTheme:themePicker.value}, "*");
+}
+themePicker.addEventListener("change", syncMonitorTheme);
 function selectShell(label) {
   for (const tab of shellNav.querySelectorAll("button")) {
     tab.setAttribute("aria-pressed", String(tab.textContent === label));
@@ -23,9 +28,11 @@ button(shellNav, "Monitoring", () => {
   const frame = node("iframe", undefined, shellPanel);
   frame.title = "Read-only Dashboard";
   frame.setAttribute("sandbox", "allow-scripts");
+  frame.addEventListener("load", syncMonitorTheme);
   frame.src = "/workspace/monitor";
 });
 button(shellNav, "Launcher", openLauncher);
+selectShell("Management");
 new MutationObserver(() => {
   shellNav.hidden = managementView.hidden;
   if (managementView.hidden) {

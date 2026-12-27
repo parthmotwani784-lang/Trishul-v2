@@ -15,7 +15,8 @@ def main() -> None:
     here = Path(__file__).resolve().parent
     functions = runpy.run_path(str(here / "test_workspace.py"))
     out = Path(sys.argv[1]).resolve()
-    consolidated = "--consolidated" in sys.argv[2:]
+    frontend = "--frontend" in sys.argv[2:]
+    consolidated = frontend or "--consolidated" in sys.argv[2:]
     unified = "--unified" in sys.argv[2:]
     delegates = "--delegates" in sys.argv[2:]
     modules = delegates or "--modules" in sys.argv[2:]
@@ -91,6 +92,7 @@ def main() -> None:
                         if registered
                         else ""
                     )
+                    + (" -Frontend" if frontend else "")
                 )
                 result = subprocess.run(
                     ["powershell", "-NoProfile", "-Command", command],
