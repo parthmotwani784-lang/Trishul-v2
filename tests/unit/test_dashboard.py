@@ -256,6 +256,19 @@ def test_terminal_does_not_invent_portfolio_totals_for_scoped_or_incomplete_acco
     assert "Visible account balance</div><div class='metric'>Unknown" in html
 
 
+def test_embedded_terminal_marks_stale_account_values_and_leaves_exposure_unknown() -> None:
+    service = DashboardService(SyntheticSource())
+    principal = Principal("viewer", frozenset({"accounts", "risk"}), frozenset({"synthetic-alpha"}))
+    snapshot = service.view(principal, at=NOW).model_copy(update={"read_freshness": "stale"})
+    html = render_dashboard(snapshot, embedded=True)
+    assert "Stale snapshot. Displayed values are last observed." in html
+    assert "Account equity</div><div class='metric'>9,975.25 USD" in html
+    assert "Account net P&amp;L</div><div class='metric'>10.25 USD" in html
+    assert "Portfolio risk exposure</div><div class='metric'>Unknown" in html
+    assert "synthetic-beta" not in html
+    assert "Historical series unavailable" in html
+
+
 def test_loopback_http_requires_scope_credentials_and_rejects_mutations(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

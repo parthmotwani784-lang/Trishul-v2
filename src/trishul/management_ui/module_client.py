@@ -2,16 +2,20 @@
 
 MODULE_JS = r"""
 const moduleTab = button(document.querySelector(".tabs"), "Modules", openModules);
+moduleTab.setAttribute("aria-pressed", "false");
 const modulePanel = node("section", undefined, $("workspace"));
 modulePanel.className = "card"; modulePanel.hidden = true;
 let moduleGeneration = 0;
 new MutationObserver(() => {
   if ($("workspace").hidden) {
     ++moduleGeneration; modulePanel.hidden = true; modulePanel.replaceChildren();
+    moduleTab.setAttribute("aria-pressed", "false");
   }
 }).observe($("workspace"), {attributes:true,attributeFilter:["hidden"]});
 for (const id of ["show-directory", "show-detail", "show-wizard", "logout"]) {
-  $(id).addEventListener("click", () => { ++moduleGeneration; modulePanel.hidden = true; });
+  $(id).addEventListener("click", () => {
+    ++moduleGeneration; modulePanel.hidden = true; moduleTab.setAttribute("aria-pressed", "false");
+  });
 }
 
 async function openModules() {
@@ -20,6 +24,9 @@ async function openModules() {
   clearSecrets();
   const generation = ++moduleGeneration;
   $("setup").hidden = $("detail").hidden = $("directory").hidden = true;
+  for (const tab of document.querySelectorAll(".tabs button")) {
+    tab.setAttribute("aria-pressed", String(tab === moduleTab));
+  }
   modulePanel.hidden = false; modulePanel.replaceChildren();
   const heading = node("h2", "Module configuration", modulePanel);
   heading.tabIndex = -1; heading.focus();

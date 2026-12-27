@@ -1,4 +1,4 @@
-param([int] $DebugPort, [int] $FixturePort, [string] $Output, [string] $Login, [switch] $Registry, [switch] $Modules, [switch] $Delegates, [switch] $Unified, [switch] $Consolidated)
+param([int] $DebugPort, [int] $FixturePort, [string] $Output, [string] $Login, [switch] $Registry, [switch] $Modules, [switch] $Delegates, [switch] $Unified, [switch] $Consolidated, [switch] $Frontend)
 $ErrorActionPreference = 'Stop'
 $socket = [Net.WebSockets.ClientWebSocket]::new()
 $timeout = [Threading.CancellationTokenSource]::new(75000)
@@ -7,11 +7,11 @@ try {
     $page = $pages | Where-Object { $_.type -eq 'page' } | Select-Object -First 1
     $socket.ConnectAsync([uri] $page.webSocketDebuggerUrl, $timeout.Token).GetAwaiter().GetResult() | Out-Null
     $script:serial = 0
-    function Invoke-CDP([string] $Method, [hashtable] $Params = @{}) {
+    function Invoke-CDP([string] $Method, [hashtable] $Params = @{}, [string] $Session = "") {
         $script:serial++
-        $bytes = [Text.Encoding]::UTF8.GetBytes((@{
-            id=$script:serial; method=$Method; params=$Params
-        } | ConvertTo-Json -Depth 8 -Compress))
+        $request = @{id=$script:serial; method=$Method; params=$Params}
+        if ($Session) { $request.sessionId = $Session }
+        $bytes = [Text.Encoding]::UTF8.GetBytes(($request | ConvertTo-Json -Depth 8 -Compress))
         $socket.SendAsync([ArraySegment[byte]]::new($bytes), [Net.WebSockets.WebSocketMessageType]::Text, $true, $timeout.Token).GetAwaiter().GetResult() | Out-Null
         do {
             $buffer = [byte[]]::new(65536)
@@ -24,20 +24,22 @@ try {
             $reply = [Text.Encoding]::UTF8.GetString($message.ToArray()) | ConvertFrom-Json
             $message.Dispose()
         } until ($reply.id -eq $script:serial)
-        if ($reply.error) { throw "Browser method failed: $Method" }
+        if ($reply.error) { throw "Browser method failed: $Method ($($reply.error.message))" }
         return $reply.result
     }
-    function Evaluate([string] $Expression) {
-        $response = Invoke-CDP Runtime.evaluate @{expression=$Expression; returnByValue=$true; awaitPromise=$true}
+    function Evaluate([string] $Expression, [hashtable] $Context = @{}) {
+        $params = @{expression=$Expression; returnByValue=$true; awaitPromise=$true}
+        if ($Context.id) { $params.contextId = $Context.id }
+        $response = Invoke-CDP Runtime.evaluate $params $Context.session
         if ($response.exceptionDetails) { throw ("Browser evaluation failed: " + $response.exceptionDetails.exception.description) }
         return $response.result.value
     }
-    function Wait-UI([string] $Condition) {
+    function Wait-UI([string] $Condition, [hashtable] $Context = @{}) {
         for ($attempt = 0; $attempt -lt 80; $attempt++) {
-            if (Evaluate $Condition) { return }
+            if (Evaluate $Condition $Context) { return }
             Start-Sleep -Milliseconds 125
         }
-        throw ("Screen assertion failed: " + $Condition + " | " + (Evaluate "document.body?.innerText?.slice(-1200)"))
+        throw ("Screen assertion failed: " + $Condition + " | " + (Evaluate "document.body?.innerText?.slice(-1200)" $Context))
     }
     function Click([string] $Label) {
         $literal = $Label | ConvertTo-Json -Compress
@@ -50,7 +52,70 @@ try {
     function Close-FixtureBrowser {
         try { $null = Invoke-CDP Browser.close } catch { }
     }
+    function Set-Viewport([int] $Width, [int] $Height, [bool] $Mobile = $false) {
+        $null = Invoke-CDP Emulation.setDeviceMetricsOverride @{
+            width=$Width; height=$Height; deviceScaleFactor=1; mobile=$Mobile
+        }
+    }
+    function Set-Theme([string] $Theme) {
+        $null = Evaluate "(() => {const theme=document.querySelector('#theme');theme.value='$Theme';theme.dispatchEvent(new Event('change'));})()"
+    }
+    function Get-MonitorContext {
+        for ($attempt = 0; $attempt -lt 40; $attempt++) {
+            $target = (Invoke-CDP Target.getTargets).targetInfos |
+                Where-Object { $_.type -eq 'iframe' -and $_.url -like '*/workspace/monitor' } |
+                Select-Object -First 1
+            if ($target) {
+                $attached = Invoke-CDP Target.attachToTarget @{targetId=$target.targetId;flatten=$true}
+                return @{session=$attached.sessionId}
+            }
+            $frame = (Invoke-CDP Page.getFrameTree).frameTree.childFrames |
+                Where-Object { $_.frame.url -like '*/workspace/monitor' } | Select-Object -First 1
+            if ($frame) {
+                $world = Invoke-CDP Page.createIsolatedWorld @{frameId=$frame.frame.id;worldName="frontend-review"}
+                return @{id=$world.executionContextId}
+            }
+            Start-Sleep -Milliseconds 125
+        }
+        throw "Monitoring frame did not load"
+    }
+    function Review-FrontendMonitor {
+        $context = Get-MonitorContext
+        Wait-UI "document.querySelector('[data-target=overview]').getAttribute('aria-current')==='page'" $context
+        Set-Theme "dark"
+        Wait-UI "getComputedStyle(document.documentElement).colorScheme==='dark'" $context
+        Wait-UI "document.querySelector('[data-view=overview]').innerText.includes('9,975.25 USD') && document.querySelector('[data-view=overview]').innerText.includes('10.25 USD') && !document.body.innerText.includes('synthetic-beta')" $context
+        Wait-UI "document.documentElement.scrollWidth===document.documentElement.clientWidth" $context
+        Capture "10-dashboard-desktop-dark.png"
+        Set-Theme "light"
+        Wait-UI "getComputedStyle(document.documentElement).colorScheme==='light'" $context
+        Capture "11-dashboard-desktop-light.png"
+        $frameRect = Evaluate "document.querySelector('#shell-panel iframe').getBoundingClientRect().toJSON()"
+        $linkRect = Evaluate "document.querySelector('[data-target=accounts]').getBoundingClientRect().toJSON()" $context
+        $mouse = @{x=$frameRect.x+$linkRect.x+12; y=$frameRect.y+$linkRect.y+8; button="left"; clickCount=1}
+        $null = Invoke-CDP Input.dispatchMouseEvent ($mouse + @{type="mousePressed"})
+        $null = Invoke-CDP Input.dispatchMouseEvent ($mouse + @{type="mouseReleased"})
+        Wait-UI "document.activeElement.tagName==='H2' && document.querySelector('[data-target=accounts]').getAttribute('aria-current')==='page'" $context
+        $null = Evaluate "const filter=document.querySelector('[data-view=accounts] input');filter.value='no fixture matches';filter.dispatchEvent(new Event('input'))" $context
+        Wait-UI "!document.querySelector('[data-view=accounts] [data-no-match]').hidden" $context
+        $null = Evaluate "filter.value='alpha';filter.dispatchEvent(new Event('input'))" $context
+        Wait-UI "document.querySelector('[data-view=accounts] [data-no-match]').hidden && !document.querySelector('[data-view=accounts] [data-row]').hidden" $context
+        $null = Evaluate "document.querySelector('[data-target=shiva]').click()" $context
+        Wait-UI "document.querySelector('[data-view=shiva]:not([hidden])').innerText.includes('unavailable')" $context
+        Capture "12-execution-unavailable.png"
+        $null = Evaluate "document.querySelector('.nav summary').click();document.querySelector('[data-target=notifications]').click()" $context
+        Wait-UI "document.querySelector('[data-view=notifications]:not([hidden])').innerText.includes('no scoped projection')" $context
+        $null = Evaluate "document.querySelector('.nav summary').click();document.querySelector('[data-target=overview]').click()" $context
+        Set-Viewport 390 844 $true
+        Wait-UI "innerWidth<420 && document.documentElement.scrollWidth===document.documentElement.clientWidth" $context
+        Wait-UI "document.documentElement.scrollWidth===document.documentElement.clientWidth"
+        Capture "13-dashboard-mobile-light.png"
+        Set-Theme "dark"
+        Wait-UI "getComputedStyle(document.documentElement).colorScheme==='dark'" $context
+        Capture "14-dashboard-mobile-dark.png"
+    }
 
+    if ($Frontend) { Set-Viewport 1440 1000 }
     $null = Invoke-CDP Page.navigate @{url="https://127.0.0.1:$FixturePort/workspace"}
     Wait-UI "document.readyState === 'complete' && !!document.querySelector('#login')"
     Wait-UI "window.isSecureContext"
@@ -131,6 +196,16 @@ try {
         Click "Read bounded account audit"
         Wait-UI "document.querySelector('.card:not([hidden]) section ol li')?.textContent.includes('draft')"
         Capture "01-account-evidence.png"
+        $moduleOptions = Evaluate "Array.from(selectors[0].options, option => ({id:option.value, title:option.textContent}))"
+        foreach ($module in $moduleOptions) {
+            $id = $module.id | ConvertTo-Json -Compress
+            $title = $module.title | ConvertTo-Json -Compress
+            $null = Evaluate "selectors[0].value=$id; selectors[0].dispatchEvent(new Event('change')); true"
+            Wait-UI "Array.from(document.querySelectorAll('.card:not([hidden]) section h3')).some(h => h.textContent===$title)"
+        }
+        $null = Evaluate "selectors[0].value='notifications';selectors[0].dispatchEvent(new Event('change'));true"
+        Wait-UI "document.querySelector('.card:not([hidden]) section h3')?.textContent==='Notifications' && document.body.innerText.includes('Saving and applying module settings are unavailable.')"
+        Capture "04-notifications-preview.png"
         $null = Evaluate "const picker=document.querySelector('.card:not([hidden]) select'); picker.value='ruleswatcher'; picker.dispatchEvent(new Event('change')); true"
         Wait-UI "document.querySelectorAll('.card:not([hidden]) section form input').length===4"
         $null = Evaluate "document.querySelectorAll('.card:not([hidden]) section form input').forEach(x=>x.value='1'); true"
@@ -193,6 +268,7 @@ try {
         Click "Create desired revision"
         Wait-UI "document.querySelector('#detail .metric:first-child strong')?.textContent === 'v2'"
         Wait-UI "document.querySelector('#detail .metric:nth-child(2) strong')?.textContent === 'v1'"
+        Wait-UI "document.querySelector('#detail').innerText.includes('Superseded') && !document.querySelector('#detail').innerText.includes('Configuration state unavailable')"
         Capture "06-desired-revision.png"
         $null=Invoke-CDP Page.reload
         Wait-UI "!!document.querySelector('#signin')&&!document.querySelector('#signin').hidden"
@@ -202,6 +278,7 @@ try {
         Click "Offline-revised"
         Wait-UI "document.querySelector('#detail .metric:first-child strong')?.textContent === 'v2'"
         Wait-UI "document.querySelector('#detail .metric:nth-child(2) strong')?.textContent === 'v1'"
+        Wait-UI "document.querySelector('#detail').innerText.includes('Superseded')"
         if ($Consolidated) {
             Click "Modules"
             Wait-UI "document.querySelectorAll('.card:not([hidden]) select')[0]?.options.length===2"
@@ -216,6 +293,7 @@ try {
             $null = Evaluate "fetch('/workspace/monitor').then(async r=>{const page=await r.text();if(!r.ok||!page.includes('Read-only monitoring')||page.includes('Offline-revised'))throw Error('monitor isolation');})"
             Start-Sleep -Milliseconds 250
             Capture "08-monitoring.png"
+            if ($Frontend) { Review-FrontendMonitor }
             Click "Launcher"
             Wait-UI "document.body.innerText.includes('Inert offline fixture')"
             Click "Run diagnostics"
@@ -227,6 +305,13 @@ try {
             Wait-UI "Array.from(document.querySelectorAll('#shell-panel button')).some(b=>b.textContent==='Start inert fixture')"
             Click "Management"
             Wait-UI "document.querySelector('#detail .metric:nth-child(2) strong')?.textContent === 'v1'"
+            if ($Frontend) {
+                Click "Account detail"
+                Wait-UI "document.documentElement.scrollWidth===document.documentElement.clientWidth && !document.querySelector('#detail').hidden && document.querySelector('#detail').innerText.includes('Superseded')"
+                $null = Evaluate "document.querySelector('#detail .cards').scrollIntoView({block:'center'}); true"
+                Capture "15-configuration-mobile-dark.png"
+                Write-Output "Frontend browser passed synchronized themes, scoped equity and P&L, module navigation, filtering, unavailable execution, mobile sizing and superseded state after reload."
+            }
         }
         Click "Sign out"
         Wait-UI "!document.querySelector('#signin').hidden"
