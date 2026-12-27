@@ -1,0 +1,23 @@
+ DM1_DM2_QUALIFICATION_REPORT.md                   |  178 ++
+ DM1_DM2_SELF_REVIEW.md                            |  243 +++
+ HANDOFF.md                                        |  125 ++
+ docs/PROJECT_STATUS.md                            |  149 ++
+ src/trishul/configuration/__init__.py             |    5 +
+ src/trishul/configuration/lifecycle.py            |  467 ++++++
+ src/trishul/configuration/store.py                | 1295 +++++++++++++++
+ src/trishul/contracts/config_management.py        |  524 ++++++
+ src/trishul/contracts/credential.py               |  415 +++++
+ src/trishul/credentials/__init__.py               |   22 +
+ src/trishul/credentials/interface.py              |  274 +++
+ src/trishul/credentials/persistence.py            |  455 +++++
+ src/trishul/credentials/providers.py              |  262 +++
+ src/trishul/credentials/synthetic.py              | 1404 ++++++++++++++++
+ tests/unit/configuration/test_dm_r_corrections.py | 1094 ++++++++++++
+ tests/unit/configuration/test_lifecycle.py        |  387 +++++
+ tests/unit/configuration/test_migrations.py       |  560 +++++++
+ tests/unit/configuration/test_store.py            | 1844 +++++++++++++++++++++
+ tests/unit/credentials/test_credential_ref.py     |   96 ++
+ tests/unit/credentials/test_providers.py          |  159 ++
+ tests/unit/credentials/test_redaction.py          |  321 ++++
+ tests/unit/credentials/test_rotation.py           |  903 ++++++++++
+ 22 files changed, 11182 insertions(+)

@@ -1,0 +1,10 @@
+
+=== installed dependency check ===
+command: ['C:\\Users\\motwa\\.local\\bin\\uv.EXE', '--offline', '--no-cache', 'pip', 'check', '--python', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Scripts\\python.exe']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\run
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+Using Python 3.14.11 environment at: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env
+Checked 25 packages in 440ms
+All installed packages are compatible
+
+exit_code: 0

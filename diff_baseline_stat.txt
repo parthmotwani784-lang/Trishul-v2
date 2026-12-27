@@ -1,0 +1,18 @@
+ HANDOFF.md                                    |  115 +++
+ src/trishul/configuration/__init__.py         |    5 +
+ src/trishul/configuration/lifecycle.py        |  421 +++++++++
+ src/trishul/configuration/store.py            |  867 ++++++++++++++++++
+ src/trishul/contracts/config_management.py    |  246 +++++
+ src/trishul/contracts/credential.py           |  389 ++++++++
+ src/trishul/credentials/__init__.py           |   22 +
+ src/trishul/credentials/interface.py          |  274 ++++++
+ src/trishul/credentials/persistence.py        |  398 ++++++++
+ src/trishul/credentials/providers.py          |  262 ++++++
+ src/trishul/credentials/synthetic.py          | 1224 +++++++++++++++++++++++++
+ tests/unit/configuration/test_lifecycle.py    |  291 ++++++
+ tests/unit/configuration/test_store.py        |  829 +++++++++++++++++
+ tests/unit/credentials/test_credential_ref.py |   96 ++
+ tests/unit/credentials/test_providers.py      |  159 ++++
+ tests/unit/credentials/test_redaction.py      |  321 +++++++
+ tests/unit/credentials/test_rotation.py       |  548 +++++++++++
+ 17 files changed, 6467 insertions(+)

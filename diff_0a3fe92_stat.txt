@@ -1,0 +1,8 @@
+0a3fe92f0efc43ccc20f30d8958f6d4928addf7b Corrections 4-6: trusted approval, authoritative application, single lifecycle policy
+
+ src/trishul/configuration/lifecycle.py     |  41 +-
+ src/trishul/configuration/store.py         | 242 +++++---
+ src/trishul/contracts/config_management.py | 274 +++++++++
+ tests/unit/configuration/test_lifecycle.py |  52 +-
+ tests/unit/configuration/test_store.py     | 879 +++++++++++++++++++++++++++--
+ 5 files changed, 1351 insertions(+), 137 deletions(-)

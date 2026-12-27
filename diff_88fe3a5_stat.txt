@@ -1,0 +1,4 @@
+88fe3a578d726c7a4f73a1a741c0655418dea787 DM-R09: atomic credential migration
+
+ src/trishul/credentials/persistence.py | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)

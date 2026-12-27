@@ -1,0 +1,6 @@
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', '-m', 'ruff', 'format', '--check', 'src/trishul/configuration', 'src/trishul/credentials', 'src/trishul/contracts', 'tests/unit/configuration', 'tests/unit/credentials', 'scripts/qualify_dm_closure.py', 'scripts/verify_dm_provenance.py', 'scripts/package_dm_closure.py']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+PYTHONPATH: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src;C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\research\backtesting
+47 files already formatted
+
+exit_code: 0

@@ -1,0 +1,7 @@
+command: ['C:\\Users\\motwa\\.local\\bin\\uv.EXE', '--offline', '--no-cache', '--no-python-downloads', 'venv', '--no-project', '--python', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\venv']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm3-qualification-04
+Using CPython 3.14.11 interpreter at: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.venv\Scripts\python.exe
+Creating virtual environment at: venv
+Activate with: venv\Scripts\activate
+
+exit_code: 0

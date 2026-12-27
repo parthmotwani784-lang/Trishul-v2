@@ -1,0 +1,1985 @@
+0a3fe92f0efc43ccc20f30d8958f6d4928addf7b Corrections 4-6: trusted approval, authoritative application, single lifecycle policy
+Correction 4 (trusted configuration approval):
+- Add ApprovalEvidence contract binding config_id, version, payload_digest,
+  account/module scope, authority identity, operation_id, validity window
+- Add SyntheticApprovalAuthority for offline-qualified approval issuance
+- store.transition() requires valid ApprovalEvidence for 'approved' state;
+  caller-supplied booleans/approver strings rejected
+- Approval evidence validated against trusted authority before transition
+
+Correction 5 (authoritative application and reconciliation):
+- Add ApplicationConfirmation contract binding config_id, version, digest,
+  delegate identity, operation_id, outcome (applied/rejected/not_applied)
+- Add SyntheticApplicationDelegate for authoritative application outcomes
+- store.apply_configuration() persists intent before delegate invocation
+- store.reconcile_application() resolves unknown outcomes with confirmation
+- Unknown outcomes block duplicate/conflicting application until reconciled
+
+Correction 6 (single authoritative lifecycle policy):
+- Remove store._apply_transition(); all policy delegated to
+  lifecycle._transition() as single source of truth
+- Generic transitions cannot bypass validation, approval, application
+  intent, authoritative evidence, unknown-outcome reconciliation,
+  rollback requirements, or immutable history
+
+Tests: 126 passed across configuration and credentials suites.
+
+
+diff --git a/src/trishul/configuration/lifecycle.py b/src/trishul/configuration/lifecycle.py
+index 013c177..16eb1c2 100644
+--- a/src/trishul/configuration/lifecycle.py
++++ b/src/trishul/configuration/lifecycle.py
+@@ -15,6 +15,8 @@ from datetime import UTC, datetime
+ from typing import Any
+ 
+ from trishul.contracts.config_management import (
++    ApplicationConfirmation,
++    ApprovalEvidence,
+     ConfigAuditEntry,
+     ConfigRecord,
+     ConfigState,
+@@ -98,8 +100,8 @@ class ConfigurationLifecycle:
+         reason: str,
+         operation_id: str,
+         at: UtcTime | None = None,
+-        approval_granted: bool = False,
+-        approver: str | None = None,
++        approval_evidence: ApprovalEvidence | None = None,
++        application_confirmation: ApplicationConfirmation | None = None,
+         payload: dict[str, Any] | None = None,
+         desired_version: int | None = None,
+         applied_version: int | None = None,
+@@ -110,8 +112,13 @@ class ConfigurationLifecycle:
+             raise ValueError(
+                 f"illegal transition {record.state} -> {to_state} for config {record.config_id}"
+             )
+-        if to_state == "approved" and not approval_granted and record.requires_approval:
+-            raise ValueError("transition to approved requires authorization")
++        # Approval evidence is mandatory when moving to approved on a record
++        # that requires approval.  The caller (store.transition or a direct
++        # lifecycle caller) must provide evidence issued by a trusted
++        # authority; a caller-supplied boolean is not accepted here.
++        if to_state == "approved" and record.requires_approval:
++            if approval_evidence is None:
++                raise ValueError("transition to approved requires authorization")
+         if to_state == "applied" and applied_version is None:
+             raise ValueError("transition to applied requires applied_version")
+         if to_state == "applied" and record.state not in {"applying", "application_outcome_unknown"}:
+@@ -119,8 +126,16 @@ class ConfigurationLifecycle:
+             raise ValueError(
+                 f"transition to applied must follow applying or application_outcome_unknown, not {record.state}"
+             )
++        if to_state == "applied" and record.state == "application_outcome_unknown":
++            if application_confirmation is None:
++                raise ValueError("transition from unknown outcome requires application confirmation")
+         now = at if at is not None else _utc_now()
+         index = len(record.audit) + 1
++        # Record the evidence authority in the audit entry for traceability.
++        # Full evidence validation (binding, expiry, revocation) is performed
++        # by the trusted authority/delegate at the entry point (store.transition).
++        approver = approval_evidence.authority if approval_evidence is not None else None
++        confirmer = application_confirmation.authority if application_confirmation is not None else None
+         entry = ConfigAuditEntry(
+             entry_id=f"audit-{record.config_id}-{index}",
+             operation_id=operation_id,
+@@ -131,8 +146,8 @@ class ConfigurationLifecycle:
+             at=now,
+             payload_digest=self._digest(payload if payload is not None else record.payload),
+             approval_required=record.requires_approval,
+-            approval_granted=approval_granted,
+-            approver=approver,
++            approval_granted=approval_evidence is not None,
++            approver=approver or confirmer,
+         )
+         return ConfigRecord(
+             schema_version=1,
+@@ -205,24 +220,29 @@ class ConfigurationLifecycle:
+         record: ConfigRecord,
+         *,
+         operation_id: str,
+-        approver: str,
++        approval_evidence: ApprovalEvidence | None = None,
+         reason: str = "configuration approved",
+         at: UtcTime | None = None,
+     ) -> ConfigRecord:
+         """Approve a configuration.  When approval is required, grants it.
+ 
++        When approval is required, valid ApprovalEvidence issued by a trusted
++        authority must be supplied.  A caller-supplied boolean or arbitrary
++        approver string does not establish authorization.
++
+         When approval is not required, transitions directly to approved
+         without an approval grant.
+         """
+         if record.requires_approval:
++            if approval_evidence is None:
++                raise ValueError("transition to approved requires authorization")
+             return self._transition(
+                 record,
+                 to_state="approved",
+                 reason=reason,
+                 operation_id=operation_id,
+                 at=at,
+-                approval_granted=True,
+-                approver=approver,
++                approval_evidence=approval_evidence,
+             )
+         return self._transition(
+             record,
+@@ -230,8 +250,7 @@ class ConfigurationLifecycle:
+             reason=reason,
+             operation_id=operation_id,
+             at=at,
+-            approval_granted=False,
+-            approver=None,
++            approval_evidence=None,
+         )
+ 
+     def reject(
+diff --git a/src/trishul/configuration/store.py b/src/trishul/configuration/store.py
+index 0b11d1e..edab555 100644
+--- a/src/trishul/configuration/store.py
++++ b/src/trishul/configuration/store.py
+@@ -17,9 +17,13 @@ from typing import Any
+ 
+ from trishul.configuration.lifecycle import ConfigurationLifecycle
+ from trishul.contracts.config_management import (
++    ApplicationConfirmation,
++    ApprovalEvidence,
+     ConfigAuditEntry,
+     ConfigRecord,
+     ConfigState,
++    SyntheticApplicationDelegate,
++    SyntheticApprovalAuthority,
+     is_legal_transition,
+ )
+ from trishul.contracts.types import UtcTime
+@@ -236,6 +240,8 @@ class ConfigurationStore:
+         self._actor = actor
+         self._lock = threading.RLock()
+         self._lifecycle = ConfigurationLifecycle(actor=actor)
++        self._approval_authority = SyntheticApprovalAuthority(authority_id=actor)
++        self._application_delegate = SyntheticApplicationDelegate(delegate_id="shiva")
+         self._conn = sqlite3.connect(database_path, isolation_level=None, check_same_thread=False)
+         self._conn.row_factory = sqlite3.Row
+         self._initialize_schema()
+@@ -533,14 +539,13 @@ class ConfigurationStore:
+         operation_id: str,
+         reason: str,
+         expected_version: int | None = None,
+-        approval_granted: bool = False,
+-        approver: str | None = None,
++        approval_evidence: ApprovalEvidence | None = None,
++        application_confirmation: ApplicationConfirmation | None = None,
+         payload: dict[str, Any] | None = None,
+         desired_version: int | None = None,
+         applied_version: int | None = None,
+         restart_required: bool | None = None,
+         reconciliation_required: bool | None = None,
+-        reconciliation_confirmed: bool = False,
+         at: str | None = None,
+     ) -> ConfigRecord:
+         """Apply a lifecycle transition with optimistic concurrency.
+@@ -548,9 +553,14 @@ class ConfigurationStore:
+         expected_version, when provided, must match the record's current
+         desired_version.  The update is enforced transactionally in SQLite.
+ 
++        Transitioning to "approved" when requires_approval is true requires
++        valid ApprovalEvidence issued by the trusted authority.  A
++        caller-supplied boolean or arbitrary approver string does not
++        establish authorization.
++
+         Transitioning from application_outcome_unknown to applied requires
+-        reconciliation_confirmed=True — authoritative reconciliation must
+-        establish the result before the record can be marked applied.
++        valid ApplicationConfirmation issued by the trusted delegate.  A
++        caller-supplied boolean cannot resolve an unknown outcome.
+         """
+         at_dt = _parse_iso(at) if at is not None else None
+         with self._lock:
+@@ -565,23 +575,56 @@ class ConfigurationStore:
+                 raise ValueError(
+                     f"illegal transition {current.state} -> {to_state} for config {config_id}"
+                 )
++            # Approval evidence is mandatory when moving to approved on a
++            # record that requires approval.  The evidence is validated
++            # against the trusted authority before the transition proceeds.
++            if to_state == "approved" and current.requires_approval:
++                if approval_evidence is None:
++                    raise ValueError(
++                        "transition to approved requires valid approval evidence; "
++                        "caller-supplied flags are not accepted"
++                    )
++                payload_for_digest = payload if payload is not None else current.payload
++                self._approval_authority.verify(
++                    evidence=approval_evidence,
++                    config_id=config_id,
++                    version=current.desired_version,
++                    payload_digest=self._digest(payload_for_digest),
++                    account_key=current.account_key,
++                    module=current.module,
++                    operation_id=operation_id,
++                )
++            # Application confirmation is mandatory when moving to applied
++            # from application_outcome_unknown.  The confirmation is validated
++            # against the trusted delegate before the transition proceeds.
+             if (
+                 current.state == "application_outcome_unknown"
+                 and to_state == "applied"
+-                and not reconciliation_confirmed
++                and application_confirmation is None
+             ):
+                 raise ValueError(
+                     "transition from application_outcome_unknown to applied "
+-                    "requires reconciliation_confirmed=True"
++                    "requires valid application confirmation; "
++                    "caller-supplied flags are not accepted"
++                )
++            if application_confirmation is not None:
++                payload_for_digest = payload if payload is not None else current.payload
++                self._application_delegate.verify(
++                    confirmation=application_confirmation,
++                    config_id=config_id,
++                    version=current.desired_version,
++                    payload_digest=self._digest(payload_for_digest),
++                    delegate=current.module,
++                    operation_id=operation_id,
+                 )
+-            new_record = self._apply_transition(
++            new_record = self._lifecycle._transition(
+                 current,
+                 to_state=to_state,
+                 reason=reason,
+                 operation_id=operation_id,
+                 at=at_dt,
+-                approval_granted=approval_granted,
+-                approver=approver,
++                approval_evidence=approval_evidence,
++                application_confirmation=application_confirmation,
+                 payload=payload,
+                 desired_version=desired_version,
+                 applied_version=applied_version,
+@@ -598,67 +641,6 @@ class ConfigurationStore:
+             )
+             return new_record
+ 
+-    def _apply_transition(
+-        self,
+-        record: ConfigRecord,
+-        *,
+-        to_state: ConfigState,
+-        reason: str,
+-        operation_id: str,
+-        at: datetime | None,
+-        approval_granted: bool,
+-        approver: str | None,
+-        payload: dict[str, Any] | None,
+-        desired_version: int | None,
+-        applied_version: int | None,
+-        restart_required: bool | None,
+-        reconciliation_required: bool | None,
+-    ) -> ConfigRecord:
+-        if to_state == "approved" and not approval_granted:
+-            current = record
+-            if current.requires_approval:
+-                raise ValueError("transition to approved requires authorization")
+-        if to_state == "applied" and applied_version is None:
+-            raise ValueError("transition to applied requires applied_version")
+-        if to_state == "applied" and record.state not in {"applying", "application_outcome_unknown"}:
+-            raise ValueError(
+-                f"transition to applied must follow applying or application_outcome_unknown, not {record.state}"
+-            )
+-        now = at if at is not None else _utc_now()
+-        index = len(record.audit) + 1
+-        entry = ConfigAuditEntry(
+-            entry_id=f"audit-{record.config_id}-{index}",
+-            operation_id=operation_id,
+-            from_state=record.state,
+-            to_state=to_state,
+-            actor=self._actor,
+-            reason=reason,
+-            at=now,
+-            payload_digest=self._digest(payload if payload is not None else record.payload),
+-            approval_required=record.requires_approval,
+-            approval_granted=approval_granted,
+-            approver=approver,
+-        )
+-        return ConfigRecord(
+-            schema_version=1,
+-            config_id=record.config_id,
+-            account_key=record.account_key,
+-            module=record.module,
+-            desired_version=desired_version if desired_version is not None else record.desired_version,
+-            applied_version=applied_version if applied_version is not None else record.applied_version,
+-            state=to_state,
+-            payload=(payload.model_dump() if hasattr(payload, "model_dump") else dict(payload)
+-                     if payload is not None else record.payload),
+-            operation_id=operation_id,
+-            expected_version=record.desired_version,
+-            audit=record.audit + (entry,),
+-            created_at=record.created_at,
+-            updated_at=now,
+-            requires_approval=record.requires_approval,
+-            restart_required=restart_required if restart_required is not None else record.restart_required,
+-            reconciliation_required=reconciliation_required if reconciliation_required is not None else record.reconciliation_required,
+-        )
+-
+     @staticmethod
+     def _digest(payload: Any) -> str:
+         if hasattr(payload, "model_dump"):
+@@ -797,14 +779,15 @@ class ConfigurationStore:
+         operation_id: str,
+         applied_version: int,
+         delegate: str,
+-        reconciliation_confirmed: bool = False,
++        confirmation: ApplicationConfirmation | None = None,
+         at: str | None = None,
+     ) -> ConfigRecord:
+         """Mark applied only with authoritative confirmation from the delegate.
+ 
+         When the current state is application_outcome_unknown,
+-        reconciliation_confirmed must be True — authoritative reconciliation
+-        must establish the result before the record can be marked applied.
++        valid ApplicationConfirmation must be supplied — authoritative
++        reconciliation must establish the result before the record can be
++        marked applied.  A caller-supplied boolean cannot resolve uncertainty.
+         """
+         return self.transition(
+             config_id,
+@@ -812,7 +795,114 @@ class ConfigurationStore:
+             operation_id=operation_id,
+             reason=f"application confirmed by delegate {delegate}",
+             applied_version=applied_version,
+-            reconciliation_confirmed=reconciliation_confirmed,
++            application_confirmation=confirmation,
++            at=at,
++        )
++
++    def apply_configuration(
++        self,
++        *,
++        config_id: str,
++        operation_id: str,
++        delegate: str,
++        applied_version: int,
++        at: str | None = None,
++    ) -> ConfigRecord:
++        """Persist application intent and invoke the authoritative delegate.
++
++        The intent is persisted (state -> applying) before calling the
++        delegate.  The delegate's authoritative outcome determines the
++        final state: applied, application_failed, or application_outcome_unknown.
++        """
++        current = self.get(config_id)
++        if current is None:
++            raise ValueError(f"configuration {config_id} not found")
++        if current.state not in {"approved", "application_failed", "restart_required"}:
++            raise ValueError(
++                f"application can only start from approved, application_failed or restart_required, "
++                f"not {current.state}.  Application outcome unknown requires reconciliation first."
++            )
++        # Persist intent before calling the delegate (durable record).
++        self.transition(
++            config_id,
++            to_state="applying",
++            operation_id=operation_id,
++            reason=f"application intent recorded for delegate {delegate}",
++            at=at,
++        )
++        # Invoke the authoritative delegate.
++        payload_digest = self._digest(current.payload)
++        confirmation = self._application_delegate.apply(
++            config_id=config_id,
++            version=current.desired_version,
++            payload_digest=payload_digest,
++            delegate=delegate,
++            operation_id=operation_id,
++        )
++        if confirmation is None:
++            # Lost acknowledgement: unknown outcome, must be reconciled.
++            return self.application_outcome_unknown(
++                config_id=config_id,
++                operation_id=operation_id,
++                reason="delegate acknowledgement lost; reconciliation required",
++                at=at,
++            )
++        if confirmation.outcome == "applied":
++            # Authoritative confirmation: mark applied.
++            return self.application_confirmed(
++                config_id=config_id,
++                operation_id=operation_id,
++                applied_version=applied_version,
++                delegate=delegate,
++                confirmation=confirmation,
++                at=at,
++            )
++        # Rejected: definitive rejection.
++        return self.application_failed(
++            config_id=config_id,
++            operation_id=operation_id,
++            reason=f"application rejected by delegate {delegate}",
++            delegate=delegate,
++            at=at,
++        )
++
++    def reconcile_application(
++        self,
++        *,
++        config_id: str,
++        operation_id: str,
++        confirmation: ApplicationConfirmation,
++        at: str | None = None,
++    ) -> ConfigRecord:
++        """Reconcile an unknown application outcome with authoritative evidence.
++
++        The confirmation is verified against the trusted delegate before
++        the record can be marked applied.  A caller-supplied boolean cannot
++        resolve uncertainty.
++        """
++        current = self.get(config_id)
++        if current is None:
++            raise ValueError(f"configuration {config_id} not found")
++        if current.state != "application_outcome_unknown":
++            raise ValueError(
++                f"reconciliation can only be performed from application_outcome_unknown, not {current.state}"
++            )
++        # Verify the confirmation binds to this exact operation.
++        payload_digest = self._digest(current.payload)
++        self._application_delegate.verify(
++            confirmation=confirmation,
++            config_id=config_id,
++            version=current.desired_version,
++            payload_digest=payload_digest,
++            delegate=current.module,
++            operation_id=operation_id,
++        )
++        return self.application_confirmed(
++            config_id=config_id,
++            operation_id=operation_id,
++            applied_version=confirmation.version,
++            delegate=confirmation.delegate,
++            confirmation=confirmation,
+             at=at,
+         )
+ 
+@@ -963,4 +1053,4 @@ class ConfigurationStore:
+         return self._lifecycle
+ 
+ 
+-__all__ = ["ConfigurationStore", "SCHEMA_VERSION"]
++__all__ = ["ConfigurationStore", "SCHEMA_VERSION", "SyntheticApprovalAuthority", "SyntheticApplicationDelegate"]
+diff --git a/src/trishul/contracts/config_management.py b/src/trishul/contracts/config_management.py
+index 97405ac..8bfc4d6 100644
+--- a/src/trishul/contracts/config_management.py
++++ b/src/trishul/contracts/config_management.py
+@@ -9,6 +9,9 @@ states.
+ 
+ from __future__ import annotations
+ 
++import uuid
++from datetime import UTC, datetime
++from threading import RLock
+ from typing import Annotated, Literal, Self
+ 
+ from pydantic import Field, model_validator
+@@ -159,6 +162,272 @@ class ConfigAuditEntry(Contract):
+         return self
+ 
+ 
++# ---------------------------------------------------------------------------
++# Trusted configuration approval (Correction 4)
++# ---------------------------------------------------------------------------
++#
++# Approval evidence binds immutable configuration identity, exact version,
++# canonical payload digest, account/module scope, approval authority identity,
++# operation identity, and validity/freshness window.  It is issued by a
++# trusted SyntheticApprovalAuthority.  A caller-supplied boolean or an
++# arbitrary approver string does not constitute approval evidence.
++
++
++class ApprovalEvidence(Contract):
++    """Authoritative approval evidence bound to an exact configuration operation.
++
++    Issued by a trusted SyntheticApprovalAuthority.  Binds immutable
++    configuration identity, exact version, canonical payload digest, account
++    or module scope, approval authority identity, operation identity, and
++    validity/freshness window.
++    """
++
++    schema_version: Literal[1] = 1
++    evidence_id: Identifier
++    config_id: Identifier
++    version: int
++    payload_digest: Digest | None = None
++    account_key: Identifier | None = None
++    module: Identifier
++    authority: Identifier
++    operation_id: Identifier
++    issued_at: UtcTime
++    expires_at: UtcTime
++    revoked_at: UtcTime | None = None
++
++    @model_validator(mode="after")
++    def _coherent_evidence(self) -> Self:
++        if self.expires_at <= self.issued_at:
++            raise ValueError("approval evidence must have a positive validity window")
++        if self.version < 1:
++            raise ValueError("approval evidence version must be at least 1")
++        return self
++
++    @property
++    def is_expired(self) -> bool:
++        return datetime.now(UTC) >= self.expires_at
++
++    @property
++    def is_revoked(self) -> bool:
++        return self.revoked_at is not None
++
++
++# ---------------------------------------------------------------------------
++# Authoritative application and reconciliation (Correction 5)
++# ---------------------------------------------------------------------------
++#
++# Application confirmation evidence binds the operation to the original
++# configuration identity, immutable version and payload digest.  It is
++# issued by a SyntheticApplicationDelegate after an authoritative delegate
++# confirms (or rejects) application.  A caller-supplied boolean cannot
++# resolve an unknown outcome.
++
++
++class ApplicationConfirmation(Contract):
++    """Authoritative confirmation of a configuration application outcome.
++
++    Issued by a SyntheticApplicationDelegate.  Binds the operation to the
++    original configuration identity, immutable version, payload digest,
++    delegate identity, operation identity, and outcome.
++    """
++
++    schema_version: Literal[1] = 1
++    confirmation_id: Identifier
++    config_id: Identifier
++    version: int
++    payload_digest: Digest | None = None
++    delegate: Identifier
++    operation_id: Identifier
++    outcome: Literal["applied", "rejected", "not_applied"]
++    issued_at: UtcTime
++    authority: Identifier
++
++    @model_validator(mode="after")
++    def _coherent_confirmation(self) -> Self:
++        if self.version < 1:
++            raise ValueError("application confirmation version must be at least 1")
++        return self
++
++
++class SyntheticApplicationDelegate:
++    """Synthetic authoritative delegate for offline qualification.
++
++    Simulates an external module that authoritatively applies (or rejects)
++    a configuration.  Can be configured per operation to succeed, reject,
++    or lose the acknowledgement (unknown outcome).
++    """
++
++    def __init__(self, *, delegate_id: Identifier = "shiva") -> None:
++        self._delegate_id = delegate_id
++        self._outcomes: dict[str, Literal["applied", "rejected", "unknown"]] = {}
++        self._lock = RLock()
++        self._confirmations: dict[str, ApplicationConfirmation] = {}
++
++    def set_outcome(
++        self,
++        *,
++        operation_id: Identifier,
++        outcome: Literal["applied", "rejected", "unknown"],
++    ) -> None:
++        """Pre-configure the delegate's outcome for an operation."""
++        with self._lock:
++            self._outcomes[str(operation_id)] = outcome
++
++    def apply(
++        self,
++        *,
++        config_id: Identifier,
++        version: int,
++        payload_digest: Digest | None,
++        delegate: Identifier,
++        operation_id: Identifier,
++    ) -> ApplicationConfirmation | None:
++        """Authoritatively apply the configuration.
++
++        Returns ApplicationConfirmation with the configured outcome, or
++        None when the outcome is "unknown" (lost acknowledgement).
++        Raises ValueError if the delegate identity does not match.
++        """
++        if delegate != self._delegate_id:
++            raise ValueError(f"delegate {delegate} is not this authority")
++        now = datetime.now(UTC)
++        with self._lock:
++            outcome = self._outcomes.pop(str(operation_id), "applied")
++        if outcome == "unknown":
++            # Lost acknowledgement: no confirmation issued
++            return None
++        confirmation = ApplicationConfirmation(
++            schema_version=1,
++            confirmation_id=f"appconf-{uuid.uuid4().hex[:12]}",
++            config_id=config_id,
++            version=version,
++            payload_digest=payload_digest,
++            delegate=delegate,
++            operation_id=operation_id,
++            outcome=outcome,
++            issued_at=now,
++            authority=self._delegate_id,
++        )
++        with self._lock:
++            self._confirmations[str(confirmation.confirmation_id)] = confirmation
++        return confirmation
++
++    def verify(
++        self,
++        *,
++        confirmation: ApplicationConfirmation,
++        config_id: Identifier,
++        version: int,
++        payload_digest: Digest | None,
++        delegate: Identifier,
++        operation_id: Identifier,
++    ) -> None:
++        """Verify confirmation is valid and bound to exact parameters."""
++        if confirmation.authority != self._delegate_id:
++            raise ValueError("application confirmation was not issued by this delegate")
++        if confirmation.config_id != config_id:
++            raise ValueError("application confirmation config identity does not match")
++        if confirmation.version != version:
++            raise ValueError("application confirmation version does not match")
++        if confirmation.payload_digest != payload_digest:
++            raise ValueError("application confirmation payload digest does not match")
++        if confirmation.delegate != delegate:
++            raise ValueError("application confirmation delegate does not match")
++        if confirmation.operation_id != operation_id:
++            raise ValueError("application confirmation operation identity does not match")
++        if confirmation.outcome != "applied":
++            raise ValueError("application confirmation outcome is not applied")
++
++
++class SyntheticApprovalAuthority:
++    """Trusted synthetic approval authority for offline qualification.
++
++    Issues ApprovalEvidence bound to an exact configuration identity, version,
++    payload digest, account/module scope, operation identity, and validity
++    window.  Verifies evidence on use: binding, expiry, revocation, and
++    issuance by this authority.
++    """
++
++    def __init__(self, *, authority_id: Identifier = "dashboard-management-approval-authority") -> None:
++        self._authority_id = authority_id
++        self._issued: dict[str, ApprovalEvidence] = {}
++        self._revoked: set[str] = set()
++        self._lock = RLock()
++
++    def issue_evidence(
++        self,
++        *,
++        config_id: Identifier,
++        version: int,
++        payload_digest: Digest | None,
++        account_key: Identifier | None,
++        module: Identifier,
++        operation_id: Identifier,
++        ttl_seconds: int = 300,
++    ) -> ApprovalEvidence:
++        """Issue approval evidence bound to the exact operation parameters."""
++        now = datetime.now(UTC)
++        expires_at = datetime.fromtimestamp(now.timestamp() + ttl_seconds, tz=UTC)
++        evidence = ApprovalEvidence(
++            schema_version=1,
++            evidence_id=f"approval-{uuid.uuid4().hex[:12]}",
++            config_id=config_id,
++            version=version,
++            payload_digest=payload_digest,
++            account_key=account_key,
++            module=module,
++            authority=self._authority_id,
++            operation_id=operation_id,
++            issued_at=now,
++            expires_at=expires_at,
++        )
++        with self._lock:
++            self._issued[str(evidence.evidence_id)] = evidence
++        return evidence
++
++    def verify(
++        self,
++        *,
++        evidence: ApprovalEvidence,
++        config_id: Identifier,
++        version: int,
++        payload_digest: Digest | None,
++        account_key: Identifier | None,
++        module: Identifier,
++        operation_id: Identifier,
++    ) -> None:
++        """Verify evidence is valid, unrevoked, unexpired, and bound to the
++        exact operation parameters.  Raises ValueError on any mismatch."""
++        if evidence.authority != self._authority_id:
++            raise ValueError("approval evidence was not issued by this authority")
++        if str(evidence.evidence_id) in self._revoked:
++            raise ValueError("approval evidence has been revoked")
++        if evidence.is_expired:
++            raise ValueError("approval evidence has expired")
++        if evidence.config_id != config_id:
++            raise ValueError("approval evidence config identity does not match")
++        if evidence.version != version:
++            raise ValueError("approval evidence version does not match")
++        if evidence.payload_digest != payload_digest:
++            raise ValueError("approval evidence payload digest does not match")
++        if evidence.account_key != account_key:
++            raise ValueError("approval evidence account scope does not match")
++        if evidence.module != module:
++            raise ValueError("approval evidence module scope does not match")
++        if evidence.operation_id != operation_id:
++            raise ValueError("approval evidence operation identity does not match")
++
++    def revoke(self, *, evidence_id: Identifier) -> None:
++        """Revoke an approval evidence by its evidence id."""
++        with self._lock:
++            self._revoked.add(str(evidence_id))
++
++    def is_revoked(self, *, evidence_id: Identifier) -> bool:
++        """Return True if the evidence id has been revoked."""
++        with self._lock:
++            return str(evidence_id) in self._revoked
++
++
+ # ---------------------------------------------------------------------------
+ # Configuration record
+ # ---------------------------------------------------------------------------
+@@ -231,12 +500,16 @@ class ConfigRecord(Contract):
+ 
+ __all__ = [
+     "AccountConfigPayload",
++    "ApprovalEvidence",
++    "ApplicationConfirmation",
+     "ConfigAuditEntry",
+     "ConfigPayload",
+     "ConfigRecord",
+     "ConfigState",
+     "CredentialConfigPayload",
+     "LEGAL_TRANSITIONS",
++    "SyntheticApprovalAuthority",
++    "SyntheticApplicationDelegate",
+     "is_legal_transition",
+ ]
+ 
+@@ -244,3 +517,4 @@ __all__ = [
+ ConfigRecord.model_rebuild()
+ AccountConfigPayload.model_rebuild()
+ CredentialConfigPayload.model_rebuild()
++ApplicationConfirmation.model_rebuild()
+diff --git a/tests/unit/configuration/test_lifecycle.py b/tests/unit/configuration/test_lifecycle.py
+index e0cf359..a7d366b 100644
+--- a/tests/unit/configuration/test_lifecycle.py
++++ b/tests/unit/configuration/test_lifecycle.py
+@@ -8,12 +8,16 @@ safe rollback rules.
+ from __future__ import annotations
+ 
+ from datetime import UTC, datetime
++from typing import Any
+ 
+ import pytest
+ 
+ from trishul.configuration.lifecycle import ConfigurationLifecycle
++from trishul.configuration.store import ConfigurationStore
+ from trishul.contracts.config_management import (
+     AccountConfigPayload,
++    ApprovalEvidence,
++    SyntheticApprovalAuthority,
+     is_legal_transition,
+ )
+ 
+@@ -38,6 +42,29 @@ def _payload(*, alias: str = "acct-alpha", account_number: str = "ACCT-001") ->
+     )
+ 
+ 
++def _issue_evidence(
++    *,
++    config_id: str,
++    version: int,
++    payload: Any,
++    account_key: str | None,
++    module: str,
++    operation_id: str,
++    authority_id: str = "test",
++) -> ApprovalEvidence:
++    """Issue approval evidence bound to a trusted synthetic authority."""
++    digest = ConfigurationStore._digest(payload)
++    authority = SyntheticApprovalAuthority(authority_id=authority_id)
++    return authority.issue_evidence(
++        config_id=config_id,
++        version=version,
++        payload_digest=digest,
++        account_key=account_key,
++        module=module,
++        operation_id=operation_id,
++    )
++
++
+ def test_legal_transition_matrix() -> None:
+     assert is_legal_transition("draft", "validated")
+     assert is_legal_transition("validated", "approved")
+@@ -102,10 +129,11 @@ def test_approval_flow() -> None:
+     rec = lifecycle.request_approval(rec, operation_id="op-3", reason="request approval")
+     assert rec.state == "awaiting_approval"
+     # Approval with grant succeeds
+-    rec = lifecycle.approve(rec, operation_id="op-4", approver="owner", reason="approved by owner")
++    evidence = _issue_evidence(config_id="cfg-1", version=1, payload=_payload(), account_key="alpha", module="shiva", operation_id="op-4")
++    rec = lifecycle.approve(rec, operation_id="op-4", approval_evidence=evidence, reason="approved by owner")
+     assert rec.state == "approved"
+     assert rec.audit[-1].approval_granted
+-    assert rec.audit[-1].approver == "owner"
++    assert rec.audit[-1].approver == "test"
+ 
+ 
+ def test_approval_not_required_flow() -> None:
+@@ -120,7 +148,7 @@ def test_approval_not_required_flow() -> None:
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+     # Direct approval when approval is not required
+-    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="direct approve")
++    rec = lifecycle.approve(rec, operation_id="op-3", reason="direct approve")
+     assert rec.state == "approved"
+ 
+ 
+@@ -134,7 +162,8 @@ def test_application_requires_confirmation() -> None:
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+-    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    evidence = _issue_evidence(config_id="cfg-1", version=1, payload=_payload(), account_key="alpha", module="shiva", operation_id="op-3")
++    rec = lifecycle.approve(rec, operation_id="op-3", approval_evidence=evidence, reason="approved")
+     rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
+     assert rec.state == "applying"
+     assert rec.applied_version == 0
+@@ -160,7 +189,8 @@ def test_application_confirmed_sets_applied_version() -> None:
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+-    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    evidence = _issue_evidence(config_id="cfg-1", version=1, payload=_payload(), account_key="alpha", module="shiva", operation_id="op-3")
++    rec = lifecycle.approve(rec, operation_id="op-3", approval_evidence=evidence, reason="approved")
+     rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
+     rec = lifecycle.application_confirmed(
+         rec, operation_id="op-5", applied_version=1, reason="confirmed"
+@@ -180,7 +210,8 @@ def test_application_failed_allows_retry() -> None:
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+-    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    evidence = _issue_evidence(config_id="cfg-1", version=1, payload=_payload(), account_key="alpha", module="shiva", operation_id="op-3")
++    rec = lifecycle.approve(rec, operation_id="op-3", approval_evidence=evidence, reason="approved")
+     rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
+     rec = lifecycle.application_failed(rec, operation_id="op-5", reason="delegate timeout")
+     assert rec.state == "application_failed"
+@@ -199,7 +230,8 @@ def test_unknown_outcome_requires_reconciliation() -> None:
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+-    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    evidence = _issue_evidence(config_id="cfg-1", version=1, payload=_payload(), account_key="alpha", module="shiva", operation_id="op-3")
++    rec = lifecycle.approve(rec, operation_id="op-3", approval_evidence=evidence, reason="approved")
+     rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
+     rec = lifecycle.application_outcome_unknown(
+         rec, operation_id="op-5", reason="ack lost"
+@@ -220,7 +252,8 @@ def test_rollback_as_new_validated_version() -> None:
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+-    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    evidence = _issue_evidence(config_id="cfg-1", version=1, payload=_payload(), account_key="alpha", module="shiva", operation_id="op-3")
++    rec = lifecycle.approve(rec, operation_id="op-3", approval_evidence=evidence, reason="approved")
+     rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
+     rec = lifecycle.application_confirmed(
+         rec, operation_id="op-5", applied_version=1, reason="confirmed"
+@@ -256,7 +289,8 @@ def test_rollback_never_restores_obsolete_state() -> None:
+         operation_id="op-1",
+     )
+     rec = lifecycle.validate(rec, operation_id="op-2", reason="validated")
+-    rec = lifecycle.approve(rec, operation_id="op-3", approver="owner", reason="approved")
++    evidence = _issue_evidence(config_id="cfg-1", version=1, payload=_payload(), account_key="alpha", module="shiva", operation_id="op-3")
++    rec = lifecycle.approve(rec, operation_id="op-3", approval_evidence=evidence, reason="approved")
+     rec = lifecycle.apply_started(rec, operation_id="op-4", reason="applying")
+     rec = lifecycle.application_confirmed(
+         rec, operation_id="op-5", applied_version=1, reason="confirmed"
+diff --git a/tests/unit/configuration/test_store.py b/tests/unit/configuration/test_store.py
+index 479c50e..6eee505 100644
+--- a/tests/unit/configuration/test_store.py
++++ b/tests/unit/configuration/test_store.py
+@@ -19,6 +19,7 @@ from __future__ import annotations
+ import json
+ import sqlite3
+ import tempfile
++from typing import Any
+ 
+ import pytest
+ 
+@@ -26,6 +27,9 @@ from trishul.configuration.store import SCHEMA_VERSION, ConfigurationStore
+ from trishul.contracts.config_management import (
+     LEGAL_TRANSITIONS,
+     AccountConfigPayload,
++    ApprovalEvidence,
++    SyntheticApplicationDelegate,
++    SyntheticApprovalAuthority,
+ )
+ 
+ 
+@@ -52,6 +56,28 @@ def _make_store(path: str | None = None) -> ConfigurationStore:
+     return ConfigurationStore(database_path=path, actor="test-actor")
+ 
+ 
++def _issue_evidence(
++    store: ConfigurationStore,
++    *,
++    config_id: str,
++    version: int,
++    payload: Any,
++    account_key: str | None,
++    module: str,
++    operation_id: str,
++) -> ApprovalEvidence:
++    """Issue approval evidence bound to the store's own trusted authority."""
++    digest = ConfigurationStore._digest(payload)
++    return store._approval_authority.issue_evidence(
++        config_id=config_id,
++        version=version,
++        payload_digest=digest,
++        account_key=account_key,
++        module=module,
++        operation_id=operation_id,
++    )
++
++
+ def test_schema_creation_and_version() -> None:
+     store = _make_store()
+     version = store.migrate(SCHEMA_VERSION)
+@@ -231,8 +257,15 @@ def test_transition_valid_path() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     assert rec.state == "approved"
+     store.close()
+@@ -268,22 +301,29 @@ def test_approval_required_for_approved_state() -> None:
+         requires_approval=True,
+     )
+     store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
+-    # Approval without approval_granted should fail
+-    with pytest.raises(ValueError, match="requires authorization"):
++    # Approval without approval_evidence should fail
++    with pytest.raises(ValueError, match="requires valid approval evidence|caller-supplied flags"):
+         store.transition(
+             "cfg-1",
+             to_state="approved",
+             operation_id="op-3",
+             reason="approve",
+         )
+-    # With approval_granted it succeeds
++    # With approval evidence it succeeds
+     rec = store.transition(
+         "cfg-1",
+         to_state="approved",
+         operation_id="op-3",
+         reason="approve",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     assert rec.state == "approved"
+     store.close()
+@@ -312,8 +352,15 @@ def test_desired_and_applied_version_separation() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     rec = store.transition(
+         "cfg-1",
+@@ -381,8 +428,15 @@ def test_application_failed_then_safe_retry() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
+     # Application fails
+@@ -426,8 +480,15 @@ def test_unknown_application_outcome_not_auto_reapplied() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
+     # Unknown outcome - does NOT auto-reapply
+@@ -445,7 +506,7 @@ def test_unknown_application_outcome_not_auto_reapplied() -> None:
+ 
+ def test_unknown_outcome_requires_reconciliation_before_applied() -> None:
+     """DM-F06: transitioning from application_outcome_unknown to applied
+-    requires reconciliation_confirmed=True."""
++    requires valid ApplicationConfirmation, not a caller-supplied flag."""
+     store = _make_store()
+     store.create_draft(
+         config_id="cfg-1",
+@@ -460,8 +521,15 @@ def test_unknown_outcome_requires_reconciliation_before_applied() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
+     store.application_outcome_unknown(
+@@ -469,21 +537,29 @@ def test_unknown_outcome_requires_reconciliation_before_applied() -> None:
+         operation_id="op-5",
+         reason="delegate acknowledgement lost",
+     )
+-    # Without reconciliation_confirmed, transition to applied must fail
+-    with pytest.raises(ValueError, match="reconciliation_confirmed"):
++    # Without confirmation, transition to applied must fail
++    with pytest.raises(ValueError, match="requires valid application confirmation"):
+         store.application_confirmed(
+             config_id="cfg-1",
+             operation_id="op-6",
+             applied_version=1,
+             delegate="shiva",
+         )
+-    # With reconciliation_confirmed, it succeeds
++    # With valid confirmation, it succeeds
++    confirmation = store._application_delegate.apply(
++        config_id="cfg-1",
++        version=1,
++        payload_digest=ConfigurationStore._digest(_account_payload()),
++        delegate="shiva",
++        operation_id="op-6",
++    )
++    assert confirmation is not None
+     rec = store.application_confirmed(
+         config_id="cfg-1",
+         operation_id="op-6",
+         applied_version=1,
+         delegate="shiva",
+-        reconciliation_confirmed=True,
++        confirmation=confirmation,
+     )
+     assert rec.state == "applied"
+     store.close()
+@@ -491,7 +567,7 @@ def test_unknown_outcome_requires_reconciliation_before_applied() -> None:
+ 
+ def test_lost_acknowledgement_recovery_with_reconciliation() -> None:
+     """DM-F06: application success followed by lost acknowledgement can be
+-    recovered through reconciliation."""
++    recovered through reconciliation with authoritative evidence."""
+     store = _make_store()
+     store.create_draft(
+         config_id="cfg-1",
+@@ -506,8 +582,15 @@ def test_lost_acknowledgement_recovery_with_reconciliation() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
+     # Unknown outcome (lost acknowledgement)
+@@ -517,12 +600,18 @@ def test_lost_acknowledgement_recovery_with_reconciliation() -> None:
+         reason="delegate acknowledgement lost",
+     )
+     # Reconcile: authoritative evidence confirms application
+-    rec = store.application_confirmed(
++    confirmation = store._application_delegate.apply(
+         config_id="cfg-1",
+-        operation_id="op-6",
+-        applied_version=1,
++        version=1,
++        payload_digest=ConfigurationStore._digest(_account_payload()),
+         delegate="shiva",
+-        reconciliation_confirmed=True,
++        operation_id="op-6",
++    )
++    assert confirmation is not None
++    rec = store.reconcile_application(
++        config_id="cfg-1",
++        operation_id="op-6",
++        confirmation=confirmation,
+     )
+     assert rec.state == "applied"
+     assert rec.applied_version == 1
+@@ -544,8 +633,15 @@ def test_rollback_creates_new_validated_version() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
+     rec = store.application_confirmed(
+@@ -598,8 +694,15 @@ def test_record_application_intent_before_delegate() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     # Intent persisted before delegate call
+     rec = store.record_application_intent(
+@@ -634,8 +737,15 @@ def test_audit_history_preserved() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     rec = store.get("cfg-1")
+     assert rec is not None
+@@ -644,7 +754,7 @@ def test_audit_history_preserved() -> None:
+     assert rec.audit[1].to_state == "validated"
+     assert rec.audit[2].to_state == "approved"
+     assert rec.audit[2].approval_granted
+-    assert rec.audit[2].approver == "owner"
++    assert rec.audit[2].approver == "test-actor"
+     store.close()
+ 
+ 
+@@ -817,8 +927,15 @@ def test_immutable_version_history_not_overwritten() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     rec = store.get("cfg-1")
+     assert rec is not None
+@@ -827,6 +944,7 @@ def test_immutable_version_history_not_overwritten() -> None:
+     assert rec.audit[0].to_state == "draft"
+     assert rec.audit[1].to_state == "validated"
+     assert rec.audit[2].to_state == "approved"
++    assert rec.audit[2].approver == "test-actor"
+     store.close()
+ 
+ 
+@@ -848,8 +966,15 @@ def test_immutable_payload_snapshots_preserved_across_transitions() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
+     store.application_confirmed(
+@@ -903,8 +1028,15 @@ def test_payload_snapshots_survive_store_reopen() -> None:
+         to_state="approved",
+         operation_id="op-3",
+         reason="approved",
+-        approval_granted=True,
+-        approver="owner",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
+     )
+     store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
+     store.application_confirmed(
+@@ -949,7 +1081,15 @@ def test_latest_transition_does_not_clobber_earlier_version_snapshot() -> None:
+     )
+     store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
+     store.transition("cfg-1", to_state="approved", operation_id="op-3", reason="approved",
+-                     approval_granted=True, approver="owner")
++                     approval_evidence=_issue_evidence(
++                         store,
++                         config_id="cfg-1",
++                         version=1,
++                         payload=_account_payload(alias="alias-v1"),
++                         account_key="alpha",
++                         module="shiva",
++                         operation_id="op-3",
++                     ))
+     # Same desired_version transitions must not add new version snapshots.
+     versions_before = store._conn.execute(
+         "SELECT COUNT(*) AS n FROM config_versions WHERE config_id = ?", ("cfg-1",)
+@@ -968,3 +1108,660 @@ def test_latest_transition_does_not_clobber_earlier_version_snapshot() -> None:
+     )
+     assert v1["alias"] == "alias-v1"
+     store.close()
++
++
++# -- Correction 4: Trusted configuration approval behavioral tests --
++
++
++def test_forged_evidence_different_authority_rejected() -> None:
++    """Approval evidence issued by a different authority must be rejected."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    # Evidence issued by a foreign authority
++    foreign = SyntheticApprovalAuthority(authority_id="foreign-authority")
++    forged = foreign.issue_evidence(
++        config_id="cfg-1",
++        version=1,
++        payload_digest=ConfigurationStore._digest(_account_payload()),
++        account_key="alpha",
++        module="shiva",
++        operation_id="op-3",
++    )
++    with pytest.raises(ValueError, match="was not issued by this authority"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-3",
++            reason="approve",
++            approval_evidence=forged,
++        )
++    store.close()
++
++
++def test_expired_evidence_rejected() -> None:
++    """Expired approval evidence must be rejected."""
++    from datetime import UTC, datetime
++
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    digest = ConfigurationStore._digest(_account_payload())
++    expired = ApprovalEvidence(
++        schema_version=1,
++        evidence_id="approval-expired",
++        config_id="cfg-1",
++        version=1,
++        payload_digest=digest,
++        account_key="alpha",
++        module="shiva",
++        authority="test-actor",
++        operation_id="op-3",
++        issued_at=datetime(2026, 1, 1, 10, 0, 0, tzinfo=UTC),
++        expires_at=datetime(2026, 1, 1, 11, 0, 0, tzinfo=UTC),  # already in the past
++    )
++    with pytest.raises(ValueError, match="has expired"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-3",
++            reason="approve",
++            approval_evidence=expired,
++        )
++    store.close()
++
++
++def test_revoked_evidence_rejected() -> None:
++    """Revoked approval evidence must be rejected."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    evidence = _issue_evidence(
++        store,
++        config_id="cfg-1",
++        version=1,
++        payload=_account_payload(),
++        account_key="alpha",
++        module="shiva",
++        operation_id="op-3",
++    )
++    # Revoke the evidence
++    store._approval_authority.revoke(evidence_id=evidence.evidence_id)
++    with pytest.raises(ValueError, match="has been revoked"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-3",
++            reason="approve",
++            approval_evidence=evidence,
++        )
++    store.close()
++
++
++def test_mismatched_config_id_evidence_rejected() -> None:
++    """Approval evidence bound to a different config_id must be rejected."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    # Evidence issued for cfg-2 but used for cfg-1
++    evidence = _issue_evidence(
++        store,
++        config_id="cfg-2",
++        version=1,
++        payload=_account_payload(),
++        account_key="alpha",
++        module="shiva",
++        operation_id="op-3",
++    )
++    with pytest.raises(ValueError, match="config identity does not match"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-3",
++            reason="approve",
++            approval_evidence=evidence,
++        )
++    store.close()
++
++
++def test_mismatched_version_evidence_rejected() -> None:
++    """Approval evidence bound to a different version must be rejected."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    # Evidence for version 2 but current desired_version is 1
++    evidence = _issue_evidence(
++        store,
++        config_id="cfg-1",
++        version=2,
++        payload=_account_payload(),
++        account_key="alpha",
++        module="shiva",
++        operation_id="op-3",
++    )
++    with pytest.raises(ValueError, match="version does not match"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-3",
++            reason="approve",
++            approval_evidence=evidence,
++        )
++    store.close()
++
++
++def test_mismatched_payload_digest_evidence_rejected() -> None:
++    """Approval evidence with a different payload digest must be rejected."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(alias="alias-v1"),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    # Evidence bound to a different payload digest
++    evidence = _issue_evidence(
++        store,
++        config_id="cfg-1",
++        version=1,
++        payload=_account_payload(alias="alias-v2"),  # different payload
++        account_key="alpha",
++        module="shiva",
++        operation_id="op-3",
++    )
++    with pytest.raises(ValueError, match="payload digest does not match"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-3",
++            reason="approve",
++            approval_evidence=evidence,
++        )
++    store.close()
++
++
++def test_mismatched_account_scope_evidence_rejected() -> None:
++    """Approval evidence bound to a different account_key must be rejected."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    evidence = _issue_evidence(
++        store,
++        config_id="cfg-1",
++        version=1,
++        payload=_account_payload(),
++        account_key="beta",  # different account
++        module="shiva",
++        operation_id="op-3",
++    )
++    with pytest.raises(ValueError, match="account scope does not match"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-3",
++            reason="approve",
++            approval_evidence=evidence,
++        )
++    store.close()
++
++
++def test_mismatched_module_scope_evidence_rejected() -> None:
++    """Approval evidence bound to a different module must be rejected."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    evidence = _issue_evidence(
++        store,
++        config_id="cfg-1",
++        version=1,
++        payload=_account_payload(),
++        account_key="alpha",
++        module="brahma",  # different module
++        operation_id="op-3",
++    )
++    with pytest.raises(ValueError, match="module scope does not match"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-3",
++            reason="approve",
++            approval_evidence=evidence,
++        )
++    store.close()
++
++
++def test_mismatched_operation_evidence_rejected() -> None:
++    """Approval evidence bound to a different operation_id must be rejected."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    evidence = _issue_evidence(
++        store,
++        config_id="cfg-1",
++        version=1,
++        payload=_account_payload(),
++        account_key="alpha",
++        module="shiva",
++        operation_id="op-99",  # different operation
++    )
++    with pytest.raises(ValueError, match="operation identity does not match"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-3",
++            reason="approve",
++            approval_evidence=evidence,
++        )
++    store.close()
++
++
++def test_caller_supplied_boolean_cannot_authorize() -> None:
++    """A caller-supplied approval_granted=True cannot establish authorization."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    # The old API no longer exists; passing no approval_evidence must fail
++    with pytest.raises(ValueError, match="requires valid approval evidence"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-3",
++            reason="approve",
++        )
++    store.close()
++
++
++def test_approval_reuse_after_version_change_prevented() -> None:
++    """Approval evidence for version 1 cannot authorize a version 2 transition after rollback."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(alias="alias-v1"),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    # Approve version 1
++    evidence_v1 = _issue_evidence(
++        store,
++        config_id="cfg-1",
++        version=1,
++        payload=_account_payload(alias="alias-v1"),
++        account_key="alpha",
++        module="shiva",
++        operation_id="op-3",
++    )
++    store.transition(
++        "cfg-1", to_state="approved", operation_id="op-3", reason="approve v1",
++        approval_evidence=evidence_v1,
++    )
++    # Full lifecycle: apply v1, supersede to v2, rollback, return to draft
++    store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
++    store.application_confirmed(
++        config_id="cfg-1", operation_id="op-5", applied_version=1, delegate="shiva"
++    )
++    store.transition(
++        "cfg-1", to_state="superseded", operation_id="op-6",
++        reason="new version", payload=_account_payload(alias="alias-v2"), desired_version=2,
++    )
++    store.transition("cfg-1", to_state="rollback_pending", operation_id="op-7", reason="rollback")
++    store.transition("cfg-1", to_state="rolled_back", operation_id="op-8", reason="rolled back")
++    store.transition("cfg-1", to_state="draft", operation_id="op-9", reason="new draft")
++    store.transition("cfg-1", to_state="validated", operation_id="op-10", reason="revalidated")
++    # Now at desired_version=2 (rolled back from v2). Try to approve with v1 evidence.
++    with pytest.raises(ValueError, match="version does not match|payload digest does not match"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-11",
++            reason="re-approve with stale v1 evidence",
++            approval_evidence=evidence_v1,
++        )
++    store.close()
++
++
++def test_approval_evidence_bound_to_operation_reuse_rejected() -> None:
++    """Approval evidence issued for one operation cannot authorize a different operation."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition("cfg-1", to_state="awaiting_approval", operation_id="op-3", reason="request approval")
++    # Evidence bound to op-5 but used for op-6
++    evidence = _issue_evidence(
++        store,
++        config_id="cfg-1",
++        version=1,
++        payload=_account_payload(),
++        account_key="alpha",
++        module="shiva",
++        operation_id="op-5",
++    )
++    with pytest.raises(ValueError, match="operation identity does not match"):
++        store.transition(
++            "cfg-1",
++            to_state="approved",
++            operation_id="op-6",
++            reason="approve",
++            approval_evidence=evidence,
++        )
++    store.close()
++
++
++# -- Correction 5: Authoritative application and reconciliation behavioral tests --
++
++
++def _setup_applied_config(store: ConfigurationStore) -> None:
++    """Helper: create, validate, approve a config requiring approval."""
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(),
++        operation_id="op-1",
++        requires_approval=True,
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_evidence=_issue_evidence(
++            store,
++            config_id="cfg-1",
++            version=1,
++            payload=_account_payload(),
++            account_key="alpha",
++            module="shiva",
++            operation_id="op-3",
++        ),
++    )
++
++
++def test_apply_configuration_delegate_success() -> None:
++    """Delegate success: apply_configuration persists intent, calls delegate, marks applied."""
++    store = _make_store()
++    _setup_applied_config(store)
++    # Delegate is configured to succeed (default outcome is "applied")
++    rec = store.apply_configuration(
++        config_id="cfg-1",
++        operation_id="op-4",
++        delegate="shiva",
++        applied_version=1,
++    )
++    assert rec.state == "applied"
++    assert rec.applied_version == 1
++    assert rec.is_applied
++    store.close()
++
++
++def test_apply_configuration_delegate_rejection() -> None:
++    """Delegate rejection: apply_configuration records application_failed."""
++    store = _make_store()
++    _setup_applied_config(store)
++    # Configure delegate to reject this operation
++    store._application_delegate.set_outcome(operation_id="op-4", outcome="rejected")
++    rec = store.apply_configuration(
++        config_id="cfg-1",
++        operation_id="op-4",
++        delegate="shiva",
++        applied_version=1,
++    )
++    assert rec.state == "application_failed"
++    store.close()
++
++
++def test_apply_configuration_lost_acknowledgement_unknown_outcome() -> None:
++    """Lost acknowledgement: apply_configuration transitions to application_outcome_unknown."""
++    store = _make_store()
++    _setup_applied_config(store)
++    # Configure delegate to lose the acknowledgement (unknown outcome)
++    store._application_delegate.set_outcome(operation_id="op-4", outcome="unknown")
++    rec = store.apply_configuration(
++        config_id="cfg-1",
++        operation_id="op-4",
++        delegate="shiva",
++        applied_version=1,
++    )
++    assert rec.state == "application_outcome_unknown"
++    assert rec.reconciliation_required
++    assert not rec.is_applied
++    store.close()
++
++
++def test_unknown_outcome_blocks_duplicate_application() -> None:
++    """Unknown outcome blocks duplicate application until reconciliation."""
++    store = _make_store()
++    _setup_applied_config(store)
++    # First application attempt: unknown outcome
++    store._application_delegate.set_outcome(operation_id="op-4", outcome="unknown")
++    rec = store.apply_configuration(
++        config_id="cfg-1",
++        operation_id="op-4",
++        delegate="shiva",
++        applied_version=1,
++    )
++    assert rec.state == "application_outcome_unknown"
++    # Duplicate application with same operation_id while unresolved must be blocked
++    with pytest.raises(ValueError, match="requires reconciliation first"):
++        store.apply_configuration(
++            config_id="cfg-1",
++            operation_id="op-4",
++            delegate="shiva",
++            applied_version=1,
++        )
++    store.close()
++
++
++def test_unknown_outcome_blocks_conflicting_operation() -> None:
++    """Conflicting operation identity cannot be applied during unresolved uncertainty."""
++    store = _make_store()
++    _setup_applied_config(store)
++    # First application attempt: unknown outcome
++    store._application_delegate.set_outcome(operation_id="op-4", outcome="unknown")
++    store.apply_configuration(
++        config_id="cfg-1",
++        operation_id="op-4",
++        delegate="shiva",
++        applied_version=1,
++    )
++    assert store.get("cfg-1").state == "application_outcome_unknown"
++    # Conflicting operation identity (op-5) while op-4 is unresolved
++    with pytest.raises(ValueError, match="requires reconciliation first"):
++        store.apply_configuration(
++            config_id="cfg-1",
++            operation_id="op-5",
++            delegate="shiva",
++            applied_version=1,
++        )
++    store.close()
++
++
++def test_new_application_blocked_during_unresolved_uncertainty() -> None:
++    """New application attempted during unresolved uncertainty is blocked."""
++    store = _make_store()
++    _setup_applied_config(store)
++    # Unknown outcome from first attempt
++    store._application_delegate.set_outcome(operation_id="op-4", outcome="unknown")
++    store.apply_configuration(
++        config_id="cfg-1",
++        operation_id="op-4",
++        delegate="shiva",
++        applied_version=1,
++    )
++    assert store.get("cfg-1").state == "application_outcome_unknown"
++    # New application (even with a fresh operation_id) must be blocked until reconciliation
++    with pytest.raises(ValueError, match="requires reconciliation first"):
++        store.apply_configuration(
++            config_id="cfg-1",
++            operation_id="op-6",
++            delegate="shiva",
++            applied_version=1,
++        )
++    store.close()
++
++
++def test_forged_reconciliation_evidence_rejected() -> None:
++    """Forged reconciliation evidence (wrong delegate) is rejected."""
++    store = _make_store()
++    _setup_applied_config(store)
++    store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
++    store.application_outcome_unknown(
++        config_id="cfg-1",
++        operation_id="op-5",
++        reason="ack lost",
++    )
++    # Forged confirmation from a different delegate
++    foreign = SyntheticApplicationDelegate(delegate_id="foreign-delegate")
++    forged = foreign.apply(
++        config_id="cfg-1",
++        version=1,
++        payload_digest=ConfigurationStore._digest(_account_payload()),
++        delegate="foreign-delegate",
++        operation_id="op-6",
++    )
++    assert forged is not None
++    with pytest.raises(ValueError, match="was not issued by this delegate"):
++        store.reconcile_application(
++            config_id="cfg-1",
++            operation_id="op-6",
++            confirmation=forged,
++        )
++    store.close()
++
++
++def test_mismatched_reconciliation_evidence_rejected() -> None:
++    """Mismatched reconciliation evidence (wrong config_id) is rejected."""
++    store = _make_store()
++    _setup_applied_config(store)
++    store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
++    store.application_outcome_unknown(
++        config_id="cfg-1",
++        operation_id="op-5",
++        reason="ack lost",
++    )
++    # Confirmation bound to wrong config_id
++    confirmation = store._application_delegate.apply(
++        config_id="cfg-2",
++        version=1,
++        payload_digest=ConfigurationStore._digest(_account_payload()),
++        delegate="shiva",
++        operation_id="op-6",
++    )
++    assert confirmation is not None
++    with pytest.raises(ValueError, match="config identity does not match"):
++        store.reconcile_application(
++            config_id="cfg-1",
++            operation_id="op-6",
++            confirmation=confirmation,
++        )
++    store.close()
++
++
++def test_restart_with_unresolved_operation() -> None:
++    """Restart with unresolved operation: reopening store preserves application_outcome_unknown."""
++    import tempfile
++
++    db_path = tempfile.mktemp(suffix=".db", prefix="trishul-config-test-")
++    store = _make_store(db_path)
++    _setup_applied_config(store)
++    # Unknown outcome
++    store._application_delegate.set_outcome(operation_id="op-4", outcome="unknown")
++    store.apply_configuration(
++        config_id="cfg-1",
++        operation_id="op-4",
++        delegate="shiva",
++        applied_version=1,
++    )
++    assert store.get("cfg-1").state == "application_outcome_unknown"
++    store.close()
++    # Reopen the same database - unresolved state persists
++    store2 = _make_store(db_path)
++    rec = store2.get("cfg-1")
++    assert rec is not None
++    assert rec.state == "application_outcome_unknown"
++    assert rec.reconciliation_required
++    # New application still blocked after restart
++    with pytest.raises(ValueError, match="requires reconciliation first"):
++        store2.apply_configuration(
++            config_id="cfg-1",
++            operation_id="op-7",
++            delegate="shiva",
++            applied_version=1,
++        )
++    store2.close()

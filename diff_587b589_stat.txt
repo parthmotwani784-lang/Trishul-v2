@@ -1,0 +1,6 @@
+587b58961d129360cf35261a5b53efe79db3d479 fix(dashboard-management): lint cleanup in DM-R test files
+
+ tests/unit/configuration/test_dm_r_corrections.py | 35 ++++++++++-------------
+ tests/unit/configuration/test_lifecycle.py        |  3 +-
+ tests/unit/configuration/test_store.py            |  3 +-
+ 3 files changed, 17 insertions(+), 24 deletions(-)

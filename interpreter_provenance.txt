@@ -1,0 +1,13 @@
+Python 3.14.11
+3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]
+C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.venv\Scripts\python.exe
+ast_serialize     0.13.1
+librt             0.17.0
+mypy              2.4.1
+mypy_extensions   1.2.0
+pathspec          1.1.1
+pydantic          2.14.4
+pydantic_core     2.50.5
+pytest            9.2.0
+pytest-asyncio    1.4.0
+ruff              0.17.7

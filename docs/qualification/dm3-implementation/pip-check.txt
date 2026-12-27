@@ -1,0 +1,7 @@
+command: ['C:\\Users\\motwa\\.local\\bin\\uv.EXE', '--offline', '--no-cache', '--no-python-downloads', 'pip', 'check', '--python', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\venv\\Scripts\\python.exe']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm3-qualification-04
+Using Python 3.14.11 environment at: venv
+Checked 25 packages in 572ms
+All installed packages are compatible
+
+exit_code: 0

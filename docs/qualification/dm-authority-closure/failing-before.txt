@@ -1,0 +1,84 @@
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', '-m', 'pytest', 'tests/unit/configuration/test_dm_t_closure.py', 'tests/unit/credentials/test_dm_t_closure.py', '-vv', '--tb=short']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+PYTHONPATH: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src;C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\research\backtesting
+============================= test session starts =============================
+platform win32 -- Python 3.14.11, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+configfile: pyproject.toml
+plugins: asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 8 items
+
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t01_completion_cannot_use_foreign_operation FAILED [ 12%]
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t02_boolean_cannot_override_unknown FAILED [ 25%]
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t03_generic_failure_requires_evidence FAILED [ 37%]
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t04_fabricated_rejection_rejected FAILED [ 50%]
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t05_audit_event_cannot_replace_original_intent FAILED [ 62%]
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t06_generic_rollback_cannot_fabricate_applied_version FAILED [ 75%]
+tests/unit/credentials/test_dm_t_closure.py::test_dm_t07_replacement_preserves_original_with_unresolved_protection FAILED [ 87%]
+tests/unit/credentials/test_dm_t_closure.py::test_dm_t08_authentic_negative_handover_retains_original FAILED [100%]
+
+================================== FAILURES ===================================
+_____________ test_dm_t01_completion_cannot_use_foreign_operation _____________
+tests\unit\configuration\test_dm_t_closure.py:39: in test_dm_t01_completion_cannot_use_foreign_operation
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+_________________ test_dm_t02_boolean_cannot_override_unknown _________________
+tests\unit\configuration\test_dm_t_closure.py:48: in test_dm_t02_boolean_cannot_override_unknown
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+________________ test_dm_t03_generic_failure_requires_evidence ________________
+tests\unit\configuration\test_dm_t_closure.py:56: in test_dm_t03_generic_failure_requires_evidence
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+__________________ test_dm_t04_fabricated_rejection_rejected __________________
+tests\unit\configuration\test_dm_t_closure.py:70: in test_dm_t04_fabricated_rejection_rejected
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+___________ test_dm_t05_audit_event_cannot_replace_original_intent ____________
+tests\unit\configuration\test_dm_t_closure.py:79: in test_dm_t05_audit_event_cannot_replace_original_intent
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+________ test_dm_t06_generic_rollback_cannot_fabricate_applied_version ________
+tests\unit\configuration\test_dm_t_closure.py:90: in test_dm_t06_generic_rollback_cannot_fabricate_applied_version
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+____ test_dm_t07_replacement_preserves_original_with_unresolved_protection ____
+tests\unit\credentials\test_dm_t_closure.py:32: in test_dm_t07_replacement_preserves_original_with_unresolved_protection
+    assert read_original(service, ref) == "synthetic-original"
+E   AssertionError: assert 'synthetic-replacement' == 'synthetic-original'
+E     
+E     - synthetic-original
+E     + synthetic-replacement
+__________ test_dm_t08_authentic_negative_handover_retains_original ___________
+tests\unit\credentials\test_dm_t_closure.py:48: in test_dm_t08_authentic_negative_handover_retains_original
+    assert result.outcome == "rejected"
+E   AssertionError: assert 'success' == 'rejected'
+E     
+E     - rejected
+E     + success
+=========================== short test summary info ===========================
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t01_completion_cannot_use_foreign_operation - Failed: DID NOT RAISE ValueError
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t02_boolean_cannot_override_unknown - Failed: DID NOT RAISE ValueError
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t03_generic_failure_requires_evidence - Failed: DID NOT RAISE ValueError
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t04_fabricated_rejection_rejected - Failed: DID NOT RAISE ValueError
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t05_audit_event_cannot_replace_original_intent - Failed: DID NOT RAISE ValueError
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t06_generic_rollback_cannot_fabricate_applied_version - Failed: DID NOT RAISE ValueError
+FAILED tests/unit/credentials/test_dm_t_closure.py::test_dm_t07_replacement_preserves_original_with_unresolved_protection - AssertionError: assert 'synthetic-replacement' == 'synthetic-original'
+  
+  - synthetic-original
+  + synthetic-replacement
+FAILED tests/unit/credentials/test_dm_t_closure.py::test_dm_t08_authentic_negative_handover_retains_original - AssertionError: assert 'success' == 'rejected'
+  
+  - rejected
+  + success
+============================== 8 failed in 0.45s ==============================
+
+exit_code: 1

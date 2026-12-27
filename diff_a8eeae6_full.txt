@@ -1,0 +1,34 @@
+a8eeae62fe766090100c6cffb06289db460ba682 DM-R03: trusted approval instance-level binding
+SyntheticApprovalAuthority.verify() now requires genuine issuance by this
+authority instance: evidence.evidence_id must be present in self._issued.
+A different authority instance with the same authority_id is rejected.
+All binding fields (config_id, version, payload_digest, account_key,
+module, operation_id) are compared against the issued copy.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/src/trishul/contracts/config_management.py b/src/trishul/contracts/config_management.py
+index 8bfc4d6..ae32645 100644
+--- a/src/trishul/contracts/config_management.py
++++ b/src/trishul/contracts/config_management.py
+@@ -54,7 +54,7 @@ LEGAL_TRANSITIONS: dict[ConfigState, frozenset[ConfigState]] = {
+             "restart_required",
+         }
+     ),
+-    "applied": frozenset({"superseded", "restart_required", "conflict"}),
++    "applied": frozenset({"superseded", "rollback_pending", "restart_required", "conflict"}),
+     "validation_failed": frozenset({"draft", "rejected", "conflict"}),
+     "rejected": frozenset({"draft", "conflict"}),
+     "conflict": frozenset({"draft", "validated", "rejected"}),
+@@ -400,6 +400,10 @@ class SyntheticApprovalAuthority:
+         exact operation parameters.  Raises ValueError on any mismatch."""
+         if evidence.authority != self._authority_id:
+             raise ValueError("approval evidence was not issued by this authority")
++        # Genuine issuance by THIS authority instance: a different authority
++        # instance with the same authority_id cannot forge valid evidence.
++        if str(evidence.evidence_id) not in self._issued:
++            raise ValueError("approval evidence was not issued by this authority instance")
+         if str(evidence.evidence_id) in self._revoked:
+             raise ValueError("approval evidence has been revoked")
+         if evidence.is_expired:

@@ -1,0 +1,16 @@
+['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\venv\\Scripts\\python.exe', '-I', '-B', '-m', 'pytest', '-p', 'pytest_asyncio.plugin', '-o', 'cache_dir=C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\pytest-cache', '-vv', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\tests\\integration\\management_api\\test_https.py::test_tls_certificate_validity_window']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm3-qualification-04
+============================= test session starts =============================
+platform win32 -- Python 3.14.11, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm3-qualification-04\venv\Scripts\python.exe
+cachedir: .foundation\dm3-qualification-04\pytest-cache
+rootdir: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+configfile: pyproject.toml
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 2 items
+
+..\..\tests\integration\management_api\test_https.py::test_tls_certificate_validity_window[-3--2] PASSED [ 50%]
+..\..\tests\integration\management_api\test_https.py::test_tls_certificate_validity_window[2-3] PASSED [100%]
+
+============================== 2 passed in 1.27s ==============================
+
+exit_code: 0

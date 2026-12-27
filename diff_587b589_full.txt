@@ -1,0 +1,190 @@
+587b58961d129360cf35261a5b53efe79db3d479 fix(dashboard-management): lint cleanup in DM-R test files
+Ruff import sorting and unused import cleanup in DM-R01 through DM-R11
+behavioral test files. No behavioral changes; all 156 tests continue to pass.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/tests/unit/configuration/test_dm_r_corrections.py b/tests/unit/configuration/test_dm_r_corrections.py
+index 4707b0e..c65c5ea 100644
+--- a/tests/unit/configuration/test_dm_r_corrections.py
++++ b/tests/unit/configuration/test_dm_r_corrections.py
+@@ -43,23 +43,18 @@ execution-disabled.
+ from __future__ import annotations
+ 
+ import json
+-import sqlite3
+ import tempfile
+ from datetime import UTC, datetime
+ from typing import Any
+ 
+-import pytest
+-
+ from trishul.configuration.store import ConfigurationStore
+ from trishul.contracts.config_management import (
+     AccountConfigPayload,
+-    ApprovalEvidence,
+     ApplicationConfirmation,
+-    ConfigPayload,
+-    SyntheticApprovalAuthority,
++    ApprovalEvidence,
+     SyntheticApplicationDelegate,
++    SyntheticApprovalAuthority,
+ )
+-from trishul.contracts.credential import CredentialPurpose
+ 
+ 
+ def _account_payload(**overrides) -> AccountConfigPayload:
+@@ -145,7 +140,7 @@ def test_dm_r03_rejects_evidence_from_different_authority_instance() -> None:
+     """Two SyntheticApprovalAuthority instances with the same authority_id:
+     evidence issued by one must be rejected by the other."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -185,7 +180,7 @@ def test_dm_r03_rejects_evidence_from_different_authority_instance() -> None:
+ def test_dm_r03_accepts_evidence_from_own_instance() -> None:
+     """Evidence issued by this authority instance must pass verification."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -222,7 +217,7 @@ def test_dm_r04_rejects_application_confirmed_without_confirmation() -> None:
+     """application_confirmed with confirmation=None must be rejected from
+     applying state."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -274,7 +269,7 @@ def test_dm_r04_requires_confirmation_for_every_transition_to_applied() -> None:
+     """transition to applied must require ApplicationConfirmation regardless
+     of source state (not just from application_outcome_unknown)."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -325,7 +320,7 @@ def test_dm_r04_requires_confirmation_for_every_transition_to_applied() -> None:
+ def test_dm_r04_applied_version_matches_confirmation_version() -> None:
+     """applied_version must match confirmation.version exactly."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -394,7 +389,7 @@ def test_dm_r05_rejects_record_application_intent_from_unknown_outcome() -> None
+     """record_application_intent must be rejected when current state is
+     application_outcome_unknown."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -449,7 +444,7 @@ def test_dm_r05_rejects_generic_transition_from_unknown_outcome() -> None:
+     """Generic transition from application_outcome_unknown to a non-applied
+     state must be rejected (must go through reconciliation)."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -510,7 +505,7 @@ def test_dm_r06_rejects_reconciliation_with_different_operation_id() -> None:
+     """Reconciliation confirmation must bind to the original operation that
+     led to unknown state, not a caller-supplied fresh operation_id."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -574,7 +569,7 @@ def test_dm_r06_rejects_reconciliation_with_different_operation_id() -> None:
+ def test_dm_r06_rejects_reconciliation_with_wrong_version() -> None:
+     """Reconciliation confirmation version must match current desired_version."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -638,7 +633,7 @@ def test_dm_r06_rejects_reconciliation_with_wrong_version() -> None:
+ def test_dm_r06_accepts_valid_reconciliation() -> None:
+     """Valid reconciliation with correct operation_id and version succeeds."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -709,7 +704,7 @@ def test_dm_r06_accepts_valid_reconciliation() -> None:
+ def test_dm_r07_rejects_same_version_payload_change() -> None:
+     """A same-version transition with a different payload must be rejected."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -779,7 +774,7 @@ def test_dm_r07_payload_snapshot_immutable_after_version_2_created() -> None:
+     """Configuration version 1 must remain retrievable after version 2 is
+     created, applied and reopened."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+@@ -857,7 +852,7 @@ def test_dm_r07_rollback_creates_new_validated_authorized_version() -> None:
+     """Rollback must create a new validated+authorized version (increment
+     desired_version, require approval evidence)."""
+     store = _make_store()
+-    record = store.create_draft(
++    store.create_draft(
+         config_id="cfg-1",
+         account_key="acct-1",
+         module="shiva",
+diff --git a/tests/unit/configuration/test_lifecycle.py b/tests/unit/configuration/test_lifecycle.py
+index 927d0e3..3b205f9 100644
+--- a/tests/unit/configuration/test_lifecycle.py
++++ b/tests/unit/configuration/test_lifecycle.py
+@@ -17,9 +17,8 @@ from trishul.configuration.store import ConfigurationStore
+ from trishul.contracts.config_management import (
+     AccountConfigPayload,
+     ApprovalEvidence,
+-    ApplicationConfirmation,
+-    SyntheticApprovalAuthority,
+     SyntheticApplicationDelegate,
++    SyntheticApprovalAuthority,
+     is_legal_transition,
+ )
+ 
+diff --git a/tests/unit/configuration/test_store.py b/tests/unit/configuration/test_store.py
+index 8f09500..fd43a33 100644
+--- a/tests/unit/configuration/test_store.py
++++ b/tests/unit/configuration/test_store.py
+@@ -17,7 +17,6 @@ All payloads use typed, validated configuration contracts (DM-F04).
+ from __future__ import annotations
+ 
+ import json
+-import sqlite3
+ import tempfile
+ from typing import Any
+ 
+@@ -1227,7 +1226,7 @@ def test_expired_evidence_rejected() -> None:
+     )
+     store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
+     # Issue valid evidence through the store's authority, then expire it.
+-    digest = ConfigurationStore._digest(_account_payload())
++    ConfigurationStore._digest(_account_payload())
+     evidence = _issue_evidence(
+         store,
+         config_id="cfg-1",

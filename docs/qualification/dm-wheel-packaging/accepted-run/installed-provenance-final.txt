@@ -1,0 +1,52 @@
+
+=== isolated installed provenance ===
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Scripts\\python.exe', '-I', '-B', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\docs\\qualification\\dm-wheel-packaging\\accepted-run\\installed_probe_final.py', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\source', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-1\\trishul_v2-0.1.0-py3-none-any.whl', '46b9ee09643359c6c0ebbd10c36aaee0b047345952e6f00d11efad04d6b73179']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\run
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+version: 3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]
+executable: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Scripts\python.exe
+prefix: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env
+base_prefix: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2\.foundation\p25-review\.foundation\cpython-3.14.11-20261211\python
+sys.path: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\cpython-3.14.11-20261211\\python\\python314.zip", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\cpython-3.14.11-20261211\\python\\DLLs", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\cpython-3.14.11-20261211\\python\\Lib", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\cpython-3.14.11-20261211\\python", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Lib\\site-packages"]
+trishul.__file__: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\__init__.py
+wheel_sha256: 46b9ee09643359c6c0ebbd10c36aaee0b047345952e6f00d11efad04d6b73179
+direct_url: {"archive_info": {}, "url": "file:///C:/Users/motwa/Downloads/TradingProjects/TRISHUL-V2-dashboard-management/.foundation/dm-wheel-packaging-98fd55a-run3/wheel-1/trishul_v2-0.1.0-py3-none-any.whl"}
+locked_distribution: pygments 2.21.0
+locked_distribution: aiofiles 25.1.0
+locked_distribution: aiosqlite 0.21.0
+locked_distribution: annotated-types 0.8.0
+locked_distribution: ast-serialize 0.13.1
+locked_distribution: colorama 0.4.6
+locked_distribution: duckdb 2.0.1
+locked_distribution: iniconfig 2.3.1
+locked_distribution: librt 0.17.0
+locked_distribution: mypy 2.4.1
+locked_distribution: mypy-extensions 1.2.0
+locked_distribution: packaging 26.4
+locked_distribution: pathspec 1.1.1
+locked_distribution: pluggy 1.7.0
+locked_distribution: pyarrow 26.0.1
+locked_distribution: pydantic 2.14.4
+locked_distribution: pydantic-core 2.50.5
+locked_distribution: pytest 9.2.0
+locked_distribution: pytest-asyncio 1.4.0
+locked_distribution: ruff 0.17.7
+locked_distribution: setuptools 84.2.1
+locked_distribution: trishul-v2 0.1.0
+locked_distribution: typing-inspection 0.4.5
+locked_distribution: typing-extensions 4.16.0
+locked_distribution: tzdata 2026.6
+verified_wheel_module: trishul.configuration C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\configuration\__init__.py 98faeeb566bff0ffb3e841543af467f463e2753e4f1b40db396f1091a8552988
+verified_wheel_module: trishul.configuration.lifecycle C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\configuration\lifecycle.py 3c7109ccb5ff90d1ada623308735d47afea4a19bb2f8f9025c7e8ffb0d982131
+verified_wheel_module: trishul.configuration.store C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\configuration\store.py 38ffddaf6737370c63a9652e146964db0eddb4c7b8b02de8682226ed58229cee
+verified_wheel_module: trishul.contracts.config_management C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\contracts\config_management.py 81e8718dc6e86514494027a15a33bd52d64181f93fd0fd5e8efef4b06316bc76
+verified_wheel_module: trishul.contracts.credential C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\contracts\credential.py b3ab9d09086168610449e44d676d0fd628e87a109e9a1fb5b2fe726c46f353be
+verified_wheel_module: trishul.credentials C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\credentials\__init__.py af418ce861e7966e993c9821b9209c4f52a138f99cb4d83d297a517f5bd29e3f
+verified_wheel_module: trishul.credentials.interface C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\credentials\interface.py 87e1101a4d2e9edf1d9395eee67e2c46197bec670a1d0bbc215dff6c558b7fd2
+verified_wheel_module: trishul.credentials.persistence C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\credentials\persistence.py 98b5353f673db69484bf10dbd449e68112cbfeed628aead55849b76693ae8d7f
+verified_wheel_module: trishul.credentials.providers C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\credentials\providers.py 2bcf2e71c71d7e9a1ab6d4fa8ce34a13ab29581378f89a4e6e36a123a1b03a28
+verified_wheel_module: trishul.credentials.synthetic C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Lib\site-packages\trishul\credentials\synthetic.py 0389af308d716a0ca62fd7e1994d8b7bca685170249157645a2cce79a201785c
+verified_DM_module_count: 10
+installed_wheel_provenance: passed
+
+exit_code: 0

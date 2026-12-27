@@ -1,0 +1,8 @@
+482e75ea62696cd1e5f1af75f00683bbfdf19608 fix(dashboard-management): remediate DM-F01/F02/F03/F08 credential lifecycle
+
+ src/trishul/contracts/credential.py      | 143 +++++-
+ src/trishul/credentials/persistence.py   | 398 ++++++++++++++
+ src/trishul/credentials/synthetic.py     | 857 +++++++++++++++++++++----------
+ tests/unit/credentials/test_redaction.py | 130 ++++-
+ tests/unit/credentials/test_rotation.py  | 301 +++++++++--
+ 5 files changed, 1468 insertions(+), 361 deletions(-)

@@ -1,0 +1,8 @@
+a2c3a888dfc0adb7333dd22ae39ad11239a0653e DM-R04 through DM-R11: configuration store hardening
+
+ src/trishul/configuration/lifecycle.py            |   29 +-
+ src/trishul/configuration/store.py                |  312 +++++-
+ tests/unit/configuration/test_dm_r_corrections.py | 1099 +++++++++++++++++++++
+ tests/unit/configuration/test_lifecycle.py        |   73 +-
+ tests/unit/configuration/test_store.py            |  134 ++-
+ 5 files changed, 1576 insertions(+), 71 deletions(-)

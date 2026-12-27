@@ -1,0 +1,28 @@
+command: ['git', 'rev-parse', '--show-toplevel']
+C:/Users/motwa/Downloads/TradingProjects/TRISHUL-V2-dashboard-management
+exit_code: 0
+
+command: ['git', 'remote', 'get-url', 'origin']
+https://github.com/parthmotwani784-lang/Trishul-v2.git
+exit_code: 0
+
+command: ['git', 'branch', '--show-current']
+feature/dashboard-configuration-management
+exit_code: 0
+
+command: ['git', 'rev-parse', 'HEAD']
+98fd55a88b75e826de289ed6ef97160241da1e91
+exit_code: 0
+
+command: ['git', 'merge-base', '--is-ancestor', 'eb60f493d304a03419e8dfd3364adc8162a50f59', 'HEAD']
+exit_code: 0
+
+command: ['git', 'diff', '--exit-code', '98fd55a88b75e826de289ed6ef97160241da1e91', '--', 'src', 'tests', 'pyproject.toml', 'uv.lock', '.python-version']
+exit_code: 0
+
+command: ['git', 'diff', '--check']
+warning: in the working copy of 'DM1_DM2_FINAL_QUALIFICATION_REPORT.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/PROJECT_STATUS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/package_dm_closure.py', LF will be replaced by CRLF the next time Git touches it
+exit_code: 0
+

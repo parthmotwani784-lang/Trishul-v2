@@ -1,0 +1,9 @@
+command: ['C:\\Users\\motwa\\.local\\bin\\uv.EXE', '--offline', '--no-cache', '--no-python-downloads', 'pip', 'install', '--python', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\venv\\Scripts\\python.exe', '--no-index', '--no-deps', '--require-hashes', '-r', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm3-qualification-04\\candidate.txt']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm3-qualification-04
+Using Python 3.14.11 environment at: venv
+Resolved 1 package in 4ms
+Prepared 1 package in 681ms
+Installed 1 package in 415ms
+ + trishul-v2==0.1.0 (from file:///C:/Users/motwa/Downloads/TradingProjects/TRISHUL-V2-dashboard-management/.foundation/dm3-qualification-04/wheel-1/trishul_v2-0.1.0-py3-none-any.whl)
+
+exit_code: 0

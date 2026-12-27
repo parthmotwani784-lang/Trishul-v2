@@ -1,0 +1,4 @@
+ac91567edcd69530d5dfce0e5f9a9728cc7081cb Correction 7: atomic persistence and migration qualification
+
+ tests/unit/configuration/test_migrations.py | 560 ++++++++++++++++++++++++++++
+ 1 file changed, 560 insertions(+)

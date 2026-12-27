@@ -1,0 +1,12 @@
+27356521371174a03d28ca24154058bad31ca74e feat(dashboard-management): DM-1 shared credential foundation
+
+ src/trishul/contracts/credential.py           | 300 +++++++++
+ src/trishul/credentials/__init__.py           |  22 +
+ src/trishul/credentials/interface.py          | 274 ++++++++
+ src/trishul/credentials/providers.py          | 262 ++++++++
+ src/trishul/credentials/synthetic.py          | 883 ++++++++++++++++++++++++++
+ tests/unit/credentials/test_credential_ref.py |  96 +++
+ tests/unit/credentials/test_providers.py      | 159 +++++
+ tests/unit/credentials/test_redaction.py      | 247 +++++++
+ tests/unit/credentials/test_rotation.py       | 343 ++++++++++
+ 9 files changed, 2586 insertions(+)

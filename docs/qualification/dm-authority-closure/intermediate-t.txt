@@ -1,0 +1,143 @@
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', '-m', 'pytest', 'tests/unit/configuration/test_dm_t_closure.py', '-vv', '--tb=short']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+PYTHONPATH: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\src;C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\research\backtesting
+============================= test session starts =============================
+platform win32 -- Python 3.14.11, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+configfile: pyproject.toml
+plugins: asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 6 items
+
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t01_completion_cannot_use_foreign_operation FAILED [ 16%]
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t02_boolean_cannot_override_unknown FAILED [ 33%]
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t03_generic_failure_requires_evidence FAILED [ 50%]
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t04_fabricated_rejection_rejected FAILED [ 66%]
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t05_audit_event_cannot_replace_original_intent FAILED [ 83%]
+tests/unit/configuration/test_dm_t_closure.py::test_dm_t06_generic_rollback_cannot_fabricate_applied_version FAILED [100%]
+
+================================== FAILURES ===================================
+_____________ test_dm_t01_completion_cannot_use_foreign_operation _____________
+tests\unit\configuration\test_dm_t_closure.py:37: in test_dm_t01_completion_cannot_use_foreign_operation
+    store = applying(tmp_path)
+            ^^^^^^^^^^^^^^^^^^
+tests\unit\configuration\test_dm_t_closure.py:26: in applying
+    store.record_application_intent(config_id="config", operation_id="original", delegate="shiva")
+src\trishul\configuration\store.py:989: in record_application_intent
+    return self.transition(
+src\trishul\configuration\store.py:694: in transition
+    new_record = self._lifecycle._transition(
+src\trishul\configuration\lifecycle.py:182: in _transition
+    intent = ApplicationIntent(operation_id=operation_id, config_id=record.config_id,
+E   pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+E   schema_version
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+_________________ test_dm_t02_boolean_cannot_override_unknown _________________
+tests\unit\configuration\test_dm_t_closure.py:46: in test_dm_t02_boolean_cannot_override_unknown
+    store = applying(tmp_path)
+            ^^^^^^^^^^^^^^^^^^
+tests\unit\configuration\test_dm_t_closure.py:26: in applying
+    store.record_application_intent(config_id="config", operation_id="original", delegate="shiva")
+src\trishul\configuration\store.py:989: in record_application_intent
+    return self.transition(
+src\trishul\configuration\store.py:694: in transition
+    new_record = self._lifecycle._transition(
+src\trishul\configuration\lifecycle.py:182: in _transition
+    intent = ApplicationIntent(operation_id=operation_id, config_id=record.config_id,
+E   pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+E   schema_version
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+________________ test_dm_t03_generic_failure_requires_evidence ________________
+tests\unit\configuration\test_dm_t_closure.py:55: in test_dm_t03_generic_failure_requires_evidence
+    store = applying(tmp_path)
+            ^^^^^^^^^^^^^^^^^^
+tests\unit\configuration\test_dm_t_closure.py:26: in applying
+    store.record_application_intent(config_id="config", operation_id="original", delegate="shiva")
+src\trishul\configuration\store.py:989: in record_application_intent
+    return self.transition(
+src\trishul\configuration\store.py:694: in transition
+    new_record = self._lifecycle._transition(
+src\trishul\configuration\lifecycle.py:182: in _transition
+    intent = ApplicationIntent(operation_id=operation_id, config_id=record.config_id,
+E   pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+E   schema_version
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+__________________ test_dm_t04_fabricated_rejection_rejected __________________
+tests\unit\configuration\test_dm_t_closure.py:66: in test_dm_t04_fabricated_rejection_rejected
+    store = applying(tmp_path)
+            ^^^^^^^^^^^^^^^^^^
+tests\unit\configuration\test_dm_t_closure.py:26: in applying
+    store.record_application_intent(config_id="config", operation_id="original", delegate="shiva")
+src\trishul\configuration\store.py:989: in record_application_intent
+    return self.transition(
+src\trishul\configuration\store.py:694: in transition
+    new_record = self._lifecycle._transition(
+src\trishul\configuration\lifecycle.py:182: in _transition
+    intent = ApplicationIntent(operation_id=operation_id, config_id=record.config_id,
+E   pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+E   schema_version
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+___________ test_dm_t05_audit_event_cannot_replace_original_intent ____________
+tests\unit\configuration\test_dm_t_closure.py:77: in test_dm_t05_audit_event_cannot_replace_original_intent
+    store = applying(tmp_path)
+            ^^^^^^^^^^^^^^^^^^
+tests\unit\configuration\test_dm_t_closure.py:26: in applying
+    store.record_application_intent(config_id="config", operation_id="original", delegate="shiva")
+src\trishul\configuration\store.py:989: in record_application_intent
+    return self.transition(
+src\trishul\configuration\store.py:694: in transition
+    new_record = self._lifecycle._transition(
+src\trishul\configuration\lifecycle.py:182: in _transition
+    intent = ApplicationIntent(operation_id=operation_id, config_id=record.config_id,
+E   pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+E   schema_version
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+________ test_dm_t06_generic_rollback_cannot_fabricate_applied_version ________
+tests\unit\configuration\test_dm_t_closure.py:87: in test_dm_t06_generic_rollback_cannot_fabricate_applied_version
+    store.apply_configuration(config_id="config", operation_id="original", delegate="shiva",
+src\trishul\configuration\store.py:1055: in apply_configuration
+    self.record_application_intent(config_id=config_id, operation_id=operation_id,
+src\trishul\configuration\store.py:989: in record_application_intent
+    return self.transition(
+src\trishul\configuration\store.py:694: in transition
+    new_record = self._lifecycle._transition(
+src\trishul\configuration\lifecycle.py:182: in _transition
+    intent = ApplicationIntent(operation_id=operation_id, config_id=record.config_id,
+E   pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+E   schema_version
+E     Field required [type=missing]
+E       For further information visit https://errors.pydantic.dev/2.14/v/missing
+=========================== short test summary info ===========================
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t01_completion_cannot_use_foreign_operation - pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+schema_version
+  Field required [type=missing]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t02_boolean_cannot_override_unknown - pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+schema_version
+  Field required [type=missing]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t03_generic_failure_requires_evidence - pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+schema_version
+  Field required [type=missing]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t04_fabricated_rejection_rejected - pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+schema_version
+  Field required [type=missing]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t05_audit_event_cannot_replace_original_intent - pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+schema_version
+  Field required [type=missing]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+FAILED tests/unit/configuration/test_dm_t_closure.py::test_dm_t06_generic_rollback_cannot_fabricate_applied_version - pydantic_core._pydantic_core.ValidationError: 1 validation error for ApplicationIntent
+schema_version
+  Field required [type=missing]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+============================== 6 failed in 0.80s ==============================
+
+exit_code: 1

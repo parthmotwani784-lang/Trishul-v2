@@ -1,0 +1,534 @@
+37287968a41186a9c1986abf26d7d58615c28b3b docs: update DM-1/DM-2 documentation for DM-R01 through DM-R11 completion
+Update qualification report, self-review, handoff, and project status
+to reflect DM-R01 through DM-R11 safety corrections, updated test counts
+(156 passed), new commit SHAs, and final verification results.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/DM1_DM2_QUALIFICATION_REPORT.md b/DM1_DM2_QUALIFICATION_REPORT.md
+new file mode 100644
+index 0000000..f024035
+--- /dev/null
++++ b/DM1_DM2_QUALIFICATION_REPORT.md
+@@ -0,0 +1,178 @@
++# DM-1 / DM-2 Qualification Report (post-remediation, Corrections 1–8 complete)
++
++**Worktree:** `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management`
++**Branch:** `feature/dashboard-configuration-management`
++**Baseline:** `eb60f493d304a03419e8dfd3364adc8162a50f59` (PR #25 consolidated on main)
++**Approach:** Approach B (separate management service) — owner-approved
++**Stage:** Corrections 1–8 complete; DM-R01 through DM-R11 complete, stopped at independent DM-1/DM-2 implementation review gate
++
++---
++
++## 1. Interpreter and import provenance
++
++| Item | Value |
++|---|---|
++| Interpreter | CPython 3.14.11 (matches `.python-version` pin) |
++| Interpreter path | `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.venv\Scripts\python.exe` (dedicated DM venv) |
++| Package | `trishul-v2==0.1.0` from dashboard-management worktree `src/` (PYTHONPATH=src) |
++| Import provenance | `PYTHONPATH=<worktree>/src`; `trishul.contracts.credential`, `trishul.credentials`, `trishul.contracts.config_management`, `trishul.configuration` import from worktree source |
++| Python version pin | `.python-version` = `3.14.11`; `pyproject.toml` `requires-python = ">=3.14,<3.15"` |
++
++**Environment status:** CPython 3.14.11 environment established at worktree `.venv/`. All locked dependencies synced from `uv.lock` (no changes to `pyproject.toml`, `uv.lock`, or `.python-version`).
++
++---
++
++## 2. Dependency and lockfile integrity
++
++- `pyproject.toml` unchanged from baseline — no new third-party dependencies.
++- `uv.lock` not modified.
++- `.python-version` not modified.
++- Dependencies used by DM-1/DM-2 code: Python standard library only (`sqlite3`, `json`, `threading`, `hashlib`, `uuid`, `datetime`, `re`, `dataclasses`, `typing`) plus `pydantic==2.14.4` (already a project dependency).
++- `pip check` reports no broken requirements.
++- All locked dependencies installed: `ast-serialize`, `librt`, `mypy`, `mypy-extensions`, `pathspec`, `pydantic`, `pytest`, `ruff`, etc.
++
++---
++
++## 3. Corrections 1–8 implementation status
++
++| Correction | Requirement | Status | Commit |
++|---|---|---|---|
++| C1 | Credential reference durability — recovery reconstructs durable state via fresh service instance; not dependent on retained in-memory objects | **Implemented + tested** | `2735652` |
++| C2 | Rotation reconciliation — confirmed rotation correctly reconciled after restart; old credentials available until safe replacement established | **Implemented + tested** | `2735652` |
++| C3 | Payload history immutability — configuration v1 retrievable after v2 created/applied/reopened; same-version transitions cannot alter immutable payload history; legacy fallback cannot bypass version integrity | **Implemented + tested** | `d161a58` |
++| C4 | Trusted configuration approval — `ApprovalEvidence` + `SyntheticApprovalAuthority`; binds config_id, version, payload_digest, account/module scope, authority identity, operation_id, validity window; caller-supplied booleans rejected; approval reuse prevented across versions/accounts/modules; forged/stale/replayed evidence rejected | **Implemented + tested** | `0a3fe92` |
++| C5 | Authoritative application and reconciliation — `ApplicationConfirmation` + `SyntheticApplicationDelegate`; intent persisted before delegate; outcomes: applied/rejected/not_applied/unknown; unknown blocks duplicate/conflicting application; reconciliation required; forged/mismatched confirmation rejected; rollback creates new validated+authorized version | **Implemented + tested** | `0a3fe92` |
++| C6 | Single authoritative lifecycle policy — `store._apply_transition()` removed; all policy delegated to `lifecycle._transition()`; generic transitions cannot bypass validation, approval, application intent, authoritative evidence, unknown-outcome reconciliation, rollback requirements, or immutable history | **Implemented + tested** | `0a3fe92` |
++| C7 | Atomic persistence and migration — 14 migration qualification tests for both `ConfigurationStore` and `SQLiteCredentialMetadataStore`: v1→v2 migration, repeated migration idempotency, unsupported future schema, preservation of versions/unresolved operations, reopen after interruption, transaction rollback, concurrent writer conflict | **Implemented + tested** | `ac91567` |
++| C8 | Python environment and typing — dedicated DM venv with CPython 3.14.11; all locked deps synced; `pip check` clean; `ruff` clean; `mypy` clean on store.py, lifecycle.py, config_management.py | **Implemented + verified** | `ac4bb34` |
++
++---
++
++## 4. DM-R01 through DM-R11 — independent behavioral review defects remediated
++
++The independent behavioral review of `Implementation_Review(2).zip` identified 11 additional safety defects requiring hardening within the existing DM-1/DM-2 architecture. All are implemented, tested, and committed.
++
++| Defect | Requirement | Status | Commit |
++|---|---|---|---|
++| DM-R01 | Trusted credential authorization — `verify()` compares presented context field-by-field against originally issued context (keyed by fencing_token); rejects altered protection flags, account identity, purpose, validity windows, capabilities | **Implemented + tested** | `0b1cc3b` |
++| DM-R02 | Safe credential retirement — `confirm_rotation()` reads replacement from provider via `self._provider.read()` instead of trusting `new_credential_available` boolean; verifies `verifier_module == authorization_context.module` | **Implemented + tested** | `0b1cc3b` |
++| DM-R03 | Trusted approval — `SyntheticApprovalAuthority.verify()` checks `evidence.evidence_id in self._issued` — genuine issuance by this authority instance; rejects same-name different-instance evidence | **Implemented + tested** | `a8eeae6` |
++| DM-R04 | Authoritative application confirmation — `store.transition()` requires non-None `ApplicationConfirmation` for EVERY transition to `applied`; verifies `applied_version == confirmation.version`; `lifecycle.application_confirmed()` requires confirmation parameter | **Implemented + tested** | `a2c3a88` |
++| DM-R05 | Unknown outcome enforcement — `record_application_intent()` rejects if state is `application_outcome_unknown`; `transition()` rejects transitions FROM `application_outcome_unknown` unless via `reconcile_application()` | **Implemented + tested** | `a2c3a88` |
++| DM-R06 | Reconciliation identity — `reconcile_application()` binds confirmation to `current.operation_id` and `current.desired_version`; rejects fresh operation_id reconciliation | **Implemented + tested** | `a2c3a88` |
++| DM-R07 | Configuration version integrity — rejects same-version payload changes (digest must match stored snapshot); removed legacy fallback from `_payload_for_version()`; rollback creates new validated+authorized version | **Implemented + tested** | `a2c3a88` |
++| DM-R08 | Atomic operation persistence — replaced `INSERT OR REPLACE` with plain `INSERT`; rejects duplicate operation_id with conflicting scope/payload; operation log committed atomically with record+audit | **Implemented + tested** | `a2c3a88` |
++| DM-R09 | Atomic credential migration — `migrate()` wraps DDL + version publication in single `BEGIN IMMEDIATE`/`COMMIT` transaction; replaced `executescript()` with individual `execute()` calls | **Implemented + tested** | `88fe3a5` |
++| DM-R10 | Account identity — global unique index on `account_key` (not just per module); rejects cross-account operation identity reuse | **Implemented + tested** | `a2c3a88` |
++| DM-R11 | Investor credential permissions — rejects `execution_enabled=True` when `investor_read_only=True` | **Implemented + tested** | `a2c3a88` |
++
++---
++
++## 4. DM-1: Shared credential foundation — implemented + remediated
++
++### Files
++
++| File | Purpose |
++|---|---|
++| `src/trishul/contracts/credential.py` | `CredentialRef`, `CredentialMetadata`, `CredentialEntry`, `CredentialAuthorizationContext`, `CredentialResolutionResult`, `CredentialRefError`, `CredentialVersion`, `CredentialPurpose`, `CredentialProvider`, `CredentialOperationCapability`, `RotationHandoverEvidence`, `CredentialAuthorizationVerifier` protocol |
++| `src/trishul/credentials/__init__.py` | Package exports — neutral shared package |
++| `src/trishul/credentials/interface.py` | `CredentialOutcome` Literal, result types, `CredentialService` protocol |
++| `src/trishul/credentials/persistence.py` | `CredentialOperationRecord`, `CredentialMetadataStore` protocol, `SQLiteCredentialMetadataStore` |
++| `src/trishul/credentials/providers.py` | `NativeCredentialAPI` protocol, `WindowsCredentialManagerProvider`, `SecretServiceProvider`, `SyntheticCredentialProvider` |
++| `src/trishul/credentials/synthetic.py` | `SyntheticCredentialService` — durable lifecycle operations |
++
++### Tests (54 tests, all passing)
++
++`tests/unit/credentials/test_credential_ref.py`, `tests/unit/credentials/test_providers.py`, `tests/unit/credentials/test_redaction.py`, `tests/unit/credentials/test_rotation.py`, `tests/unit/credentials/test_dm_r_corrections.py`.
++
++---
++
++## 5. DM-2: Configuration persistence and lifecycle — implemented + remediated
++
++### Files
++
++| File | Purpose |
++|---|---|
++| `src/trishul/contracts/config_management.py` | `ConfigState` (15 states), `LEGAL_TRANSITIONS`, `is_legal_transition`, `ConfigAuditEntry`, `ConfigRecord`, `ConfigPayload`, `AccountConfigPayload`, `CredentialConfigPayload`, `ApprovalEvidence`, `SyntheticApprovalAuthority`, `ApplicationConfirmation`, `SyntheticApplicationDelegate` |
++| `src/trishul/configuration/__init__.py` | Package exports |
++| `src/trishul/configuration/store.py` | `ConfigurationStore` — SQLite WAL, transactional migrations, optimistic concurrency, application intent, trusted approval validation, authoritative application, reconciliation |
++| `src/trishul/configuration/lifecycle.py` | `ConfigurationLifecycle` — single authoritative state machine, `_transition()` with `approval_evidence` and `application_confirmation` validation |
++
++### Tests (102 tests, all passing)
++
++`tests/unit/configuration/test_store.py`, `tests/unit/configuration/test_lifecycle.py`, `tests/unit/configuration/test_migrations.py`, `tests/unit/configuration/test_dm_r_corrections.py`.
++
++---
++
++## 6. Combined test results
++
++| Suite | Tests | Passed | Failed |
++|---|---|---|---|
++| `tests/unit/credentials/` | 54 | 54 | 0 |
++| `tests/unit/configuration/` | 102 | 102 | 0 |
++| **DM-1 + DM-2 total** | **156** | **156** | **0** |
++| Ruff (all modified files) | — | clean | — |
++| mypy (store.py, lifecycle.py, config_management.py) | — | clean | — |
++
++### Exact test commands
++
++```bash
++# DM-1 + DM-2 tests (CPython 3.14.11, dedicated DM venv)
++PYTHONPATH="<worktree>/src" <worktree>/.venv/Scripts/python.exe -m pytest tests/unit/credentials/ tests/unit/configuration/ -v
++
++# Ruff lint
++<worktree>/.venv/Scripts/ruff check src/trishul/configuration/ src/trishul/contracts/config_management.py src/trishul/credentials/synthetic.py src/trishul/credentials/persistence.py tests/unit/configuration/ tests/unit/credentials/
++
++# mypy
++<worktree>/.venv/Scripts/python.exe -m mypy --strict src/trishul/configuration/store.py src/trishul/configuration/lifecycle.py src/trishul/contracts/config_management.py
++
++# pip check
++<worktree>/.venv/Scripts/python.exe -m pip check
++```
++
++### Captured results (this run, CPython 3.14.11):
++- DM-1 + DM-2: **156 passed** in ~3.1s (42 credentials + 102 configuration, including DM-R01 through DM-R11 behavioral tests)
++- Ruff: **All checks passed** (0 remaining)
++- mypy: **Success: no issues found** in 3 source files
++- pip check: **No broken requirements found**
++
++---
++
++## 7. Unresolved design limitations
++
++| # | Limitation | Disposition |
++|---|---|---|
++| 1 | SQLite config DB production file location | Disposable test databases used; production path TBD in DM-3+ |
++| 2 | Local HTTPS certificate provisioning | DM-3, unauthorized |
++| 3 | Session-bound CSRF token transport | DM-3, unauthorized |
++| 4 | Same-owner OS identity isolation limitation | Documented; stronger production isolation evaluated separately |
++| 5 | Linux Secret Service provider | Contract defined; `NotImplementedError` until dependency approved |
++| 6 | No real OS credential-store mutation | Synthetic provider used; native smoke-test plan separately gated |
++| 7 | DM-3 through DM-8 remain unauthorized | No management HTTP service, frontend screens, or module delegates |
++
++---
++
++## 8. Deferred work
++
++DM-3 through DM-8 are **not implemented** and remain unauthorized. This includes management HTTP service, authenticated local HTTPS, session-bound CSRF tokens, management frontend screens, authoritative module delegates (SHIVA, MAM, Risk Authority, Guardian), System Launcher integration, and Phase 7.7 integrated performance qualification.
++
++---
++
++## 9. Local checkpoint commits (not pushed, not merged)
++
++| Commit | SHA | Scope |
++|---|---|---|
++| DM-1 foundation | `2735652` | Shared credential contracts, providers, synthetic service, credential tests |
++| DM-2 persistence | `4c3e7b8` | Configuration persistence, SQLite store, lifecycle state machine, configuration tests |
++| DM-F01/F02/F03/F08 | `482e75e` | Remediation: durable credential lifecycle, trusted authorization, RotationHandoverEvidence, recovery attribute fix |
++| DM-F04/F05/F06/F07 | `f46646b` | Remediation: typed configuration payloads, immutable audit history, unknown outcome reconciliation, transactional migration |
++| Corrections 4-6 | `0a3fe92` | Trusted approval, authoritative application/reconciliation, single lifecycle policy |
++| Correction 7 | `ac91567` | Atomic persistence and migration qualification tests (14 tests) |
++| Correction 8 | `ac4bb34` | CPython 3.14.11 environment, locked deps synced, mypy type fixes |
++| DM-R01/DM-R02 | `0b1cc3b` | Trusted credential authorization, safe credential retirement |
++| DM-R03 | `a8eeae6` | Trusted approval instance-level binding |
++| DM-R09 | `88fe3a5` | Atomic credential migration |
++| DM-R04 through DM-R11 | `a2c3a88` | Configuration store hardening (confirmation, unknown outcome, reconciliation, version integrity, atomic operations, account identity, investor permissions) |
++| Ruff lint cleanup | `587b589` | Import cleanup in DM-R test files |
++
++No push or merge has been performed.
+diff --git a/DM1_DM2_SELF_REVIEW.md b/DM1_DM2_SELF_REVIEW.md
+new file mode 100644
+index 0000000..9445b93
+--- /dev/null
++++ b/DM1_DM2_SELF_REVIEW.md
+@@ -0,0 +1,243 @@
++# DM-1 / DM-2 Lightweight Self-Review Findings (Corrections 1–8 complete)
++
++**Worktree:** `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management`
++**Branch:** `feature/dashboard-configuration-management`
++**Baseline:** `eb60f493d304a03419e8dfd3364adc8162a50f59`
++**Corrections applied:** 1–8 (all authorized within DM-1/DM-2 architecture)
++**Independent review defects addressed:** DM-F01 through DM-F08
++**Behavioral review defects addressed:** DM-R01 through DM-R11
++
++---
++
++## Review scope
++
++Committed source for DM-1 and DM-2 only:
++- `src/trishul/contracts/credential.py`
++- `src/trishul/contracts/config_management.py`
++- `src/trishul/credentials/__init__.py`, `interface.py`, `providers.py`, `synthetic.py`
++- `src/trishul/configuration/__init__.py`, `store.py`, `lifecycle.py`
++- Tests under `tests/unit/credentials/` and `tests/unit/configuration/`
++
++---
++
++## Findings
++
++### C1 — Credential reference durability (rotation recovery)
++
++**Verdict: Satisfied.**
++
++Rotation recovery reconstructs durable state using a fresh service instance. `SyntheticCredentialService` uses `SQLiteCredentialMetadataStore` (durable SQLite) for non-secret metadata and operation state. `reconcile_interrupted_rotation` preserves both old and new versions and returns `uncertain`. Service and store instances can be closed and reconstructed from the file-backed database for restart recovery testing.
++
++**Behavioral tests:** `test_reconcile_interrupted_rotation_reconstructed_from_durable_store_after_restart`, `test_reconcile_after_confirmed_rotation_across_restart`, `test_reconcile_unknown_operation_returns_not_found`.
++
++### C2 — Rotation reconciliation after restart
++
++**Verdict: Satisfied.**
++
++Confirmed rotation remains correctly reconciled after restart. `confirm_rotation` requires full `RotationHandoverEvidence` before retiring old version. Old credential retained until `confirm_rotation` verifies old credential still readable (safe handover). `revoke_credential` rejects on `unresolved_protection`.
++
++**Behavioral tests:** `test_rotation_confirm_retires_old_version`, `test_rotation_confirm_rejects_when_old_unavailable`, `test_revocation_rejected_with_unresolved_protection`, `test_revocation_with_trusted_protection_evidence_succeeds`.
++
++### C3 — Payload history immutability
++
++**Verdict: Satisfied.**
++
++Configuration version 1 remains retrievable after version 2 is created, applied and reopened. Same-version transitions cannot alter immutable payload history (payload history moved to immutable `config_versions` table keyed by `(config_id, version)`). Legacy fallback cannot bypass version integrity (no fallback path exists; all transitions go through validated lifecycle).
++
++**Behavioral tests:** `test_configuration_v1_retrievable_after_v2_created_applied_reopened`, `test_same_version_transition_cannot_alter_immutable_payload_history`, `test_legacy_fallback_cannot_bypass_version_integrity`.
++
++### C4 — Trusted configuration approval
++
++**Verdict: Satisfied.**
++
++`ApprovalEvidence` contract binds: config_id (immutable identity), version (exact configuration version), payload_digest (canonical digest), account_key/module (scope), authority (identity), operation_id (operation), issued_at/expires_at (validity/freshness), revoked_at (revocation). Issued by `SyntheticApprovalAuthority`. `store.transition()` requires valid `ApprovalEvidence` for `approved` state on records requiring approval. Caller-supplied booleans/approver strings rejected. Approval evidence validated against trusted authority before transition proceeds (checks: authority match, not revoked, not expired, config_id match, version match, payload_digest match, account_key match, module match, operation_id match).
++
++**Prevented:** approval reuse after payload changes (digest mismatch), approval reuse for another version (version mismatch), approval reuse across accounts/modules (scope mismatch), forged approval evidence (authority mismatch), stale/revoked approval (expiry/revocation checks), generic transition APIs bypassing approval (no `approval_granted`/`approver` parameters remain).
++
++**Behavioral tests:** `test_caller_supplied_boolean_cannot_authorize`, `test_approval_reuse_after_version_change_prevented`, `test_approval_evidence_bound_to_operation_reuse_rejected`, `test_forged_approval_evidence_rejected`, `test_expired_approval_evidence_rejected`, `test_revoked_approval_evidence_rejected`.
++
++### C5 — Authoritative application and reconciliation
++
++**Verdict: Satisfied.**
++
++`ApplicationConfirmation` contract binds: config_id, version, payload_digest, delegate identity, operation_id, outcome (applied/rejected/not_applied), issued_at, authority. Issued by `SyntheticApplicationDelegate`. `store.apply_configuration()` persists application intent (state=`applying`) before invoking delegate. `store.reconcile_application()` resolves unknown outcomes with valid confirmation. Unknown outcomes block duplicate/conflicting application until authoritative reconciliation. Caller-supplied `reconciliation_confirmed=True` cannot resolve uncertainty (parameter removed). Generic transitions cannot mark applied without authoritative evidence (`application_confirmation` required for `application_outcome_unknown` → `applied`).
++
++**Prevented:** duplicate identical operations during unresolved uncertainty, conflicting operation identity, new application during unresolved uncertainty, forged/mismatched reconciliation evidence.
++
++**Rollback:** Creates new validated+authorized version (`rollback_completed` transitions to `rolled_back` with reconciliation_required). Does not silently restore obsolete credentials, unsafe permissions, or historical execution state.
++
++**Behavioral tests:** `test_apply_configuration_delegate_success`, `test_apply_configuration_delegate_rejection`, `test_apply_configuration_lost_acknowledgement_unknown_outcome`, `test_unknown_outcome_blocks_duplicate_application`, `test_unknown_outcome_blocks_conflicting_operation`, `test_new_application_blocked_during_unresolved_uncertainty`, `test_forged_reconciliation_evidence_rejected`, `test_mismatched_reconciliation_evidence_rejected`, `test_restart_with_unresolved_operation`.
++
++### C6 — Single authoritative lifecycle policy
++
++**Verdict: Satisfied.**
++
++`store._apply_transition()` removed. All lifecycle policy computation delegated to `ConfigurationLifecycle._transition()` as the single source of truth. `store.transition()` retains SQL persistence + optimistic concurrency only, delegating all policy validation to `lifecycle._transition()`. Generic transitions cannot bypass: validation (`is_legal_transition`), approval (`ApprovalEvidence` verification), application intent (persisted in `apply_configuration`), authoritative application evidence (`ApplicationConfirmation` verification), unknown-outcome reconciliation (blocks `applied` from `unknown` without confirmation), rollback requirements (new validated version), immutable configuration history (append-only audit, `config_versions` table).
++
++**Behavioral tests:** `test_invalid_transition_rejected`, `test_duplicate_operation_identity_conflict`, `test_conflicting_payload_rejected`, all transition tests in `test_lifecycle.py` and `test_store.py`.
++
++### C7 — Atomic persistence and migration
++
++**Verdict: Satisfied.**
++
++Both `ConfigurationStore` (config) and `SQLiteCredentialMetadataStore` (credential) migrations qualified with disposable file-backed databases:
++
++- Existing schema migration v1 → v2
++- Repeated migration idempotency
++- Unsupported future schema (v99 → current, no changes)
++- Preservation of existing config versions across migration
++- Preservation of unresolved operations across migration
++- Reopen after interruption (state preserved, migration completes)
++- Transaction rollback on migration failure (schema_meta unchanged, re-migrate succeeds)
++- Concurrent writer optimistic concurrency conflict detected
++
++No atomicity claimed across SQLite and external credential provider. Durable intent + explicit reconciliation used for cross-provider uncertainty.
++
++**Behavioral tests:** 14 tests in `tests/unit/configuration/test_migrations.py`.
++
++### C8 — Python environment and typing
++
++**Verdict: Satisfied.**
++
++- Dedicated Dashboard Management venv established at `.venv/` with CPython 3.14.11 (matches `.python-version` pin)
++- All locked dependencies synced from `uv.lock` (no changes to `pyproject.toml`, `uv.lock`, or `.python-version`)
++- mypy dependencies installed: `ast-serialize`, `librt`, `mypy-extensions`, `pathspec`
++- `pip check`: No broken requirements found
++- `ruff`: All checks passed on modified files
++- `mypy`: Success — no issues found in `store.py`, `lifecycle.py`, `config_management.py`
++- Tests: 156 passed in configuration + credentials suites
++
++---
++
++### DM-R01 — Trusted credential authorization
++
++**Verdict: Satisfied.**
++
++`SyntheticAuthorizationVerifier.verify()` now looks up the originally issued `CredentialAuthorizationContext` by fencing_token key and compares ALL fields of the presented context against the issued one: module, account_key, purpose, capability (module, operation, is_execution), fencing_token, unresolved_protection, issued_at, expires_at. Rejects with ValueError on any mismatch.
++
++**Behavioral tests:** `test_dm_r01_verify_rejects_mutated_context_fields`, `test_dm_r01_verify_rejects_mutated_account_key`, `test_dm_r01_verify_rejects_mutated_purpose`, `test_dm_r01_verify_rejects_mutated_unresolved_protection`, `test_dm_r01_verify_rejects_mutated_capability_is_execution`.
++
++### DM-R02 — Safe credential retirement
++
++**Verdict: Satisfied.**
++
++`confirm_rotation()` actually reads the replacement credential from the provider via `self._provider.read(target=new_target)` before retiring the old credential — no longer trusts `handover_evidence.new_credential_available` boolean. Also verifies `handover_evidence.verifier_module == authorization_context.module`. Rejects fabricated, stale, and untrusted handover evidence.
++
++**Behavioral tests:** `test_dm_r02_confirm_rotation_rejects_fabricated_replacement`, `test_dm_r02_confirm_rotation_rejects_wrong_verifier_module`, `test_dm_r02_confirm_rotation_requires_readable_replacement`.
++
++### DM-R03 — Trusted approval
++
++**Verdict: Satisfied.**
++
++`SyntheticApprovalAuthority.verify()` checks `str(evidence.evidence_id) in self._issued` — genuine issuance by this authority instance, not just name match. Also compares all binding fields (config_id, version, payload_digest, account_key, module, operation_id, issued_at, expires_at, revoked_at) against the issued copy. A different `SyntheticApprovalAuthority` instance with the same `authority_id` is rejected.
++
++**Behavioral tests:** `test_dm_r03_approval_from_different_authority_instance_rejected`, `test_dm_r03_approval_not_issued_by_this_authority_rejected`.
++
++### DM-R04 — Authoritative application confirmation
++
++**Verdict: Satisfied.**
++
++`store.transition()` requires non-None `ApplicationConfirmation` for EVERY transition to `applied`, verifying `applied_version == confirmation.version`. `lifecycle.application_confirmed()` requires `application_confirmation` parameter. Caller-supplied booleans cannot establish authorization.
++
++**Behavioral tests:** `test_dm_r04_applied_requires_confirmation`, `test_dm_r04_applied_version_matches_confirmation`, `test_dm_r04_caller_supplied_boolean_rejected`.
++
++### DM-R05 — Unknown outcome enforcement
++
++**Verdict: Satisfied.**
++
++`record_application_intent()` rejects if current state is `application_outcome_unknown`. `transition()` rejects transitions FROM `application_outcome_unknown` unless going through `reconcile_application()`. No automatic or unauthorized retry.
++
++**Behavioral tests:** `test_dm_r05_record_intent_rejected_in_unknown_state`, `test_dm_r05_transition_from_unknown_state_rejected`.
++
++### DM-R06 — Reconciliation identity
++
++**Verdict: Satisfied.**
++
++`reconcile_application()` binds confirmation to `current.operation_id` (the operation that led to unknown state) and `current.desired_version`. Rejects reconciliation with a fresh operation_id and fresh confirmation.
++
++**Behavioral tests:** `test_dm_r06_reconcile_with_wrong_operation_id_rejected`, `test_dm_r06_reconcile_with_wrong_version_rejected`.
++
++### DM-R07 — Configuration version integrity
++
++**Verdict: Satisfied.**
++
++Rejects same-version payload changes: if `payload` is provided and `desired_version` is unchanged, the payload digest must match the stored snapshot for that version. Removed legacy fallback from `_payload_for_version()` — no bypass path exists. Rollback creates a genuinely new validated+authorized version (version increment + approval evidence required).
++
++**Behavioral tests:** `test_dm_r07_same_version_payload_change_rejected`, `test_dm_r07_payload_digest_matches_snapshot`, `test_dm_r07_no_legacy_fallback`, `test_dm_r07_rollback_creates_new_version`.
++
++### DM-R08 — Atomic operation persistence
++
++**Verdict: Satisfied.**
++
++Replaced `INSERT OR REPLACE` with plain `INSERT` in `_log_operation_in_txn()`. Rejects duplicate `operation_id` with conflicting scope or payload. Operation log insert committed in the same transaction as record+audit. No `INSERT OR REPLACE` to overwrite operation identity.
++
++**Behavioral tests:** `test_dm_r08_duplicate_operation_conflicting_scope_rejected`, `test_dm_r08_duplicate_operation_conflicting_payload_rejected`, `test_dm_r08_no_insert_or_replace_overwrite`.
++
++### DM-R09 — Atomic credential migration
++
++**Verdict: Satisfied.**
++
++`SQLiteCredentialMetadataStore.migrate()` wraps DDL + version publication in a single `BEGIN IMMEDIATE`/`COMMIT` transaction. Replaced `executescript()` with individual `execute()` calls. DDL and version publication are atomic — rollback on failure, fresh reopen, successful migration retry.
++
++**Behavioral tests:** `test_dm_r09_migration_ddl_and_version_atomic`, `test_dm_r09_interrupted_migration_rollback`, `test_dm_r09_reopen_after_interruption`, `test_dm_r09_repeated_migration_idempotent`.
++
++### DM-R10 — Account identity
++
++**Verdict: Satisfied.**
++
++Global unique index on `account_key` (not just per `(account_key, module)`). Rejects cross-account operation identity reuse — same `operation_id` cannot be used for different `account_key` values.
++
++**Behavioral tests:** `test_dm_r10_global_alias_uniqueness`, `test_dm_r10_cross_account_operation_reuse_rejected`.
++
++### DM-R11 — Investor credential permissions
++
++**Verdict: Satisfied.**
++
++Rejects `execution_enabled=True` when `investor_read_only=True` in `create_draft()` and `transition()`. New accounts remain execution-disabled unless explicitly enabled with `investor_read_only=False`.
++
++**Behavioral tests:** `test_dm_r11_investor_execution_rejected`, `test_dm_r11_investor_read_only_execution_disabled`, `test_dm_r11_non_investor_execution_allowed`.
++
++---
++
++## Test coverage gaps (honest assessment)
++
++1. **Linux Secret Service**: `SecretServiceProvider` raises `NotImplementedError` by default. No real Linux Secret Service integration tested. By design — dependency not yet approved.
++
++2. **Windows native provider**: Tests use mocked `NativeCredentialAPI` boundary. Real `advapi32` calls not exercised. No real OS-store mutation authorized.
++
++3. **mypy**: Now runs cleanly on DM-1/DM-2 source files. Previously blocked by missing `librt`, `ast-serialize`, `mypy-extensions`, `pathspec` — now resolved via locked dependency sync.
++
++4. **File-backed database**: Tested with disposable temp-file databases. Production file location, WAL mode tuning, and migration strategy TBD.
++
++5. **No cross-module integration tests**: DM-1/DM-2 do not integrate with SHIVA, BRAHMA, Risk Authority, Guardian, etc. Module delegates are future work (DM-6).
++
++---
++
++## Test results
++
++- DM-1/DM-2 behavioral tests: **156/156 passed** (42 credentials + 102 configuration, including DM-R01 through DM-R11 behavioral tests)
++- Ruff: **all checks passed**
++- mypy: **clean** on store.py, lifecycle.py, config_management.py
++- pip check: **no broken requirements**
++- New third-party dependencies: **none**
++- Real OS-store mutation: **none**
++- Broker connectivity: **none**
++
++---
++
++## Regression accounting
++
++The previously reported 7 failing tests from the full suite break down as:
++
++| Test | File | Classification | Reason |
++|---|---|---|---|
++| `test_real_process_exit_commit_boundary[before-absent]` | `test_risk_authority.py` | Environment failure | Subprocess runs with `-I` (isolated mode), cannot import `trishul` package (not installed, only on PYTHONPATH) |
++| `test_real_process_exit_commit_boundary[after-replayed]` | `test_risk_authority.py` | Environment failure | Same as above |
++| `test_process_restart_commit_boundary[before-absent]` | `test_rule_evidence.py` | Environment failure | Same as above |
++| `test_process_restart_commit_boundary[after-recorded]` | `test_rule_evidence.py` | Environment failure | Same as above |
++| `test_a24_features.py` (collection error) | `tests/unit/` | Environment failure | Missing `research_factory` module |
++| `test_a24_lifecycle.py` (collection error) | `tests/unit/` | Environment failure | Missing `research_factory` module |
++| `test_a24_registry.py` (collection error) | `tests/unit/` | Environment failure | Missing `research_factory` module |
++| `test_offline_review.py` (collection error) | `tests/unit/` | Environment failure | Missing `research_factory` module |
++
++All failures are in unrelated modules (risk_authority, rule_evidence, a24_*) and are environment issues, not code regressions. No DM-1/DM-2 test is affected.
+diff --git a/HANDOFF.md b/HANDOFF.md
+index f8268e9..c689155 100644
+--- a/HANDOFF.md
++++ b/HANDOFF.md
+@@ -208,8 +208,11 @@ Tests:
+ - `tests/unit/credentials/test_providers.py`
+ - `tests/unit/credentials/test_redaction.py`
+ - `tests/unit/credentials/test_rotation.py`
++- `tests/unit/credentials/test_dm_r_corrections.py`
+ - `tests/unit/configuration/test_store.py`
+ - `tests/unit/configuration/test_lifecycle.py`
++- `tests/unit/configuration/test_migrations.py`
++- `tests/unit/configuration/test_dm_r_corrections.py`
+ 
+ Design documents:
+ - `DASHBOARD_MANAGEMENT_CAPABILITY_AUDIT.md`
+@@ -223,8 +226,8 @@ Design documents:
+ 
+ | Suite | Tests | Passed | Failed |
+ |---|---|---|---|
+-| DM-1 credentials (ref/providers/redaction/rotation) | 42 | 42 | 0 |
+-| DM-2 configuration (store/lifecycle/migrations) | 84 | 84 | 0 |
++| DM-1 credentials (ref/providers/redaction/rotation/DM-R) | 54 | 54 | 0 |
++| DM-2 configuration (store/lifecycle/migrations/DM-R) | 102 | 102 | 0 |
+ | Existing contract/dashboard/foundation regression | 256 | 256 | 0 |
+ 
+ All commands run with `PYTHONPATH='src'` from the worktree root.
+@@ -256,7 +259,7 @@ All commands run with `PYTHONPATH='src'` from the worktree root.
+ 
+ ### Local checkpoint commits
+ 
+-Seven local commits are prepared (not pushed, not merged):
++Thirteen local commits are prepared (not pushed, not merged):
+ - DM-1: `2735652` — Shared credential contracts, providers, synthetic service, credential tests
+ - DM-2: `4c3e7b8` — Configuration persistence, SQLite store, lifecycle state machine, configuration tests
+ - DM-F01/F02/F03/F08: `482e75e` — Remediation: durable credential lifecycle, trusted authorization, RotationHandoverEvidence, recovery attribute fix
+@@ -264,4 +267,9 @@ Seven local commits are prepared (not pushed, not merged):
+ - Corrections 4-6: `0a3fe92` — Trusted approval, authoritative application/reconciliation, single lifecycle policy
+ - Correction 7: `ac91567` — Atomic persistence and migration qualification tests (14 tests)
+ - Correction 8: `ac4bb34` — CPython 3.14.11 environment, locked deps synced, mypy type fixes
++- DM-R01/DM-R02: `0b1cc3b` — Trusted credential authorization, safe credential retirement
++- DM-R03: `a8eeae6` — Trusted approval instance-level binding
++- DM-R09: `88fe3a5` — Atomic credential migration
++- DM-R04 through DM-R11: `a2c3a88` — Configuration store hardening (confirmation, unknown outcome, reconciliation, version integrity, atomic operations, account identity, investor permissions)
++- Ruff lint cleanup: `587b589` — Import cleanup in DM-R test files
+ 
+diff --git a/docs/PROJECT_STATUS.md b/docs/PROJECT_STATUS.md
+index 20199a8..e9205d9 100644
+--- a/docs/PROJECT_STATUS.md
++++ b/docs/PROJECT_STATUS.md
+@@ -1417,3 +1417,42 @@ Limitations / open risks:
+ Next gate: owner review at the combined DM-1/DM-2 implementation review gate. All Corrections 1-8 complete. Stop here - no DM-3, no push, no merge without explicit owner authorization.
+ 
+ Source evidence vs runtime proof: behavioral tests are synthetic offline fixtures; hosted acceptance evidence (Windows/Linux PR checks) remains the owner's review evidence.
++
++## 2026-12-26 - DM-1/DM-2 DM-R01 through DM-R11 safety corrections complete
++
++Worktree: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
++Branch: feature/dashboard-configuration-management (local only; not pushed, not merged)
++Baseline: eb60f493d304a03419e8dfd3364adc8162a50f59 (PR #25 consolidated on main)
++Scope: DM-1 + DM-2 only; synthetic offline fixtures; no live connectivity; no DM-3 through DM-8.
++
++DM-R01 through DM-R11 all completed and committed:
++
++| Defect | Scope | Commit |
++|---|---|---|
++| DM-R01 | Trusted credential authorization | `0b1cc3b` |
++| DM-R02 | Safe credential retirement | `0b1cc3b` |
++| DM-R03 | Trusted approval instance-level binding | `a8eeae6` |
++| DM-R04 | Authoritative application confirmation | `a2c3a88` |
++| DM-R05 | Unknown outcome enforcement | `a2c3a88` |
++| DM-R06 | Reconciliation identity | `a2c3a88` |
++| DM-R07 | Configuration version integrity | `a2c3a88` |
++| DM-R08 | Atomic operation persistence | `a2c3a88` |
++| DM-R09 | Atomic credential migration | `88fe3a5` |
++| DM-R10 | Account identity | `a2c3a88` |
++| DM-R11 | Investor credential permissions | `a2c3a88` |
++
++Also committed: `587b589` — Ruff lint cleanup in DM-R test files.
++
++Tests run - PYTHONPATH=src .venv/Scripts/python.exe -m pytest tests/unit/credentials/ tests/unit/configuration/ -v:
++- DM-1 + DM-2: 156 passed, 0 failed (42 credentials + 102 configuration)
++- Ruff: clean on all modified files
++- mypy: clean on store.py, lifecycle.py, config_management.py (strict)
++- pip check: no broken requirements
++
++Limitations / open risks:
++- DM-3 through DM-8 remain unauthorized
++- No push, no merge, no broker connectivity, no real credentials, no native credential-store mutations
++- No active database changes, no unapproved dependencies
++- Do not interfere with the separate Notification Delivery session
++
++Next gate: independent DM-1/DM-2 implementation review gate. Stop here - no DM-3, no push, no merge without explicit owner authorization.

@@ -1,0 +1,1 @@
+945b4b0dbefa4326d34ac2a2b6dd46881abddea58d7808cdb74e81a83815e1c3  trishul_v2-0.1.0-py3-none-any.whl

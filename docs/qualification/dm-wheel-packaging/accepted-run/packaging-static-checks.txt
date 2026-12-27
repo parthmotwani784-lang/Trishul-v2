@@ -1,0 +1,20 @@
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Scripts\\python.exe', '-I', '-B', '-m', 'ruff', 'check', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\scripts\\qualify_dm_wheel.py', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\scripts\\package_dm_closure.py']
+All checks passed!
+exit_code: 0
+
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Scripts\\python.exe', '-I', '-B', '-m', 'ruff', 'format', '--check', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\scripts\\qualify_dm_wheel.py', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\scripts\\package_dm_closure.py']
+2 files already formatted
+exit_code: 0
+
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Scripts\\python.exe', '-I', '-B', '-m', 'mypy', '--strict', '--cache-dir', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\mypy-cache', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\scripts\\qualify_dm_wheel.py', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\scripts\\package_dm_closure.py']
+Success: no issues found in 2 source files
+exit_code: 0
+
+command: ['git', '-C', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management', 'diff', '--exit-code', '98fd55a88b75e826de289ed6ef97160241da1e91', '--', 'src', 'tests', 'pyproject.toml', 'uv.lock', '.python-version']
+exit_code: 0
+
+command: ['git', '-C', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management', 'diff', '--check']
+warning: in the working copy of 'DM1_DM2_FINAL_QUALIFICATION_REPORT.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/package_dm_closure.py', LF will be replaced by CRLF the next time Git touches it
+exit_code: 0
+

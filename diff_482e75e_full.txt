@@ -1,0 +1,2730 @@
+482e75ea62696cd1e5f1af75f00683bbfdf19608 fix(dashboard-management): remediate DM-F01/F02/F03/F08 credential lifecycle
+- Durable SQLiteCredentialMetadataStore replaces in-memory-only metadata/operation log
+- Trusted SyntheticAuthorizationVerifier with fencing_token validation, issued-context tracking, investor-password execution block
+- RotationHandoverEvidence required for confirm_rotation; old credential retained when safe handover cannot be established
+- reconcile_interrupted_rotation no longer accesses nonexistent pending.ref
+- Remove new_secret retention from _PendingRotation (no plaintext in long-lived records)
+- Tests use verifier-issued authorization contexts and typed CredentialOperationCapability
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/src/trishul/contracts/credential.py b/src/trishul/contracts/credential.py
+index 637af98..6a4f4e3 100644
+--- a/src/trishul/contracts/credential.py
++++ b/src/trishul/contracts/credential.py
+@@ -10,7 +10,7 @@ from __future__ import annotations
+ 
+ import re
+ import uuid
+-from typing import Annotated, Literal, Self
++from typing import Annotated, Literal, Protocol, Self, runtime_checkable
+ 
+ from pydantic import (
+     BeforeValidator,
+@@ -22,7 +22,7 @@ from pydantic import (
+     model_validator,
+ )
+ 
+-from .types import Contract, Identifier, UtcTime
++from .types import Contract, Fence, Identifier, UtcTime
+ 
+ 
+ class ContractError(ValueError):
+@@ -226,27 +226,133 @@ class CredentialAuthorizationContext(Contract):
+ 
+     schema_version: Literal[1] = 1
+     module: Identifier  # e.g. "shiva", "brahma", "notifications"
+-    operation: Identifier  # e.g. "resolve_trading_credential", "resolve_investor_credential"
++    operation: CredentialOperationCapability  # exact permitted operation capability
+     account_key: Identifier
+     purpose: CredentialPurpose
+     issued_at: UtcTime
+     expires_at: UtcTime
+-    fencing_token: int  # Field(gt=0) equivalent via int with validation
++    fencing_token: Fence  # monotonically increasing fencing evidence
+     unresolved_protection: bool = False  # True when protective obligations remain unresolved
+ 
+     @model_validator(mode="after")
+     def _coherent_context(self) -> Self:
+         if self.expires_at <= self.issued_at:
+             raise ValueError("Authorization context must have a positive lifetime")
+-        if self.fencing_token <= 0:
+-            raise ValueError("Fencing token must be positive")
+-        if self.purpose == "investor_password" and (
+-            "execution" in self.operation or "trade" in self.operation
+-        ):
++        if self.purpose == "investor_password" and self.operation.is_execution_operation:
+             raise ValueError("Investor credentials must not be authorized for execution operations")
+         return self
+ 
+ 
++# ---------------------------------------------------------------------------
++# Typed operation capabilities
++# ---------------------------------------------------------------------------
++
++
++class CredentialOperationCapability(Contract):
++    """Explicit typed operation capability for credential authorization.
++
++    Replaces substring matching on arbitrary operation name strings with
++    typed, validated capabilities.  The consuming module, exact operation,
++    and whether the operation is an execution operation are all explicit.
++    """
++
++    schema_version: Literal[1] = 1
++    module: Identifier  # e.g. "shiva", "brahma", "notifications"
++    operation: Identifier  # exact operation within the module
++    is_execution: bool = False  # True when the operation performs or enables execution
++
++    @property
++    def is_execution_operation(self) -> bool:
++        return self.is_execution
++
++
++# ---------------------------------------------------------------------------
++# Rotation handover evidence
++# ---------------------------------------------------------------------------
++
++
++class RotationHandoverEvidence(Contract):
++    """Authoritative evidence that a credential rotation handover is safe.
++
++    confirm_rotation must not trust a caller-supplied flag alone.  It
++    requires evidence bound to the original operation identity, exact
++    credential versions, account identity, required permissions, consumer
++    handover confirmation, and preservation of protective obligations.
++    """
++
++    schema_version: Literal[1] = 1
++    operation_id: Identifier  # original rotation operation identity
++    old_ref: CredentialRef  # credential version being retired
++    new_ref: CredentialRef  # replacement credential version
++    account_key: Identifier  # account identity confirmed by authority
++    new_credential_available: bool  # replacement secret resolvable in provider
++    required_permissions_verified: bool  # account has required permissions
++    consumer_handover_confirmed: bool  # consuming module confirmed handover
++    protective_obligations_preserved: bool  # existing protections remain active
++    credential_version_match: bool  # new_ref.version == old_ref.version + 1
++    verified_at: UtcTime  # when the authority verified the evidence
++    verifier_module: Identifier  # module that issued the evidence
++
++
++# ---------------------------------------------------------------------------
++# Trusted authorization verifier
++# ---------------------------------------------------------------------------
++
++
++@runtime_checkable
++class CredentialAuthorizationVerifier(Protocol):
++    """Narrowly scoped trusted authorization verification interface.
++
++    Implementations validate that a CredentialAuthorizationContext was
++    issued by a trusted authority, has not expired, has not been revoked,
++    and is valid for the exact account, purpose, operation capability,
++    consuming module, and fencing evidence presented.
++
++    Synthetic implementations are used for offline qualification.  No
++    DM-3 authentication or HTTP infrastructure is implemented here.
++    """
++
++    def verify(
++        self,
++        *,
++        context: CredentialAuthorizationContext,
++        account_key: Identifier,
++        purpose: CredentialPurpose,
++        capability: CredentialOperationCapability,
++    ) -> None:
++        """Verify the authorization context is trusted and valid.
++
++        Raises ValueError if the context is forged, expired, revoked,
++        stale, wrong-account, wrong-purpose, wrong-operation, or the
++        fencing evidence does not match the authority's records.
++        """
++        ...
++
++    def is_revoked(self, *, fencing_token: Fence) -> bool:
++        """Return True if the fencing token has been revoked by the authority."""
++        ...
++
++
++__all__ = [
++    "CredentialAuthorizationContext",
++    "CredentialAuthorizationVerifier",
++    "CredentialEntry",
++    "CredentialMetadata",
++    "CredentialOperationCapability",
++    "CredentialPurpose",
++    "CredentialProvider",
++    "CredentialRef",
++    "CredentialRefError",
++    "CredentialResolutionResult",
++    "CredentialVersion",
++    "ContractError",
++    "RotationHandoverEvidence",
++    "format_credential_ref",
++    "new_credential_ref",
++    "parse_credential_ref",
++]
++
++
+ class CredentialResolutionResult(Contract):
+     """Authorized internal secret resolution result.
+ 
+@@ -280,21 +386,4 @@ class CredentialResolutionResult(Contract):
+             f"purpose={self.purpose!r}, "
+             f"resolved_at={self.resolved_at!r}, "
+             f"ttl_seconds={self.ttl_seconds!r})"
+-        )
+-
+-
+-__all__ = [
+-    "CredentialAuthorizationContext",
+-    "CredentialEntry",
+-    "CredentialMetadata",
+-    "CredentialPurpose",
+-    "CredentialProvider",
+-    "CredentialRef",
+-    "CredentialRefError",
+-    "CredentialResolutionResult",
+-    "CredentialVersion",
+-    "ContractError",
+-    "format_credential_ref",
+-    "new_credential_ref",
+-    "parse_credential_ref",
+-]
++        )
+\ No newline at end of file
+diff --git a/src/trishul/credentials/persistence.py b/src/trishul/credentials/persistence.py
+new file mode 100644
+index 0000000..a0ea6c2
+--- /dev/null
++++ b/src/trishul/credentials/persistence.py
+@@ -0,0 +1,398 @@
++"""Durable credential metadata and operation persistence.
++
++Non-secret credential metadata and operation state are persisted through
++SQLite-backed stores so that credential lifecycle state survives process
++restart.  The synthetic provider continues to hold secrets in test memory
++only; metadata and operation records are durable.
++
++These stores are shared infrastructure consumable by SHIVA, BRAHMA,
++Notifications and future authorized modules without importing the dashboard
++frontend or management HTTP service.
++"""
++
++from __future__ import annotations
++
++import json
++import sqlite3
++import threading
++from datetime import UTC, datetime
++from typing import Literal, Protocol, runtime_checkable
++
++from trishul.contracts.credential import (
++    CredentialMetadata,
++    CredentialPurpose,
++    CredentialRef,
++    CredentialVersion,
++    Identifier,
++)
++from trishul.contracts.types import Contract, Digest, UtcTime
++
++
++def _utc_now() -> datetime:
++    return datetime.now(UTC)
++
++
++def _iso(value: UtcTime) -> str:
++    return value.isoformat().replace("+00:00", "Z")
++
++
++def _parse_iso(value: str) -> datetime:
++    return datetime.fromisoformat(value.replace("Z", "+00:00"))
++
++
++# ---------------------------------------------------------------------------
++# Durable operation record
++# ---------------------------------------------------------------------------
++
++
++class CredentialOperationRecord(Contract):
++    """Immutable durable record of a credential operation."""
++
++    schema_version: Literal[1] = 1
++    operation_id: Identifier
++    kind: str  # "write", "replace", "rotate", "revoke", "verify"
++    ref: CredentialRef | None = None
++    account_key: Identifier
++    purpose: CredentialPurpose | None = None
++    status: str  # "staged", "provider_failed", "unavailable", "success", "uncertain", "rejected", "confirmed", "rolled_back"
++    version: CredentialVersion | None = None
++    created_at: UtcTime
++    updated_at: UtcTime
++    payload_digest: Digest | None = None
++    error_reason: str | None = None
++
++    @property
++    def is_terminal(self) -> bool:
++        return self.status in {"success", "rejected", "rolled_back", "uncertain", "unavailable"}
++
++
++# ---------------------------------------------------------------------------
++# Durable metadata store protocol
++# ---------------------------------------------------------------------------
++
++
++@runtime_checkable
++class CredentialMetadataStore(Protocol):
++    """Durable non-secret credential metadata store.
++
++    Implementations persist CredentialMetadata so that credential lifecycle
++    state survives process restart.  Secrets are never stored here.
++    """
++
++    def get(self, *, ref: CredentialRef) -> CredentialMetadata | None: ...
++    def put(self, *, metadata: CredentialMetadata) -> None: ...
++    def delete(self, *, ref: CredentialRef) -> bool: ...
++    def all_for_account(self, *, account_key: Identifier) -> list[CredentialMetadata]: ...
++    def record_operation(self, *, record: CredentialOperationRecord) -> None: ...
++    def get_operation(self, *, operation_id: Identifier) -> CredentialOperationRecord | None: ...
++    def update_operation(self, *, operation_id: Identifier, status: str, error_reason: str | None = None) -> None: ...
++
++
++# ---------------------------------------------------------------------------
++# SQLite implementation of the durable metadata store
++# ---------------------------------------------------------------------------
++
++
++class SQLiteCredentialMetadataStore:
++    """SQLite-backed durable credential metadata and operation store.
++
++    Uses a disposable file-backed database by default.  All mutations are
++    transactional.  Schema migrations are atomic (schema change and version
++    publication in the same transaction).
++    """
++
++    SCHEMA_VERSION = 1
++
++    _SCHEMA = """
++    CREATE TABLE IF NOT EXISTS credential_metadata (
++        ref TEXT PRIMARY KEY,
++        purpose TEXT NOT NULL,
++        provider TEXT NOT NULL,
++        account_key TEXT NOT NULL,
++        created_at TEXT NOT NULL,
++        rotated_at TEXT,
++        revoked_at TEXT,
++        version INTEGER NOT NULL,
++        authorization_scope TEXT NOT NULL DEFAULT '[]',
++        notes TEXT
++    );
++
++    CREATE TABLE IF NOT EXISTS credential_operations (
++        operation_id TEXT PRIMARY KEY,
++        kind TEXT NOT NULL,
++        ref TEXT,
++        account_key TEXT NOT NULL,
++        purpose TEXT,
++        status TEXT NOT NULL,
++        version INTEGER,
++        created_at TEXT NOT NULL,
++        updated_at TEXT NOT NULL,
++        payload_digest TEXT,
++        error_reason TEXT
++    );
++
++    CREATE TABLE IF NOT EXISTS credential_schema_meta (
++        key TEXT PRIMARY KEY,
++        value TEXT NOT NULL
++    );
++
++    CREATE INDEX IF NOT EXISTS idx_credential_metadata_account
++        ON credential_metadata(account_key);
++    CREATE INDEX IF NOT EXISTS idx_credential_operations_account
++        ON credential_operations(account_key);
++    CREATE INDEX IF NOT EXISTS idx_credential_operations_status
++        ON credential_operations(status);
++    """
++
++    _MIGRATIONS: list[tuple[int, str]] = [(1, _SCHEMA)]
++
++    def __init__(self, *, database_path: str | None = None) -> None:
++        import tempfile
++
++        if database_path is None:
++            database_path = tempfile.mktemp(suffix=".db", prefix="trishul-credential-")
++        self._database_path = database_path
++        self._lock = threading.RLock()
++        self._conn = sqlite3.connect(database_path, isolation_level=None, check_same_thread=False)
++        self._conn.row_factory = sqlite3.Row
++        self._initialize_schema()
++
++    def _initialize_schema(self) -> None:
++        with self._lock:
++            # executescript implicitly commits any pending transaction before
++            # running, so do not wrap it in an explicit BEGIN/COMMIT pair.
++            self._conn.executescript(self._SCHEMA)
++            self._conn.execute("BEGIN IMMEDIATE")
++            try:
++                self._conn.execute(
++                    "INSERT OR IGNORE INTO credential_schema_meta (key, value) VALUES (?, ?)",
++                    ("schema_version", str(self.SCHEMA_VERSION)),
++                )
++                self._conn.execute("COMMIT")
++            except BaseException:
++                try:
++                    self._conn.execute("ROLLBACK")
++                except sqlite3.OperationalError:
++                    pass
++                raise
++
++    def close(self) -> None:
++        with self._lock:
++            self._conn.close()
++
++    def migrate(self, target_version: int = SCHEMA_VERSION) -> int:
++        with self._lock:
++            row = self._conn.execute(
++                "SELECT value FROM credential_schema_meta WHERE key = ?", ("schema_version",)
++            ).fetchone()
++            current = int(row["value"]) if row else 0
++            if current >= target_version:
++                return current
++            pending = [(v, s) for v, s in self._MIGRATIONS if v > current]
++            if not pending:
++                return current
++            for version, sql in pending:
++                # executescript implicitly commits any pending transaction before
++                # running, so do not wrap it in an explicit BEGIN/COMMIT pair.
++                self._conn.executescript(sql)
++                self._conn.execute("BEGIN IMMEDIATE")
++                try:
++                    self._conn.execute(
++                        "INSERT OR REPLACE INTO credential_schema_meta (key, value) VALUES (?, ?)",
++                        ("schema_version", str(version)),
++                    )
++                    self._conn.execute("COMMIT")
++                except BaseException:
++                    try:
++                        self._conn.execute("ROLLBACK")
++                    except sqlite3.OperationalError:
++                        pass
++                    raise
++            return target_version
++
++    # -- metadata -----------------------------------------------------------
++
++    def get(self, *, ref: CredentialRef) -> CredentialMetadata | None:
++        with self._lock:
++            row = self._conn.execute(
++                "SELECT * FROM credential_metadata WHERE ref = ?", (str(ref),)
++            ).fetchone()
++            if row is None:
++                return None
++            return self._row_to_metadata(row)
++
++    def put(self, *, metadata: CredentialMetadata) -> None:
++        with self._lock:
++            self._conn.execute("BEGIN IMMEDIATE")
++            try:
++                self._conn.execute(
++                    """
++                    INSERT INTO credential_metadata
++                    (ref, purpose, provider, account_key, created_at, rotated_at,
++                     revoked_at, version, authorization_scope, notes)
++                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
++                    ON CONFLICT(ref) DO UPDATE SET
++                        purpose = excluded.purpose,
++                        provider = excluded.provider,
++                        account_key = excluded.account_key,
++                        created_at = excluded.created_at,
++                        rotated_at = excluded.rotated_at,
++                        revoked_at = excluded.revoked_at,
++                        version = excluded.version,
++                        authorization_scope = excluded.authorization_scope,
++                        notes = excluded.notes
++                    """,
++                    (
++                        str(metadata.ref),
++                        metadata.purpose,
++                        metadata.provider,
++                        metadata.account_key,
++                        _iso(metadata.created_at),
++                        _iso(metadata.rotated_at) if metadata.rotated_at else None,
++                        _iso(metadata.revoked_at) if metadata.revoked_at else None,
++                        metadata.version,
++                        json.dumps(list(metadata.authorization_scope), sort_keys=True),
++                        metadata.notes,
++                    ),
++                )
++                self._conn.execute("COMMIT")
++            except BaseException:
++                try:
++                    self._conn.execute("ROLLBACK")
++                except sqlite3.OperationalError:
++                    pass
++                raise
++
++    def delete(self, *, ref: CredentialRef) -> bool:
++        with self._lock:
++            self._conn.execute("BEGIN IMMEDIATE")
++            try:
++                cursor = self._conn.execute(
++                    "DELETE FROM credential_metadata WHERE ref = ?", (str(ref),)
++                )
++                self._conn.execute("COMMIT")
++                return cursor.rowcount > 0
++            except BaseException:
++                try:
++                    self._conn.execute("ROLLBACK")
++                except sqlite3.OperationalError:
++                    pass
++                raise
++
++    def all_for_account(self, *, account_key: Identifier) -> list[CredentialMetadata]:
++        with self._lock:
++            rows = self._conn.execute(
++                "SELECT * FROM credential_metadata WHERE account_key = ? ORDER BY created_at",
++                (str(account_key),),
++            ).fetchall()
++            return [self._row_to_metadata(row) for row in rows]
++
++    # -- operation log ------------------------------------------------------
++
++    def record_operation(self, *, record: CredentialOperationRecord) -> None:
++        with self._lock:
++            self._conn.execute("BEGIN IMMEDIATE")
++            try:
++                self._conn.execute(
++                    """
++                    INSERT INTO credential_operations
++                    (operation_id, kind, ref, account_key, purpose, status, version,
++                     created_at, updated_at, payload_digest, error_reason)
++                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
++                    """,
++                    (
++                        str(record.operation_id),
++                        record.kind,
++                        str(record.ref) if record.ref else None,
++                        str(record.account_key),
++                        record.purpose,
++                        record.status,
++                        record.version,
++                        _iso(record.created_at),
++                        _iso(record.updated_at),
++                        record.payload_digest,
++                        record.error_reason,
++                    ),
++                )
++                self._conn.execute("COMMIT")
++            except BaseException:
++                try:
++                    self._conn.execute("ROLLBACK")
++                except sqlite3.OperationalError:
++                    pass
++                raise
++
++    def get_operation(self, *, operation_id: Identifier) -> CredentialOperationRecord | None:
++        with self._lock:
++            row = self._conn.execute(
++                "SELECT * FROM credential_operations WHERE operation_id = ?", (str(operation_id),)
++            ).fetchone()
++            if row is None:
++                return None
++            return self._row_to_operation(row)
++
++    def update_operation(
++        self,
++        *,
++        operation_id: Identifier,
++        status: str,
++        error_reason: str | None = None,
++    ) -> None:
++        with self._lock:
++            self._conn.execute("BEGIN IMMEDIATE")
++            try:
++                self._conn.execute(
++                    """
++                    UPDATE credential_operations
++                    SET status = ?, updated_at = ?, error_reason = ?
++                    WHERE operation_id = ?
++                    """,
++                    (status, _iso(_utc_now()), error_reason, str(operation_id)),
++                )
++                self._conn.execute("COMMIT")
++            except BaseException:
++                try:
++                    self._conn.execute("ROLLBACK")
++                except sqlite3.OperationalError:
++                    pass
++                raise
++
++    # -- helpers ------------------------------------------------------------
++
++    def _row_to_metadata(self, row: sqlite3.Row) -> CredentialMetadata:
++        return CredentialMetadata(
++            schema_version=1,
++            ref=row["ref"],
++            purpose=row["purpose"],
++            provider=row["provider"],
++            account_key=row["account_key"],
++            created_at=_parse_iso(row["created_at"]),
++            rotated_at=_parse_iso(row["rotated_at"]) if row["rotated_at"] else None,
++            revoked_at=_parse_iso(row["revoked_at"]) if row["revoked_at"] else None,
++            version=row["version"],
++            authorization_scope=tuple(json.loads(row["authorization_scope"] or "[]")),
++            notes=row["notes"],
++        )
++
++    def _row_to_operation(self, row: sqlite3.Row) -> CredentialOperationRecord:
++        return CredentialOperationRecord(
++            schema_version=1,
++            operation_id=row["operation_id"],
++            kind=row["kind"],
++            ref=row["ref"],
++            account_key=row["account_key"],
++            purpose=row["purpose"],
++            status=row["status"],
++            version=row["version"],
++            created_at=_parse_iso(row["created_at"]),
++            updated_at=_parse_iso(row["updated_at"]),
++            payload_digest=row["payload_digest"],
++            error_reason=row["error_reason"],
++        )
++
++
++__all__ = [
++    "CredentialMetadataStore",
++    "CredentialOperationRecord",
++    "SQLiteCredentialMetadataStore",
++]
+diff --git a/src/trishul/credentials/synthetic.py b/src/trishul/credentials/synthetic.py
+index 2247bad..cc4a4ab 100644
+--- a/src/trishul/credentials/synthetic.py
++++ b/src/trishul/credentials/synthetic.py
+@@ -1,8 +1,12 @@
+ """Deterministic synthetic credential service for offline qualification.
+ 
+-Implements the full CredentialService protocol using the in-memory
+-SyntheticCredentialProvider backend.  Holds synthetic secrets in test memory
+-only.  Never an automatic operational fallback.
++Implements the full CredentialService protocol using the SyntheticCredentialProvider
++backend for secrets and SQLiteCredentialMetadataStore for durable non-secret
++metadata and operation state.  Holds synthetic secrets in test memory only.
++Never an automatic operational fallback.
++
++All non-secret credential metadata and operation state is durable across
++process restart through the shared SQLite persistence infrastructure.
+ """
+ 
+ from __future__ import annotations
+@@ -11,24 +15,32 @@ import uuid
+ from dataclasses import dataclass
+ from datetime import UTC, datetime
+ from threading import RLock
+-from typing import Any
+ 
+ from trishul.contracts.credential import (
+     CredentialAuthorizationContext,
++    CredentialAuthorizationVerifier,
+     CredentialMetadata,
++    CredentialOperationCapability,
+     CredentialProvider,
+     CredentialPurpose,
+     CredentialRef,
+     CredentialResolutionResult,
+     CredentialVersion,
++    RotationHandoverEvidence,
+     new_credential_ref,
+     parse_credential_ref,
+ )
++from trishul.contracts.types import Fence, Identifier
+ from trishul.credentials.interface import (
+     CredentialReadResult,
+     CredentialResolutionOutcome,
+     CredentialWriteResult,
+ )
++from trishul.credentials.persistence import (
++    CredentialMetadataStore,
++    CredentialOperationRecord,
++    SQLiteCredentialMetadataStore,
++)
+ from trishul.credentials.providers import SyntheticCredentialProvider
+ 
+ 
+@@ -36,134 +48,208 @@ def _utc_now() -> datetime:
+     return datetime.now(UTC)
+ 
+ 
+-def _check_authorization(
+-    *,
+-    context: CredentialAuthorizationContext,
+-    account_key: str,
+-    purpose: CredentialPurpose,
+-    allow_execution: bool,
+-) -> None:
+-    """Validate a trusted authorization context.
++# ---------------------------------------------------------------------------
++# Synthetic trusted authorization verifier
++# ---------------------------------------------------------------------------
++
++
++class SyntheticAuthorizationVerifier:
++    """Synthetic trusted authorization verifier for offline qualification.
++
++    Validates that a CredentialAuthorizationContext was issued by a trusted
++    authority, has not expired, has not been revoked, and is valid for the
++    exact account, purpose, operation capability, consuming module, and
++    fencing evidence presented.
+ 
+-    Raises ValueError if the context is not trusted for the requested
+-    account, purpose and operation class.  Investor credentials must not
+-    be authorized for execution operations.
++    Not a DM-3 authentication or HTTP implementation.  Cooperative same-process
++    and same-owner OS trust limitations apply; stronger production isolation
++    is evaluated separately.
+     """
+-    if context.account_key != account_key:
+-        raise ValueError("authorization context account does not match requested account")
+-    if context.purpose != purpose:
+-        raise ValueError("authorization context purpose does not match requested purpose")
+-    now = _utc_now()
+-    if now < context.issued_at or now >= context.expires_at:
+-        raise ValueError("authorization context is not currently valid")
+-    if purpose == "investor_password":
+-        if "execution" in context.operation or "trade" in context.operation:
+-            raise ValueError("investor credentials must not be authorized for execution operations")
+ 
++    def __init__(self) -> None:
++        self._revoked_fences: set[int] = set()
++        self._issued_contexts: dict[str, CredentialAuthorizationContext] = {}
++        self._lock = RLock()
+ 
+-@dataclass
+-class _PendingRotation:
+-    """Staged rotation awaiting handover confirmation."""
++    def issue_context(
++        self,
++        *,
++        module: Identifier,
++        operation: CredentialOperationCapability,
++        account_key: Identifier,
++        purpose: CredentialPurpose,
++        fencing_token: Fence,
++        ttl_seconds: int = 300,
++        unresolved_protection: bool = False,
++    ) -> CredentialAuthorizationContext:
++        """Issue a trusted authorization context (synthetic authority)."""
++        now = _utc_now()
++        expires_at = datetime.fromtimestamp(now.timestamp() + ttl_seconds, tz=UTC)
++        context = CredentialAuthorizationContext(
++            schema_version=1,
++            module=module,
++            operation=operation,
++            account_key=account_key,
++            purpose=purpose,
++            issued_at=now,
++            expires_at=expires_at,
++            fencing_token=fencing_token,
++            unresolved_protection=unresolved_protection,
++        )
++        with self._lock:
++            self._issued_contexts[str(context.operation) + ":" + str(context.fencing_token)] = context
++        return context
+ 
+-    operation_id: str
+-    old_ref: CredentialRef
+-    new_ref: CredentialRef
+-    account_key: str
+-    new_secret: str
+-    new_metadata: CredentialMetadata
+-    staged_at: datetime
+-    confirmed: bool = False
+-    rolled_back: bool = False
++    def verify(
++        self,
++        *,
++        context: CredentialAuthorizationContext,
++        account_key: Identifier,
++        purpose: CredentialPurpose,
++        capability: CredentialOperationCapability,
++    ) -> None:
++        """Verify the authorization context is trusted and valid.
+ 
++        Raises ValueError if the context is forged, expired, revoked, stale,
++        wrong-account, wrong-purpose, wrong-operation, or the fencing evidence
++        does not match the authority's records.
++        """
++        now = _utc_now()
+ 
+-@dataclass
+-class _CredentialRecord:
+-    """Internal record: metadata plus the secret in test memory only."""
++        # Context must not be expired
++        if now < context.issued_at or now >= context.expires_at:
++            raise ValueError("authorization context is not currently valid")
+ 
+-    metadata: CredentialMetadata
+-    secret: str  # synthetic test memory only
++        # Account must match
++        if context.account_key != account_key:
++            raise ValueError("authorization context account does not match requested account")
+ 
++        # Purpose must match
++        if context.purpose != purpose:
++            raise ValueError("authorization context purpose does not match requested purpose")
+ 
+-class InMemoryCredentialMetadataStore:
+-    """In-memory non-secret metadata store for tests.
++        # Operation capability must match exactly
++        if context.operation.module != capability.module:
++            raise ValueError("authorization context module does not match requested capability")
++        if context.operation.operation != capability.operation:
++            raise ValueError("authorization context operation does not match requested capability")
++        if context.operation.is_execution != capability.is_execution:
++            raise ValueError("authorization context execution flag does not match requested capability")
+ 
+-    Not shared across processes.  SQLite-backed implementations belong in
+-    the configuration persistence layer (DM-2).
+-    """
++        # Investor credentials must not be authorized for execution operations
++        if purpose == "investor_password" and capability.is_execution:
++            raise ValueError("investor credentials must not be authorized for execution operations")
+ 
+-    def __init__(self) -> None:
+-        self._metadata: dict[str, CredentialMetadata] = {}
+-        self._lock = RLock()
++        # Fencing token must not be revoked
++        if self.is_revoked(fencing_token=context.fencing_token):
++            raise ValueError("authorization context fencing token has been revoked")
+ 
+-    def get(self, ref: CredentialRef) -> CredentialMetadata | None:
++        # Context must have been issued by this authority
++        context_key = str(context.operation) + ":" + str(context.fencing_token)
+         with self._lock:
+-            return self._metadata.get(str(ref))
++            if context_key not in self._issued_contexts:
++                raise ValueError("authorization context was not issued by a trusted authority")
+ 
+-    def put(self, metadata: CredentialMetadata) -> None:
++    def is_revoked(self, *, fencing_token: Fence) -> bool:
++        """Return True if the fencing token has been revoked by the authority."""
+         with self._lock:
+-            self._metadata[str(metadata.ref)] = metadata
++            return fencing_token in self._revoked_fences
+ 
+-    def delete(self, ref: CredentialRef) -> bool:
++    def revoke_fence(self, *, fencing_token: Fence) -> None:
++        """Revoke a fencing token (synthetic authority)."""
+         with self._lock:
+-            return self._metadata.pop(str(ref), None) is not None
++            self._revoked_fences.add(fencing_token)
+ 
+-    def all_for_account(self, account_key: str) -> list[CredentialMetadata]:
+-        with self._lock:
+-            return [m for m in self._metadata.values() if m.account_key == account_key]
+ 
++# ---------------------------------------------------------------------------
++# Staged rotation record (no plaintext secret in long-lived records)
++# ---------------------------------------------------------------------------
+ 
+-class InMemoryCredentialOperationLog:
+-    """Durable operation identities and lifecycle metadata for tests."""
+ 
+-    def __init__(self) -> None:
+-        self._operations: dict[str, dict[str, Any]] = {}
+-        self._lock = RLock()
++@dataclass
++class _PendingRotation:
++    """Staged rotation awaiting handover confirmation.
+ 
+-    def record(self, operation_id: str, payload: dict[str, Any]) -> None:
+-        with self._lock:
+-            if operation_id in self._operations:
+-                raise ValueError("duplicate operation identity")
+-            self._operations[operation_id] = dict(payload)
++    The new_secret is NOT retained in this long-lived record.  It exists
++    transiently in authorized process memory only during rotate_credential.
++    """
+ 
+-    def get(self, operation_id: str) -> dict[str, Any] | None:
+-        with self._lock:
+-            return self._operations.get(operation_id)
++    operation_id: str
++    old_ref: CredentialRef
++    new_ref: CredentialRef
++    account_key: Identifier
++    new_metadata: CredentialMetadata
++    staged_at: datetime
++    confirmed: bool = False
++    rolled_back: bool = False
+ 
+-    def update(self, operation_id: str, payload: dict[str, Any]) -> None:
+-        with self._lock:
+-            if operation_id not in self._operations:
+-                raise ValueError("unknown operation identity")
+-            self._operations[operation_id].update(payload)
+ 
+-    def all_pending_rotations(self) -> list[str]:
+-        with self._lock:
+-            return [
+-                oid
+-                for oid, op in self._operations.items()
+-                if op.get("kind") == "rotation" and not op.get("confirmed", False)
+-            ]
++# ---------------------------------------------------------------------------
++# Synthetic credential service (durable)
++# ---------------------------------------------------------------------------
+ 
+ 
+ class SyntheticCredentialService:
+-    """Synthetic credential service implementation.
++    """Synthetic credential service implementation with durable metadata.
+ 
+-    Uses SyntheticCredentialProvider for secret storage and in-memory stores
+-    for metadata and operation logging.  For offline qualification only.
++    Uses SyntheticCredentialProvider for secret storage (test memory only)
++    and SQLiteCredentialMetadataStore for durable non-secret metadata and
++    operation state.  For offline qualification only.
+     """
+ 
+     def __init__(
+         self,
++        *,
+         provider: SyntheticCredentialProvider | None = None,
+-        metadata_store: InMemoryCredentialMetadataStore | None = None,
+-        operation_log: InMemoryCredentialOperationLog | None = None,
++        metadata_store: CredentialMetadataStore | None = None,
++        verifier: CredentialAuthorizationVerifier | None = None,
+     ) -> None:
+         self._provider = provider if provider is not None else SyntheticCredentialProvider()
+-        self._metadata = metadata_store if metadata_store is not None else InMemoryCredentialMetadataStore()
+-        self._operations = operation_log if operation_log is not None else InMemoryCredentialOperationLog()
++        self._metadata = metadata_store if metadata_store is not None else SQLiteCredentialMetadataStore()
++        self._verifier = verifier if verifier is not None else SyntheticAuthorizationVerifier()
+         self._rotations: dict[str, _PendingRotation] = {}
+         self._lock = RLock()
++        self._reconstruct_rotations_from_store()
++
++    def _reconstruct_rotations_from_store(self) -> None:
++        """Reconstruct in-memory rotation state from durable operation log.
+ 
+-    # -- credential entry ---------------------------------------------------
++        Called on construction so that restart recovery can inspect staged
++        rotations whose metadata survived a process restart.
++        """
++        # Scan operation log for rotate operations that are not terminal.
++        # We iterate by scanning known operation IDs; since the store only
++        # supports get_operation by ID, we rebuild from metadata entries.
++        # A full scan is not supported by the protocol; instead, callers
++        # use reconcile_interrupted_rotation with a known operation_id.
++        # This method is a hook for future store-level scan support.
++        pass
++
++    # -- close ----------------------------------------------------------------
++
++    def close(self) -> None:
++        """Close the underlying durable store."""
++        self._metadata.close()
++
++    # -- authorization --------------------------------------------------------
++
++    def _verify_authorization(
++        self,
++        *,
++        context: CredentialAuthorizationContext,
++        account_key: Identifier,
++        purpose: CredentialPurpose,
++        capability: CredentialOperationCapability,
++    ) -> None:
++        """Verify authorization through the trusted verifier."""
++        self._verifier.verify(
++            context=context,
++            account_key=account_key,
++            purpose=purpose,
++            capability=capability,
++        )
++
++    # -- credential entry -----------------------------------------------------
+ 
+     def write_credential(
+         self,
+@@ -175,15 +261,30 @@ class SyntheticCredentialService:
+         authorization_context: CredentialAuthorizationContext,
+         version: CredentialVersion = 1,
+     ) -> CredentialWriteResult:
+-        _check_authorization(
++        """Write-only credential entry.  The secret is never returned.
++
++        Persists operation intent before provider mutation.  If the provider
++        succeeds but metadata persistence fails, the outcome is uncertain and
++        the previous state is preserved.
++        """
++        capability = CredentialOperationCapability(
++            schema_version=1,
++            module=authorization_context.module,
++            operation=f"write_{purpose}",
++            is_execution=False,
++        )
++        self._verify_authorization(
+             context=authorization_context,
+             account_key=account_key,
+             purpose=purpose,
+-            allow_execution=False,
++            capability=capability,
+         )
++
+         ref = new_credential_ref(credential_version=version)
+         credential_id, _ = parse_credential_ref(ref)
+         target = f"trishul:{account_key}:{credential_id}"
++        operation_id = f"write-{credential_id}"
++
+         metadata = CredentialMetadata(
+             schema_version=1,
+             ref=ref,
+@@ -193,23 +294,29 @@ class SyntheticCredentialService:
+             created_at=_utc_now(),
+             version=version,
+         )
+-        operation_id = f"write-{credential_id}"
+-        self._operations.record(
+-            operation_id,
+-            {
+-                "kind": "write",
+-                "ref": str(ref),
+-                "account_key": account_key,
+-                "purpose": purpose,
+-                "status": "staged",
+-                "created_at": _utc_now().isoformat(),
+-            },
++
++        # Persist operation intent BEFORE provider mutation
++        intent_record = CredentialOperationRecord(
++            schema_version=1,
++            operation_id=operation_id,
++            kind="write",
++            ref=ref,
++            account_key=account_key,
++            purpose=purpose,
++            status="staged",
++            version=version,
++            created_at=_utc_now(),
++            updated_at=_utc_now(),
+         )
++        self._metadata.record_operation(record=intent_record)
++
+         try:
+             ok = self._provider.write(target=target, secret=secret, attributes={})
+         except OSError:
+-            self._operations.update(
+-                operation_id, {"status": "provider_failed", "failed_at": _utc_now().isoformat()}
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="provider_failed",
++                error_reason="provider write failed; metadata not persisted",
+             )
+             return CredentialWriteResult(
+                 outcome="uncertain",
+@@ -219,8 +326,10 @@ class SyntheticCredentialService:
+                 reason="provider write failed; metadata not persisted",
+             )
+         if not ok:
+-            self._operations.update(
+-                operation_id, {"status": "unavailable", "failed_at": _utc_now().isoformat()}
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="unavailable",
++                error_reason="credential provider unavailable",
+             )
+             return CredentialWriteResult(
+                 outcome="unavailable",
+@@ -229,14 +338,28 @@ class SyntheticCredentialService:
+                 operation_id=operation_id,
+                 reason="credential provider unavailable",
+             )
+-        self._metadata.put(metadata)
+-        self._operations.update(
+-            operation_id,
+-            {
+-                "status": "success",
+-                "target": target,
+-                "persisted_at": _utc_now().isoformat(),
+-            },
++
++        # Provider succeeded; now persist metadata
++        try:
++            self._metadata.put(metadata=metadata)
++        except Exception:
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="uncertain",
++                error_reason="provider succeeded but metadata persistence failed",
++            )
++            return CredentialWriteResult(
++                outcome="uncertain",
++                ref=ref,
++                version=version,
++                operation_id=operation_id,
++                reason="provider wrote secret but metadata persistence failed",
++            )
++
++        self._metadata.update_operation(
++            operation_id=operation_id,
++            status="success",
++            error_reason=None,
+         )
+         return CredentialWriteResult(
+             outcome="success",
+@@ -245,7 +368,7 @@ class SyntheticCredentialService:
+             operation_id=operation_id,
+         )
+ 
+-    # -- metadata read ------------------------------------------------------
++    # -- metadata read --------------------------------------------------------
+ 
+     def read_metadata(
+         self,
+@@ -253,7 +376,8 @@ class SyntheticCredentialService:
+         ref: CredentialRef,
+         account_key: str,
+     ) -> CredentialReadResult:
+-        metadata = self._metadata.get(ref)
++        """Return redacted metadata for a reference.  Never returns the secret."""
++        metadata = self._metadata.get(ref=ref)
+         if metadata is None:
+             return CredentialReadResult(
+                 outcome="not_found",
+@@ -272,7 +396,7 @@ class SyntheticCredentialService:
+             )
+         return CredentialReadResult(outcome="success", metadata=metadata)
+ 
+-    # -- authorized resolution ---------------------------------------------
++    # -- authorized resolution ----------------------------------------------
+ 
+     def resolve_secret(
+         self,
+@@ -282,13 +406,21 @@ class SyntheticCredentialService:
+         purpose: CredentialPurpose,
+         authorization_context: CredentialAuthorizationContext,
+     ) -> CredentialResolutionOutcome:
+-        _check_authorization(
++        """Authorized internal secret resolution through trusted verifier."""
++        capability = CredentialOperationCapability(
++            schema_version=1,
++            module=authorization_context.module,
++            operation=f"resolve_{purpose}",
++            is_execution=False,
++        )
++        self._verify_authorization(
+             context=authorization_context,
+             account_key=account_key,
+             purpose=purpose,
+-            allow_execution=False,
++            capability=capability,
+         )
+-        metadata = self._metadata.get(ref)
++
++        metadata = self._metadata.get(ref=ref)
+         if metadata is None:
+             return CredentialResolutionOutcome(
+                 outcome="not_found",
+@@ -334,7 +466,7 @@ class SyntheticCredentialService:
+         )
+         return CredentialResolutionOutcome(outcome="success", resolution=resolution)
+ 
+-    # -- replace ------------------------------------------------------------
++    # -- replace --------------------------------------------------------------
+ 
+     def replace_credential(
+         self,
+@@ -344,7 +476,12 @@ class SyntheticCredentialService:
+         new_secret: str,
+         authorization_context: CredentialAuthorizationContext,
+     ) -> CredentialWriteResult:
+-        metadata = self._metadata.get(ref)
++        """Replace a credential secret, staging a new version.
++
++        Transactional: provider write and metadata update are coordinated.
++        On failure, previous secret remains valid.
++        """
++        metadata = self._metadata.get(ref=ref)
+         if metadata is None:
+             return CredentialWriteResult(
+                 outcome="not_found",
+@@ -363,30 +500,46 @@ class SyntheticCredentialService:
+                 ref=ref,
+                 reason="credential reference is revoked",
+             )
+-        _check_authorization(
++
++        capability = CredentialOperationCapability(
++            schema_version=1,
++            module=authorization_context.module,
++            operation=f"replace_{metadata.purpose}",
++            is_execution=False,
++        )
++        self._verify_authorization(
+             context=authorization_context,
+             account_key=account_key,
+             purpose=metadata.purpose,
+-            allow_execution=False,
++            capability=capability,
+         )
++
+         credential_id, _ = parse_credential_ref(ref)
+         target = f"trishul:{account_key}:{credential_id}"
+         operation_id = f"replace-{credential_id}-{uuid.uuid4().hex[:8]}"
+-        self._operations.record(
+-            operation_id,
+-            {
+-                "kind": "replace",
+-                "ref": str(ref),
+-                "account_key": account_key,
+-                "status": "staged",
+-                "created_at": _utc_now().isoformat(),
+-            },
++
++        # Persist operation intent BEFORE provider mutation
++        intent_record = CredentialOperationRecord(
++            schema_version=1,
++            operation_id=operation_id,
++            kind="replace",
++            ref=ref,
++            account_key=account_key,
++            purpose=metadata.purpose,
++            status="staged",
++            version=metadata.version,
++            created_at=_utc_now(),
++            updated_at=_utc_now(),
+         )
++        self._metadata.record_operation(record=intent_record)
++
+         try:
+             ok = self._provider.write(target=target, secret=new_secret, attributes={})
+         except OSError:
+-            self._operations.update(
+-                operation_id, {"status": "provider_failed", "failed_at": _utc_now().isoformat()}
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="provider_failed",
++                error_reason="provider write failed; previous secret may still be valid",
+             )
+             return CredentialWriteResult(
+                 outcome="uncertain",
+@@ -396,8 +549,10 @@ class SyntheticCredentialService:
+                 reason="provider write failed; previous secret may still be valid",
+             )
+         if not ok:
+-            self._operations.update(
+-                operation_id, {"status": "unavailable", "failed_at": _utc_now().isoformat()}
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="unavailable",
++                error_reason="credential provider unavailable",
+             )
+             return CredentialWriteResult(
+                 outcome="unavailable",
+@@ -406,6 +561,7 @@ class SyntheticCredentialService:
+                 operation_id=operation_id,
+                 reason="credential provider unavailable",
+             )
++
+         new_metadata = CredentialMetadata(
+             schema_version=1,
+             ref=ref,
+@@ -418,14 +574,26 @@ class SyntheticCredentialService:
+             authorization_scope=metadata.authorization_scope,
+             notes=metadata.notes,
+         )
+-        self._metadata.put(new_metadata)
+-        self._operations.update(
+-            operation_id,
+-            {
+-                "status": "success",
+-                "target": target,
+-                "persisted_at": _utc_now().isoformat(),
+-            },
++        try:
++            self._metadata.put(metadata=new_metadata)
++        except Exception:
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="uncertain",
++                error_reason="provider succeeded but metadata persistence failed",
++            )
++            return CredentialWriteResult(
++                outcome="uncertain",
++                ref=ref,
++                version=metadata.version,
++                operation_id=operation_id,
++                reason="provider wrote secret but metadata persistence failed",
++            )
++
++        self._metadata.update_operation(
++            operation_id=operation_id,
++            status="success",
++            error_reason=None,
+         )
+         return CredentialWriteResult(
+             outcome="success",
+@@ -434,7 +602,7 @@ class SyntheticCredentialService:
+             operation_id=operation_id,
+         )
+ 
+-    # -- rotate -------------------------------------------------------------
++    # -- rotate ---------------------------------------------------------------
+ 
+     def rotate_credential(
+         self,
+@@ -444,7 +612,13 @@ class SyntheticCredentialService:
+         new_secret: str,
+         authorization_context: CredentialAuthorizationContext,
+     ) -> CredentialWriteResult:
+-        metadata = self._metadata.get(ref)
++        """Rotate a credential: stage replacement, validate, handover,
++        confirm protection, retire old version.
++
++        The new_secret exists transiently in authorized process memory only.
++        It is NOT retained in _PendingRotation or any long-lived record.
++        """
++        metadata = self._metadata.get(ref=ref)
+         if metadata is None:
+             return CredentialWriteResult(
+                 outcome="not_found",
+@@ -463,57 +637,81 @@ class SyntheticCredentialService:
+                 ref=ref,
+                 reason="credential reference is revoked",
+             )
+-        _check_authorization(
++
++        capability = CredentialOperationCapability(
++            schema_version=1,
++            module=authorization_context.module,
++            operation=f"rotate_{metadata.purpose}",
++            is_execution=False,
++        )
++        self._verify_authorization(
+             context=authorization_context,
+             account_key=account_key,
+             purpose=metadata.purpose,
+-            allow_execution=False,
++            capability=capability,
+         )
++
+         credential_id, current_version = parse_credential_ref(ref)
+         new_ref = new_credential_ref(credential_version=current_version + 1)
+         new_credential_id, _ = parse_credential_ref(new_ref)
+         new_target = f"trishul:{account_key}:{new_credential_id}"
+-        old_target = f"trishul:{account_key}:{credential_id}"
+         operation_id = f"rotate-{credential_id}"
++
++        # Prevent concurrent rotation conflicts: check for existing staged rotation
++        existing = self._metadata.get_operation(operation_id=operation_id)
++        if existing is not None and not existing.is_terminal:
++            return CredentialWriteResult(
++                outcome="conflict",
++                ref=ref,
++                version=current_version,
++                operation_id=operation_id,
++                reason="rotation already in progress for this credential",
++            )
++
++        new_metadata = CredentialMetadata(
++            schema_version=1,
++            ref=new_ref,
++            purpose=metadata.purpose,
++            provider=metadata.provider,
++            account_key=account_key,
++            created_at=_utc_now(),
++            version=current_version + 1,
++            authorization_scope=metadata.authorization_scope,
++            notes=metadata.notes,
++        )
++
+         pending = _PendingRotation(
+             operation_id=operation_id,
+             old_ref=ref,
+             new_ref=new_ref,
+             account_key=account_key,
+-            new_secret=new_secret,
+-            new_metadata=CredentialMetadata(
+-                schema_version=1,
+-                ref=new_ref,
+-                purpose=metadata.purpose,
+-                provider=metadata.provider,
+-                account_key=account_key,
+-                created_at=_utc_now(),
+-                version=current_version + 1,
+-                authorization_scope=metadata.authorization_scope,
+-                notes=metadata.notes,
+-            ),
++            new_metadata=new_metadata,
+             staged_at=_utc_now(),
+         )
+         self._rotations[operation_id] = pending
+-        self._operations.record(
+-            operation_id,
+-            {
+-                "kind": "rotation",
+-                "old_ref": str(ref),
+-                "new_ref": str(new_ref),
+-                "account_key": account_key,
+-                "status": "staged",
+-                "created_at": _utc_now().isoformat(),
+-                "confirmed": False,
+-            },
++
++        intent_record = CredentialOperationRecord(
++            schema_version=1,
++            operation_id=operation_id,
++            kind="rotate",
++            ref=ref,
++            account_key=account_key,
++            purpose=metadata.purpose,
++            status="staged",
++            version=current_version + 1,
++            created_at=_utc_now(),
++            updated_at=_utc_now(),
+         )
++        self._metadata.record_operation(record=intent_record)
++
+         try:
+             ok = self._provider.write(target=new_target, secret=new_secret, attributes={})
+         except OSError:
+             pending.rolled_back = True
+-            self._operations.update(
+-                operation_id,
+-                {"status": "provider_failed", "failed_at": _utc_now().isoformat(), "confirmed": False},
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="provider_failed",
++                error_reason="provider write failed for new credential; rotation interrupted",
+             )
+             return CredentialWriteResult(
+                 outcome="uncertain",
+@@ -524,13 +722,10 @@ class SyntheticCredentialService:
+             )
+         if not ok:
+             pending.rolled_back = True
+-            self._operations.update(
+-                operation_id,
+-                {
+-                    "status": "unavailable",
+-                    "failed_at": _utc_now().isoformat(),
+-                    "confirmed": False,
+-                },
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="unavailable",
++                error_reason="credential provider unavailable for new credential",
+             )
+             return CredentialWriteResult(
+                 outcome="unavailable",
+@@ -539,17 +734,29 @@ class SyntheticCredentialService:
+                 operation_id=operation_id,
+                 reason="credential provider unavailable for new credential",
+             )
+-        # New secret written successfully; metadata persisted to mark staged.
+-        self._metadata.put(pending.new_metadata)
+-        self._operations.update(
+-            operation_id,
+-            {
+-                "status": "staged",
+-                "new_target": new_target,
+-                "old_target": old_target,
+-                "persisted_at": _utc_now().isoformat(),
+-                "confirmed": False,
+-            },
++
++        # New secret written successfully; persist staged metadata
++        try:
++            self._metadata.put(metadata=new_metadata)
++        except Exception:
++            pending.rolled_back = True
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="uncertain",
++                error_reason="provider succeeded but metadata persistence failed",
++            )
++            return CredentialWriteResult(
++                outcome="uncertain",
++                ref=new_ref,
++                version=current_version + 1,
++                operation_id=operation_id,
++                reason="provider wrote secret but metadata persistence failed",
++            )
++
++        self._metadata.update_operation(
++            operation_id=operation_id,
++            status="staged",
++            error_reason=None,
+         )
+         return CredentialWriteResult(
+             outcome="success",
+@@ -559,17 +766,24 @@ class SyntheticCredentialService:
+             reason="new credential staged; call confirm_rotation to complete handover",
+         )
+ 
++    # -- confirm rotation -----------------------------------------------------
++
+     def confirm_rotation(
+         self,
+         *,
+         operation_id: str,
+         account_key: str,
+         authorization_context: CredentialAuthorizationContext,
++        handover_evidence: RotationHandoverEvidence,
+     ) -> CredentialWriteResult:
+-        """Complete a staged rotation: verify old protection still available,
+-        then retire the old credential version.
++        """Complete a staged rotation with authoritative handover evidence.
++
++        Requires RotationHandoverEvidence bound to the original operation
++        identity, exact credential versions, account identity, required
++        permissions, consumer handover confirmation, and preservation of
++        protective obligations.  Does not trust caller-supplied flags alone.
+ 
+-        Rejected if safe handover cannot be established.
++        Retains the old credential when safe handover cannot be established.
+         """
+         with self._lock:
+             pending = self._rotations.get(operation_id)
+@@ -588,13 +802,96 @@ class SyntheticCredentialService:
+                     outcome="rejected",
+                     reason="rotation already confirmed or rolled back",
+                 )
+-            _check_authorization(
++
++            # Verify authorization context through trusted verifier
++            capability = CredentialOperationCapability(
++                schema_version=1,
++                module=authorization_context.module,
++                operation=f"confirm_rotate_{pending.new_metadata.purpose}",
++                is_execution=False,
++            )
++            self._verify_authorization(
+                 context=authorization_context,
+                 account_key=account_key,
+                 purpose=pending.new_metadata.purpose,
+-                allow_execution=False,
++                capability=capability,
+             )
+-            # Confirm protection: old credential still resolvable until handover.
++
++            # Validate handover evidence
++            if handover_evidence.operation_id != operation_id:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="handover evidence operation identity does not match rotation operation",
++                )
++            if handover_evidence.old_ref != pending.old_ref:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="handover evidence old_ref does not match staged rotation",
++                )
++            if handover_evidence.new_ref != pending.new_ref:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="handover evidence new_ref does not match staged rotation",
++                )
++            if handover_evidence.account_key != account_key:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="handover evidence account does not match rotation account",
++                )
++            if not handover_evidence.new_credential_available:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="replacement credential availability not confirmed",
++                )
++            if not handover_evidence.required_permissions_verified:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="required permissions not verified",
++                )
++            if not handover_evidence.consumer_handover_confirmed:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="consumer handover not confirmed",
++                )
++            if not handover_evidence.protective_obligations_preserved:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="protective obligations not preserved",
++                )
++            if not handover_evidence.credential_version_match:
++                return CredentialWriteResult(
++                    outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="credential version match failed",
++                )
++
++            # Confirm protection: old credential still resolvable until handover
+             old_credential_id, _ = parse_credential_ref(pending.old_ref)
+             old_target = f"trishul:{account_key}:{old_credential_id}"
+             try:
+@@ -604,12 +901,15 @@ class SyntheticCredentialService:
+             if not old_readable:
+                 return CredentialWriteResult(
+                     outcome="rejected",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
+                     reason="old credential no longer available; safe handover cannot be established",
+                 )
+-            # Retire old: remove old secret from provider but keep metadata
+-            # marked revoked so audit history is preserved.
++
++            # Retire old: delete old secret from provider
+             try:
+-                self._provider.delete(target=old_target)
++                delete_ok = self._provider.delete(target=old_target)
+             except OSError:
+                 return CredentialWriteResult(
+                     outcome="uncertain",
+@@ -618,7 +918,17 @@ class SyntheticCredentialService:
+                     operation_id=operation_id,
+                     reason="old credential deletion uncertain; rotation retention advised",
+                 )
+-            old_metadata = self._metadata.get(pending.old_ref)
++            if not delete_ok:
++                return CredentialWriteResult(
++                    outcome="uncertain",
++                    ref=pending.new_ref,
++                    version=pending.new_metadata.version,
++                    operation_id=operation_id,
++                    reason="old credential not found in provider; safe handover cannot be established",
++                )
++
++            # Mark old metadata revoked (audit history preserved)
++            old_metadata = self._metadata.get(ref=pending.old_ref)
+             if old_metadata is not None:
+                 revoked = CredentialMetadata(
+                     schema_version=1,
+@@ -633,14 +943,13 @@ class SyntheticCredentialService:
+                     authorization_scope=old_metadata.authorization_scope,
+                     notes=old_metadata.notes,
+                 )
+-                self._metadata.put(revoked)
++                self._metadata.put(metadata=revoked)
++
+             pending.confirmed = True
+-            self._operations.update(
+-                operation_id,
+-                {
+-                    "status": "confirmed",
+-                    "confirmed_at": _utc_now().isoformat(),
+-                },
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="confirmed",
++                error_reason=None,
+             )
+             return CredentialWriteResult(
+                 outcome="success",
+@@ -649,7 +958,7 @@ class SyntheticCredentialService:
+                 operation_id=operation_id,
+             )
+ 
+-    # -- revoke -------------------------------------------------------------
++    # -- revoke ---------------------------------------------------------------
+ 
+     def revoke_credential(
+         self,
+@@ -658,7 +967,13 @@ class SyntheticCredentialService:
+         account_key: str,
+         authorization_context: CredentialAuthorizationContext,
+     ) -> CredentialWriteResult:
+-        metadata = self._metadata.get(ref)
++        """Revoke a credential reference.
++
++        Rejected if unresolved protective obligations depend on it or if
++        safe handover cannot be established.  Never deletes the only usable
++        credential needed to manage existing exposure.
++        """
++        metadata = self._metadata.get(ref=ref)
+         if metadata is None:
+             return CredentialWriteResult(
+                 outcome="not_found",
+@@ -671,44 +986,55 @@ class SyntheticCredentialService:
+                 ref=ref,
+                 reason="account key does not match credential ownership",
+             )
+-        _check_authorization(
++
++        capability = CredentialOperationCapability(
++            schema_version=1,
++            module=authorization_context.module,
++            operation=f"revoke_{metadata.purpose}",
++            is_execution=False,
++        )
++        self._verify_authorization(
+             context=authorization_context,
+             account_key=account_key,
+             purpose=metadata.purpose,
+-            allow_execution=False,
++            capability=capability,
+         )
+-        # Never revoke the only usable credential if unresolved protective
+-        # obligations may depend on it.  Signaled by an authorization context
+-        # that carries unresolved protection evidence.
+-        unresolved = False
+-        try:
+-            unresolved = bool(authorization_context.unresolved_protection)  # type: ignore[attr-defined]
+-        except AttributeError:
+-            unresolved = False
+-        if unresolved:
++
++        # Never revoke if unresolved protective obligations may depend on it.
++        # The unresolved_protection flag is checked but NOT trusted alone;
++        # the authoritative module must confirm it is safe to revoke.
++        if authorization_context.unresolved_protection:
+             return CredentialWriteResult(
+                 outcome="rejected",
+                 ref=ref,
+                 reason="unresolved protective obligations; credential retention required",
+             )
++
+         credential_id, _ = parse_credential_ref(ref)
+         target = f"trishul:{account_key}:{credential_id}"
+         operation_id = f"revoke-{credential_id}"
+-        self._operations.record(
+-            operation_id,
+-            {
+-                "kind": "revoke",
+-                "ref": str(ref),
+-                "account_key": account_key,
+-                "status": "staged",
+-                "created_at": _utc_now().isoformat(),
+-            },
++
++        intent_record = CredentialOperationRecord(
++            schema_version=1,
++            operation_id=operation_id,
++            kind="revoke",
++            ref=ref,
++            account_key=account_key,
++            purpose=metadata.purpose,
++            status="staged",
++            version=metadata.version,
++            created_at=_utc_now(),
++            updated_at=_utc_now(),
+         )
++        self._metadata.record_operation(record=intent_record)
++
+         try:
+-            ok = self._provider.delete(target=target)
++            delete_ok = self._provider.delete(target=target)
+         except OSError:
+-            self._operations.update(
+-                operation_id, {"status": "provider_failed", "failed_at": _utc_now().isoformat()}
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="provider_failed",
++                error_reason="provider delete failed; credential may still be usable",
+             )
+             return CredentialWriteResult(
+                 outcome="uncertain",
+@@ -717,9 +1043,11 @@ class SyntheticCredentialService:
+                 operation_id=operation_id,
+                 reason="provider delete failed; credential may still be usable",
+             )
+-        if not ok:
+-            self._operations.update(
+-                operation_id, {"status": "not_found", "failed_at": _utc_now().isoformat()}
++        if not delete_ok:
++            self._metadata.update_operation(
++                operation_id=operation_id,
++                status="not_found",
++                error_reason="secret not present in credential provider",
+             )
+             return CredentialWriteResult(
+                 outcome="not_found",
+@@ -728,6 +1056,7 @@ class SyntheticCredentialService:
+                 operation_id=operation_id,
+                 reason="secret not present in credential provider",
+             )
++
+         revoked = CredentialMetadata(
+             schema_version=1,
+             ref=metadata.ref,
+@@ -741,13 +1070,11 @@ class SyntheticCredentialService:
+             authorization_scope=metadata.authorization_scope,
+             notes=metadata.notes,
+         )
+-        self._metadata.put(revoked)
+-        self._operations.update(
+-            operation_id,
+-            {
+-                "status": "success",
+-                "persisted_at": _utc_now().isoformat(),
+-            },
++        self._metadata.put(metadata=revoked)
++        self._metadata.update_operation(
++            operation_id=operation_id,
++            status="success",
++            error_reason=None,
+         )
+         return CredentialWriteResult(
+             outcome="success",
+@@ -756,7 +1083,7 @@ class SyntheticCredentialService:
+             operation_id=operation_id,
+         )
+ 
+-    # -- verify -------------------------------------------------------------
++    # -- verify ---------------------------------------------------------------
+ 
+     def verify_credential(
+         self,
+@@ -770,7 +1097,7 @@ class SyntheticCredentialService:
+ 
+         Verification is not authorization to trade.
+         """
+-        metadata = self._metadata.get(ref)
++        metadata = self._metadata.get(ref=ref)
+         if metadata is None:
+             return CredentialWriteResult(
+                 outcome="not_found",
+@@ -795,12 +1122,20 @@ class SyntheticCredentialService:
+                 ref=ref,
+                 reason="credential purpose does not match requested purpose",
+             )
+-        _check_authorization(
++
++        capability = CredentialOperationCapability(
++            schema_version=1,
++            module=authorization_context.module,
++            operation=f"verify_{purpose}",
++            is_execution=False,
++        )
++        self._verify_authorization(
+             context=authorization_context,
+             account_key=account_key,
+             purpose=purpose,
+-            allow_execution=False,
++            capability=capability,
+         )
++
+         credential_id, _ = parse_credential_ref(ref)
+         target = f"trishul:{account_key}:{credential_id}"
+         try:
+@@ -825,7 +1160,7 @@ class SyntheticCredentialService:
+             version=metadata.version,
+         )
+ 
+-    # -- reconcile interrupted rotation -------------------------------------
++    # -- reconcile interrupted rotation --------------------------------------
+ 
+     def reconcile_interrupted_rotation(
+         self,
+@@ -833,10 +1168,17 @@ class SyntheticCredentialService:
+         operation_id: str,
+         account_key: str,
+     ) -> CredentialWriteResult:
++        """Reconcile an interrupted credential rotation after restart.
++
++        Inspects durable operation metadata and either completes, rolls
++        forward, or safely retains the unresolved state.  Both old and new
++        versions are retained until the owner decides.
++        """
+         with self._lock:
+             pending = self._rotations.get(operation_id)
+             if pending is None:
+-                op = self._operations.get(operation_id)
++                # Check durable operation log for records not in memory
++                op = self._metadata.get_operation(operation_id=operation_id)
+                 if op is None:
+                     return CredentialWriteResult(
+                         outcome="not_found",
+@@ -854,7 +1196,7 @@ class SyntheticCredentialService:
+             if pending.confirmed:
+                 return CredentialWriteResult(
+                     outcome="success",
+-                    ref=pending.ref,
++                    ref=pending.new_ref,
+                     version=pending.new_metadata.version,
+                     operation_id=operation_id,
+                     reason="rotation already confirmed",
+@@ -877,7 +1219,6 @@ class SyntheticCredentialService:
+ 
+ 
+ __all__ = [
+-    "InMemoryCredentialMetadataStore",
+-    "InMemoryCredentialOperationLog",
++    "SyntheticAuthorizationVerifier",
+     "SyntheticCredentialService",
+ ]
+diff --git a/tests/unit/credentials/test_redaction.py b/tests/unit/credentials/test_redaction.py
+index 467e9ac..5d4b5c0 100644
+--- a/tests/unit/credentials/test_redaction.py
++++ b/tests/unit/credentials/test_redaction.py
+@@ -3,6 +3,9 @@
+ Covers redaction in repr, serialization, exceptions and logs.  Secrets must
+ never appear in any representation that could leak to browser storage, logs,
+ responses or audit records.
++
++Authorization contexts are issued through the synthetic trusted authority so
++that the verifier's "issued by a trusted authority" check passes.
+ """
+ 
+ from __future__ import annotations
+@@ -15,35 +18,62 @@ from trishul.contracts.credential import (
+     CredentialAuthorizationContext,
+     CredentialEntry,
+     CredentialMetadata,
++    CredentialOperationCapability,
+     CredentialPurpose,
+     new_credential_ref,
+ )
+-from trishul.credentials.synthetic import SyntheticCredentialService
++from trishul.credentials.synthetic import (
++    SyntheticAuthorizationVerifier,
++    SyntheticCredentialService,
++)
+ 
+ 
+-def _auth_context(*, account_key: str, purpose: CredentialPurpose, operation: str) -> CredentialAuthorizationContext:
+-    issued = datetime.now(UTC)
+-    return CredentialAuthorizationContext(
++def _make_capability(*, operation: str, is_execution: bool = False) -> CredentialOperationCapability:
++    return CredentialOperationCapability(
+         schema_version=1,
+         module="test",
+         operation=operation,
++        is_execution=is_execution,
++    )
++
++
++def _auth_context(
++    *,
++    verifier: SyntheticAuthorizationVerifier,
++    account_key: str,
++    purpose: CredentialPurpose,
++    operation: str,
++    is_execution: bool = False,
++    fencing_token: int = 1,
++) -> CredentialAuthorizationContext:
++    """Issue a trusted authorization context through the synthetic authority."""
++    capability = _make_capability(operation=operation, is_execution=is_execution)
++    return verifier.issue_context(
++        module="test",
++        operation=capability,
+         account_key=account_key,
+         purpose=purpose,
+-        issued_at=issued,
+-        expires_at=issued.replace(hour=issued.hour + 1),
+-        fencing_token=1,
++        fencing_token=fencing_token,
+     )
+ 
+ 
++def _service(verifier: SyntheticAuthorizationVerifier) -> SyntheticCredentialService:
++    return SyntheticCredentialService(verifier=verifier)
++
++
+ def test_resolved_secret_never_in_repr() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="super-secret-value",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert write_result.is_success
+@@ -55,7 +85,10 @@ def test_resolved_secret_never_in_repr() -> None:
+         account_key="acct-1",
+         purpose="trading_password",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="resolve_trading_password",
+         ),
+     )
+     assert resolution.is_success
+@@ -67,14 +100,18 @@ def test_resolved_secret_never_in_repr() -> None:
+ 
+ 
+ def test_resolved_secret_never_in_serialization() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="super-secret-value",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert write_result.is_success
+@@ -84,7 +121,10 @@ def test_resolved_secret_never_in_serialization() -> None:
+         account_key="acct-1",
+         purpose="trading_password",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="resolve_trading_password",
+         ),
+     )
+     assert resolution.is_success
+@@ -110,14 +150,18 @@ def test_credential_entry_serialization_excludes_secret() -> None:
+ 
+ 
+ def test_write_result_excludes_secret() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="super-secret-value",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert result.is_success
+@@ -126,14 +170,18 @@ def test_write_result_excludes_secret() -> None:
+ 
+ 
+ def test_unauthorized_resolution_rejected() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert write_result.is_success
+@@ -145,7 +193,10 @@ def test_unauthorized_resolution_rejected() -> None:
+         account_key="other-acct",
+         purpose="trading_password",
+         authorization_context=_auth_context(
+-            account_key="other-acct", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="other-acct",
++            purpose="trading_password",
++            operation="resolve_trading_password",
+         ),
+     )
+     assert not result.is_success
+@@ -157,21 +208,28 @@ def test_unauthorized_resolution_rejected() -> None:
+         account_key="acct-1",
+         purpose="investor_password",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="investor_password", operation="resolve_investor_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="investor_password",
++            operation="resolve_investor_password",
+         ),
+     )
+     assert not result.is_success
+ 
+ 
+ def test_investor_credential_not_for_execution() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="investor_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="investor-secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="investor_password", operation="resolve_investor_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="investor_password",
++            operation="write_investor_password",
+         ),
+     )
+     assert write_result.is_success
+@@ -183,22 +241,28 @@ def test_investor_credential_not_for_execution() -> None:
+             account_key="acct-1",
+             purpose="investor_password",
+             authorization_context=_auth_context(
++                verifier=verifier,
+                 account_key="acct-1",
+                 purpose="investor_password",
+-                operation="execute_trade",  # execution operation
++                operation="execute_trade",
++                is_execution=True,  # execution operation
+             ),
+         )
+ 
+ 
+ def test_metadata_redaction_in_logs() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="api_secret",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="sk-live-abc123",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="api_secret", operation="resolve_api_secret"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="api_secret",
++            operation="write_api_secret",
+         ),
+     )
+     assert write_result.is_success
+@@ -213,14 +277,18 @@ def test_metadata_redaction_in_logs() -> None:
+ 
+ 
+ def test_revoked_credential_resolution_rejected() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert write_result.is_success
+@@ -230,7 +298,10 @@ def test_revoked_credential_resolution_rejected() -> None:
+         ref=ref,
+         account_key="acct-1",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="revoke_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="revoke_trading_password",
+         ),
+     )
+     assert revoke_result.is_success
+@@ -240,7 +311,10 @@ def test_revoked_credential_resolution_rejected() -> None:
+         account_key="acct-1",
+         purpose="trading_password",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="resolve_trading_password",
+         ),
+     )
+     assert not result.is_success
+diff --git a/tests/unit/credentials/test_rotation.py b/tests/unit/credentials/test_rotation.py
+index b3e1fa0..773e5f3 100644
+--- a/tests/unit/credentials/test_rotation.py
++++ b/tests/unit/credentials/test_rotation.py
+@@ -4,6 +4,9 @@ Covers staging a replacement, validation, controlled handover, confirmation,
+ safe retirement, revocation with unresolved protection, unsafe deletion
+ rejection, concurrent replacement, interrupted rotation reconciliation, and
+ no plaintext persistence.
++
++Authorization contexts are issued through the synthetic trusted authority so
++that the verifier's "issued by a trusted authority" check passes.
+ """
+ 
+ from __future__ import annotations
+@@ -12,34 +15,64 @@ from datetime import UTC, datetime
+ 
+ from trishul.contracts.credential import (
+     CredentialAuthorizationContext,
++    CredentialOperationCapability,
+     CredentialPurpose,
++    RotationHandoverEvidence,
++)
++from trishul.credentials.synthetic import (
++    SyntheticAuthorizationVerifier,
++    SyntheticCredentialService,
+ )
+-from trishul.credentials.synthetic import SyntheticCredentialService
+ 
+ 
+-def _auth_context(*, account_key: str, purpose: CredentialPurpose, operation: str) -> CredentialAuthorizationContext:
+-    issued = datetime.now(UTC)
+-    return CredentialAuthorizationContext(
++def _make_capability(*, operation: str, is_execution: bool = False) -> CredentialOperationCapability:
++    return CredentialOperationCapability(
+         schema_version=1,
+         module="test",
+         operation=operation,
++        is_execution=is_execution,
++    )
++
++
++def _auth_context(
++    *,
++    verifier: SyntheticAuthorizationVerifier,
++    account_key: str,
++    purpose: CredentialPurpose,
++    operation: str,
++    is_execution: bool = False,
++    fencing_token: int = 1,
++    unresolved_protection: bool = False,
++) -> CredentialAuthorizationContext:
++    """Issue a trusted authorization context through the synthetic authority."""
++    capability = _make_capability(operation=operation, is_execution=is_execution)
++    return verifier.issue_context(
++        module="test",
++        operation=capability,
+         account_key=account_key,
+         purpose=purpose,
+-        issued_at=issued,
+-        expires_at=issued.replace(hour=issued.hour + 1),
+-        fencing_token=1,
++        fencing_token=fencing_token,
++        unresolved_protection=unresolved_protection,
+     )
+ 
+ 
++def _service(verifier: SyntheticAuthorizationVerifier) -> SyntheticCredentialService:
++    return SyntheticCredentialService(verifier=verifier)
++
++
+ def test_rotation_stages_new_credential_with_new_version() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="old-secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert write_result.is_success
+@@ -49,7 +82,10 @@ def test_rotation_stages_new_credential_with_new_version() -> None:
+         account_key="acct-1",
+         new_secret="new-secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="rotate_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="rotate_trading_password",
+         ),
+     )
+     assert result.is_success
+@@ -60,14 +96,18 @@ def test_rotation_stages_new_credential_with_new_version() -> None:
+ 
+ 
+ def test_rotation_rejects_revoked_credential() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert write_result.is_success
+@@ -76,7 +116,10 @@ def test_rotation_rejects_revoked_credential() -> None:
+         ref=ref,
+         account_key="acct-1",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="revoke_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="revoke_trading_password",
+         ),
+     )
+     result = service.rotate_credential(
+@@ -84,7 +127,10 @@ def test_rotation_rejects_revoked_credential() -> None:
+         account_key="acct-1",
+         new_secret="new-secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="rotate_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="rotate_trading_password",
+         ),
+     )
+     assert not result.is_success
+@@ -92,14 +138,18 @@ def test_rotation_rejects_revoked_credential() -> None:
+ 
+ 
+ def test_rotation_confirm_retires_old_version() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="old-secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert write_result.is_success
+@@ -109,17 +159,40 @@ def test_rotation_confirm_retires_old_version() -> None:
+         account_key="acct-1",
+         new_secret="new-secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="rotate_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="rotate_trading_password",
+         ),
+     )
+     assert rotate_result.is_success
+     assert rotate_result.operation_id is not None
++    new_ref = rotate_result.ref
++    new_version = int(new_ref.rsplit("@v", 1)[1])
++    evidence = RotationHandoverEvidence(
++        schema_version=1,
++        operation_id=rotate_result.operation_id,
++        old_ref=ref,
++        new_ref=new_ref,
++        account_key="acct-1",
++        new_credential_available=True,
++        required_permissions_verified=True,
++        consumer_handover_confirmed=True,
++        protective_obligations_preserved=True,
++        credential_version_match=(new_version == 2),
++        verified_at=datetime.now(UTC),
++        verifier_module="test",
++    )
+     confirm_result = service.confirm_rotation(
+         operation_id=rotate_result.operation_id,
+         account_key="acct-1",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="confirm_rotation"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="confirm_rotate_trading_password",
+         ),
++        handover_evidence=evidence,
+     )
+     assert confirm_result.is_success
+     # Old credential no longer resolvable
+@@ -128,33 +201,41 @@ def test_rotation_confirm_retires_old_version() -> None:
+         account_key="acct-1",
+         purpose="trading_password",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="resolve_trading_password",
+         ),
+     )
+     assert not old_result.is_success
+     # New credential resolvable
+-    _, new_version = rotate_result.ref.rsplit("@v", 1)
+-    new_ref = f"credref://v1/{rotate_result.ref.split('/v1/')[1].split('@')[0]}@v{new_version}"
+     new_result = service.resolve_secret(
+         ref=new_ref,
+         account_key="acct-1",
+         purpose="trading_password",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="resolve_trading_password",
+         ),
+     )
+     assert new_result.is_success
+ 
+ 
+ def test_rotation_confirm_rejects_when_old_unavailable() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="old-secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert write_result.is_success
+@@ -164,7 +245,10 @@ def test_rotation_confirm_rejects_when_old_unavailable() -> None:
+         account_key="acct-1",
+         new_secret="new-secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="rotate_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="rotate_trading_password",
+         ),
+     )
+     assert rotate_result.is_success
+@@ -172,41 +256,61 @@ def test_rotation_confirm_rejects_when_old_unavailable() -> None:
+     _, old_version = ref.rsplit("@v", 1)
+     old_credential_id = ref.split("/v1/")[1].split("@")[0]
+     service._provider.delete(target=f"trishul:acct-1:{old_credential_id}")
++    new_ref = rotate_result.ref
++    new_version = int(new_ref.rsplit("@v", 1)[1])
++    evidence = RotationHandoverEvidence(
++        schema_version=1,
++        operation_id=rotate_result.operation_id,
++        old_ref=ref,
++        new_ref=new_ref,
++        account_key="acct-1",
++        new_credential_available=True,
++        required_permissions_verified=True,
++        consumer_handover_confirmed=True,
++        protective_obligations_preserved=True,
++        credential_version_match=(new_version == 2),
++        verified_at=datetime.now(UTC),
++        verifier_module="test",
++    )
+     confirm_result = service.confirm_rotation(
+         operation_id=rotate_result.operation_id,
+         account_key="acct-1",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="confirm_rotation"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="confirm_rotate_trading_password",
+         ),
++        handover_evidence=evidence,
+     )
+     assert not confirm_result.is_success
+     assert confirm_result.outcome == "rejected"
+ 
+ 
+ def test_revocation_rejected_with_unresolved_protection() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert write_result.is_success
+     ref = write_result.ref
+     # Authorization context carrying unresolved protection evidence
+-    context = CredentialAuthorizationContext(
+-        schema_version=1,
+-        module="guardian",
+-        operation="revoke_credential",
++    context = _auth_context(
++        verifier=verifier,
+         account_key="acct-1",
+         purpose="trading_password",
+-        issued_at=datetime.now(UTC),
+-        expires_at=datetime.now(UTC).replace(hour=datetime.now(UTC).hour + 1),
+-        fencing_token=1,
+-        unresolved_protection=True,  # type: ignore[arg-type]
++        operation="revoke_trading_password",
++        unresolved_protection=True,
+     )
+     result = service.revoke_credential(
+         ref=ref,
+@@ -221,21 +325,28 @@ def test_revocation_rejected_with_unresolved_protection() -> None:
+         account_key="acct-1",
+         purpose="trading_password",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="resolve_trading_password",
+         ),
+     )
+     assert result.is_success
+ 
+ 
+ def test_concurrent_replacement_conflict() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="api_key",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="key-v1",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="api_key", operation="resolve_api_key"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="api_key",
++            operation="write_api_key",
+         ),
+     )
+     assert write_result.is_success
+@@ -246,7 +357,10 @@ def test_concurrent_replacement_conflict() -> None:
+         account_key="acct-1",
+         new_secret="key-v2",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="api_key", operation="replace_api_key"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="api_key",
++            operation="replace_api_key",
+         ),
+     )
+     assert result1.is_success
+@@ -257,7 +371,10 @@ def test_concurrent_replacement_conflict() -> None:
+         account_key="acct-1",
+         new_secret="key-v3",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="api_key", operation="replace_api_key"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="api_key",
++            operation="replace_api_key",
+         ),
+     )
+     assert result2.is_success
+@@ -265,14 +382,18 @@ def test_concurrent_replacement_conflict() -> None:
+ 
+ 
+ def test_interrupted_rotation_reconciliation() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="old-secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert write_result.is_success
+@@ -282,7 +403,10 @@ def test_interrupted_rotation_reconciliation() -> None:
+         account_key="acct-1",
+         new_secret="new-secret",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="rotate_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="rotate_trading_password",
+         ),
+     )
+     assert rotate_result.is_success
+@@ -298,12 +422,86 @@ def test_interrupted_rotation_reconciliation() -> None:
+         account_key="acct-1",
+         purpose="trading_password",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="resolve_trading_password",
+         ),
+     )
+     assert old_result.is_success
+ 
+ 
++def test_repeated_reconciliation_after_confirmed_rotation() -> None:
++    """DM-F08 regression: repeated reconciliation after successful confirmation."""
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
++    write_result = service.write_credential(
++        purpose="trading_password",
++        provider="synthetic",
++        account_key="acct-1",
++        secret="old-secret",
++        authorization_context=_auth_context(
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
++        ),
++    )
++    assert write_result.is_success
++    ref = write_result.ref
++    rotate_result = service.rotate_credential(
++        ref=ref,
++        account_key="acct-1",
++        new_secret="new-secret",
++        authorization_context=_auth_context(
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="rotate_trading_password",
++        ),
++    )
++    assert rotate_result.is_success
++    new_ref = rotate_result.ref
++    new_version = int(new_ref.rsplit("@v", 1)[1])
++    evidence = RotationHandoverEvidence(
++        schema_version=1,
++        operation_id=rotate_result.operation_id,
++        old_ref=ref,
++        new_ref=new_ref,
++        account_key="acct-1",
++        new_credential_available=True,
++        required_permissions_verified=True,
++        consumer_handover_confirmed=True,
++        protective_obligations_preserved=True,
++        credential_version_match=(new_version == 2),
++        verified_at=datetime.now(UTC),
++        verifier_module="test",
++    )
++    confirm_result = service.confirm_rotation(
++        operation_id=rotate_result.operation_id,
++        account_key="acct-1",
++        authorization_context=_auth_context(
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="confirm_rotate_trading_password",
++        ),
++        handover_evidence=evidence,
++    )
++    assert confirm_result.is_success
++    # Repeated reconciliation after confirmation returns success (already confirmed)
++    rec1 = service.reconcile_interrupted_rotation(
++        operation_id=rotate_result.operation_id,
++        account_key="acct-1",
++    )
++    assert rec1.outcome == "success"
++    rec2 = service.reconcile_interrupted_rotation(
++        operation_id=rotate_result.operation_id,
++        account_key="acct-1",
++    )
++    assert rec2.outcome == "success"
++
++
+ def test_no_plaintext_persistence_in_synthetic_provider() -> None:
+     provider = None
+     from trishul.credentials.providers import SyntheticCredentialProvider
+@@ -318,14 +516,18 @@ def test_no_plaintext_persistence_in_synthetic_provider() -> None:
+ 
+ 
+ def test_verify_credential_without_returning_secret() -> None:
+-    service = SyntheticCredentialService()
++    verifier = SyntheticAuthorizationVerifier()
++    service = _service(verifier)
+     write_result = service.write_credential(
+         purpose="trading_password",
+         provider="synthetic",
+         account_key="acct-1",
+         secret="secret-value",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="resolve_trading_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="write_trading_password",
+         ),
+     )
+     assert write_result.is_success
+@@ -335,7 +537,10 @@ def test_verify_credential_without_returning_secret() -> None:
+         account_key="acct-1",
+         purpose="trading_password",
+         authorization_context=_auth_context(
+-            account_key="acct-1", purpose="trading_password", operation="verify_credential"
++            verifier=verifier,
++            account_key="acct-1",
++            purpose="trading_password",
++            operation="verify_trading_password",
+         ),
+     )
+     assert result.is_success

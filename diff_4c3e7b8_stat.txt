@@ -1,0 +1,9 @@
+4c3e7b88c72e615a05b39b7b72ade88bf3eceaa8 feat(dashboard-management): DM-2 configuration persistence and lifecycle
+
+ src/trishul/configuration/__init__.py      |   5 +
+ src/trishul/configuration/lifecycle.py     | 418 +++++++++++++++
+ src/trishul/configuration/store.py         | 822 +++++++++++++++++++++++++++++
+ src/trishul/contracts/config_management.py | 179 +++++++
+ tests/unit/configuration/test_lifecycle.py | 272 ++++++++++
+ tests/unit/configuration/test_store.py     | 614 +++++++++++++++++++++
+ 6 files changed, 2310 insertions(+)

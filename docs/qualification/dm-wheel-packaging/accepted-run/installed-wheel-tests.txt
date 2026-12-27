@@ -1,0 +1,19 @@
+
+=== two unchanged installed-wheel tests ===
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\wheel-env\\Scripts\\python.exe', '-I', '-B', '-m', 'pytest', '-p', 'pytest_asyncio.plugin', '-c', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\source\\pyproject.toml', '--cache-clear', '-o', 'cache_dir=C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\pytest-cache', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.foundation\\dm-wheel-packaging-98fd55a-run3\\source\\tests\\integration\\test_installed.py::test_installed_wheel_imports_without_capabilities', '-vv', '--tb=short']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\run
+PYTHONPATH/PYTHONHOME/VIRTUAL_ENV removed; isolated Python; offline uv
+============================= test session starts =============================
+platform win32 -- Python 3.14.11, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\wheel-env\Scripts\python.exe
+cachedir: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\pytest-cache
+rootdir: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management\.foundation\dm-wheel-packaging-98fd55a-run3\source
+configfile: pyproject.toml
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 2 items
+
+..\source\tests\integration\test_installed.py::test_installed_wheel_imports_without_capabilities[foundation] PASSED [ 50%]
+..\source\tests\integration\test_installed.py::test_installed_wheel_imports_without_capabilities[contracts] PASSED [100%]
+
+============================== 2 passed in 2.02s ==============================
+
+exit_code: 0

@@ -1,0 +1,411 @@
+d161a58d925685ed7d62137fe79a05e56ed7b811 fix(dashboard-management): never overwrite configuration payload history on transition
+Introduce an immutable config_versions table keyed by (config_id, version)
+via transactional schema migration v2 (SCHEMA_VERSION 1 -> 2).
+config_records.payload is now nullable legacy-only; new payload snapshots
+are written on draft creation and on every version-changing transition
+(supersede), and never on same-version transitions. Reads resolve the
+desired-version snapshot from config_versions, falling back to the legacy
+config_records.payload column for pre-v2 databases.
+
+This makes _replace_record unable to clobber an earlier version's payload,
+so a superseded configuration retains its original snapshot durably.
+
+Adds behavioral tests: snapshots preserved across draft -> ... -> superseded,
+snapshots survive store close/reopen, and a latest same-version transition
+leaves the earlier snapshot intact.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/src/trishul/configuration/store.py b/src/trishul/configuration/store.py
+index 4e1e6f8..0b11d1e 100644
+--- a/src/trishul/configuration/store.py
++++ b/src/trishul/configuration/store.py
+@@ -24,7 +24,7 @@ from trishul.contracts.config_management import (
+ )
+ from trishul.contracts.types import UtcTime
+ 
+-SCHEMA_VERSION = 1
++SCHEMA_VERSION = 2
+ 
+ _SCHEMA_STATEMENTS = [
+     """
+@@ -41,7 +41,7 @@ _SCHEMA_STATEMENTS = [
+         desired_version INTEGER NOT NULL,
+         applied_version INTEGER NOT NULL,
+         state TEXT NOT NULL,
+-        payload TEXT NOT NULL,
++        payload TEXT,
+         operation_id TEXT NOT NULL,
+         expected_version INTEGER NOT NULL,
+         requires_approval INTEGER NOT NULL DEFAULT 0,
+@@ -90,9 +90,36 @@ _SCHEMA_STATEMENTS = [
+     "CREATE INDEX IF NOT EXISTS idx_config_operation_log_config ON config_operation_log(config_id)",
+ ]
+ 
++# Migration to schema version 2: immutable configuration version snapshots.
++# Payload history is moved out of config_records into a separate
++# config_versions table keyed by (config_id, version) so that transitions
++# never overwrite a historical payload.  config_records.payload is retained
++# only as a legacy column for pre-v2 databases; new writes go to
++# config_versions and _row_to_record reads payload from there.
++_MIGRATION_TO_V2: list[str] = [
++    """
++    CREATE TABLE IF NOT EXISTS config_versions (
++        config_id TEXT NOT NULL,
++        version INTEGER NOT NULL,
++        payload TEXT NOT NULL,
++        created_at TEXT NOT NULL,
++        PRIMARY KEY (config_id, version),
++        FOREIGN KEY (config_id) REFERENCES config_records(config_id)
++    )
++    """,
++    """
++    INSERT OR IGNORE INTO config_versions (config_id, version, payload, created_at)
++    SELECT config_id, desired_version, payload, updated_at
++    FROM config_records
++    WHERE payload IS NOT NULL AND payload != ''
++    """,
++    "CREATE INDEX IF NOT EXISTS idx_config_versions_config ON config_versions(config_id, version)",
++]
++
+ _MIGRATIONS: list[tuple[int, list[str]]] = [
+     # (target_schema_version, list of SQL statements applied atomically)
+     (1, _SCHEMA_STATEMENTS),
++    (2, _MIGRATION_TO_V2),
+ ]
+ 
+ 
+@@ -104,6 +131,16 @@ def _iso(value: UtcTime) -> str:
+     return value.isoformat().replace("+00:00", "Z")
+ 
+ 
++def _serialize_payload(payload: Any) -> str:
++    """Serialize a configuration payload to stable JSON for storage.
++
++    Accepts either a pydantic model (with model_dump) or a plain dict.
++    """
++    if hasattr(payload, "model_dump"):
++        payload = payload.model_dump()
++    return json.dumps(payload, sort_keys=True)
++
++
+ def _parse_iso(value: str) -> datetime:
+     return datetime.fromisoformat(value.replace("Z", "+00:00"))
+ 
+@@ -205,21 +242,30 @@ class ConfigurationStore:
+ 
+     def _initialize_schema(self) -> None:
+         with self._lock:
+-            # WAL pragma set once outside transaction; individual schema
+-            # statements run atomically with the version insert below.
++            # WAL pragma set once outside transaction; schema statements run
++            # atomically inside each migration transaction.
+             self._conn.execute("PRAGMA journal_mode = WAL")
+             self._conn.execute("BEGIN IMMEDIATE")
+             try:
+-                for statement in _SCHEMA_STATEMENTS:
+-                    self._conn.execute(statement)
+                 self._conn.execute(
+-                    "INSERT OR IGNORE INTO schema_meta (key, value) VALUES (?, ?)",
+-                    ("schema_version", str(SCHEMA_VERSION)),
++                    """
++                    CREATE TABLE IF NOT EXISTS schema_meta (
++                        key TEXT PRIMARY KEY,
++                        value TEXT NOT NULL
++                    )
++                    """
+                 )
+                 self._conn.execute("COMMIT")
+             except BaseException:
+-                self._conn.execute("ROLLBACK")
++                try:
++                    self._conn.execute("ROLLBACK")
++                except sqlite3.OperationalError:
++                    pass
+                 raise
++        # Apply migrations up to SCHEMA_VERSION.  On a fresh database this runs
++        # v1 (_SCHEMA_STATEMENTS) then v2 (_MIGRATION_TO_V2) in separate atomic
++        # transactions; on an existing database it applies only pending migrations.
++        self.migrate(target_version=SCHEMA_VERSION)
+ 
+     def close(self) -> None:
+         with self._lock:
+@@ -311,9 +357,9 @@ class ConfigurationStore:
+                     """
+                     INSERT INTO config_records
+                     (config_id, account_key, module, desired_version, applied_version, state,
+-                     payload, operation_id, expected_version, requires_approval,
++                     operation_id, expected_version, requires_approval,
+                      restart_required, reconciliation_required, created_at, updated_at)
+-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
++                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     """,
+                     (
+                         record.config_id,
+@@ -322,7 +368,6 @@ class ConfigurationStore:
+                         record.desired_version,
+                         record.applied_version,
+                         record.state,
+-                        json.dumps(record.payload.model_dump(), sort_keys=True),
+                         record.operation_id,
+                         record.expected_version,
+                         int(record.requires_approval),
+@@ -332,6 +377,22 @@ class ConfigurationStore:
+                         _iso(record.updated_at),
+                     ),
+                 )
++                # Persist an immutable payload snapshot for the initial version.
++                # Payload history lives in config_versions, not config_records,
++                # so transitions never overwrite a historical payload.
++                self._conn.execute(
++                    """
++                    INSERT INTO config_versions
++                    (config_id, version, payload, created_at)
++                    VALUES (?, ?, ?, ?)
++                    """,
++                    (
++                        record.config_id,
++                        record.desired_version,
++                        _serialize_payload(record.payload),
++                        _iso(record.created_at),
++                    ),
++                )
+                 for entry in record.audit:
+                     self._conn.execute(
+                         """
+@@ -415,7 +476,7 @@ class ConfigurationStore:
+             desired_version=row["desired_version"],
+             applied_version=row["applied_version"],
+             state=row["state"],
+-            payload=json.loads(row["payload"]),
++            payload=self._payload_for_version(row["config_id"], row["desired_version"]),
+             operation_id=row["operation_id"],
+             expected_version=row["expected_version"],
+             audit=tuple(
+@@ -441,6 +502,27 @@ class ConfigurationStore:
+             reconciliation_required=bool(row["reconciliation_required"]),
+         )
+ 
++    def _payload_for_version(self, config_id: str, version: int) -> Any:
++        """Return the immutable payload snapshot for (config_id, version).
++
++        Reads from config_versions (the authoritative version history).  Falls
++        back to the legacy config_records.payload column for pre-v2 databases,
++        then to an empty object when no snapshot exists.
++        """
++        row = self._conn.execute(
++            "SELECT payload FROM config_versions WHERE config_id = ? AND version = ?",
++            (config_id, version),
++        ).fetchone()
++        if row is not None:
++            return json.loads(row["payload"])
++        # Legacy fallback: pre-v2 databases stored the payload in config_records.
++        row = self._conn.execute(
++            "SELECT payload FROM config_records WHERE config_id = ?", (config_id,)
++        ).fetchone()
++        if row is not None and row["payload"] not in (None, ""):
++            return json.loads(row["payload"])
++        return {}
++
+     # -- transition operations (with optimistic concurrency) -------------
+ 
+     def transition(
+@@ -602,7 +684,7 @@ class ConfigurationStore:
+                     """
+                     UPDATE config_records
+                     SET state = ?, desired_version = ?, applied_version = ?,
+-                        payload = ?, operation_id = ?, expected_version = ?,
++                        operation_id = ?, expected_version = ?,
+                         requires_approval = ?, restart_required = ?,
+                         reconciliation_required = ?, updated_at = ?
+                     WHERE config_id = ? AND operation_id = ?
+@@ -611,7 +693,6 @@ class ConfigurationStore:
+                         new.state,
+                         new.desired_version,
+                         new.applied_version,
+-                        json.dumps(new.payload.model_dump(), sort_keys=True),
+                         new.operation_id,
+                         new.expected_version,
+                         int(new.requires_approval),
+@@ -627,6 +708,24 @@ class ConfigurationStore:
+                     raise ValueError(
+                         f"version conflict: config {old.config_id} was modified by another operation"
+                     )
++                # When a transition introduces a new desired version (e.g. supersede),
++                # persist an immutable payload snapshot for that version.  The live
++                # config_records row no longer holds a mutable payload, so history
++                # can never be overwritten by a later transition.
++                if new.desired_version != old.desired_version:
++                    self._conn.execute(
++                        """
++                        INSERT INTO config_versions
++                        (config_id, version, payload, created_at)
++                        VALUES (?, ?, ?, ?)
++                        """,
++                        (
++                            new.config_id,
++                            new.desired_version,
++                            _serialize_payload(new.payload),
++                            _iso(new.updated_at),
++                        ),
++                    )
+                 # Append-only audit: insert only new entries not already persisted.
+                 existing_entry_ids = {
+                     row["entry_id"]
+diff --git a/tests/unit/configuration/test_store.py b/tests/unit/configuration/test_store.py
+index 2116537..479c50e 100644
+--- a/tests/unit/configuration/test_store.py
++++ b/tests/unit/configuration/test_store.py
+@@ -16,6 +16,7 @@ All payloads use typed, validated configuration contracts (DM-F04).
+ 
+ from __future__ import annotations
+ 
++import json
+ import sqlite3
+ import tempfile
+ 
+@@ -827,3 +828,143 @@ def test_immutable_version_history_not_overwritten() -> None:
+     assert rec.audit[1].to_state == "validated"
+     assert rec.audit[2].to_state == "approved"
+     store.close()
++
++
++def test_immutable_payload_snapshots_preserved_across_transitions() -> None:
++    """DM-F05 correction: config_records is never overwritten with a new
++    payload.  Each version's payload is stored immutably in config_versions
++    keyed by (config_id, version), so transitions cannot destroy history."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(alias="alias-v1"),
++        operation_id="op-1",
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
++    store.application_confirmed(
++        config_id="cfg-1",
++        operation_id="op-5",
++        applied_version=1,
++        delegate="shiva",
++    )
++    # Supersede to a new desired version with a different payload.
++    store.transition(
++        "cfg-1",
++        to_state="superseded",
++        operation_id="op-6",
++        reason="new version available",
++        payload=_account_payload(alias="alias-v2"),
++        desired_version=2,
++    )
++    rec = store.get("cfg-1")
++    assert rec is not None
++    assert rec.desired_version == 2
++    # The live record reflects the newest desired-version payload snapshot.
++    assert rec.payload.alias == "alias-v2"
++    # Both version snapshots are durably present; neither was overwritten.
++    versions = store._conn.execute(
++        "SELECT version, payload FROM config_versions WHERE config_id = ? ORDER BY version",
++        ("cfg-1",),
++    ).fetchall()
++    assert {row["version"] for row in versions} == {1, 2}
++    v1 = json.loads(next(r["payload"] for r in versions if r["version"] == 1))
++    v2 = json.loads(next(r["payload"] for r in versions if r["version"] == 2))
++    assert v1["alias"] == "alias-v1"
++    assert v2["alias"] == "alias-v2"
++    store.close()
++
++
++def test_payload_snapshots_survive_store_reopen() -> None:
++    """Immutable version snapshots persist across store reopen and reads
++    resolve the current desired-version snapshot."""
++    db_path = tempfile.mktemp(suffix=".db", prefix="trishul-config-test-")
++    store = _make_store(db_path)
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(alias="alias-v1"),
++        operation_id="op-1",
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition(
++        "cfg-1",
++        to_state="approved",
++        operation_id="op-3",
++        reason="approved",
++        approval_granted=True,
++        approver="owner",
++    )
++    store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
++    store.application_confirmed(
++        config_id="cfg-1",
++        operation_id="op-5",
++        applied_version=1,
++        delegate="shiva",
++    )
++    store.transition(
++        "cfg-1",
++        to_state="superseded",
++        operation_id="op-6",
++        reason="new version",
++        payload=_account_payload(alias="alias-v2"),
++        desired_version=2,
++    )
++    store.close()
++
++    store2 = _make_store(db_path)
++    rec = store2.get("cfg-1")
++    assert rec is not None
++    assert rec.desired_version == 2
++    assert rec.payload.alias == "alias-v2"
++    versions = store2._conn.execute(
++        "SELECT version FROM config_versions WHERE config_id = ? ORDER BY version",
++        ("cfg-1",),
++    ).fetchall()
++    assert {row["version"] for row in versions} == {1, 2}
++    store2.close()
++
++
++def test_latest_transition_does_not_clobber_earlier_version_snapshot() -> None:
++    """Transitioning between states that keep the same desired_version must
++    not create a duplicate or overwrite the existing version snapshot."""
++    store = _make_store()
++    store.create_draft(
++        config_id="cfg-1",
++        account_key="alpha",
++        module="shiva",
++        payload=_account_payload(alias="alias-v1"),
++        operation_id="op-1",
++    )
++    store.transition("cfg-1", to_state="validated", operation_id="op-2", reason="validated")
++    store.transition("cfg-1", to_state="approved", operation_id="op-3", reason="approved",
++                     approval_granted=True, approver="owner")
++    # Same desired_version transitions must not add new version snapshots.
++    versions_before = store._conn.execute(
++        "SELECT COUNT(*) AS n FROM config_versions WHERE config_id = ?", ("cfg-1",)
++    ).fetchone()["n"]
++    store.transition("cfg-1", to_state="applying", operation_id="op-4", reason="applying")
++    store.application_confirmed(config_id="cfg-1", operation_id="op-5", applied_version=1, delegate="shiva")
++    versions_after = store._conn.execute(
++        "SELECT COUNT(*) AS n FROM config_versions WHERE config_id = ?", ("cfg-1",)
++    ).fetchone()["n"]
++    assert versions_after == versions_before == 1
++    v1 = json.loads(
++        store._conn.execute(
++            "SELECT payload FROM config_versions WHERE config_id = ? AND version = 1",
++            ("cfg-1",),
++        ).fetchone()["payload"]
++    )
++    assert v1["alias"] == "alias-v1"
++    store.close()

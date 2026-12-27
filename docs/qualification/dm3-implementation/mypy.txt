@@ -1,0 +1,5 @@
+command: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-dashboard-management\\.venv\\Scripts\\python.exe', '-I', '-B', '-m', 'mypy', '--strict', 'src/trishul/management_api']
+cwd: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
+Success: no issues found in 13 source files
+
+exit_code: 0

@@ -1,0 +1,80 @@
+06d4e4a35d755f87173934061ee7a862cb749bfa docs: record DM-1/DM-2 implementation review checkpoint
+Append project status entry for the corrected DM-1/DM-2 implementation review checkpoint: two focused local commits (d161a58 Correction 3 immutable configuration version snapshots; 272bd1c Corrections 1-2 durable rotation recovery and authority-gated revocation evidence), test outcomes (91 passed; full suite 823 passed / 7 pre-existing environment failures), open risks (CPython 3.14.11 blocker, mypy unavailable), untracked review artifacts, and the stop-at-gate position ahead of Correction 4 / DM-3.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+diff --git a/docs/PROJECT_STATUS.md b/docs/PROJECT_STATUS.md
+index af06ded..8918a8d 100644
+--- a/docs/PROJECT_STATUS.md
++++ b/docs/PROJECT_STATUS.md
+@@ -1307,3 +1307,69 @@ The existing foundation workflow's pull-request branch filter also includes
+ the frozen P7.7 branch so the stacked Phase 8 draft receives the same offline
+ Windows/Linux checks. The acceptance commands and isolation controls are
+ unchanged.
++
++## 2026-12-26 - DM-1/DM-2 implementation review checkpoint
++
++Worktree: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-dashboard-management
++Branch: feature/dashboard-configuration-management (local only; not pushed, not merged)
++Baseline: eb60f493d304a03419e8dfd3364adc8162a50f59 (PR #25 consolidated on main)
++Scope: DM-1 + DM-2 only; synthetic offline fixtures; no live connectivity; no DM-3.
++
++Changed files - two focused local commits:
++- d161a58 fix(dashboard-management): never overwrite configuration payload
++  history on transition
++  src/trishul/configuration/store.py
++  tests/unit/configuration/test_store.py
++  Correction 3: immutable config_versions table keyed by (config_id,
++  version) via transactional schema migration v2 (SCHEMA_VERSION 1 -> 2).
++  config_records.payload retained as nullable legacy-only; snapshots
++  written on draft creation and on version-changing transitions
++  (supersede), never on same-version transitions; reads resolve the
++  desired-version snapshot with legacy fallback for pre-v2 databases.
++- 272bd1c fix(dashboard-management): durable rotation recovery and
++  authority-gated revocation evidence
++  src/trishul/contracts/credential.py
++  src/trishul/credentials/persistence.py
++  src/trishul/credentials/synthetic.py
++  tests/unit/credentials/test_rotation.py
++  HANDOFF.md
++  Corrections 1-2 completion: new_ref/rotation_phase on durable
++  operation records with schema v2 migration so interrupted rotations
++  reconstruct from the store after restart; CredentialRevocationEvidence
++  contract; revocation under unresolved protective obligations requires
++  trusted authority evidence bound to the exact operation, reference,
++  account and purpose (caller-supplied boolean never sufficient).
++
++Tests run - PYTHONPATH=src <venv>\Scripts\python.exe -m pytest, worktree root:
++- tests/unit/configuration + tests/unit/credentials: 91 passed
++- Full suite: 823 passed, 7 failed. All 7 failures are pre-existing
++  environment issues unrelated to this change:
++  tests/integration/test_p77_benchmark.py requires approved CPython
++  3.14.11 (not installed here; venv is CPython 3.14.10, system 3.15.2 -
++  Correction 8 environment blocker) and tests/integration/test_installed.py
++  installed-wheel import tests. No credential or configuration test
++  affected.
++- Ruff: clean on all modified files.
++
++Limitations / open risks:
++- CPython 3.14.11 not installed locally (.python-version pins it); P7.7
++  benchmark and installed-wheel acceptance cannot run here (Correction 8).
++- mypy not runnable: mypy Rust extensions absent from the lockfile and
++  cannot be installed without changing it (environment blocker, not a
++  code defect).
++- Correction 4 (trusted approval: synthetic approval authority, reject
++  caller-supplied approval booleans) is owner-authorized but NOT begun.
++  Corrections 5-8 and DM-3 through DM-8 are not begun and are not
++  authorized for this workstream.
++- Review artifacts retained untracked in the working tree: five
++  DASHBOARD_MANAGEMENT_*.md design documents,
++  DM1_DM2_QUALIFICATION_REPORT.md, DM1_DM2_SELF_REVIEW.md, two review
++  ZIPs, and per-commit diff files.
++
++Next gate: owner review at the corrected DM-1/DM-2 implementation review
++gate. Stop here - no Correction 4, no DM-3, no push, no merge without
++explicit owner authorization.
++
++Source evidence vs runtime proof: behavioral tests are synthetic offline
++fixtures; hosted acceptance evidence (Windows/Linux PR checks) remains the
++owner's review evidence.
