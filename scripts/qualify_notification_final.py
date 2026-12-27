@@ -70,7 +70,7 @@ def main() -> int:
         return historical()
     if mode == "wheel":
         wheels = ROOT / ".qualification/wheels"
-        result = previous.run(
+        build_exit = previous.run(
             "wheel-build",
             [
                 "-m",
@@ -84,8 +84,8 @@ def main() -> int:
                 str(ROOT),
             ],
         )
-        if result:
-            return result
+        if build_exit:
+            return build_exit
         wheel = wheels / "trishul_v2-0.1.0-py3-none-any.whl"
         digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
         install = subprocess.run(

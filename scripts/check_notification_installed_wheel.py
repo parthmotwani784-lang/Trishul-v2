@@ -21,7 +21,7 @@ from trishul.notification_system.services.process_ownership import (
 from trishul.notification_system.services.provider_worker import ProviderWorkerSupervisor
 
 
-async def check():
+async def check() -> None:
     worktree = Path(sys.argv[1]).resolve()
     installed = Path(package.__file__).resolve().parent
     assert not installed.is_relative_to(worktree / "src")
@@ -47,10 +47,10 @@ async def check():
     guard = OperationGuard.acquire(binding.nonce, "preparation")
     assert guard is not None
 
-    async def permit():
+    async def permit() -> bool:
         return True
 
-    async def accepted(evidence):
+    async def accepted(evidence: dict[str, int | bool]) -> bool:
         raise AssertionError("disabled nonmutating health cannot accept delivery")
 
     result = await supervisor.execute(

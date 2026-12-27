@@ -36,9 +36,12 @@ def provenance() -> bool:
         "trishul.notification_system.services.dispatch",
         "trishul.notification_system.services.sqlite_persistence",
     ]
-    imports = {
-        name: str(Path(importlib.import_module(name).__file__).resolve()) for name in modules
-    }
+    imports = {}
+    for name in modules:
+        module_file = importlib.import_module(name).__file__
+        if module_file is None:
+            raise RuntimeError(f"Qualification module has no source file: {name}")
+        imports[name] = str(Path(module_file).resolve())
     lock_path = ROOT / "uv.lock"
     lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
     packages = []
@@ -57,18 +60,18 @@ def provenance() -> bool:
                 "matches": installed == item["version"],
             }
         )
+    python_matches = platform.python_version() == "3.14.11"
+    imports_in_worktree = all(Path(path).is_relative_to(ROOT / "src") for path in imports.values())
     result = {
         "recorded_at_utc": datetime.now(UTC).isoformat(),
         "executable": sys.executable,
         "version": sys.version,
         "implementation": platform.python_implementation(),
         "expected_python": "3.14.11",
-        "python_matches": platform.python_version() == "3.14.11",
+        "python_matches": python_matches,
         "worktree": str(ROOT),
         "imports": imports,
-        "imports_in_worktree": all(
-            Path(path).is_relative_to(ROOT / "src") for path in imports.values()
-        ),
+        "imports_in_worktree": imports_in_worktree,
         "uv_lock_sha256": hashlib.sha256(lock_path.read_bytes()).hexdigest(),
         "packages": packages,
     }
@@ -79,11 +82,7 @@ def provenance() -> bool:
     (EVIDENCE / "provenance.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"Python {platform.python_version()}; worktree imports: {result['imports_in_worktree']}")
     print(f"Dependency matches: {sum(p['matches'] for p in packages)}/{len(packages)}")
-    return (
-        result["python_matches"]
-        and result["imports_in_worktree"]
-        and all(p["matches"] for p in packages)
-    )
+    return python_matches and imports_in_worktree and all(p["matches"] for p in packages)
 
 
 def run(name: str, arguments: list[str]) -> int:
