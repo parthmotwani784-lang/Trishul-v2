@@ -4,6 +4,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta
 from hashlib import sha256
+from uuid import uuid4
 
 from trishul.contracts.types import Identifier
 from trishul.ports.clock import Clock
@@ -19,6 +20,7 @@ from ..contracts.types import (
     NotificationPriority,
     RetryPolicy,
 )
+from ..contracts.worker import WorkerBinding, WorkerQuarantinedError, WorkerResult
 from ..ports.dispatch import DispatchResult, NotificationDispatchPort
 from ..ports.persistence import NotificationPersistencePort
 from ..ports.provider import (
@@ -26,6 +28,9 @@ from ..ports.provider import (
     DeliveryProviderPort,
 )
 from ..ports.routing import NotificationRoutingPort
+from ..providers.external import ExternalProviderBoundary, validate_filters
+from .process_ownership import OperationGuard, ownership_scope
+from .provider_worker import ProviderWorkerSupervisor
 from .sqlite_persistence import SQLiteNotificationPersistence
 
 logger = logging.getLogger(__name__)
@@ -80,6 +85,8 @@ class NotificationDispatchService(NotificationDispatchPort):
         self._shutdown_event = asyncio.Event()
         self._drain_lock = asyncio.Lock()
         self.delivery_failed = False
+        self._worker_supervisor = ProviderWorkerSupervisor()
+        self._external_tasks: set[asyncio.Task[object]] = set()
 
     async def start(self) -> None:
         """Start the dispatch background task and recover stale entries."""
@@ -95,7 +102,15 @@ class NotificationDispatchService(NotificationDispatchPort):
 
     async def stop(self) -> None:
         """Stop the dispatch background task gracefully."""
+        await self._worker_supervisor.shutdown()
+        for provider in self._providers.values():
+            if isinstance(provider, ExternalProviderBoundary):
+                await provider.close_health()
+        if self._external_tasks:
+            await asyncio.gather(*self._external_tasks, return_exceptions=True)
         if not self._running:
+            async with self._drain_lock:
+                pass
             return
 
         self._running = False
@@ -141,7 +156,7 @@ class NotificationDispatchService(NotificationDispatchPort):
                     pass  # Normal poll cycle
 
                 await self.drain_once()
-                self.delivery_failed = False
+                self.delivery_failed = self._worker_supervisor.blocked
 
             except asyncio.CancelledError:
                 break
@@ -237,6 +252,11 @@ class NotificationDispatchService(NotificationDispatchPort):
                 or provider is None
                 or recipient.provider not in resolution.resolved_providers
                 or (key in providers and providers[key] != recipient.provider.value)
+                or (
+                    recipient.provider
+                    in {DeliveryProvider.TELEGRAM, DeliveryProvider.EMAIL, DeliveryProvider.WEBHOOK}
+                    and not isinstance(provider, ExternalProviderBoundary)
+                )
             ):
                 status[key] = "dead_letter"
                 continue
@@ -293,10 +313,18 @@ class NotificationDispatchService(NotificationDispatchPort):
             ):
                 return
             try:
-                async with asyncio.timeout(min(self._default_timeout, 30.0)):
-                    receipt = await provider.deliver(
-                        envelope, recipient, attempt=number, timeout_seconds=self._default_timeout
+                if isinstance(provider, ExternalProviderBoundary):
+                    receipt = await self._deliver_external(
+                        store, claim, pending, provider, recipient, number
                     )
+                else:
+                    async with asyncio.timeout(min(self._default_timeout, 30.0)):
+                        receipt = await provider.deliver(
+                            envelope,
+                            recipient,
+                            attempt=number,
+                            timeout_seconds=self._default_timeout,
+                        )
                 if (receipt.notification_id, receipt.recipient, receipt.provider) != (
                     envelope.notification_id,
                     key,
@@ -310,6 +338,9 @@ class NotificationDispatchService(NotificationDispatchPort):
                         "retryable": receipt.retryable,
                     }
                 )
+            except WorkerQuarantinedError:
+                self.delivery_failed = True
+                return
             except DeliveryError as error:
                 saved = pending.model_copy(
                     update={
@@ -356,6 +387,134 @@ class NotificationDispatchService(NotificationDispatchPort):
                 }
             )
         )
+
+    async def _deliver_external(
+        self,
+        store: SQLiteNotificationPersistence,
+        claim: NotificationOutbox,
+        pending: DeliveryAttempt,
+        provider: ExternalProviderBoundary,
+        recipient: RecipientConfig,
+        number: int,
+    ) -> DeliveryAttempt:
+        from ..ports.provider import ProviderConfigurationError, ProviderUnavailableError
+
+        try:
+            validate_filters(provider, claim.envelope, recipient)
+            spec = provider.worker_spec()
+        except DeliveryError:
+            provider._record_terminal("failed")
+            raise
+        binding = WorkerBinding(
+            uuid4().hex,
+            ownership_scope(),
+            claim.notification_id,
+            recipient.recipient_id,
+            recipient.provider.value,
+            pending.attempt_id,
+            number,
+            claim.outbox_id,
+            claim.dispatch_token or "",
+        )
+        preparation = OperationGuard.acquire(binding.nonce, "preparation")
+        if preparation is None:
+            provider._record_terminal("failed")
+            raise ProviderUnavailableError(
+                "worker guard unavailable", provider=recipient.provider, recipient="redacted"
+            )
+        try:
+            reserved = await store.prepare_worker(
+                binding, capacity=self._worker_supervisor.max_workers
+            )
+        except BaseException:
+            preparation.close()
+            raise
+        if not reserved:
+            preparation.close()
+            provider._record_terminal("failed")
+            raise ProviderUnavailableError(
+                "worker capacity unavailable", provider=recipient.provider, recipient="redacted"
+            )
+        spec.update(
+            envelope=claim.envelope,
+            recipient=recipient,
+            attempt=number,
+            budget=self._default_timeout,
+        )
+
+        async def permit() -> bool:
+            return await store.permit_worker(binding)
+
+        async def accepted(evidence: dict[str, int | bool]) -> bool:
+            return await store.accept_worker(binding, evidence)
+
+        task = asyncio.create_task(
+            self._worker_supervisor.execute(
+                binding,
+                preparation,
+                spec,
+                budget_seconds=self._default_timeout,
+                permit=permit,
+                accepted=accepted,
+            )
+        )
+        self._external_tasks.add(task)
+        try:
+            while True:
+                try:
+                    result = await asyncio.shield(task)
+                    break
+                except asyncio.CancelledError:
+                    if task.done() and task.cancelled():
+                        # The execution coroutine never started: no process or
+                        # permission exists. Close the preparation guard here.
+                        preparation.close()
+                        result = WorkerResult("unavailable", {}, True, True)
+                        break
+                    task.cancel()
+            owned_result = await store.finish_worker(binding, quiescent=result.quiescent)
+            if not owned_result:
+                raise WorkerQuarantinedError("worker result no longer owned")
+            persisted_acceptance = await store.worker_acceptance(binding)
+            if persisted_acceptance is not None:
+                result = WorkerResult(
+                    "success" if result.quiescent else "quarantined",
+                    persisted_acceptance,
+                    result.quiescent,
+                    result.cancelled,
+                )
+            if not result.quiescent:
+                provider._record_terminal("success" if result.evidence else "unknown")
+                with provider._lock:
+                    provider._healthy = False
+                    provider._last_error = "worker termination unconfirmed"
+                raise WorkerQuarantinedError("worker termination unconfirmed")
+            if result.outcome == "success":
+                provider._record_terminal("success")
+                return pending.model_copy(
+                    update={
+                        "status": "success",
+                        "retryable": False,
+                        "completed_at": self._clock.now_utc(),
+                        "response_data": result.evidence,
+                    }
+                )
+            provider._record_terminal(
+                "failed" if result.outcome in {"failed", "unavailable"} else "unknown"
+            )
+            if result.outcome == "failed":
+                raise ProviderConfigurationError(
+                    "provider rejected operation", provider=recipient.provider, recipient="redacted"
+                )
+            if result.outcome == "unavailable":
+                raise ProviderUnavailableError(
+                    "provider unavailable before effect",
+                    provider=recipient.provider,
+                    recipient="redacted",
+                )
+            raise RuntimeError("notification outcome unknown")
+        finally:
+            self._external_tasks.discard(task)
 
     async def _claim_outbox_atomic(self, outbox_id: Identifier) -> NotificationOutbox | None:
         """Atomically claim an outbox entry for dispatching.
@@ -527,6 +686,13 @@ class NotificationDispatchService(NotificationDispatchPort):
             provider = self._providers.get(provider_type)
             if not provider:
                 logger.warning("Provider %s not available", provider_type)
+                continue
+            if isinstance(provider, ExternalProviderBoundary) or provider_type in {
+                DeliveryProvider.TELEGRAM,
+                DeliveryProvider.EMAIL,
+                DeliveryProvider.WEBHOOK,
+            }:
+                # In-memory/direct fallback has no durable claim authority.
                 continue
 
             for recipient in recipients:

@@ -1,0 +1,18 @@
+UTC: 2026-12-26T13:28:37.936971+00:00
+CWD: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery
+COMMAND: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.venv314\\Scripts\\python.exe", "-m", "pip", "wheel", "--no-build-isolation", "--no-deps", "--no-index", "--wheel-dir", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.qualification\\wheels", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery"]
+PYTHONPATH: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\src; VIRTUAL_ENV removed
+EXIT: 0
+
+STDOUT:
+Processing .\.
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: trishul-v2
+  Building wheel for trishul-v2 (pyproject.toml): started
+  Building wheel for trishul-v2 (pyproject.toml): finished with status 'done'
+  Created wheel for trishul-v2: filename=trishul_v2-0.1.0-py3-none-any.whl size=462169 sha256=23b08561e9d68a8b89834cbfd6c986ef9460110eae6f140a5f73d751b28c3d39
+  Stored in directory: C:\Users\motwa\AppData\Local\Temp\pip-ephem-wheel-cache-54deuzka\wheels\7a\24\a0\a0a1449e2bf278ae8ad88636cabfbea3373fb34cdc0b201524
+Successfully built trishul-v2
+
+STDERR:

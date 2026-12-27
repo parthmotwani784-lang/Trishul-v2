@@ -1,0 +1,17 @@
+UTC: 2026-12-26T13:12:43.745598+00:00
+CWD: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery
+COMMAND: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.venv314\\Scripts\\python.exe", "-m", "mypy", "--strict", "src/trishul/notification_system"]
+PYTHONPATH: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\src; VIRTUAL_ENV removed
+EXIT: 1
+
+STDOUT:
+src\trishul\notification_system\services\sqlite_persistence.py:637: error: No overload variant of "update" of "MutableMapping" matches argument types "None", "None"  [call-overload]
+src\trishul\notification_system\services\sqlite_persistence.py:637: note: Possible overload variants:
+src\trishul\notification_system\services\sqlite_persistence.py:637: note:     def update(self, SupportsKeysAndGetItem[str, Collection[object]], /) -> None
+src\trishul\notification_system\services\sqlite_persistence.py:637: note:     def update(self, SupportsKeysAndGetItem[str, Collection[object]], /, **kwargs: Collection[object]) -> None
+src\trishul\notification_system\services\sqlite_persistence.py:637: note:     def update(self, Iterable[tuple[str, Collection[object]]], /) -> None
+src\trishul\notification_system\services\sqlite_persistence.py:637: note:     def update(self, Iterable[tuple[str, Collection[object]]], /, **kwargs: Collection[object]) -> None
+src\trishul\notification_system\services\sqlite_persistence.py:637: note:     def update(self, **kwargs: Collection[object]) -> None
+Found 1 error in 1 file (checked 38 source files)
+
+STDERR:

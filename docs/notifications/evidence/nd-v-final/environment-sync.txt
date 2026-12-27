@@ -1,0 +1,31 @@
+Authorized scope: dedicated notification worktree .venv314 only; unchanged uv.lock.
+Tool: uv 0.13.14 (4cfccfead 2026-12-10 x86_64-pc-windows-msvc).
+
+Executed command:
+rtk proxy uv pip install --offline --python .venv314/Scripts/python.exe duckdb==2.0.1 pyarrow==26.0.1 tzdata==2026.6 setuptools==84.2.1 pygments==2.21.0
+
+Captured result (exit 0):
+Using Python 3.14.11 environment at: .venv314
+Resolved 5 packages in 42ms
+Uninstalled 1 package in 148ms
+Installed 5 packages in 993ms
+ + duckdb==2.0.1
+ + pyarrow==26.0.1
+ - pygments==2.21.1
+ + pygments==2.21.0
+ + setuptools==84.2.1
+ + tzdata==2026.6
+
+Artifacts came from the existing local uv cache. --offline prohibited fetching.
+No dependency version or lockfile change; no shared installed environment changed.
+The subsequent project wheel is built/installed only in the dedicated environment
+using --no-index --no-deps. See wheel-build.txt, wheel-install.txt and installed-wheel.txt.
+The final exact installed distribution inventory and lock digest are in provenance.json.
+
+Preexisting native TLS fixture tool (not an application dependency/install):
+C:\Program Files\Git\usr\bin\openssl.exe
+OpenSSL 4.1.0 23 Oct 2026 (Library: OpenSSL 4.1.0 23 Oct 2026)
+Used only to generate temporary synthetic certificate/key fixtures for local
+socketpair TLS handshakes. Keys are never logged or included in the archive.
+Hosts without this existing fixture tool report an explicit skip; this Windows
+run executed both tests successfully. No Linux execution is claimed.

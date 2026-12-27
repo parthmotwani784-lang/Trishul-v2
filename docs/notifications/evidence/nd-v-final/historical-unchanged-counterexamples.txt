@@ -1,0 +1,144 @@
+Source: exact git archive 5e7c7171a689935d86a39d0c5cadc85cee8892bb src/trishul
+Command: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.venv314\\Scripts\\python.exe", "-m", "pytest", "-q", "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\tests\\qualification\\notification_system\\test_nd_v_counterexamples.py", "--tb=short"]
+Exit: 1
+
+FFFFFFFFFFFFFFFFF..                                                      [100%]
+================================== FAILURES ===================================
+_________________ test_nd_v01_valid_dns_hostname_is_accepted __________________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:182: in test_nd_v01_valid_dns_hostname_is_accepted
+    provider = WebhookProvider(
+src\trishul\notification_system\providers\webhook.py:298: in __init__
+    self._destination = _resolve_destination(config.endpoint)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\trishul\notification_system\providers\webhook.py:227: in _resolve_destination
+    hostname, port, path = _parse_endpoint(endpoint)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^
+src\trishul\notification_system\providers\webhook.py:146: in _parse_endpoint
+    raise ProviderConfigurationError(
+E   trishul.notification_system.ports.provider.ProviderConfigurationError: webhook endpoint resolves to a non-globally-routable address: alerts.example.test
+______________ test_nd_v02_p0_guardian_alert_passes_p3_threshold ______________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:190: in test_nd_v02_p0_guardian_alert_passes_p3_threshold
+    receipt = await webhook().deliver(envelope("P0"), recipient(), attempt=1)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\trishul\notification_system\providers\webhook.py:592: in deliver
+    raise ProviderConfigurationError(
+E   trishul.notification_system.ports.provider.ProviderConfigurationError: webhook priority below minimum: P0
+_______________ test_nd_v03_confirmed_200_survives_body_timeout _______________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:89: in read
+    raise self.error
+E   TimeoutError: synthetic body timeout after HTTP acceptance
+
+The above exception was the direct cause of the following exception:
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:196: in test_nd_v03_confirmed_200_survives_body_timeout
+    receipt = await webhook().deliver(envelope(), recipient(), attempt=1)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\trishul\notification_system\providers\webhook.py:643: in deliver
+    raise RuntimeError(
+E   RuntimeError: webhook delivery outcome unknown for ***.1.1
+_____ test_nd_v04_full_destination_mismatch_rejected[http://1.1.1.1/hook] _____
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:210: in test_nd_v04_full_destination_mismatch_rejected
+    with pytest.raises(ProviderConfigurationError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ProviderConfigurationError
+__ test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1:444/hook] ___
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:210: in test_nd_v04_full_destination_mismatch_rejected
+    with pytest.raises(ProviderConfigurationError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ProviderConfigurationError
+____ test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1/other] ____
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:210: in test_nd_v04_full_destination_mismatch_rejected
+    with pytest.raises(ProviderConfigurationError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ProviderConfigurationError
+_ test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1/hook?other=1] _
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:210: in test_nd_v04_full_destination_mismatch_rejected
+    with pytest.raises(ProviderConfigurationError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ProviderConfigurationError
+___________ test_nd_v05_nonpublic_destination_is_blocked[192.0.2.1] ___________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:219: in test_nd_v05_nonpublic_destination_is_blocked
+    assert _is_private_ip(address)
+E   AssertionError: assert False
+E    +  where False = <function _is_private_ip at 0x000001962A0C7AB0>('192.0.2.1')
+_________ test_nd_v05_nonpublic_destination_is_blocked[198.51.100.1] __________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:219: in test_nd_v05_nonpublic_destination_is_blocked
+    assert _is_private_ip(address)
+E   AssertionError: assert False
+E    +  where False = <function _is_private_ip at 0x000001962A0C7AB0>('198.51.100.1')
+__________ test_nd_v05_nonpublic_destination_is_blocked[203.0.113.1] __________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:219: in test_nd_v05_nonpublic_destination_is_blocked
+    assert _is_private_ip(address)
+E   AssertionError: assert False
+E    +  where False = <function _is_private_ip at 0x000001962A0C7AB0>('203.0.113.1')
+____________ test_nd_v05_nonpublic_destination_is_blocked[ff02::1] ____________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:219: in test_nd_v05_nonpublic_destination_is_blocked
+    assert _is_private_ip(address)
+E   AssertionError: assert False
+E    +  where False = <function _is_private_ip at 0x000001962A0C7AB0>('ff02::1')
+________________ test_nd_v05_tls_failure_closes_partial_socket ________________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:229: in test_nd_v05_tls_failure_closes_partial_socket
+    assert wire.closed.is_set(), "raw socket leaked when TLS wrapping failed"
+E   AssertionError: raw socket leaked when TLS wrapping failed
+E   assert False
+E    +  where False = is_set()
+E    +    where is_set = <threading.Event at 0x1962b6fd6d0: unset>.is_set
+E    +      where <threading.Event at 0x1962b6fd6d0: unset> = <tests.qualification.notification_system.test_nd_v_counterexamples.Wire object at 0x000001962A240160>.closed
+__________ test_nd_v06_constructor_traceback_does_not_expose_secret ___________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:240: in test_nd_v06_constructor_traceback_does_not_expose_secret
+    assert "synthetic-credential-canary" not in diagnostic
+E   assert 'synthetic-c...ntial-canary' not in 'Traceback (...ial-canary\n'
+E     
+E     'synthetic-credential-canary' is contained here:
+E       lueError("synthetic-credential-canary")
+E       ValueError: synthetic-credential-canary
+E       
+E       The above exception was the direct cause of the following exception:
+E       ...
+E     
+E     ...Full output truncated, use '-vv' to show
+___________ test_nd_v07_incomplete_ack_does_not_confirm_acceptance ____________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:245: in test_nd_v07_incomplete_ack_does_not_confirm_acceptance
+    with pytest.raises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE RuntimeError
+___________________ test_nd_v08_one_503_counts_one_unknown ____________________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:256: in test_nd_v08_one_503_counts_one_unknown
+    assert provider._unknowns == 1
+E   assert 2 == 1
+E    +  where 2 = <trishul.notification_system.providers.webhook.WebhookProvider object at 0x000001962A240C00>._unknowns
+_________ test_nd_v09_timeout_retains_claim_until_worker_cannot_send __________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:319: in test_nd_v09_timeout_retains_claim_until_worker_cannot_send
+    assert row.status == "dispatching", (
+E   AssertionError: dispatch finalized ownership while the native HTTP worker can still transmit
+E   assert 'dead_letter' == 'dispatching'
+E     
+E     - dispatching
+E     + dead_letter
+___________ test_nd_v09_cancelled_worker_cannot_send_after_recovery ___________
+..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py:342: in test_nd_v09_cancelled_worker_cannot_send_after_recovery
+    assert wire.sent == [], "cancelled original worker transmitted after recovery finalized"
+E   AssertionError: cancelled original worker transmitted after recovery finalized
+E   assert [b'POST /bots...view": true}'] == []
+E     
+E     Left contains 2 more items, first extra item: b'POST /botsynthetic-token/sendMessage HTTP/1.1\r\nHost: api.telegram.org\r\nAccept-Encoding: identity\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 118\r\n\r\n'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v01_valid_dns_hostname_is_accepted
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v02_p0_guardian_alert_passes_p3_threshold
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v03_confirmed_200_survives_body_timeout
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v04_full_destination_mismatch_rejected[http://1.1.1.1/hook]
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1:444/hook]
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1/other]
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v04_full_destination_mismatch_rejected[https://1.1.1.1/hook?other=1]
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v05_nonpublic_destination_is_blocked[192.0.2.1]
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v05_nonpublic_destination_is_blocked[198.51.100.1]
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v05_nonpublic_destination_is_blocked[203.0.113.1]
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v05_nonpublic_destination_is_blocked[ff02::1]
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v05_tls_failure_closes_partial_socket
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v06_constructor_traceback_does_not_expose_secret
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v07_incomplete_ack_does_not_confirm_acceptance
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v08_one_503_counts_one_unknown
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v09_timeout_retains_claim_until_worker_cannot_send
+FAILED ..\..\..\..\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\qualification\notification_system\test_nd_v_counterexamples.py::test_nd_v09_cancelled_worker_cannot_send_after_recovery
+17 failed, 2 passed in 1.00s
+

@@ -1,0 +1,10 @@
+UTC: 2026-12-26T13:28:35.282813+00:00
+CWD: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery
+COMMAND: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.venv314\\Scripts\\python.exe", "-m", "pip", "check"]
+PYTHONPATH: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\src; VIRTUAL_ENV removed
+EXIT: 0
+
+STDOUT:
+No broken requirements found.
+
+STDERR:

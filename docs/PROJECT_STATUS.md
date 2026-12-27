@@ -137,7 +137,7 @@ corrections and the unified launcher await authorization. The outstanding
 P7.7 performance, migration, operational isolation and venue evidence gates
 remain open. The next gate is owner review of the integration plan.
 
-## 2026-12-18 � A24 synthetic lifecycle milestone
+## 2026-12-18 — A24 synthetic lifecycle milestone
 
 PR #24 resumed at `2bfc2bf`. The commit containing this entry integrates
 the frozen V11 evaluator and fixture feature journal with Decision Engine,
@@ -1307,3 +1307,268 @@ The existing foundation workflow's pull-request branch filter also includes
 the frozen P7.7 branch so the stacked Phase 8 draft receives the same offline
 Windows/Linux checks. The acceptance commands and isolation controls are
 unchanged.
+## 2026-12-26 — Notification Delivery (offline implementation review gate)
+
+Owner-authorized Notification Delivery workstream on branch `feature/notification-delivery`, baseline `eb60f49` (origin/main reviewed consolidated baseline), independent worktree
+`C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery`. Implements three missing external delivery providers — Telegram Bot API, SMTP email, generic HTTPS webhook —
+reusing the existing Notification System (contracts, ports, NotificationManager, DeliveryError hierarchy, CredentialResolver) without creating another manager, database, retry scheduler,
+event bus, or reporting engine. Existing NotificationManager defaults unchanged; external providers disabled by default, explicitly configured and enabled.
+
+Changed files:
+- Modified: `src/trishul/notification_system/providers/__init__.py` (+10 exports)
+- New: `src/trishul/notification_system/providers/config.py` (TlsMode, WebhookAuthMechanism, ProviderEnabled, three provider configs, NotificationProviderSettings)
+- New: `src/trishul/notification_system/providers/telegram.py` (TelegramProvider)
+- New: `src/trishul/notification_system/providers/smtp_email.py` (SmtpEmailProvider)
+- New: `src/trishul/notification_system/providers/webhook.py` (WebhookProvider)
+- New: `tests/unit/notification_system/test_external_providers.py` (72 tests)
+- New docs: `docs/notifications/NOTIFICATION_CAPABILITY_AUDIT.md`, `NOTIFICATION_REUSE_MATRIX.md`,
+  `NOTIFICATION_PROVIDER_IMPLEMENTATION_PLAN.md`, `NOTIFICATION_DELIVERY_AND_RECOVERY_CONTRACT.md`,
+  `NOTIFICATION_CONFIGURATION_INTERFACE.md`, `NOTIFICATION_PROVIDER_QUALIFICATION.md`,
+  `NOTIFICATION_EXTERNAL_TEST_PLAN.md`, plus `docs/notifications/evidence/` verification captures
+- Updated: `docs/PROJECT_STATUS.md` (this entry; one legacy encoding byte repaired to UTF-8), `HANDOFF.md` (Notification Delivery section)
+
+Stdlib only for network (http.client/urllib.parse, smtplib, ssl, asyncio, socket); pydantic for config (already locked). No new dependencies. No real external delivery; no real credentials
+(synthetic fixtures/credential references only); offline mocks default. No push or merge; other worktrees (Codex Phase 7.7, Dashboard Management) untouched; Trishul and ROLEX preserved.
+
+Tests run (Python 3.14.10, venv .venv\Scripts\python.exe, PYTHONPATH=src, VIRTUAL_ENV unset):
+- `pytest tests/unit/notification_system/` → 179 passed
+- `pytest tests/unit/notification_system/test_external_providers.py` → 72 passed
+- `ruff check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py` → 0 issues
+- `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` → no issues
+
+Local checkpoint commits staged per stage A1–A6 on `feature/notification-delivery` (no push/merge). Review ZIP `TRISHUL_V2_Notification_Delivery_Review.zip` prepared with source, tests, docs,
+git diffs, qualification evidence, and SHA-256 manifest (credentials, databases, caches, venvs, unrelated artifacts excluded).
+
+Next gate: offline implementation review. No phase promotion, no production backend selection, no live connectivity. External notification idempotency and uncertain-effect reconciliation
+remain open acceptance gates inherited from the baseline.
+
+## 2026-12-26 — Notification Delivery Independent Review Remediation (corrected offline implementation review gate)
+
+Owner-authorized remediation of independent review findings ND-F01 through ND-F13 on branch `feature/notification-delivery`, baseline `eb60f49`, previous HEAD `9083210`, independent worktree `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery`. All existing commits, providers, and the approved architecture preserved — no rebuild of the notification system.
+
+Mandatory corrections applied:
+
+- ND-F01 SMTP TLS enforcement: EHLO + verified TLS negotiation before auth/transmission; failed EHLO and missing STARTTLS rejected; identical protection in health checks; no plaintext fallback.
+- ND-F02 Truthful SMTP outcomes: MAIL FROM / RCPT TO / final DATA response tuples explicitly inspected; rejected final DATA never returns success; transient vs permanent classification corrected.
+- ND-F03 HTTP uncertain dispatch: connection establishment separated from transmission; dispatch marked potentially started before any operation that might transmit bytes; timeout during endheaders() treated as ambiguous.
+- ND-F04 Accepted webhook responses: no automatic retry of ambiguous effects; generic 5xx not treated as proven non-delivery; confirmed 2xx acceptance preserved.
+- ND-F05 Credential redaction: no raw response bodies, exception text, or redirect URLs retained in evidence; safe structured diagnostics only.
+- ND-F06 Delivery accounting: each confirmed delivery counted exactly once; counters and health state protected under concurrency.
+- ND-F07/F08 Webhook destination security: globally routable validated addresses only; original hostname/cert/SNI preserved when connecting to validated IP; no unchecked DNS resolution; no redirects, unsafe overrides, or TLS bypass.
+- ND-F09 Stable delivery identity: ALL THREE providers bind identity to notification ID + provider + destination + durable attempt; provider-generated message IDs are result evidence only.
+- ND-F10 Credential lifecycle: credentials resolved at authorized delivery time; call-local variables only; no second credential store; replacement/revocation verified.
+- ND-F11 Resource bounds: no `asyncio.wait_for`/`timeout` around `asyncio.to_thread` for dispatch termination; bounded network ops, bounded concurrency, durable ownership of uncertain effects; cancellation/late completion/restart tested.
+- ND-F12 Safe health monitoring: no routine webhook POST health probes; transport-level health only; test notifications require explicit authorization.
+- ND-F13 Routing and configuration enforcement: provider enablement and destination authorization enforced at trusted boundary; mismatched provider/destination rejected before dispatch.
+
+Manager-level verification: existing NotificationManager, durable outbox, dispatch, and retry inspected and tested. Unknown effects remain unknown through dispatch, claim recovery, cancellation, restart, and concurrent worker claims. No parallel infrastructure created.
+
+Changed files:
+- Modified: `src/trishul/notification_system/providers/smtp_email.py` (ND-F01, ND-F02, ND-F06, ND-F10, ND-F13)
+- Modified: `src/trishul/notification_system/providers/telegram.py` (ND-F03, ND-F05, ND-F09, ND-F10, ND-F13)
+- Modified: `src/trishul/notification_system/providers/webhook.py` (ND-F03, ND-F04, ND-F05, ND-F07/F08, ND-F09, ND-F12, ND-F13)
+- Modified: `tests/unit/notification_system/test_external_providers.py` (reproducing failing tests + corrected expectations)
+- New: `docs/notifications/NOTIFICATION_INDEPENDENT_REVIEW_RESPONSE.md` (defect-by-defect acceptance matrix)
+- Updated: `docs/notifications/NOTIFICATION_PROVIDER_QUALIFICATION.md`, `docs/PROJECT_STATUS.md` (this entry), `HANDOFF.md` (remediation section)
+
+Tests run (Python 3.14.11, venv `.venv314\Scripts\python.exe`, PYTHONPATH=src, VIRTUAL_ENV unset):
+- `pytest tests/unit/notification_system/ tests/integration/notification_system/` → 232 passed
+- `ruff check src/trishul/notification_system/providers/ tests/unit/notification_system/test_external_providers.py tests/integration/notification_system/` → 0 issues
+- `mypy --strict --python-version 3.14 src/trishul/notification_system/providers/` → no issues
+- `pip check` → no broken requirements
+
+Constraints honored: no real external delivery; no real credentials (synthetic fixtures/references only); no new dependencies (stdlib only for network); no dependency installs; no push or merge; other worktrees untouched; Trishul and ROLEX preserved; offline mocks default; fail closed on unknown mandatory risk inputs.
+
+Next gate: corrected offline implementation review. No phase promotion.
+
+## 2026-12-26 — ND-V01–V10 independent qualification: BLOCKED
+
+Owner-authorized Notification Delivery final safety/correctness qualification
+only, in `TRISHUL-V2-notification-delivery`, `feature/notification-delivery`.
+Starting application source: `5e7c7171a689935d86a39d0c5cadc85cee8892bb`;
+baseline: `eb60f493d304a03419e8dfd3364adc8162a50f59`. HEAD matched the request;
+only the prior review ZIP was initially untracked. Existing history preserved.
+
+No application source, existing regression assertion, dependency, schema, risk
+contract or other worktree changed. Added native HTTP/synthetic-socket safety
+counterexamples through the actual providers and manager/routing/SQLite path,
+the reproducible `scripts/qualify_notification_gate.py` runner, and raw evidence
+under `docs/notifications/evidence/nd-v-gate/`. Reports:
+`docs/notifications/NOTIFICATION_FINAL_INDEPENDENT_AUDIT.md`,
+`NOTIFICATION_ND_V01_V10_REMEDIATION_REPORT.md`, and proposed
+`ND_ADR_001_BLOCKING_WORKER_LIFECYCLE_PROPOSAL.md`. Updated qualification and
+HANDOFF with the blocked verdict; historical claims retained and superseded.
+
+Actually run on dedicated `.venv314/Scripts/python.exe`, CPython 3.14.11:
+
+- New qualification: **17 failed, 2 passed**, zero setup errors/skips/xfails in
+  the valid run. ND-V01–V09 independently reproduced; no passing-after run.
+- Existing notification unit suite: **216 passed**; integration: **16 passed**.
+- Relevant existing offline launcher regression: **9 passed**, worktree research
+  source path included. Source-based checks, not installed-wheel acceptance.
+- Strict mypy over all notification packages: passed, **33 source files**.
+- Ruff lint/format: passed; pip check: passed.
+- Exact interpreter/import paths verified. Lock check: **failed, 19/24 match**;
+  duckdb, pyarrow, tzdata and setuptools absent; Pygments 2.21.1 vs locked 2.21.0.
+- Initial harness setup/contract and application-import failures retained in
+  evidence/HARNESS_ATTEMPTS.md, separate from valid product-defect accounting.
+
+ND-V09 blocker: cancelling an await does not terminate a blocking provider
+thread. The actual dispatcher times it out and finalizes the claim while it can
+still send. A second manager recovers an expired claim as unknown without a
+second submission; the original cancelled worker can subsequently transmit.
+SQLite fencing cannot revoke its socket. Hard total deadlines for synchronous
+DNS/resolver/network work require an approved lifecycle/quiescence/termination
+decision, or an explicit criterion revision. No workaround or relaxation was
+implemented. This triggers the owner's explicit document-and-stop instruction.
+
+The task's local evidence/report commits are recorded in git and the regenerated
+review ZIP's exact HEAD ancestry and diffs; final delivery identifies their SHAs.
+Evidence checkpoint: `e9c854b88b6506981f1b082ee4f5249b9561b7cb` (tests,
+runner, raw results and initial blocked status). The subsequent local report
+commit contains this reference and is the archive's exact review HEAD.
+The review archive is a blocked audit checkpoint, with a SHA-256 manifest and
+external digest. The prior ZIP is preserved. No defects are claimed fixed and
+the requested corrected implementation gate is **not reached**.
+
+Next gate: owner resolution of proposed ND-ADR-001 and locked-environment drift,
+then explicitly resumed remediation/independent qualification. Full priority,
+destination, secret-surface, TLS, cancellation/resource and all-provider
+end-to-end matrices remain open. No production readiness, phase promotion,
+network delivery, trading, push or merge. No Phase 7.7 workload was run.
+
+## 2026-12-26 — ND-ADR-001 v2 owner decision recorded
+
+Starting HEAD `f25c96bc51dfd5355e70066eb1434b7989715e73` matched the owner request.
+Owner explicitly selected Alternative 3 and authorized bounded terminable
+provider operations, exact-lock local environment synchronization and final
+offline remediation. Decision recorded in
+`docs/notifications/ND_ADR_001_v2_TERMINABLE_WORKER_DECISION.md` and the
+architecture register. Existing manager, dispatcher, routing, SQLite outbox,
+credential port, financial authority and phase boundaries remain unchanged in
+ownership. Implementation/qualification results are recorded separately below;
+the decision-record commit itself makes no runtime acceptance claim.
+
+This supersedes the earlier need to select an architecture, while preserving
+the earlier open findings and all raw evidence. No new dependency, lockfile
+change, active-store change, external delivery, push, merge or phase promotion.
+
+## 2026-12-26 — ND-ADR-001 v2 corrected offline implementation candidate
+
+Authorized continuation from `f25c96bc51dfd5355e70066eb1434b7989715e73`;
+decision commit `edc338f883333ae980295b742d34debb6efd2240`. ND-V01–V08 are
+corrected and ND-V09 uses an owned terminable process boundary under the
+existing dispatcher and SQLite outbox. This is the independent **offline
+implementation review gate**, not owner acceptance or production readiness.
+
+Changed implementation: new `contracts/worker.py`, `providers/external.py`,
+`services/process_ownership.py`, `provider_worker.py`, `worker_child.py`;
+modified Telegram/SMTP/webhook providers, bounded synthetic resolver transfer,
+existing dispatcher, manager and SQLite persistence. The same database gains
+an additive worker-binding/acceptance/quarantine table; no active database was
+opened or migrated. No financial/protective contract changed. Public unmanaged
+external submission and in-memory fallback are denied. Immediate/retry/batch
+paths use the same durable claim. Health is bounded and nonmutating; persisted
+quarantine reports blocked even to a restarted manager.
+
+New tests under `tests/qualification/notification_system/` cover corrected
+protocol matrices, actual subprocess/parent termination, recovery and native
+TLS over local socketpairs. The original counterexample file is unchanged.
+The 109 existing provider methods remain, with private protocol-unit adapters
+and stronger valid-target/acknowledgement/security fixtures; all prior source
+and evidence remain in git. New reproducible scripts:
+`qualify_notification_final.py`, `check_notification_installed_wheel.py` and
+`package_notification_final_review.py`. Reports/matrix/contracts, qualification,
+HANDOFF and raw evidence are updated separately around this candidate.
+
+Actually completed with dedicated CPython **3.14.11**:
+
+- Full existing notification unit/integration plus corrected qualification:
+  **513 passed, zero failures/skips/xfails** (232 existing + 281 new cases).
+- Relevant existing offline application regressions: **9 passed**.
+- Exact original source snapshot with unchanged historical counterexamples:
+  **17 failed, 2 passed**, expected failing-before evidence, preserved separately.
+- Strict mypy over the complete notification package: **38 source files passed**.
+- Ruff lint/format passed; pip check passed; exact locked inventory **24/24**.
+- Authorized environment correction used the preexisting local uv cache and
+  `--offline`; no lockfile/pyproject/dependency-version/shared-environment change.
+- Local no-index wheel build/install passed. Installed notification files match
+  all 38 source hashes, and an actual contained installed-wheel child exited.
+  Wheel SHA-256: `23b08561e9d68a8b89834cbfd6c986ef9460110eae6f140a5f73d751b28c3d39`.
+
+Raw results: `docs/notifications/evidence/nd-v-final/`. Intermediate typing and
+native SMTP fixture timeout failures are retained, with development accounting.
+The final SMTP hostname resolution is synthetic; an earlier local FQDN lookup
+was not packet-captured. No external SMTP socket/delivery occurred. Existing
+Git OpenSSL generated disposable synthetic TLS fixtures; keys are excluded.
+
+Windows synthetic lifecycle, termination, guarded process/restart recovery,
+dependency and listed provider gates pass. Linux runtime is **not executed and
+remains open**. Operational process-safe DM-1 transfer is open/fails closed;
+its resolver protocol and worktree are unchanged. Mixed-version active-store
+migration, physical durability, host load/isolation, real providers and
+production remain open. No physical termination deadline or external exactly-once
+claim. Unconfirmed termination retains ownership/capacity and blocks service;
+unknown external effects are never automatically retried.
+
+Local implementation/report commits are recorded in git and exact archive
+provenance/diffs; the subsequent report commit records the implementation SHA.
+Packaging preserves both prior review archives separately. The regenerated ZIP includes complete
+notification source/tests/docs/evidence and a verified SHA-256 manifest, and
+excludes credentials, databases, environments, caches and historical datasets.
+
+Next gate: independent owner review of this corrected offline candidate and
+separate disposition of open Linux/operational/migration gates. No push, merge,
+native credential-store mutation, real notification, broker/trading operation,
+Phase 7.7 workload or other worktree change. No automatic next phase.
+
+Implementation/evidence checkpoint:
+`6942c5ccb0701d593c0757fb793385c2dfd4dc33`. The subsequent local report/package
+commit includes this reference and is the final review HEAD recorded by the
+archive builder. The builder additionally compares every archived notification
+source file to the installed-wheel qualification hash before publishing the ZIP.
+Raw pytest indentation is preserved; source/docs whitespace checks exclude only
+the unmodified raw `.txt` outputs. Final delivery provides the exact report HEAD
+and verified archive SHA-256. Independent review/acceptance remains the next gate.
+
+## 2026-12-26 — Notification Delivery final offline freeze accepted
+
+**Windows offline implementation accepted — operational integration pending**.
+The owner accepted the independently reviewed tested Windows scope at
+`07a335875617c3d538aecca624b9acb6118da95a` on
+`feature/notification-delivery`. Exact branch/HEAD and initial status verified:
+no tracked modifications; only existing `.qualification/`, two previous ZIPs,
+the current review ZIP and checksum sidecar untracked. All are preserved.
+
+Accepted prior qualification: **513 notification tests passed**, **9 application
+regressions passed**, **CPython 3.14.11**, exact locked dependencies **24/24**,
+installed-wheel verification passed, strict mypy over 38 notification source
+files passed, Ruff/formatting and pip check passed. Existing evidence in
+`docs/notifications/evidence/nd-v-final/` was inspected; these are accepted prior
+runtime results, not new measurements. The unchanged historical failing-before
+counterexamples and all intermediate failures remain preserved.
+
+Changed files for this freeze only: `HANDOFF.md`, this file and
+`docs/notifications/NOTIFICATION_DELIVERY_FINAL_FREEZE_REPORT.md`. No product
+code, tests, contracts, raw evidence, dependencies or review artifacts changed.
+Tests/checks actually run for this task: branch/HEAD/status inspection,
+documentation diff/whitespace check and documentation-only commit inventory;
+**no test-suite, mypy, Ruff, pip check, environment sync or wheel-build rerun**.
+The single local commit containing this entry is the freeze commit; its exact
+SHA is reported in the final reply and git history. Accepted implementation
+remains pinned at `07a335875617c3d538aecca624b9acb6118da95a`.
+
+Preserved operational gates, all open: Linux runtime qualification; shared DM-1
+credential service integration; Dashboard Management and System Launcher
+integration; existing database migration and mixed-version compatibility;
+authorized external delivery qualification; physical durability, operational
+workload and production qualification. The freeze report records the required
+integration evidence. This acceptance does not establish operational readiness,
+physical termination guarantees or external exactly-once delivery.
+
+Next gate: a separately authorized owner-selected operational integration or
+qualification task. No automatic phase progression; Notification Delivery is
+frozen and this session stops after final reporting. No active database change,
+real credentials, external notification, push, merge, production promotion or
+interference with BRAHMA, VISHNU, Night Backtester, HistData, Dashboard Management,
+Phase 7.7 or other worktrees. TRISHUL, ROLEX and frozen V11 remain preserved.

@@ -1,0 +1,24 @@
+UTC: 2026-12-26T11:58:25.812508+00:00
+CWD: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery
+COMMAND: ["C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.venv314\\Scripts\\python.exe", "-m", "pytest", "-q", "tests/unit/test_offline_review.py", "--tb=short"]
+PYTHONPATH: worktree/src; VIRTUAL_ENV removed
+EXIT: 2
+
+STDOUT:
+
+=================================== ERRORS ====================================
+_____________ ERROR collecting tests/unit/test_offline_review.py ______________
+ImportError while importing test module 'C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-notification-delivery\tests\unit\test_offline_review.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+tests\unit\test_offline_review.py:12: in <module>
+    from trishul.offline import __main__ as launcher
+src\trishul\offline\__main__.py:17: in <module>
+    from research_factory import Bar
+E   ModuleNotFoundError: No module named 'research_factory'
+=========================== short test summary info ===========================
+ERROR tests/unit/test_offline_review.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.38s
+
+STDERR:

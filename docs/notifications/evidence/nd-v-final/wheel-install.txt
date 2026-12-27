@@ -1,0 +1,10 @@
+Processing .\.qualification\wheels\trishul_v2-0.1.0-py3-none-any.whl
+Installing collected packages: trishul-v2
+  Attempting uninstall: trishul-v2
+    Found existing installation: trishul-v2 0.1.0
+    Uninstalling trishul-v2-0.1.0:
+      Successfully uninstalled trishul-v2-0.1.0
+Successfully installed trishul-v2-0.1.0
+
+Exit: 0
+Wheel SHA256: 23b08561e9d68a8b89834cbfd6c986ef9460110eae6f140a5f73d751b28c3d39

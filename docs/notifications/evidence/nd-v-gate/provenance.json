@@ -1,0 +1,169 @@
+{
+  "recorded_at_utc": "2026-12-26T12:02:40.310354+00:00",
+  "executable": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\.venv314\\Scripts\\python.exe",
+  "version": "3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]",
+  "implementation": "CPython",
+  "expected_python": "3.14.11",
+  "python_matches": true,
+  "worktree": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery",
+  "imports": {
+    "trishul.notification_system.providers.telegram": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\src\\trishul\\notification_system\\providers\\telegram.py",
+    "trishul.notification_system.providers.smtp_email": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\src\\trishul\\notification_system\\providers\\smtp_email.py",
+    "trishul.notification_system.providers.webhook": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\src\\trishul\\notification_system\\providers\\webhook.py",
+    "trishul.notification_system.contracts.notification": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\src\\trishul\\notification_system\\contracts\\notification.py",
+    "trishul.notification_system.ports.provider": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\src\\trishul\\notification_system\\ports\\provider.py",
+    "trishul.notification_system.services.manager": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\src\\trishul\\notification_system\\services\\manager.py",
+    "trishul.notification_system.services.routing": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\src\\trishul\\notification_system\\services\\routing.py",
+    "trishul.notification_system.services.dispatch": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\src\\trishul\\notification_system\\services\\dispatch.py",
+    "trishul.notification_system.services.sqlite_persistence": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-notification-delivery\\src\\trishul\\notification_system\\services\\sqlite_persistence.py"
+  },
+  "imports_in_worktree": true,
+  "uv_lock_sha256": "474d78cc31ef24773d83d8ad8c53033919221a1624859a4f5d730e35e8154c47",
+  "packages": [
+    {
+      "name": "aiofiles",
+      "locked": "25.1.0",
+      "installed": "25.1.0",
+      "matches": true
+    },
+    {
+      "name": "aiosqlite",
+      "locked": "0.21.0",
+      "installed": "0.21.0",
+      "matches": true
+    },
+    {
+      "name": "annotated-types",
+      "locked": "0.8.0",
+      "installed": "0.8.0",
+      "matches": true
+    },
+    {
+      "name": "ast-serialize",
+      "locked": "0.13.1",
+      "installed": "0.13.1",
+      "matches": true
+    },
+    {
+      "name": "colorama",
+      "locked": "0.4.6",
+      "installed": "0.4.6",
+      "matches": true
+    },
+    {
+      "name": "duckdb",
+      "locked": "2.0.1",
+      "installed": null,
+      "matches": false
+    },
+    {
+      "name": "iniconfig",
+      "locked": "2.3.1",
+      "installed": "2.3.1",
+      "matches": true
+    },
+    {
+      "name": "librt",
+      "locked": "0.17.0",
+      "installed": "0.17.0",
+      "matches": true
+    },
+    {
+      "name": "mypy",
+      "locked": "2.4.1",
+      "installed": "2.4.1",
+      "matches": true
+    },
+    {
+      "name": "mypy-extensions",
+      "locked": "1.2.0",
+      "installed": "1.2.0",
+      "matches": true
+    },
+    {
+      "name": "packaging",
+      "locked": "26.4",
+      "installed": "26.4",
+      "matches": true
+    },
+    {
+      "name": "pathspec",
+      "locked": "1.1.1",
+      "installed": "1.1.1",
+      "matches": true
+    },
+    {
+      "name": "pluggy",
+      "locked": "1.7.0",
+      "installed": "1.7.0",
+      "matches": true
+    },
+    {
+      "name": "pyarrow",
+      "locked": "26.0.1",
+      "installed": null,
+      "matches": false
+    },
+    {
+      "name": "pydantic",
+      "locked": "2.14.4",
+      "installed": "2.14.4",
+      "matches": true
+    },
+    {
+      "name": "pydantic-core",
+      "locked": "2.50.5",
+      "installed": "2.50.5",
+      "matches": true
+    },
+    {
+      "name": "pygments",
+      "locked": "2.21.0",
+      "installed": "2.21.1",
+      "matches": false
+    },
+    {
+      "name": "pytest",
+      "locked": "9.2.0",
+      "installed": "9.2.0",
+      "matches": true
+    },
+    {
+      "name": "pytest-asyncio",
+      "locked": "1.4.0",
+      "installed": "1.4.0",
+      "matches": true
+    },
+    {
+      "name": "ruff",
+      "locked": "0.17.7",
+      "installed": "0.17.7",
+      "matches": true
+    },
+    {
+      "name": "setuptools",
+      "locked": "84.2.1",
+      "installed": null,
+      "matches": false
+    },
+    {
+      "name": "typing-extensions",
+      "locked": "4.16.0",
+      "installed": "4.16.0",
+      "matches": true
+    },
+    {
+      "name": "typing-inspection",
+      "locked": "0.4.5",
+      "installed": "0.4.5",
+      "matches": true
+    },
+    {
+      "name": "tzdata",
+      "locked": "2026.6",
+      "installed": null,
+      "matches": false
+    }
+  ],
+  "project_distribution_version": null
+}

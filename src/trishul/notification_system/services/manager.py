@@ -120,8 +120,8 @@ class NotificationManager:
 
     async def stop(self) -> None:
         """Stop all background services."""
+        await self._dispatch.stop()
         if self._running:
-            await self._dispatch.stop()
             self._running = False
         # Close persistence connection
         if hasattr(self._persistence, "close"):
@@ -133,7 +133,7 @@ class NotificationManager:
 
     async def drain_once(self) -> int:
         result = await self._dispatch.drain_once()
-        self._dispatch.delivery_failed = False
+        self._dispatch.delivery_failed = self._dispatch._worker_supervisor.blocked
         return result
 
     # Intake interface (producer-facing)
@@ -382,7 +382,16 @@ class NotificationManager:
         return await self._monitoring.get_metrics()
 
     async def get_health(self) -> dict[str, Any]:
-        return await self._monitoring.get_health_status()
+        health = await self._monitoring.get_health_status()
+        quarantined = 0
+        if isinstance(self._persistence, SQLiteNotificationPersistence):
+            quarantined = await self._persistence.worker_quarantine_count()
+        if self._dispatch._worker_supervisor.blocked or quarantined:
+            health["healthy"] = False
+            health["issues"].append("External worker ownership quarantined")
+            health["worker_lifecycle"] = "blocked"
+            health["quarantined_operations"] = quarantined
+        return health
 
     async def export_metrics(self, format: str = "prometheus") -> str:
         return await self._monitoring.export_metrics(format)
