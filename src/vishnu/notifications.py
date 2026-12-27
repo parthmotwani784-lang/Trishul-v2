@@ -62,7 +62,9 @@ def artifact_qualified(
     )
 
 
-def artifact_approved(artifact_hash: str, reviewer: str, scope: tuple[int, ...]) -> QualificationEvent:
+def artifact_approved(
+    artifact_hash: str, reviewer: str, scope: tuple[int, ...]
+) -> QualificationEvent:
     return QualificationEvent(
         event_type="vishnu.artifact.approved",
         candidate_id=artifact_hash,

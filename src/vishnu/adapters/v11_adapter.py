@@ -113,8 +113,9 @@ def compute_engine_provenance(commit: str = FROZEN_V11_COMMIT) -> FrozenEnginePr
         {"commit": commit, "modules": module_hashes}, sort_keys=True, separators=(",", ":")
     ).encode()
     provenance_hash = hashlib.sha256(payload).hexdigest()
-    return FrozenEngineProvenance(commit=commit, module_hashes=module_hashes,
-                                  provenance_hash=provenance_hash)
+    return FrozenEngineProvenance(
+        commit=commit, module_hashes=module_hashes, provenance_hash=provenance_hash
+    )
 
 
 def verify_engine_provenance(expected: FrozenEngineProvenance) -> None:
@@ -123,7 +124,8 @@ def verify_engine_provenance(expected: FrozenEngineProvenance) -> None:
     actual = compute_engine_provenance(expected.commit)
     if actual != expected:
         differing = sorted(
-            name for name in expected.module_hashes
+            name
+            for name in expected.module_hashes
             if expected.module_hashes[name] != actual.module_hashes.get(name)
         )
         raise V11EngineDrift(
@@ -180,8 +182,11 @@ class V11FrozenEngine:
             "config": config,
             "seed": seed,
             "session_gaps": [
-                {"previous_at": gap.previous_at.isoformat(), "next_at": gap.next_at.isoformat(),
-                 "reason": gap.reason}
+                {
+                    "previous_at": gap.previous_at.isoformat(),
+                    "next_at": gap.next_at.isoformat(),
+                    "reason": gap.reason,
+                }
                 for gap in _canonical_session_gaps(session_gaps)
             ],
             "execution_plan": execution_plan,
@@ -218,21 +223,34 @@ class V11FrozenEngine:
             raise ValueError("bounded synthetic bar window required")
         if not 1 <= len(strategies) <= 32:
             raise ValueError("bounded candidate batch required")
-        if not job_id or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in job_id):
+        if not job_id or any(
+            c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+            for c in job_id
+        ):
             raise ValueError("safe local job identifier required")
         if instrument != "SYNTH":
             raise ValueError("synthetic instrument only; broker specifications are not inferred")
         if any(s.instrument != instrument or s.timeframe != timeframe for s in strategies):
             raise ValueError("strategy market scope mismatch")
         if seed != 0:
-            raise ValueError("frozen research_job has no configurable seed; only seed=0 is supported")
-        allowed = {"spread", "max_fill", "portfolio_limit", "train", "test", "step", "decision_start"}
+            raise ValueError(
+                "frozen research_job has no configurable seed; only seed=0 is supported"
+            )
+        allowed = {
+            "spread",
+            "max_fill",
+            "portfolio_limit",
+            "train",
+            "test",
+            "step",
+            "decision_start",
+        }
         if set(config) - allowed:
             raise ValueError("unsupported research configuration; nothing is silently ignored")
         session_gaps = _canonical_session_gaps(session_gaps)
-        strategy_digest = hashlib.sha256(json.dumps(
-            [s.configuration_digest for s in strategies], separators=(",", ":")
-        ).encode()).hexdigest()
+        strategy_digest = hashlib.sha256(
+            json.dumps([s.configuration_digest for s in strategies], separators=(",", ":")).encode()
+        ).hexdigest()
         dataset_manifest_hash = hashlib.sha256(
             json.dumps(
                 [b.model_dump(mode="json") for b in bars], sort_keys=True, separators=(",", ":")
@@ -367,7 +385,9 @@ class V11FrozenEngine:
         return {
             "descriptive_only": validation.get("status") if validation else None,
             "eligible_for_review": validation.get("eligible_for_review") if validation else None,
-            "complete_trade_samples": validation.get("complete_trade_samples") if validation else None,
+            "complete_trade_samples": validation.get("complete_trade_samples")
+            if validation
+            else None,
             "sensitivity_variants": len(validation.get("sensitivity", [])) if validation else 0,
             "execution_stresses": len(validation.get("execution_stress", [])) if validation else 0,
             "monte_carlo_samples": len(validation.get("monte_carlo_net", [])) if validation else 0,
@@ -379,6 +399,7 @@ def _decode_v11_result(value: Any) -> Any:
     if isinstance(value, dict):
         if set(value.keys()) == {"decimal"}:
             from decimal import Decimal
+
             return Decimal(value["decimal"])
         if (
             set(value.keys()) == {"fraction"}
@@ -386,6 +407,7 @@ def _decode_v11_result(value: Any) -> Any:
             and len(value["fraction"]) == 2
         ):
             from fractions import Fraction
+
             return Fraction(value["fraction"][0], value["fraction"][1])
         return {k: _decode_v11_result(v) for k, v in value.items()}
     if isinstance(value, list):

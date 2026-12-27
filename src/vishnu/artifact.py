@@ -174,21 +174,26 @@ class ApprovalLifecycle:
             raise ValueError("untrusted reviewer")
         if reviewer == proposer:
             raise ValueError("proposer and reviewer must differ")
-        if (
-            len(evidence_digest) != 64
-            or any(c not in "0123456789abcdef" for c in evidence_digest)
-        ):
+        if len(evidence_digest) != 64 or any(c not in "0123456789abcdef" for c in evidence_digest):
             raise ValueError("evidence digest must be 64-hex SHA-256")
-        if not scope or len(scope) != len(set(scope)) or any(
-            type(a) is not int or not 1 <= a <= 100 for a in scope
+        if (
+            not scope
+            or len(scope) != len(set(scope))
+            or any(type(a) is not int or not 1 <= a <= 100 for a in scope)
         ):
             raise ValueError("scope accounts must be unique and within 1-100")
         if not rule_version.strip() or not proposer.strip():
             raise ValueError("explicit proposer and rule version required")
         for account in scope:
             evidence = artifact.compatibility_evidence.get(account)
-            if not isinstance(evidence, dict) or evidence.get("compatible") is not True or evidence.get("rule_version") != rule_version:
-                raise ValueError("scoped compatibility evidence must bind each account and rule version")
+            if (
+                not isinstance(evidence, dict)
+                or evidence.get("compatible") is not True
+                or evidence.get("rule_version") != rule_version
+            ):
+                raise ValueError(
+                    "scoped compatibility evidence must bind each account and rule version"
+                )
         if approved_at.utcoffset() is None:
             raise ValueError("aware approval time required")
 
@@ -237,12 +242,15 @@ class ApprovalLifecycle:
             return False
         approval = self.store.get_approval(artifact_digest)
         return (
-            approval is not None and not approval.revoked
+            approval is not None
+            and not approval.revoked
             and approval.reviewer in self.trusted_reviewers
             and approval.artifact_hash == artifact_digest
             and approval.strategy_digest == artifact.identity.parameter_fingerprint
-            and bool(approval.scope) and bool(approval.rule_version.strip())
-            and now.utcoffset() is not None and approval.approved_at <= now
+            and bool(approval.scope)
+            and bool(approval.rule_version.strip())
+            and now.utcoffset() is not None
+            and approval.approved_at <= now
             and artifact.state.value == "qualified"
         )
 

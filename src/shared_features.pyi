@@ -4,6 +4,12 @@ from research_factory import Bar
 
 class FeatureSpec:
     name: str
+    period: int
+    fast: int
+    slow: int
+    multiplier: Decimal
+    max_bars: int
+    signal_period: int
     def __init__(
         self,
         name: str,
@@ -17,6 +23,7 @@ class FeatureSpec:
 
 class FeatureStream:
     updates: int
+    def __init__(self, spec: FeatureSpec) -> None: ...
     def update(self, bar: Bar) -> Decimal | None: ...
 
 class SharedFeatureFactory:

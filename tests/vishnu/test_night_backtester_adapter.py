@@ -35,8 +35,11 @@ def test_make_synthetic_night_backtester_request():
     assert request.config == {}
 
     custom = NightBacktesterRequest(
-        job_id="custom", dataset_manifest_hash="c" * 64,
-        strategy_digests=("s1",), config={"spread": "0.0001"}, seed=7,
+        job_id="custom",
+        dataset_manifest_hash="c" * 64,
+        strategy_digests=("s1",),
+        config={"spread": "0.0001"},
+        seed=7,
     )
     assert custom.job_id == "custom"
     assert custom.seed == 7
@@ -44,13 +47,21 @@ def test_make_synthetic_night_backtester_request():
 
 def test_night_backtester_result_fields():
     result = NightBacktesterResult(
-        job_id="vishnu-job-1", candidate_id="s1", state="qualified",
-        evidence_digest="a" * 64, rejection_reason=None, compute_seconds=1.5,
+        job_id="vishnu-job-1",
+        candidate_id="s1",
+        state="qualified",
+        evidence_digest="a" * 64,
+        rejection_reason=None,
+        compute_seconds=1.5,
     )
     assert result.compute_seconds == 1.5
     deferred = NightBacktesterResult(
-        job_id="vishnu-job-1", candidate_id="s2", state="deferred",
-        evidence_digest=None, rejection_reason="unsupported_rule", compute_seconds=0.0,
+        job_id="vishnu-job-1",
+        candidate_id="s2",
+        state="deferred",
+        evidence_digest=None,
+        rejection_reason="unsupported_rule",
+        compute_seconds=0.0,
     )
     assert deferred.evidence_digest is None
 

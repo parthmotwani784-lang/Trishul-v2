@@ -67,7 +67,10 @@ def test_rejects_duplicate_or_unordered_bar(tmp_path):
         Bar(
             event_at=base + timedelta(minutes=i),
             available_at=base + timedelta(minutes=i, seconds=30),
-            open=Decimal("100"), high=Decimal("101"), low=Decimal("99"), close=Decimal("100"),
+            open=Decimal("100"),
+            high=Decimal("101"),
+            low=Decimal("99"),
+            close=Decimal("100"),
         )
         for i in range(5)
     )
@@ -84,7 +87,8 @@ def test_rejects_bar_outside_dataset_interval(tmp_path):
     # Bars start at 00:00 but declared interval starts at 00:10.
     bars = _bars_in_interval(base, base + timedelta(minutes=20))
     result = _qualify(
-        qualifier, bars,
+        qualifier,
+        bars,
         start=base + timedelta(minutes=10),
         end=base + timedelta(minutes=30),
         availability_cutoff=base + timedelta(minutes=31),
@@ -96,8 +100,10 @@ def test_rejects_bar_outside_dataset_interval(tmp_path):
 def test_chronology_partitions_strict_boundaries():
     qualifier = DatasetQualifier(ValidationRegistry.__new__(ValidationRegistry))
     parts = qualifier.chronology_parts(
-        [(datetime(2026, 1, 1, 0, i, tzinfo=UTC), datetime(2026, 1, 1, 0, i + 1, tzinfo=UTC))
-         for i in range(10)],
+        [
+            (datetime(2026, 1, 1, 0, i, tzinfo=UTC), datetime(2026, 1, 1, 0, i + 1, tzinfo=UTC))
+            for i in range(10)
+        ],
         train_end=datetime(2026, 1, 1, 0, 4, tzinfo=UTC),
         validation_end=datetime(2026, 1, 1, 0, 7, tzinfo=UTC),
         test_start=datetime(2026, 1, 1, 0, 9, tzinfo=UTC),
@@ -110,7 +116,8 @@ def test_chronology_partitions_rejects_nonchronological():
     qualifier = DatasetQualifier(ValidationRegistry.__new__(ValidationRegistry))
     with pytest.raises(ValueError):
         qualifier.chronology_parts(
-            [], train_end=datetime(2026, 1, 1, 0, 7, tzinfo=UTC),
+            [],
+            train_end=datetime(2026, 1, 1, 0, 7, tzinfo=UTC),
             validation_end=datetime(2026, 1, 1, 0, 4, tzinfo=UTC),
             test_start=datetime(2026, 1, 1, 0, 9, tzinfo=UTC),
         )

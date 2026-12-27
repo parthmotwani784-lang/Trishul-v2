@@ -51,7 +51,9 @@ def build_readiness_report(
         ComponentReadiness(
             "vishnu.frozen_v11_integration",
             ready=engine_verified,
-            missing_authoritative_dependencies=() if engine_verified else ("frozen_v11.source_pins",),
+            missing_authoritative_dependencies=()
+            if engine_verified
+            else ("frozen_v11.source_pins",),
             note="read-only adapter; imported source pins checked for this report",
         ),
         ComponentReadiness(

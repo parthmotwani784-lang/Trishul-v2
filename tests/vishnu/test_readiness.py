@@ -34,7 +34,10 @@ def test_readiness_components():
     for component in report.components:
         if component.name.startswith("vishnu.night_backtester_integration"):
             assert component.ready is False
-            assert "night_backtester.research_interface" in component.missing_authoritative_dependencies
+            assert (
+                "night_backtester.research_interface"
+                in component.missing_authoritative_dependencies
+            )
         elif component.name == "vishnu.a24_registry_handover":
             assert component.ready is False
             assert "a24.strategy_registry" in component.missing_authoritative_dependencies

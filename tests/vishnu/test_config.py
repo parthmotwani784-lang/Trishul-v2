@@ -9,7 +9,9 @@ from vishnu.config import ObservedProgress, QualificationProjection, ResearchCon
 
 def test_research_config_defaults_offline_and_bounded():
     config = ResearchConfig(
-        dataset_version="ds-v1", instrument="SYNTH", timeframe="M5",
+        dataset_version="ds-v1",
+        instrument="SYNTH",
+        timeframe="M5",
     )
     assert config.kaggle_enabled is False
     assert config.compute_provider == "local"
@@ -23,24 +25,28 @@ def test_research_config_defaults_offline_and_bounded():
 def test_research_config_rejects_kaggle():
     with pytest.raises(ValueError, match="Kaggle is not authorized"):
         ResearchConfig(
-            dataset_version="ds-v1", instrument="SYNTH", timeframe="M5",
+            dataset_version="ds-v1",
+            instrument="SYNTH",
+            timeframe="M5",
             kaggle_enabled=True,
         )
 
 
 def test_research_config_bounds():
     with pytest.raises(ValueError, match="max_candidates must be bounded"):
-        ResearchConfig(dataset_version="ds-v1", instrument="SYNTH", timeframe="M5",
-                       max_candidates=0)
+        ResearchConfig(
+            dataset_version="ds-v1", instrument="SYNTH", timeframe="M5", max_candidates=0
+        )
     with pytest.raises(ValueError, match="max_replays must be bounded"):
-        ResearchConfig(dataset_version="ds-v1", instrument="SYNTH", timeframe="M5",
-                       max_replays=0)
+        ResearchConfig(dataset_version="ds-v1", instrument="SYNTH", timeframe="M5", max_replays=0)
     with pytest.raises(ValueError, match="max_concurrent_jobs must be bounded"):
-        ResearchConfig(dataset_version="ds-v1", instrument="SYNTH", timeframe="M5",
-                       max_concurrent_jobs=0)
+        ResearchConfig(
+            dataset_version="ds-v1", instrument="SYNTH", timeframe="M5", max_concurrent_jobs=0
+        )
     with pytest.raises(ValueError, match="max_seconds_per_job must be bounded"):
-        ResearchConfig(dataset_version="ds-v1", instrument="SYNTH", timeframe="M5",
-                       max_seconds_per_job=0)
+        ResearchConfig(
+            dataset_version="ds-v1", instrument="SYNTH", timeframe="M5", max_seconds_per_job=0
+        )
 
 
 def test_observed_progress_defaults():
@@ -58,7 +64,9 @@ def test_qualification_projection_defaults():
     assert "does not certify live performance" in projection.projection_note
 
     stamped = QualificationProjection(
-        candidate_id="synthetic", state="rejected",
-        evidence_digest="a" * 64, projection_note="custom note",
+        candidate_id="synthetic",
+        state="rejected",
+        evidence_digest="a" * 64,
+        projection_note="custom note",
     )
     assert stamped.evidence_digest == "a" * 64

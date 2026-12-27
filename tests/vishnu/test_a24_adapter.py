@@ -28,7 +28,8 @@ def test_a24_strategy_handover_defaults():
 
 def test_make_synthetic_a24_handover_custom():
     handover = make_synthetic_a24_handover(
-        artifact_hash="a" * 64, strategy_id="custom-strategy",
+        artifact_hash="a" * 64,
+        strategy_id="custom-strategy",
     )
     assert handover.artifact_hash == "a" * 64
     assert handover.strategy_id == "custom-strategy"
@@ -36,10 +37,15 @@ def test_make_synthetic_a24_handover_custom():
     assert handover.approval_identity is None
 
     custom = A24StrategyHandover(
-        artifact_hash="a" * 64, strategy_id="custom-strategy",
-        experiment_id="exp", version=2, engine_provenance="prov",
-        parameter_fingerprint="pf", feature_fingerprint="ff",
-        dataset_manifest_hash="dm", state="qualified",
+        artifact_hash="a" * 64,
+        strategy_id="custom-strategy",
+        experiment_id="exp",
+        version=2,
+        engine_provenance="prov",
+        parameter_fingerprint="pf",
+        feature_fingerprint="ff",
+        dataset_manifest_hash="dm",
+        state="qualified",
         approval_identity="reviewer-alice",
     )
     assert custom.state == "qualified"

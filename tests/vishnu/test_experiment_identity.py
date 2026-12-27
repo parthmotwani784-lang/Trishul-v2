@@ -1,4 +1,5 @@
 """Behavioral identity and checkpoint isolation probes against unchanged V11."""
+
 from __future__ import annotations
 
 import json
@@ -18,8 +19,10 @@ from vishnu.fixtures.synthetic import make_synthetic_bars
 def inputs():
     original = make_synthetic_bars(count=62, timeframe="M5")
     bars = tuple(bar for index, bar in enumerate(original) if index not in (10, 25))
-    gaps = (SessionGap(original[9].event_at, original[11].event_at, "market_closed"),
-            SessionGap(original[24].event_at, original[26].event_at, "market_closed"))
+    gaps = (
+        SessionGap(original[9].event_at, original[11].event_at, "market_closed"),
+        SessionGap(original[24].event_at, original[26].event_at, "market_closed"),
+    )
     extra = SessionGap(original[40].event_at, original[42].event_at, "market_closed")
     return bars, gaps, extra
 
@@ -27,8 +30,11 @@ def inputs():
 def run(engine, *, job="synthetic-identity", gaps=None, config=None, strategies=None, bars=None):
     source, defaults, _ = inputs()
     return engine.run_qualification_job(
-        job_id=job, strategies=[_strategy()] if strategies is None else strategies,
-        bars=source if bars is None else bars, instrument="SYNTH", timeframe="M5",
+        job_id=job,
+        strategies=[_strategy()] if strategies is None else strategies,
+        bars=source if bars is None else bars,
+        instrument="SYNTH",
+        timeframe="M5",
         config={"train": 30, "test": 15, "step": 5} if config is None else config,
         session_gaps=defaults if gaps is None else gaps,
     )
@@ -36,8 +42,9 @@ def run(engine, *, job="synthetic-identity", gaps=None, config=None, strategies=
 
 def checkpoint_rows(path):
     with sqlite3.connect(path) as db:
-        return {table: db.execute(f"SELECT * FROM {table}").fetchall()
-                for table in ("plan", "outcome")}
+        return {
+            table: db.execute(f"SELECT * FROM {table}").fetchall() for table in ("plan", "outcome")
+        }
 
 
 def test_changed_gap_evidence_changes_identity_with_same_bars_and_job(tmp_path):
@@ -104,6 +111,7 @@ def test_identity_payload_contains_resolved_job_and_canonical_gap_evidence(tmp_p
 
 def test_fixed_economic_inputs_cannot_change_without_changing_identity(tmp_path, monkeypatch):
     import economic_simulator
+
     first = run(V11FrozenEngine(checkpoint_dir=tmp_path / "first"))
     account_config = economic_simulator.AccountConfig
 
@@ -115,8 +123,20 @@ def test_fixed_economic_inputs_cannot_change_without_changing_identity(tmp_path,
     assert first[0].experiment_id != second[0].experiment_id
 
 
-@pytest.mark.parametrize("change", ["spread", "max_fill", "portfolio_limit", "train", "test",
-                                    "step", "decision_start", "bar_payload", "candidate_order"])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "spread",
+        "max_fill",
+        "portfolio_limit",
+        "train",
+        "test",
+        "step",
+        "decision_start",
+        "bar_payload",
+        "candidate_order",
+    ],
+)
 def test_other_effective_input_changes_change_identity(tmp_path, change):
     bars, gaps, _ = inputs()
     config = {"train": 30, "test": 15, "step": 5}
@@ -130,8 +150,13 @@ def test_other_effective_input_changes_change_identity(tmp_path, change):
         bars = tuple(bar.model_copy(update={"volume": bar.volume + 1}) for bar in bars)
     else:
         strategies.reverse()
-    second = run(V11FrozenEngine(checkpoint_dir=tmp_path / "second"), strategies=strategies,
-                 bars=bars, gaps=gaps, config=config)
+    second = run(
+        V11FrozenEngine(checkpoint_dir=tmp_path / "second"),
+        strategies=strategies,
+        bars=bars,
+        gaps=gaps,
+        config=config,
+    )
     assert first[0].experiment_id != second[0].experiment_id
 
 
@@ -147,17 +172,27 @@ def test_invalid_gap_evidence_refused_before_checkpoint_creation(tmp_path, kind)
     if kind == "duplicate":
         evidence = (*gaps, gaps[0])
     elif kind == "too_many":
-        evidence = tuple(SessionGap(gaps[0].previous_at + timedelta(days=i),
-                                    gaps[0].next_at + timedelta(days=i), "market_closed")
-                         for i in range(65))
+        evidence = tuple(
+            SessionGap(
+                gaps[0].previous_at + timedelta(days=i),
+                gaps[0].next_at + timedelta(days=i),
+                "market_closed",
+            )
+            for i in range(65)
+        )
     elif kind == "untyped":
         evidence = (json.loads(json.dumps({"reason": "market_closed"})),)
     else:
         forged = object.__new__(SessionGap)
-        object.__setattr__(forged, "previous_at", gaps[0].previous_at.replace(tzinfo=None)
-                           if kind == "non_utc" else gaps[0].previous_at)
+        object.__setattr__(
+            forged,
+            "previous_at",
+            gaps[0].previous_at.replace(tzinfo=None) if kind == "non_utc" else gaps[0].previous_at,
+        )
         object.__setattr__(forged, "next_at", gaps[0].next_at)
-        object.__setattr__(forged, "reason", "invented" if kind == "invalid_reason" else "market_closed")
+        object.__setattr__(
+            forged, "reason", "invented" if kind == "invalid_reason" else "market_closed"
+        )
         evidence = (forged,)
     with pytest.raises((ValueError, TypeError)):
         run(V11FrozenEngine(checkpoint_dir=tmp_path), gaps=evidence)

@@ -35,8 +35,7 @@ class QualificationProjection:
     evidence_digest: str | None = None
     rejection_reason: str | None = None
     note: str = (
-        "Synthetic qualification results do not certify actual historical or "
-        "live performance."
+        "Synthetic qualification results do not certify actual historical or live performance."
     )
 
 

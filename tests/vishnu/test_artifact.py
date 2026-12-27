@@ -19,8 +19,12 @@ from vishnu.contracts import (
 )
 
 
-def _artifact(*, version: int = 1, state: QualificationState = QualificationState.UNQUALIFIED,
-              tamper_field: str | None = None) -> StrategyArtifact:
+def _artifact(
+    *,
+    version: int = 1,
+    state: QualificationState = QualificationState.UNQUALIFIED,
+    tamper_field: str | None = None,
+) -> StrategyArtifact:
     identity = ArtifactIdentity(
         strategy_id="synthetic-strategy",
         experiment_id="synthetic-experiment",
@@ -37,8 +41,9 @@ def _artifact(*, version: int = 1, state: QualificationState = QualificationStat
         cost_assumptions={"spread": "0.0001"},
         validation_evidence={"complete_trade_samples": 10},
         robustness_evidence={"folds": 3},
-        compatibility_evidence={a: {"compatible": True, "rule_version": "prop-firm-v1"}
-                                for a in (1, 2, 3)},
+        compatibility_evidence={
+            a: {"compatible": True, "rule_version": "prop-firm-v1"} for a in (1, 2, 3)
+        },
         state=state,
     )
     if tamper_field == "parameters":
@@ -129,8 +134,12 @@ def test_approval_rejects_untrusted_reviewer():
     digest = store.store(_artifact(state=QualificationState.QUALIFIED))
     with pytest.raises(ValueError, match="untrusted reviewer"):
         lifecycle.approve(
-            artifact_digest=digest, proposer="proposer-bob", reviewer="stranger",
-            evidence_digest="a" * 64, scope=(1,), rule_version="prop-firm-v1",
+            artifact_digest=digest,
+            proposer="proposer-bob",
+            reviewer="stranger",
+            evidence_digest="a" * 64,
+            scope=(1,),
+            rule_version="prop-firm-v1",
             approved_at=datetime(2026, 1, 1, tzinfo=UTC),
         )
 
@@ -141,8 +150,12 @@ def test_approval_rejects_proposer_equals_reviewer():
     digest = store.store(_artifact(state=QualificationState.QUALIFIED))
     with pytest.raises(ValueError, match="proposer and reviewer must differ"):
         lifecycle.approve(
-            artifact_digest=digest, proposer="reviewer-alice", reviewer="reviewer-alice",
-            evidence_digest="a" * 64, scope=(1,), rule_version="prop-firm-v1",
+            artifact_digest=digest,
+            proposer="reviewer-alice",
+            reviewer="reviewer-alice",
+            evidence_digest="a" * 64,
+            scope=(1,),
+            rule_version="prop-firm-v1",
             approved_at=datetime(2026, 1, 1, tzinfo=UTC),
         )
 
@@ -153,8 +166,12 @@ def test_approval_rejects_bad_evidence_digest():
     digest = store.store(_artifact(state=QualificationState.QUALIFIED))
     with pytest.raises(ValueError, match="evidence digest must be 64-hex"):
         lifecycle.approve(
-            artifact_digest=digest, proposer="proposer-bob", reviewer="reviewer-alice",
-            evidence_digest="not-hex", scope=(1,), rule_version="prop-firm-v1",
+            artifact_digest=digest,
+            proposer="proposer-bob",
+            reviewer="reviewer-alice",
+            evidence_digest="not-hex",
+            scope=(1,),
+            rule_version="prop-firm-v1",
             approved_at=datetime(2026, 1, 1, tzinfo=UTC),
         )
 
@@ -165,14 +182,22 @@ def test_approval_rejects_bad_scope():
     digest = store.store(_artifact(state=QualificationState.QUALIFIED))
     with pytest.raises(ValueError, match="scope accounts must be unique and within 1-100"):
         lifecycle.approve(
-            artifact_digest=digest, proposer="proposer-bob", reviewer="reviewer-alice",
-            evidence_digest="a" * 64, scope=(1, 1), rule_version="prop-firm-v1",
+            artifact_digest=digest,
+            proposer="proposer-bob",
+            reviewer="reviewer-alice",
+            evidence_digest="a" * 64,
+            scope=(1, 1),
+            rule_version="prop-firm-v1",
             approved_at=datetime(2026, 1, 1, tzinfo=UTC),
         )
     with pytest.raises(ValueError, match="scope accounts must be unique and within 1-100"):
         lifecycle.approve(
-            artifact_digest=digest, proposer="proposer-bob", reviewer="reviewer-alice",
-            evidence_digest="a" * 64, scope=(0,), rule_version="prop-firm-v1",
+            artifact_digest=digest,
+            proposer="proposer-bob",
+            reviewer="reviewer-alice",
+            evidence_digest="a" * 64,
+            scope=(0,),
+            rule_version="prop-firm-v1",
             approved_at=datetime(2026, 1, 1, tzinfo=UTC),
         )
 
@@ -182,8 +207,12 @@ def test_approval_unknown_artifact_rejected():
     lifecycle = ApprovalLifecycle(store, trusted_reviewers=frozenset({"reviewer-alice"}))
     with pytest.raises(ValueError, match="unknown artifact"):
         lifecycle.approve(
-            artifact_digest="f" * 64, proposer="proposer-bob", reviewer="reviewer-alice",
-            evidence_digest="a" * 64, scope=(1,), rule_version="prop-firm-v1",
+            artifact_digest="f" * 64,
+            proposer="proposer-bob",
+            reviewer="reviewer-alice",
+            evidence_digest="a" * 64,
+            scope=(1,),
+            rule_version="prop-firm-v1",
             approved_at=datetime(2026, 1, 1, tzinfo=UTC),
         )
 
@@ -198,9 +227,13 @@ def test_approval_refused_on_tampered_artifact():
     assert store.verify(digest)
     assert store.get(digest).state == QualificationState.QUALIFIED
     lifecycle.approve(
-            artifact_digest=digest, proposer="proposer-bob", reviewer="reviewer-alice",
-            evidence_digest="a" * 64, scope=(1,), rule_version="prop-firm-v1",
-            approved_at=datetime(2026, 1, 1, tzinfo=UTC),
+        artifact_digest=digest,
+        proposer="proposer-bob",
+        reviewer="reviewer-alice",
+        evidence_digest="a" * 64,
+        scope=(1,),
+        rule_version="prop-firm-v1",
+        approved_at=datetime(2026, 1, 1, tzinfo=UTC),
     )
 
 
@@ -210,8 +243,12 @@ def test_revoke_untrusted_revoker_rejected():
     artifact = _artifact(state=QualificationState.QUALIFIED)
     digest = store.store(artifact)
     lifecycle.approve(
-        artifact_digest=digest, proposer="proposer-bob", reviewer="reviewer-alice",
-        evidence_digest="a" * 64, scope=(1,), rule_version="prop-firm-v1",
+        artifact_digest=digest,
+        proposer="proposer-bob",
+        reviewer="reviewer-alice",
+        evidence_digest="a" * 64,
+        scope=(1,),
+        rule_version="prop-firm-v1",
         approved_at=datetime(2026, 1, 1, tzinfo=UTC),
     )
     with pytest.raises(ValueError, match="untrusted revoker"):

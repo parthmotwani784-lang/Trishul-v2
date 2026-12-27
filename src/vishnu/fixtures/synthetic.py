@@ -48,7 +48,9 @@ def make_synthetic_bars(
         event_at = start + timedelta(minutes=duration * index)
         if timestamp_basis not in {"synthetic_event", "bar_open"}:
             raise ValueError("explicit supported timestamp basis required")
-        available_at = event_at + timedelta(minutes=duration if timestamp_basis == "bar_open" else 1)
+        available_at = event_at + timedelta(
+            minutes=duration if timestamp_basis == "bar_open" else 1
+        )
         open_price = close
         close = close + step
         high = max(open_price, close) + Decimal("0.02")

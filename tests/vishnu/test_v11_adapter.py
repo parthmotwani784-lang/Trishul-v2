@@ -100,8 +100,12 @@ def test_run_qualification_job_with_strategy(tmp_path):
             timeframe="M5",
             variants=(
                 (
-                    Component("above", "indicator", "close_above_mean", period=14, threshold=Decimal(0)),
-                    Component("below", "indicator", "close_below_mean", period=14, threshold=Decimal(0)),
+                    Component(
+                        "above", "indicator", "close_above_mean", period=14, threshold=Decimal(0)
+                    ),
+                    Component(
+                        "below", "indicator", "close_below_mean", period=14, threshold=Decimal(0)
+                    ),
                 ),
             ),
             limit=1,

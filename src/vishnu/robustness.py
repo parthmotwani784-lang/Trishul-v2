@@ -73,6 +73,7 @@ class RobustnessEngine:
         )
 
         folds = report.get("folds", [])
+
         def decimal_value(value: Any) -> Decimal:
             with localcontext() as context:
                 context.prec = 80
@@ -89,7 +90,8 @@ class RobustnessEngine:
         return RobustnessResult(
             candidate_id=strategy.configuration_digest,
             state=(
-                QualificationState.UNVERIFIED if report.get("eligible_for_review")
+                QualificationState.UNVERIFIED
+                if report.get("eligible_for_review")
                 else QualificationState.REJECTED
             ),
             sensitivity={
@@ -112,7 +114,8 @@ class RobustnessEngine:
                 "complete_trade_samples": complete_samples,
                 "fold_drawdowns": [str(d) for d in drawdowns],
             },
-            rejection_reason=None if report.get("eligible_for_review")
+            rejection_reason=None
+            if report.get("eligible_for_review")
             else "robustness_not_established",
         )
 
@@ -134,7 +137,9 @@ class CompatibilityEngine:
         fraction of equity. Account-specific limits may be stricter."""
         self.rule_resolver = rule_resolver
         self.max_drawdown_risk = Decimal(max_drawdown_risk)
-        if not self.max_drawdown_risk.is_finite() or not 0 < self.max_drawdown_risk <= Decimal("0.04"):
+        if not self.max_drawdown_risk.is_finite() or not 0 < self.max_drawdown_risk <= Decimal(
+            "0.04"
+        ):
             raise ValueError("drawdown envelope must be finite, positive and no looser than 4%")
 
     def assess_account(
@@ -181,7 +186,7 @@ class CompatibilityEngine:
                 rule = None
             else:
                 limit = min(limit, rule_limit)
-        except (TypeError, KeyError, ValueError, ArithmeticError):
+        except TypeError, KeyError, ValueError, ArithmeticError:
             rule = None
         if rule is None:
             return CompatibilityResult(
@@ -201,7 +206,8 @@ class CompatibilityEngine:
             account_id=account_id,
             rule_version=rule_version,
             compatible=None if compatible else False,
-            rejection_reason="full_rule_compatibility_unverified" if compatible
+            rejection_reason="full_rule_compatibility_unverified"
+            if compatible
             else "strategy_drawdown_exceeds_account_limit",
             evidence={
                 "strategy_max_drawdown": str(drawdown),

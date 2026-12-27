@@ -1,4 +1,5 @@
 """V7/V8 independent synthetic handover, resume and evidence integrity."""
+
 from vishnu.offline import run_synthetic_review
 
 
@@ -17,6 +18,7 @@ def test_synthetic_review_reopens_without_external_dependencies(tmp_path):
 
 def test_corrupted_review_evidence_is_never_overwritten(tmp_path):
     import pytest
+
     result = run_synthetic_review(tmp_path)
     path = tmp_path / f"review-{result['digest']}.json"
     path.write_text("corrupt", encoding="utf-8")

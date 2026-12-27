@@ -94,11 +94,16 @@ class ResearchConfig:
             raise ValueError("max_seconds_per_job must be bounded")
         if not 1 <= self.max_rows <= 10_000:
             raise ValueError("max_rows must be bounded to synthetic qualification")
-        if not (1 <= self.train_window <= 511 and 3 <= self.test_window <= 512
-                and self.train_window + self.test_window <= 512
-                and 1 <= self.step <= 32 and 0 <= self.purge < self.train_window
-                and 0 <= self.decision_start < self.max_rows
-                and 1 <= self.walk_forward_folds <= 8 and self.minimum_complete_trades >= 1):
+        if not (
+            1 <= self.train_window <= 511
+            and 3 <= self.test_window <= 512
+            and self.train_window + self.test_window <= 512
+            and 1 <= self.step <= 32
+            and 0 <= self.purge < self.train_window
+            and 0 <= self.decision_start < self.max_rows
+            and 1 <= self.walk_forward_folds <= 8
+            and self.minimum_complete_trades >= 1
+        ):
             raise ValueError("bounded chronological research windows required")
         if self.compute_provider != "local":
             raise ValueError("only local offline compute is qualified")

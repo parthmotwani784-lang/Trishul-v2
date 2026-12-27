@@ -63,7 +63,9 @@ class ScreeningEngine:
             raise ValueError("bounded candidate batch required")
         fingerprints = {semantic_fingerprint(strategy) for strategy in strategies}
         if len(fingerprints) != len(strategies):
-            raise ValueError("duplicate_candidate: equivalent strategies cannot count as independent evidence")
+            raise ValueError(
+                "duplicate_candidate: equivalent strategies cannot count as independent evidence"
+            )
 
         results = screen_composed(
             tuple(strategies),
@@ -83,7 +85,8 @@ class ScreeningEngine:
             ScreeningResult(
                 candidate_id=row["strategy"],
                 state=(
-                    QualificationState.QUALIFIED if row["status"] == "screened"
+                    QualificationState.QUALIFIED
+                    if row["status"] == "screened"
                     else QualificationState.REJECTED
                 ),
                 score=row["marked_net"],
@@ -163,9 +166,7 @@ class ValidationEngine:
         eligible = bool(report.get("eligible_for_review"))
         return ValidationResult(
             candidate_id=strategy.identity,
-            state=(
-                QualificationState.UNVERIFIED if eligible else QualificationState.REJECTED
-            ),
+            state=(QualificationState.UNVERIFIED if eligible else QualificationState.REJECTED),
             report={
                 "partition": partition,
                 "seed": report.get("seed"),

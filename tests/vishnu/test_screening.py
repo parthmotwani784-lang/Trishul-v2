@@ -20,19 +20,30 @@ from vishnu.screening import ScreeningEngine, ValidationEngine
 
 def _instrument() -> Instrument:
     return Instrument(
-        symbol="SYNTH", quote_currency="USD",
-        contract_size=Decimal("100000"), tick_size=Decimal("0.00001"),
-        tick_value=Decimal("1"), tick_value_currency="USD",
-        point_size=Decimal("0.0001"), pip_size=Decimal("0.0001"),
-        volume_min=Decimal("0.01"), volume_max=Decimal("100"), volume_step=Decimal("0.01"),
-        session_start=time(0), session_end=time(23, 59), rollover=time(0),
+        symbol="SYNTH",
+        quote_currency="USD",
+        contract_size=Decimal("100000"),
+        tick_size=Decimal("0.00001"),
+        tick_value=Decimal("1"),
+        tick_value_currency="USD",
+        point_size=Decimal("0.0001"),
+        pip_size=Decimal("0.0001"),
+        volume_min=Decimal("0.01"),
+        volume_max=Decimal("100"),
+        volume_step=Decimal("0.01"),
+        session_start=time(0),
+        session_end=time(23, 59),
+        rollover=time(0),
     )
 
 
 def _account() -> AccountConfig:
     return AccountConfig(
-        id="research", currency="USD", starting_balance=Decimal("10000"),
-        leverage=Decimal("30"), risk_limit=Decimal("0.1"),
+        id="research",
+        currency="USD",
+        starting_balance=Decimal("10000"),
+        leverage=Decimal("30"),
+        risk_limit=Decimal("0.1"),
     )
 
 
@@ -71,8 +82,12 @@ def _strategy() -> object:
             timeframe="M5",
             variants=(
                 (
-                    Component("above", "indicator", "close_above_mean", period=14, threshold=Decimal(0)),
-                    Component("below", "indicator", "close_below_mean", period=14, threshold=Decimal(0)),
+                    Component(
+                        "above", "indicator", "close_above_mean", period=14, threshold=Decimal(0)
+                    ),
+                    Component(
+                        "below", "indicator", "close_below_mean", period=14, threshold=Decimal(0)
+                    ),
                 ),
             ),
             limit=1,
@@ -83,7 +98,9 @@ def _strategy() -> object:
 def test_screen_returns_typed_results():
     engine = ScreeningEngine(_instrument(), _account())
     strategies = [_strategy()]
-    results = engine.screen(strategies, _bars(), spread="0.0001", max_fill="0.01", portfolio_limit="1")
+    results = engine.screen(
+        strategies, _bars(), spread="0.0001", max_fill="0.01", portfolio_limit="1"
+    )
     assert len(results) == 1
     result = results[0]
     assert result.candidate_id == strategies[0].identity
@@ -108,7 +125,9 @@ def test_validation_requires_chronological_partitions():
     bars = _bars(40)
     train = bars[:20]
     validation = bars[10:30]  # overlaps train -> non-chronological
-    result = engine.validate(strategies[0] if (strategies := [_strategy()]) else None, train, validation)
+    result = engine.validate(
+        strategies[0] if (strategies := [_strategy()]) else None, train, validation
+    )
     assert result.state.value == "rejected"
     assert result.rejection_reason == "non_chronological_partitions"
 
@@ -125,9 +144,15 @@ def test_validation_returns_typed_result():
     bars = _bars(60)
     train = bars[:30]
     validation = bars[30:60]
-    result = engine.validate(_strategy(), train, validation, train_window=20, test_window=10, step=5)
+    result = engine.validate(
+        _strategy(), train, validation, train_window=20, test_window=10, step=5
+    )
     assert result.candidate_id == _strategy().identity
-    assert result.state in {QualificationState.QUALIFIED, QualificationState.REJECTED, QualificationState.UNVERIFIED}
+    assert result.state in {
+        QualificationState.QUALIFIED,
+        QualificationState.REJECTED,
+        QualificationState.UNVERIFIED,
+    }
     assert result.report["partition"] == "validation"
     assert "complete_trade_samples" in result.report
 

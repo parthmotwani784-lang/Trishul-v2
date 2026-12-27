@@ -19,9 +19,14 @@ from vishnu.fixtures.synthetic import make_synthetic_bars
 def _dataset(bars, **overrides):
     base = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
     kwargs = dict(
-        version="ds-v1", instrument="SYNTH", timeframe="M1", partition="research",
-        start=base, end=base + timedelta(minutes=len(bars)),
-        availability_cutoff=base + timedelta(minutes=len(bars) + 1), lineage="synthetic",
+        version="ds-v1",
+        instrument="SYNTH",
+        timeframe="M1",
+        partition="research",
+        start=base,
+        end=base + timedelta(minutes=len(bars)),
+        availability_cutoff=base + timedelta(minutes=len(bars) + 1),
+        lineage="synthetic",
     )
     kwargs.update(overrides)
     return Dataset(**kwargs)
@@ -48,6 +53,7 @@ def test_rejects_invalid_feature_spec():
         FeatureSpec(name="sma", period=1, fast=2, slow=3, signal_period=4, max_bars=512)
     # qualify() re-validates defensively and never raises for an invalid spec.
     qualifier = FeatureQualifier()
+
     class InvalidSpec:
         name = "sma"
         period = 1
@@ -56,6 +62,7 @@ def test_rejects_invalid_feature_spec():
         multiplier = Decimal("2")
         max_bars = 512
         signal_period = 4
+
     result = qualifier.qualify(InvalidSpec(), dataset, bars=bars)
     assert result.state.value == "rejected"
     assert result.rejection_reason is not None

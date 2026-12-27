@@ -63,7 +63,9 @@ class DatasetQualifier:
         if start >= end or not all((version, instrument, timeframe, lineage, source_provenance)):
             raise ValueError("complete dataset identity and ordered boundaries required")
         if partition not in {"research", "validation"}:
-            raise ValueError("VISHNU cannot open a sealed holdout; use the separately reviewed registry path")
+            raise ValueError(
+                "VISHNU cannot open a sealed holdout; use the separately reviewed registry path"
+            )
         if not source_provenance.startswith("synthetic"):
             raise ValueError("only declared synthetic provenance is authorized")
         if not bar_tuple:
@@ -110,7 +112,8 @@ class DatasetQualifier:
         for previous, current in zip(bar_tuple, bar_tuple[1:], strict=False):
             delta = current.event_at - previous.event_at
             if delta != interval and not (
-                delta > interval and delta % interval == timedelta(0)
+                delta > interval
+                and delta % interval == timedelta(0)
                 and (previous.event_at, current.event_at) in gaps
             ):
                 # Repeated or out-of-order events are rejected by the checks below;
@@ -254,11 +257,17 @@ class DatasetQualifier:
             "schema": "vishnu-dataset-v2",
             "source_provenance": source_provenance,
             "source_sha256": __import__("hashlib").sha256(source_bytes).hexdigest()
-            if source_bytes is not None else None,
+            if source_bytes is not None
+            else None,
             "bars": [bar.model_dump(mode="json") for bar in bar_tuple],
-            "session_gaps": [{"previous_at": gap.previous_at.isoformat(),
-                              "next_at": gap.next_at.isoformat(), "reason": gap.reason}
-                             for gap in session_gaps],
+            "session_gaps": [
+                {
+                    "previous_at": gap.previous_at.isoformat(),
+                    "next_at": gap.next_at.isoformat(),
+                    "reason": gap.reason,
+                }
+                for gap in session_gaps
+            ],
             "version": version,
             "instrument": instrument,
             "timeframe": timeframe,
@@ -290,7 +299,9 @@ class DatasetQualifier:
                 row["timeframe"] = timeframe
                 source_rows.append(row)
             payload_bytes = json.dumps(source_rows, sort_keys=True, separators=(",", ":")).encode()
-            digest = self.registry.register_dataset(manifest_bytes, partition, source_bytes=payload_bytes)
+            digest = self.registry.register_dataset(
+                manifest_bytes, partition, source_bytes=payload_bytes
+            )
         except (ValueError, PermissionError) as exc:
             return QualifiedDataset(
                 identity=DatasetIdentity(
