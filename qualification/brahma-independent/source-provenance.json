@@ -1,0 +1,53 @@
+{
+  "resume_anchor": "97fa2da",
+  "preserved_start": "a052423",
+  "product_source_commit": "local follow-up commit containing retry-admission-freeze.md; see git history",
+  "branch": "feature/brahma-market-data-readiness",
+  "changed_product_files": [
+    "src/trishul/brahma/clock.py",
+    "src/trishul/brahma/config.py",
+    "src/trishul/brahma/dedup.py",
+    "src/trishul/brahma/feed.py",
+    "src/trishul/brahma/freshness.py",
+    "src/trishul/brahma/ingest.py",
+    "src/trishul/brahma/integration.py",
+    "src/trishul/brahma/notifications.py",
+    "src/trishul/brahma/ports.py",
+    "src/trishul/brahma/queue.py",
+    "src/trishul/brahma/readiness.py",
+    "src/trishul/brahma/sequence.py",
+    "src/trishul/brahma/state.py"
+  ],
+  "unchanged_from_start": [
+    "pyproject.toml",
+    "uv.lock",
+    ".python-version",
+    "docs/MASTER_BLUEPRINT.md",
+    "docs/ROADMAP.md",
+    "docs/ARCHITECTURE_DECISIONS.md",
+    "docs/MIGRATION_POLICY.md",
+    "BRAHMA_EXISTING_CAPABILITY_AUDIT.md",
+    "BRAHMA_REUSE_MATRIX.md",
+    "BRAHMA_MARKET_DATA_ARCHITECTURE.md",
+    "BRAHMA_INGESTION_AND_VALIDATION_DESIGN.md",
+    "BRAHMA_FRESHNESS_GAP_AND_RECOVERY_DESIGN.md",
+    "BRAHMA_CONFIGURATION_INTERFACE.md",
+    "BRAHMA_MODULE_INTEGRATION_PLAN.md",
+    "BRAHMA_IMPLEMENTATION_AND_QUALIFICATION_PLAN.md",
+    "TRISHUL_V2_BRAHMA_Design_Review.zip"
+  ],
+  "test_fixture_followup": [
+    "tests/unit/brahma/test_feed.py",
+    "tests/unit/brahma/test_notifications.py"
+  ],
+  "original_brahma_test_functions_retained": 162,
+  "removed_test_functions": [],
+  "review_checkpoint": "38e7ed6",
+  "preserved_product_anchor": "f65ff6fe87a16eb4e02154f8ff7a758f33eb4572",
+  "changed_product_files_since_review": [
+    "src/trishul/brahma/feed.py"
+  ],
+  "new_regression_file": "tests/unit/brahma/test_rejected_request_bounds.py",
+  "prior_test_cases_retained": 725,
+  "current_test_cases": 740
+}

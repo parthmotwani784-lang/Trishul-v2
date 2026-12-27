@@ -1,0 +1,6 @@
+97fa2da feat(brahma): B1-B6 offline implementation complete
+b3d6974 feat(brahma): B5 readiness reporting, notification and integration interfaces
+dca7ad2 feat(brahma): B4 feed lifecycle, reconnection, and resource controls
+cf2965a feat(brahma): B3 freshness, clock integrity, and gap detection
+e9ea1cc feat(brahma): B2 ingestion, normalization, and validation
+987215a feat(brahma): B1 contracts, configuration, and provider ports

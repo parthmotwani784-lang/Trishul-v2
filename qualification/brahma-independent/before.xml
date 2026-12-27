@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="22" skipped="0" tests="22" time="0.891" timestamp="2026-12-27T11:37:37.618796+05:30" hostname="LAPTOP-QQIKTURQ"><testcase classname="tests.unit.brahma.test_independent_review" name="test_real_retry_exhaustion_without_mutating_internals" time="0.003"><failure message="Failed: DID NOT RAISE FeedError">tests\unit\brahma\test_independent_review.py:27: in test_real_retry_exhaustion_without_mutating_internals
+    with pytest.raises(FeedError, match="reconnect_retries_exhausted"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FeedError</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_join_timeout_retains_live_worker_ownership" time="0.002"><failure message="assert not True&#10; +  where True = join(0)&#10; +    where join = &lt;trishul.brahma.feed.FeedWorker object at 0x000001C93B7C9010&gt;.join">tests\unit\brahma\test_independent_review.py:43: in test_join_timeout_retains_live_worker_ownership
+    assert not worker.join(0)
+E   assert not True
+E    +  where True = join(0)
+E    +    where join = &lt;trishul.brahma.feed.FeedWorker object at 0x000001C93B7C9010&gt;.join</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_duplicate_subscription_cannot_replace_owned_worker" time="0.001"><failure message="Failed: DID NOT RAISE FeedRejected">tests\unit\brahma\test_independent_review.py:56: in test_duplicate_subscription_cannot_replace_owned_worker
+    with pytest.raises(FeedRejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FeedRejected</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_stale_ack_handle_cannot_ack_replacement" time="0.001"><failure message="Failed: DID NOT RAISE FeedRejected">tests\unit\brahma\test_independent_review.py:68: in test_stale_ack_handle_cannot_ack_replacement
+    with pytest.raises(FeedRejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FeedRejected</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_drop_oldest_is_visible_through_manager" time="0.001"><failure message="AssertionError: assert 0 == 1&#10; +  where 0 = overflow_count('synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick')&#10; +    where overflow_count = &lt;trishul.brahma.feed.FeedManager object at 0x000001C93B712520&gt;.overflow_count&#10;[+1 more line; full report in element text]">tests\unit\brahma\test_independent_review.py:81: in test_drop_oldest_is_visible_through_manager
+    assert manager.overflow_count(key.scope_id) == 1
+E   AssertionError: assert 0 == 1
+E    +  where 0 = overflow_count('synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick')
+E    +    where overflow_count = &lt;trishul.brahma.feed.FeedManager object at 0x000001C93B712520&gt;.overflow_count
+E    +    and   'synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick' = ScopeKey(provider='synthetic', feed_id='feed-1', account_id=None, session_id=None, runtime_instance='rt-1', connection...l_instrument='EURUSD', source_symbol='EURUSD', data_type='tick', timeframe=None, price_basis=None, config_version=None).scope_id</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_cross_instrument_delivery_rejected" time="0.001"><failure message="Failed: DID NOT RAISE FeedRejected">tests\unit\brahma\test_independent_review.py:90: in test_cross_instrument_delivery_rejected
+    with pytest.raises(FeedRejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FeedRejected</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_invalid_config_rejected_at_construction[max_retries--1]" time="0.001"><failure message="Failed: DID NOT RAISE ValueError">tests\unit\brahma\test_independent_review.py:99: in test_invalid_config_rejected_at_construction
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_invalid_config_rejected_at_construction[environment-invalid]" time="0.001"><failure message="Failed: DID NOT RAISE ValueError">tests\unit\brahma\test_independent_review.py:99: in test_invalid_config_rejected_at_construction
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_invalid_config_rejected_at_construction[gap_handling-ignore]" time="0.001"><failure message="Failed: DID NOT RAISE ValueError">tests\unit\brahma\test_independent_review.py:99: in test_invalid_config_rejected_at_construction
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_invalid_config_rejected_at_construction[overflow_policy-silent]" time="0.001"><failure message="Failed: DID NOT RAISE ValueError">tests\unit\brahma\test_independent_review.py:99: in test_invalid_config_rejected_at_construction
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_invalid_resource_and_policy_bounds_rejected" time="0.001"><failure message="Failed: DID NOT RAISE ValueError">tests\unit\brahma\test_independent_review.py:104: in test_invalid_resource_and_policy_bounds_rejected
+    with pytest.raises(ValueError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_scope_mapping_and_optional_fields_cannot_collide" time="0.001"><failure message="AssertionError: assert 'synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick' != 'synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick'&#10; +  where 'synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick' = ScopeKey(provider='synthetic', feed_id='feed-1', account_id=None, session_id=None, runtime_instance='rt-1', connection...l_instrument='EURUSD', source_symbol='EURUSD', data_type='tick', timeframe=None, price_basis=None, config_version=None).scope_id&#10;[+2 more lines; full report in element text]">tests\unit\brahma\test_independent_review.py:112: in test_scope_mapping_and_optional_fields_cannot_collide
+    assert key.scope_id != replace(key, source_symbol="EURUSD.raw").scope_id
+E   AssertionError: assert 'synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick' != 'synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick'
+E    +  where 'synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick' = ScopeKey(provider='synthetic', feed_id='feed-1', account_id=None, session_id=None, runtime_instance='rt-1', connection...l_instrument='EURUSD', source_symbol='EURUSD', data_type='tick', timeframe=None, price_basis=None, config_version=None).scope_id
+E    +  and   'synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick' = ScopeKey(provider='synthetic', feed_id='feed-1', account_id=None, session_id=None, runtime_instance='rt-1', connection...strument='EURUSD', source_symbol='EURUSD.raw', data_type='tick', timeframe=None, price_basis=None, config_version=None).scope_id
+E    +    where ScopeKey(provider='synthetic', feed_id='feed-1', account_id=None, session_id=None, runtime_instance='rt-1', connection...strument='EURUSD', source_symbol='EURUSD.raw', data_type='tick', timeframe=None, price_basis=None, config_version=None) = replace(ScopeKey(provider='synthetic', feed_id='feed-1', account_id=None, session_id=None, runtime_instance='rt-1', connection...l_instrument='EURUSD', source_symbol='EURUSD', data_type='tick', timeframe=None, price_basis=None, config_version=None), source_symbol='EURUSD.raw')</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_empty_aggregate_is_not_healthy" time="0.001"><failure message="AssertionError: assert not True&#10; +  where True = AggregateHealth(overall='healthy', scope_count=0, healthy_count=0, degraded_count=0, failed_count=0, unknown_count=0, unsupported_count=0, unhealthy_scopes=()).is_fully_healthy&#10; +    where AggregateHealth(overall='healthy', scope_count=0, healthy_count=0, degraded_count=0, failed_count=0, unknown_count=0, unsupported_count=0, unhealthy_scopes=()) = from_scope_health(())&#10; +      where from_scope_health = AggregateHealth.from_scope_health">tests\unit\brahma\test_independent_review.py:118: in test_empty_aggregate_is_not_healthy
+    assert not AggregateHealth.from_scope_health(()).is_fully_healthy
+E   AssertionError: assert not True
+E    +  where True = AggregateHealth(overall='healthy', scope_count=0, healthy_count=0, degraded_count=0, failed_count=0, unknown_count=0, unsupported_count=0, unhealthy_scopes=()).is_fully_healthy
+E    +    where AggregateHealth(overall='healthy', scope_count=0, healthy_count=0, degraded_count=0, failed_count=0, unknown_count=0, unsupported_count=0, unhealthy_scopes=()) = from_scope_health(())
+E    +      where from_scope_health = AggregateHealth.from_scope_health</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_silent_registry_expires_all_read_paths" time="0.001"><failure message="AssertionError: assert not True&#10; +  where True = FeedHealth(scope_key=ScopeKey(provider='synthetic', feed_id='feed-1', account_id=None, session_id=None, runtime_instan...etime(2026, 1, 1, 0, 0, tzinfo=datetime.timezone.utc), gap_evidence=None, clock_anomaly=False, unsupported_reason=None).is_healthy&#10;[+3 more lines; full report in element text]">tests\unit\brahma\test_independent_review.py:131: in test_silent_registry_expires_all_read_paths
+    assert not registry.health(key.scope_id).is_healthy
+E   AssertionError: assert not True
+E    +  where True = FeedHealth(scope_key=ScopeKey(provider='synthetic', feed_id='feed-1', account_id=None, session_id=None, runtime_instan...etime(2026, 1, 1, 0, 0, tzinfo=datetime.timezone.utc), gap_evidence=None, clock_anomaly=False, unsupported_reason=None).is_healthy
+E    +    where FeedHealth(scope_key=ScopeKey(provider='synthetic', feed_id='feed-1', account_id=None, session_id=None, runtime_instan...etime(2026, 1, 1, 0, 0, tzinfo=datetime.timezone.utc), gap_evidence=None, clock_anomaly=False, unsupported_reason=None) = health('synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick')
+E    +      where health = &lt;trishul.brahma.readiness.ReadinessRegistry object at 0x000001C93B7C9010&gt;.health
+E    +      and   'synthetic|feed-1|||rt-1|1|sub-1|EURUSD|tick' = ScopeKey(provider='synthetic', feed_id='feed-1', account_id=None, session_id=None, runtime_instance='rt-1', connection...l_instrument='EURUSD', source_symbol='EURUSD', data_type='tick', timeframe=None, price_basis=None, config_version=None).scope_id</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_freshness_rollback_never_revives_expired_evidence" time="0.001"><failure message="AssertionError: assert 'fresh' != 'fresh'&#10; +  where 'fresh' = classify('s')&#10; +    where classify = &lt;trishul.brahma.freshness.FreshnessTracker object at 0x000001C93B7C8AD0&gt;.classify">tests\unit\brahma\test_independent_review.py:145: in test_freshness_rollback_never_revives_expired_evidence
+    assert tracker.classify("s") != "fresh"
+E   AssertionError: assert 'fresh' != 'fresh'
+E    +  where 'fresh' = classify('s')
+E    +    where classify = &lt;trishul.brahma.freshness.FreshnessTracker object at 0x000001C93B7C8AD0&gt;.classify</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_invalid_observation_boundary_rejects[change0]" time="0.001"><failure message="Failed: DID NOT RAISE FeedRejected">tests\unit\brahma\test_independent_review.py:153: in test_invalid_observation_boundary_rejects
+    with pytest.raises(FeedRejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FeedRejected</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_invalid_observation_boundary_rejects[change1]" time="0.001"><failure message="Failed: DID NOT RAISE FeedRejected">tests\unit\brahma\test_independent_review.py:153: in test_invalid_observation_boundary_rejects
+    with pytest.raises(FeedRejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FeedRejected</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_invalid_observation_boundary_rejects[change2]" time="0.001"><failure message="Failed: DID NOT RAISE FeedRejected">tests\unit\brahma\test_independent_review.py:153: in test_invalid_observation_boundary_rejects
+    with pytest.raises(FeedRejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FeedRejected</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_invalid_observation_boundary_rejects[change3]" time="0.001"><failure message="Failed: DID NOT RAISE FeedRejected">tests\unit\brahma\test_independent_review.py:153: in test_invalid_observation_boundary_rejects
+    with pytest.raises(FeedRejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FeedRejected</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_invalid_observation_boundary_rejects[change4]" time="0.001"><failure message="Failed: DID NOT RAISE FeedRejected">tests\unit\brahma\test_independent_review.py:153: in test_invalid_observation_boundary_rejects
+    with pytest.raises(FeedRejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FeedRejected</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_mapping_result_must_match_observation_instrument" time="0.001"><failure message="Failed: DID NOT RAISE FeedRejected">tests\unit\brahma\test_independent_review.py:159: in test_mapping_result_must_match_observation_instrument
+    with pytest.raises(FeedRejected):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE FeedRejected</failure></testcase><testcase classname="tests.unit.brahma.test_independent_review" name="test_missing_sequence_cannot_leave_previous_continuity_healthy" time="0.001"><failure message="AssertionError: assert 'continuous' != 'continuous'&#10; +  where 'continuous' = status('s')&#10; +    where status = &lt;trishul.brahma.sequence.SequenceGapDetector object at 0x000001C93B7C8590&gt;.status">tests\unit\brahma\test_independent_review.py:167: in test_missing_sequence_cannot_leave_previous_continuity_healthy
+    assert detector.status("s") != "continuous"
+E   AssertionError: assert 'continuous' != 'continuous'
+E    +  where 'continuous' = status('s')
+E    +    where status = &lt;trishul.brahma.sequence.SequenceGapDetector object at 0x000001C93B7C8590&gt;.status</failure></testcase></testsuite></testsuites>
