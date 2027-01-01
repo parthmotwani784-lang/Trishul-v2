@@ -1,0 +1,9 @@
+Processing .\.
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: trishul-v2
+  Building wheel for trishul-v2 (pyproject.toml): started
+  Building wheel for trishul-v2 (pyproject.toml): finished with status 'done'
+  Created wheel for trishul-v2: filename=trishul_v2-0.1.0-py3-none-any.whl size=457083 sha256=b01e20e07260a6113f4ec8f8744f4256642245ec120c46d1b25b683513718f58
+  Stored in directory: C:\Users\motwa\AppData\Local\Temp\pip-ephem-wheel-cache-mbmtb044\wheels\f3\3d\fd\3accdfd9d2c9d8aae6c5195f228e4ec3da404be07882544d36
+Successfully built trishul-v2

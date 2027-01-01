@@ -1,0 +1,7 @@
+Processing .\qualification\brahma-independent\build-a\trishul_v2-0.1.0-py3-none-any.whl
+Installing collected packages: trishul-v2
+  Attempting uninstall: trishul-v2
+    Found existing installation: trishul-v2 0.1.0
+    Uninstalling trishul-v2-0.1.0:
+      Successfully uninstalled trishul-v2-0.1.0
+Successfully installed trishul-v2-0.1.0
