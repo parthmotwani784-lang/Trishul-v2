@@ -8,6 +8,7 @@ from importlib.util import resolve_name
 from pathlib import Path
 
 ADAPTER_IMPORTS = {
+    "trishul.brahma.notifications": {"asyncio"},
     "trishul.dashboard.models": {"pydantic"},
     "trishul.dashboard.web": {"http"},
     "trishul.dashboard.__main__": {"os"},
@@ -42,6 +43,7 @@ UNAVAILABLE = {
 }
 DYNAMIC = {"__import__", "eval", "exec"}
 LAYERS = {
+    "brahma": {"brahma", "contracts", "data_factory", "notification_system"},
     "foundation": {"foundation"},
     "contracts": {"contracts"},
     "ports": {"contracts", "ports"},

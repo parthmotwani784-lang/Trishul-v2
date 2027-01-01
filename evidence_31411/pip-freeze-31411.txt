@@ -1,0 +1,25 @@
+aiofiles==25.1.0
+aiosqlite==0.21.0
+annotated-types==0.8.0
+ast_serialize==0.13.1
+colorama==0.4.6
+duckdb==2.0.1
+iniconfig==2.3.1
+librt==0.17.0
+mypy==2.4.1
+mypy_extensions==1.2.0
+packaging==26.4
+pathspec==1.1.1
+pluggy==1.7.0
+pyarrow==26.0.1
+pydantic==2.14.4
+pydantic_core==2.50.5
+Pygments==2.21.0
+pytest==9.2.0
+pytest-asyncio==1.4.0
+ruff==0.17.7
+setuptools==84.2.1
+trishul-v2 @ file:///C:/Users/motwa/Downloads/TradingProjects/TRISHUL-V2-brahma/dist/wheels/trishul_v2-0.1.0-py3-none-any.whl#sha256=ac2f49be17cc53c68d49a2004940e30e7ac9592b06f3ddcacad2cf577c03ee0a
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+tzdata==2026.6

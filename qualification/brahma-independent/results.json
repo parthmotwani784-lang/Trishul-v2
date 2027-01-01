@@ -1,0 +1,241 @@
+{
+  "python": "3.14.11 (main, Dec 11 2026, 14:20:04) [MSC v.1944 64 bit (AMD64)]",
+  "executable": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+  "base_prefix": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2\\.foundation\\p25-review\\.foundation\\cpython-3.14.11-20261211\\python",
+  "uv_lock_sha256": "474d78cc31ef24773d83d8ad8c53033919221a1624859a4f5d730e35e8154c47",
+  "pyproject_sha256": "8dbc2bc5ce1b6f998de6c552f6680ed58e78c105496af4517620538bb1b38ab7",
+  "wheel_sha256": "b01e20e07260a6113f4ec8f8744f4256642245ec120c46d1b25b683513718f58",
+  "installed_versions": {
+    "aiofiles": "25.1.0",
+    "aiosqlite": "0.21.0",
+    "annotated-types": "0.8.0",
+    "ast-serialize": "0.13.1",
+    "colorama": "0.4.6",
+    "duckdb": "2.0.1",
+    "iniconfig": "2.3.1",
+    "librt": "0.17.0",
+    "mypy": "2.4.1",
+    "mypy-extensions": "1.2.0",
+    "packaging": "26.4",
+    "pathspec": "1.1.1",
+    "pip": "26.3.1",
+    "pluggy": "1.7.0",
+    "pyarrow": "26.0.1",
+    "pydantic": "2.14.4",
+    "pydantic-core": "2.50.5",
+    "pygments": "2.21.0",
+    "pytest": "9.2.0",
+    "pytest-asyncio": "1.4.0",
+    "ruff": "0.17.7",
+    "setuptools": "84.2.1",
+    "trishul-v2": "0.1.0",
+    "typing-extensions": "4.16.0",
+    "typing-inspection": "0.4.5",
+    "tzdata": "2026.6"
+  },
+  "direct_url": {
+    "archive_info": {
+      "hash": "sha256=b01e20e07260a6113f4ec8f8744f4256642245ec120c46d1b25b683513718f58",
+      "hashes": {
+        "sha256": "b01e20e07260a6113f4ec8f8744f4256642245ec120c46d1b25b683513718f58"
+      }
+    },
+    "url": "file:///C:/Users/motwa/Downloads/TradingProjects/TRISHUL-V2-brahma/qualification/brahma-independent/build-a/trishul_v2-0.1.0-py3-none-any.whl"
+  },
+  "import_path": "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Lib\\site-packages\\trishul\\brahma",
+  "preserved_checkpoint": "38e7ed6",
+  "preserved_product_anchor": "f65ff6fe87a16eb4e02154f8ff7a758f33eb4572",
+  "prior_test_cases_retained": 725,
+  "tests": {
+    "tests": 740,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "source_snapshot": {
+    "src\\trishul\\brahma\\calendar.py": "03841cf401b109a1de38887227113010eeac37a84951bfb4815402d32ddc2c9d",
+    "src\\trishul\\brahma\\capabilities.py": "067cddccb3a405be6f5756d9d90486c02c9971600af03b75092c174382ffeb89",
+    "src\\trishul\\brahma\\clock.py": "b4e51ffaae73985b467bcd980d79eb62db5713fbf39efe0481738ec3b3eb4489",
+    "src\\trishul\\brahma\\config.py": "c9309d1954ba9f17e7cae4da98fe660794962ea18df3596f32ed2fef0e49911f",
+    "src\\trishul\\brahma\\dedup.py": "878ef7fe5b3e44612794859164dd5f7c8593df17f097cefdda42e4601f6e1820",
+    "src\\trishul\\brahma\\errors.py": "657fe537cbd2f2e52abaf6eea590b9ae3e6aebc024c5a16f7b93160d1efc22af",
+    "src\\trishul\\brahma\\feed.py": "770a9825a23ea881e5ee5e1e0c0a49f197c7adc9c9a2906bbab12d746de5c401",
+    "src\\trishul\\brahma\\freshness.py": "9dc3e135b45003ff5eabc4352fbb6914f6f3a5210a50e6d2a8bf6a37e6777e3c",
+    "src\\trishul\\brahma\\ingest.py": "c46911c83079f77e8ea33cd2f5430c65f657662a19c11f1aff2f9d34be0e2afc",
+    "src\\trishul\\brahma\\integration.py": "84c35e297d6b6bed558bbc97375a3caf72d687eb19cbb287d2194610d724e8ba",
+    "src\\trishul\\brahma\\notifications.py": "c3719856c2cbcf6481e6c3aba06a2460afbcc1f25ea05198dd405e2b72adc015",
+    "src\\trishul\\brahma\\observation.py": "ede8781162d71bd643c4522743d5c648141348735aaeb564640915f5cd010f3f",
+    "src\\trishul\\brahma\\ports.py": "33ecb0ab35cc8335789b310a4145ca5dd221e27fa8df21829df561ea34ba801a",
+    "src\\trishul\\brahma\\queue.py": "38749398c2aa703b9238c2e671ece96cb3bdea53f7e299caaf47501e22744c82",
+    "src\\trishul\\brahma\\readiness.py": "162b38e78546b27af36f8acf350f041ebba8a8721d601c502753da8bb83d5c98",
+    "src\\trishul\\brahma\\sequence.py": "4926681de369594d15e907d37cc962a05054337149d64ee7a6d90e0247b60b11",
+    "src\\trishul\\brahma\\state.py": "0b8615d1db591937ec52a7f82ec71bcf9bcd9f613d5d7991a701d162942bab24",
+    "src\\trishul\\brahma\\__init__.py": "dab9554607f9af988a178c0df57545186c5f2fe1f64b4c27f07971e04d8e6c0c",
+    "tests\\unit\\brahma\\test_calendar.py": "457f8143f85063a602f67ef6812c2364f48c4e8b46fb7f8daf26cded6a207656",
+    "tests\\unit\\brahma\\test_capabilities.py": "54fa385e14c1291fe6248f52232e30195b23d026e273f18716908272699d0c26",
+    "tests\\unit\\brahma\\test_clock.py": "b8cf6250e97af845a85e36300d2237483154a3d1fad54cc8ee2897b72db76b00",
+    "tests\\unit\\brahma\\test_config.py": "2bbfa158fbc222ea5926a213f857eb5dd334ed7cc00b50cc0f583aadb699b661",
+    "tests\\unit\\brahma\\test_feed.py": "ba3be656acc7155f8aebc7b3b2161fb8a474b47d19f324af141c5cd333ecb08f",
+    "tests\\unit\\brahma\\test_freshness.py": "d4c3898d090ffcbdf0dfb78b6dd5da2d816f3243c49eb0e5b06f550aa25031ce",
+    "tests\\unit\\brahma\\test_independent_review.py": "7a7a2dfc2b9a1a401bec87639b53acd7fe87b42a0c64fd27d17b5542b2549aa2",
+    "tests\\unit\\brahma\\test_ingest.py": "a5341fd8b8591096d6912d0631b3ce90370ee1c08a72c673c495ec4119614ffd",
+    "tests\\unit\\brahma\\test_integration.py": "9516567668700aabda6f6a4c64f5de99e8550e39a5e608e0abc3c97928de8738",
+    "tests\\unit\\brahma\\test_notifications.py": "a22d6abda43951501924f5b5927e965713ca6164e8668abbb6e7c63105fc929f",
+    "tests\\unit\\brahma\\test_observation.py": "bedbed6fedf453dddc674913b069edbbf83fac4eeca41351971a59edd69fe086",
+    "tests\\unit\\brahma\\test_offline_integration.py": "dabeda931ad8a750c0edb7c89ec64ebd4d4685d96bd364abb42eaba988da2045",
+    "tests\\unit\\brahma\\test_ports.py": "9535e08a6bd7daaf8b3fdad3f3db2649fdc3ee77e6c9d82b73a53a2c0424b033",
+    "tests\\unit\\brahma\\test_queue.py": "eee63cce0d7c03ca978fd49c6a0a9c893f3e4f5dad28104a7bf0d952c6313d83",
+    "tests\\unit\\brahma\\test_readiness.py": "fb24125b44a5531d2f1ab930636d2471e943b5194cdc56d003de090facc9d51e",
+    "tests\\unit\\brahma\\test_rejected_request_bounds.py": "9cd3c8e226b686b7c8060175f6fe2a7dd8723f9c16238d60ed4f16402ead78df",
+    "tests\\unit\\brahma\\test_sequence.py": "bacf3a9b2a751e1c9d6b2d94c4c532a63d2743102b3496f5fb2c93b118411f86",
+    "tests\\unit\\brahma\\__init__.py": "ba156246f36e6d68f2a1c16c5e55df081aa877f710bf4991174c6fd9607c4727",
+    "scripts\\check_boundaries.py": "158eafecc13c5dfe785f9e045d9f8ffa2fc8797a54671282fedcf6f01cbfbd58",
+    "pyproject.toml": "8dbc2bc5ce1b6f998de6c552f6680ed58e78c105496af4517620538bb1b38ab7",
+    "uv.lock": "474d78cc31ef24773d83d8ad8c53033919221a1624859a4f5d730e35e8154c47"
+  },
+  "steps": [
+    {
+      "name": "build-a",
+      "command": [
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pip",
+        "wheel",
+        "--no-build-isolation",
+        "--no-deps",
+        "--no-index",
+        "--wheel-dir",
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\qualification\\brahma-independent\\build-a",
+        "."
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "build-b",
+      "command": [
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pip",
+        "wheel",
+        "--no-build-isolation",
+        "--no-deps",
+        "--no-index",
+        "--wheel-dir",
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\qualification\\brahma-independent\\build-b",
+        "."
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "install",
+      "command": [
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pip",
+        "install",
+        "--no-deps",
+        "--no-index",
+        "--force-reinstall",
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\qualification\\brahma-independent\\build-a\\trishul_v2-0.1.0-py3-none-any.whl"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "pip-check",
+      "command": [
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pip",
+        "check"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "ruff",
+      "command": [
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "check",
+        "src/trishul/brahma",
+        "tests/unit/brahma",
+        "scripts/qualify_brahma_offline.py"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "format",
+      "command": [
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "src/trishul/brahma",
+        "tests/unit/brahma",
+        "scripts/qualify_brahma_offline.py"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "mypy",
+      "command": [
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+        "-m",
+        "mypy",
+        "--strict",
+        "src/trishul/brahma"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "boundaries",
+      "command": [
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+        "scripts/check_boundaries.py",
+        "src/trishul"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "lock-check",
+      "command": [
+        "uv",
+        "lock",
+        "--check",
+        "--offline"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "tests",
+      "command": [
+        "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "tests/unit/brahma",
+        "tests/unit/test_data_factory.py",
+        "tests/unit/test_dashboard.py",
+        "tests/unit/notification_system",
+        "tests/unit/test_a24_features.py",
+        "tests/unit/test_a24_lifecycle.py",
+        "tests/unit/test_a24_protected_reservation.py",
+        "tests/unit/test_a24_registry.py",
+        "tests/unit/test_rule_evidence.py",
+        "tests/unit/test_ruleswatcher.py",
+        "tests/unit/test_policy_integration.py",
+        "tests/unit/test_risk_authority.py",
+        "tests/unit/test_shiva.py",
+        "tests/unit/test_guardian.py",
+        "tests/unit/test_multi_account.py",
+        "tests/contract",
+        "-vv",
+        "-o",
+        "faulthandler_timeout=30",
+        "--tb=short",
+        "--junitxml=C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\qualification\\brahma-independent\\final-tests.xml"
+      ],
+      "exit_code": 0
+    }
+  ]
+}

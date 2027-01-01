@@ -1,0 +1,145 @@
+[
+  {
+    "name": "build-a",
+    "command": [
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+      "-m",
+      "pip",
+      "wheel",
+      "--no-build-isolation",
+      "--no-deps",
+      "--no-index",
+      "--wheel-dir",
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\qualification\\brahma-independent\\build-a",
+      "."
+    ],
+    "exit_code": 0
+  },
+  {
+    "name": "build-b",
+    "command": [
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+      "-m",
+      "pip",
+      "wheel",
+      "--no-build-isolation",
+      "--no-deps",
+      "--no-index",
+      "--wheel-dir",
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\qualification\\brahma-independent\\build-b",
+      "."
+    ],
+    "exit_code": 0
+  },
+  {
+    "name": "install",
+    "command": [
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+      "-m",
+      "pip",
+      "install",
+      "--no-deps",
+      "--no-index",
+      "--force-reinstall",
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\qualification\\brahma-independent\\build-a\\trishul_v2-0.1.0-py3-none-any.whl"
+    ],
+    "exit_code": 0
+  },
+  {
+    "name": "pip-check",
+    "command": [
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+      "-m",
+      "pip",
+      "check"
+    ],
+    "exit_code": 0
+  },
+  {
+    "name": "ruff",
+    "command": [
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+      "-m",
+      "ruff",
+      "check",
+      "src/trishul/brahma",
+      "tests/unit/brahma",
+      "scripts/qualify_brahma_offline.py"
+    ],
+    "exit_code": 0
+  },
+  {
+    "name": "format",
+    "command": [
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+      "-m",
+      "ruff",
+      "format",
+      "--check",
+      "src/trishul/brahma",
+      "tests/unit/brahma",
+      "scripts/qualify_brahma_offline.py"
+    ],
+    "exit_code": 0
+  },
+  {
+    "name": "mypy",
+    "command": [
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+      "-m",
+      "mypy",
+      "--strict",
+      "src/trishul/brahma"
+    ],
+    "exit_code": 0
+  },
+  {
+    "name": "boundaries",
+    "command": [
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+      "scripts/check_boundaries.py",
+      "src/trishul"
+    ],
+    "exit_code": 0
+  },
+  {
+    "name": "lock-check",
+    "command": [
+      "uv",
+      "lock",
+      "--check",
+      "--offline"
+    ],
+    "exit_code": 0
+  },
+  {
+    "name": "tests",
+    "command": [
+      "C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\.venv\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "tests/unit/brahma",
+      "tests/unit/test_data_factory.py",
+      "tests/unit/test_dashboard.py",
+      "tests/unit/notification_system",
+      "tests/unit/test_a24_features.py",
+      "tests/unit/test_a24_lifecycle.py",
+      "tests/unit/test_a24_protected_reservation.py",
+      "tests/unit/test_a24_registry.py",
+      "tests/unit/test_rule_evidence.py",
+      "tests/unit/test_ruleswatcher.py",
+      "tests/unit/test_policy_integration.py",
+      "tests/unit/test_risk_authority.py",
+      "tests/unit/test_shiva.py",
+      "tests/unit/test_guardian.py",
+      "tests/unit/test_multi_account.py",
+      "tests/contract",
+      "-vv",
+      "-o",
+      "faulthandler_timeout=30",
+      "--tb=short",
+      "--junitxml=C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-brahma\\qualification\\brahma-independent\\final-tests.xml"
+    ],
+    "exit_code": 0
+  }
+]

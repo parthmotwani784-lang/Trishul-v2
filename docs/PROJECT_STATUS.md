@@ -1308,6 +1308,298 @@ the frozen P7.7 branch so the stacked Phase 8 draft receives the same offline
 Windows/Linux checks. The acceptance commands and isolation controls are
 unchanged.
 
+
+## 2026-12-26 BRAHMA B1-B6 offline implementation (worktree TRISHUL-V2-brahma)
+
+Branch: feature/brahma-market-data-readiness from baseline eb60f493d304a03419e8dfd3364adc8162a50f59.
+BRAHMA is a provider-independent live market-data ingestion, feed integrity,
+freshness, gap detection, and readiness evidence component (offline only).
+No real market-data, MT5, broker, demo/live orders, or historical archive
+access. No existing files modified.
+
+New package src/trishul/brahma/ (18 source files) and tests/unit/brahma/ (15
+test files). Checkpoint commits (local only, no push/merge):
+- 987215a feat(brahma): B1 contracts, configuration, and provider ports
+- e9ea1cc feat(brahma): B2 ingestion, normalization, and validation
+- cf2965a feat(brahma): B3 freshness, clock integrity, and gap detection
+- dca7ad2 feat(brahma): B4 feed lifecycle, reconnection, and resource controls
+- b3d6974 feat(brahma): B5 readiness reporting, notification and integration interfaces
+
+Test results: 162 BRAHMA tests passed, 515 affected-regression tests passed
+(677 total, 0 failures, 0 skips). ruff check, ruff format, and mypy --strict
+all clean. Interpreter: CPython 3.14.10 (.python-version declares 3.14.11;
+3.14.11 not installed locally, no new installs permitted � deviation
+documented in BRAHMA_DESIGN_CORRECTIONS_BD01_BD12.md).
+
+Deliverables: 8 B0 design docs preserved untouched (BRAHMA_EXISTING_CAPABILITY_AUDIT.md,
+BRAHMA_REUSE_MATRIX.md, BRAHMA_MARKET_DATA_ARCHITECTURE.md,
+BRAHMA_INGESTION_AND_VALIDATION_DESIGN.md, BRAHMA_FRESHNESS_GAP_AND_RECOVERY_DESIGN.md,
+BRAHMA_CONFIGURATION_INTERFACE.md, BRAHMA_MODULE_INTEGRATION_PLAN.md,
+BRAHMA_IMPLEMENTATION_AND_QUALIFICATION_PLAN.md), TRISHUL_V2_BRAHMA_Design_Review.zip
+preserved, plus 6 B6 report docs (BRAHMA_DESIGN_CORRECTIONS_BD01_BD12.md,
+BRAHMA_OFFLINE_IMPLEMENTATION_REPORT.md, BRAHMA_SAFETY_AND_RECOVERY_QUALIFICATION.md,
+BRAHMA_CONFIGURATION_FIELD_INVENTORY.md, BRAHMA_INTEGRATION_READINESS_MATRIX.md,
+BRAHMA_FINAL_ACCEPTANCE_MATRIX.md), regenerated TRISHUL_V2_BRAHMA_Implementation_Review.zip
+with SHA-256 manifest, updated HANDOFF.md.
+
+Stop point: independent BRAHMA offline implementation review gate. No
+operational integration or production promotion authorized. B7 (actual provider
+read-only qualification) and B8 (integrated operational qualification) remain
+separately gated.
+
+Changed files: src/trishul/brahma/ (new), tests/unit/brahma/ (new), HANDOFF.md,
+this status, 6 new B6 report docs, regenerated review ZIP + manifest. The 8 B0
+design docs and original TRISHUL_V2_BRAHMA_Design_Review.zip are preserved
+untouched as review evidence.
+
+
+
+---
+## BRAHMA CPython 3.14.11 exact-baseline requalification (2026-12-26)
+
+Worktree: C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-brahma
+Branch: feature/brahma-market-data-readiness (baseline eb60f493d304a03419e8dfd3364adc8162a50f59)
+Commit: 97fa2da (B6 offline qualification + documentation)
+
+CPython 3.14.11 located via documented interpreter paths used by Phase 7.7,
+Dashboard Management, and Notification Delivery (read-only interpreter
+executable; source venvs unmodified). Dedicated BRAHMA .venv created using
+the 3.14.11 interpreter. All 24 locked dependencies installed offline via
+uv sync --offline --frozen (no network, no new dependencies).
+
+Results under CPython 3.14.11 against noneditable installed wheel:
+- 162 BRAHMA tests passed (0 failures, 0 skips)
+- 515 regression tests passed (0 failures, 0 skips)
+- 677 total, all pass
+- ruff check: all checks passed (33 files)
+- ruff format --check: 33 files already formatted
+- mypy --strict: success, no issues in 18 source files
+- pip check: no broken requirements
+- Wheel: dist/wheels/trishul_v2-0.1.0-py3-none-any.whl, SHA-256
+  ac2f49be17cc53c68d49a2004940e30e7ac9592b06f3ddcacad2cf577c03ee0a
+
+Original CPython 3.14.10 evidence preserved separately in this file's prior
+BRAHMA entry and in BRAHMA_OFFLINE_IMPLEMENTATION_REPORT.md sections 3-5.
+New 3.14.11 evidence: BRAHMA_CPYTHON_3.14.11_QUALIFICATION_EVIDENCE.md.
+
+No existing files modified. No push, merge, force-push, or branch reset.
+Stop point: independent BRAHMA offline implementation review gate. No
+operational integration or production promotion authorized. B7 and B8 remain
+separately gated.
+
+## 2026-12-27 BRAHMA independent review — source correction checkpoint
+
+Phase/task: authorized BRAHMA B1–B6 independent implementation review and
+independently achievable B7–B8 offline qualification. Requested anchor 97fa2da;
+existing clean successor a052423 retained on feature/brahma-market-data-readiness
+in TRISHUL-V2-brahma. No other worktree was modified.
+
+Changed source files: src/trishul/brahma/{clock,config,dedup,feed,freshness,
+ingest,integration,notifications,ports,queue,readiness,sequence,state}.py.
+Changed tests: BRAHMA feed/ingest/integration/ports/readiness/sequence fixtures
+and assertions; new test_independent_review.py and test_offline_integration.py.
+Also changed scripts/check_boundaries.py to register BRAHMA's approved inward
+imports and HANDOFF.md. Existing authority modules, original Trishul/ROLEX,
+Data Factory/history, dependency locks and governing architecture are unchanged.
+
+Behavioral before evidence: 22 failures reproduced against the unchanged
+baseline installed wheel (before.xml/log). Corrections cover complete scope
+identity/configured mappings, actual epochs/current handles, worker/callback
+ownership after timeouts, bounded resource/configuration enforcement, sequence
+semantics/recovery evidence, all overflow policies, clock rollback/read-time
+expiry and notification acceptance/termination/identity. New offline composition
+reuses existing Tick, ModuleView and notification intake/outbox only.
+
+Tests actually run at this checkpoint: 210 BRAHMA cases passed (162 original
+plus 48 new), verified from the ongoing noneditable installed-wheel log.
+The 515 original affected regressions remain in progress here; no complete
+suite acceptance is claimed by this checkpoint. Ruff and format passed;
+mypy --strict passed all 18 source files; full import-boundary graph passed;
+pip check, offline lock check and installed-version comparison passed. Two
+offline wheels were byte-identical and installed source/wheel bytes matched.
+Existing dedicated CPython 3.14.11 BRAHMA venv and locked dependencies reused.
+
+Limitations/open risks: fixture evidence is not authenticated provider,
+operational isolation, Linux, durable recovery or launcher activation proof.
+Python callbacks/threads cannot forcibly terminate arbitrary blocking code;
+ownership remains blocked. Real clock/skew/freshness and calendar policy,
+provider replay authenticity and consumer/supervisor integration remain gates.
+No real credentials, provider/broker connection, archive access, heavy benchmark,
+external delivery, push, merge or activation occurred.
+
+Commit: this focused local source-correction commit; its exact ID will be pinned
+in the final qualification entry. Next gate: finish the existing regression run,
+verify the review package, then stop for final independent offline review.
+
+## 2026-12-27 BRAHMA final independent offline qualification freeze
+
+This entry supersedes the in-progress source checkpoint above. Authorized
+B1–B6 review/remediation and independently achievable B7–B8 offline fixture
+work are complete. Product source commit:
+f65ff6fe87a16eb4e02154f8ff7a758f33eb4572. Qualification/evidence freeze is
+the local commit containing this entry. Branch/worktree and existing a052423
+successor of requested 97fa2da were preserved; no push or merge occurred.
+
+Final executed result: 725 installed-wheel tests passed, zero failures, errors
+or skips (162 original BRAHMA + 48 new + exact original 515 affected regressions).
+Interpreter: existing dedicated BRAHMA CPython 3.14.11 Windows AMD64 venv, base
+toolchain from Codex qualification environment reused read-only. Strict mypy
+passed all 18 BRAHMA source files. Ruff check/format, full import boundaries,
+pip check, offline uv lock check and package-by-package locked-version comparison
+passed. Two offline wheels built byte-identically with fixed SOURCE_DATE_EPOCH;
+source/wheel/noneditable-installed BRAHMA bytes and site-packages import origin
+were verified. No source/test snapshot drift occurred during the accepted run.
+Wheel SHA-256:
+3016107239c0bee2582fdcc9a03287c0dc18b93c13d492213eb7868c23f972f0.
+
+Additional fixture corrections: stack diagnostics proved that the original
+blocked-worker test leaked an infinite CPU-spinning daemon into subsequent
+regressions. A releasable Event barrier now preserves its blocked-ownership
+assertions and confirms cleanup in finally. A clean run then exposed an
+existing notification test race (724 passed, one failed): intake entry preceded
+the publisher's completion counter. The test now waits for actual completion
+with its existing bounded helper, retaining every original assertion. The full
+725-case selection was rerun afterward and passed. Timeout/partial/failing
+candidate evidence remains separate; no such run was counted as acceptance.
+Only this task's verified process trees were stopped during its remediation.
+
+Changed files after the source checkpoint: BRAHMA test_feed.py and
+test_notifications.py fixture cleanup/synchronization; scripts/qualify_brahma_offline.py
+and scripts/package_brahma_review.py; BRAHMA_INDEPENDENT_OFFLINE_REVIEW.md and
+BRAHMA_QUALIFICATION_MATRIX.md; historical-record notices in the seven B6
+reports; HANDOFF.md and this status; qualification/brahma-independent evidence,
+two reproducible wheels, review ZIP and SHA-256 manifest. The B0 design files
+and original design ZIP, pyproject.toml, uv.lock, .python-version, governing
+architecture/roadmap/migration files and every non-BRAHMA product source remain
+unchanged. All original 162 BRAHMA test functions remain; none were removed.
+
+Review ZIP: TRISHUL_V2_BRAHMA_Implementation_Review.zip. Verification reopens it,
+checks CRC, exact member set, each member's SHA-256/size and equality to disk,
+and binds final wheel identity and qualified source snapshot. External manifest:
+BRAHMA_IMPLEMENTATION_REVIEW_SHA256.txt. Detailed commands/results/provenance:
+qualification/brahma-independent/results.json, steps.json, source-provenance.json,
+final-tests.xml and logs. Safety/integration gate matrix:
+BRAHMA_INDEPENDENT_OFFLINE_REVIEW.md and BRAHMA_QUALIFICATION_MATRIX.md.
+
+Runtime proof is bounded Windows synthetic behavior. B7 still requires selected
+authenticated provider rights/identity, real acknowledgements, sequence/reset
+semantics, verified mapping and recovery origin, and calibrated time/calendar
+policy. B8 still requires reviewed Launcher/Dashboard/Notification/RulesWatcher
+contracts, supervised lifecycle, terminable native/provider isolation, Linux,
+durable recovery/rollback, resource budgets and integrated fault rehearsal.
+Python threads cannot forcibly stop arbitrary blocking calls; blocked ownership
+remains fail-closed. Source clock skew is conservatively zero in this offline
+facade; real freshness/clock policy is unqualified. No real credentials,
+provider/broker connectivity, archive access, heavy benchmark, external delivery,
+operational activation or phase promotion occurred.
+
+Next gate: final independent offline review and explicit owner selection and
+approval of a separately bounded integration task. Stop here; no operational
+qualification or promotion is inferred from the passing fixture suite.
+
+## 2026-12-27 BRAHMA retry-state admission correction and offline freeze
+
+Authorized task: focused correction of FeedManager._reconnect retention before
+scope admission and equivalent rejected-request audit. Resumed clean 38e7ed6;
+historical product anchor f65ff6fe87a16eb4e02154f8ff7a758f33eb4572 preserved.
+Only product delta: src/trishul/brahma/feed.py. Atomic scope/feed preflight under
+the existing lock now precedes retained retry state in both retry branches;
+connect shares this admission operation. Counters saturate at max_retries+1.
+No previous R01–R12/B-D01–B-D12 correction was removed or weakened.
+
+Behavioral before: unchanged checkpoint noneditable wheel on CPython 3.14.11
+reproduced 7 failures with 5 passing controls. Twelve refused reconnect scopes
+grew retry entries to 14 under max_scopes=2 (13 for feed refusal with one
+admitted scope). Exhausted counters also grew on repeated rejection. Before
+evidence is retry-admission-before.xml/log. After: all 740 cases passed with
+zero failures/errors/skips: original 725 checkpoint cases plus 15 new cases.
+JUnit case identity comparison verified every prior case was retained. New
+cases cover scope/feed refusal at retries 0/1/3, shutdown rejection, direct
+connect rollback, invalid capabilities, worker/subscription/consumer capacity
+and counter saturation/non-reset. Every manager/tracker retained dict/set is
+compared, and admitted subscriptions or released-capacity retries still work.
+
+Tests actually run: existing scripts/qualify_brahma_offline.py, updated to require
+740 cases and preserve/check prior identities, ran the complete installed-wheel
+selection successfully (106.75 seconds, no benchmark claim). Strict mypy all 18
+BRAHMA sources, Ruff/format, full import boundaries, pip check, offline uv lock
+and exact installed locked-version checks passed. Two offline wheel builds were
+byte-identical; source/wheel/installed BRAHMA bytes and noneditable site-packages
+origin matched. Source/test snapshot hashes stayed unchanged during the run.
+Existing dedicated BRAHMA CPython 3.14.11 Windows venv/toolchain reused; no new
+dependencies, downloads or interpreter installation. Final wheel SHA-256:
+b01e20e07260a6113f4ec8f8744f4256642245ec120c46d1b25b683513718f58.
+
+Changed files: feed.py; new test_rejected_request_bounds.py; qualification and
+packaging drivers; BRAHMA_RETRY_ADMISSION_CORRECTION.md, current independent
+review/matrix, HANDOFF.md and this status; current qualification artifacts,
+checkpoint-38e7ed6-* preserved evidence, regenerated review ZIP/manifest.
+Governing architecture/roadmap/migration files, B0 designs, dependencies and
+all other product source are unchanged. Provenance/commands/results are in
+qualification/brahma-independent/source-provenance.json, results.json,
+steps.json, final-tests.xml and tool logs. Review package verification checks
+reopen/CRC/exact members, each hash/size/disk equality, qualified-source snapshot
+and wheel identity; external digest: BRAHMA_IMPLEMENTATION_REVIEW_SHA256.txt.
+
+Commit: the focused local retry-admission correction/qualification commit
+containing this entry, following 38e7ed6; no history rewrite, push or merge.
+Limitations: lifetime-admitted scopes remain registered by design, and the
+rejected-request audit is targeted rather than exhaustive operational proof.
+All prior B7/B8 gates remain: real provider identity/rights, calibrated clocks,
+freshness/calendar/mappings, authenticated recovery, terminable isolation,
+reviewed launcher/consumer integration, Linux, durability and fault rehearsal.
+No real provider/broker/credentials, archive access, activation, heavy benchmark
+or other-worktree modification occurred. Next gate: final independent offline
+review and separately authorized integration. Stop here; no phase promotion.
+
+## Owner acceptance — BRAHMA B1–B8 scoped offline freeze (2026-12-27)
+
+The owner accepted and froze BRAHMA B1–B8 **scoped offline implementation** at
+`09f0540ecd6e65b81d8c556f8602b10135e13435` on
+`feature/brahma-market-data-readiness`. This supersedes earlier pending final
+offline review statements. Historical anchor `f65ff6f` and the R01–R12 and
+B-D01–B-D12 corrections, including the retry-admission follow-up, are preserved.
+The development session is closed. No further implementation is authorized.
+
+Acceptance covers B1–B6 implementation/review and the independently achievable
+B7–B8 synthetic contract and offline qualification work. Prior executed evidence
+records 740 installed-wheel tests passed, zero failures/errors/skips, on CPython
+3.14.11, with strict mypy, Ruff, boundaries, locked dependencies, reproducible
+builds and noneditable wheel provenance passing. This documentation-only freeze
+changes HANDOFF.md and docs/PROJECT_STATUS.md; no tests were rerun, and product
+code, contracts, dependencies, reports and qualified artifacts remain unchanged.
+
+Accepted wheel SHA-256:
+`b01e20e07260a6113f4ec8f8744f4256642245ec120c46d1b25b683513718f58`.
+Accepted review ZIP SHA-256:
+`77f078d45adcedede9e7a5cc7c9ec1555fc5b8e9bb6ff286162dc5f6d3e67f1e`.
+The ZIP remains the reviewed 09f0540 snapshot; these later acceptance records
+are outside that preserved package. Evidence and gates are in
+BRAHMA_RETRY_ADMISSION_CORRECTION.md, BRAHMA_QUALIFICATION_MATRIX.md and
+qualification/brahma-independent/results.json.
+
+Remaining operational integration gates require separately scoped owner
+authorization and evidence:
+
+- Provider rights/entitlements and authenticated provider/account/session
+  identity, actual subscription acknowledgements, sequence/reset semantics,
+  verified symbol/configuration mappings and recovery origin.
+- Calibrated clocks, skew/freshness limits and approved calendar/session policy.
+- Reviewed Launcher/Dashboard/Notification/RulesWatcher contracts, credential
+  and configuration ownership, supervised startup/readiness/restart/shutdown,
+  and integrated fault rehearsal.
+- Terminable native/provider isolation, Linux qualification, measured resource
+  budgets, durable evidence/recovery, migration and rollback qualification.
+- Existing P7.7 performance, historical-data, security, durability and production
+  acceptance gates remain in force. BRAHMA readiness grants no financial or
+  execution authority and does not alter independent protective exits.
+
+No real-provider connectivity, operational activation, push, merge or automatic
+phase promotion is authorized. Further development or integration requires a
+new explicit owner instruction. Earlier entries below are historical.
+
+Freeze commit: the local documentation-only commit containing this entry, following accepted implementation 09f0540. Validation performed for this freeze: confirmed clean starting worktree and exact implementation head; read prior results.json (740 passed, zero failures/errors/skips); recomputed the accepted review ZIP SHA-256; reviewed the two-file documentation diff. No application tests or static qualification were rerun. Next gate: closed session, awaiting separately authorized operational integration.
+
 ## 2026-12-26 — VISHNU V1–V6 offline implementation review gate
 
 Owner-authorized VISHNU workstream continuation only; independent of HistData; no phase promotion. VISHNU strategy qualification stages V1–V6 implemented offline in sibling worktree `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-vishnu`, branch `feature/vishnu-strategy-qualification`, from verified baseline `eb60f493d304a03419e8dfd3364adc8162a50f59` (baseline unchanged). Work stopped at the independent V1–V6 offline implementation review gate per the V1–V6 assignment stop point; no automatic phase promotion.
