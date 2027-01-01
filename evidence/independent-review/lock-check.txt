@@ -1,0 +1,4 @@
+COMMAND: ['uv', 'lock', '--check', '--offline', '--python', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-vishnu\\.venv-vishnu\\Scripts\\python.exe']
+EXIT: 0
+Using CPython 3.14.11 interpreter at: .venv-vishnu\Scripts\python.exe
+Resolved 25 packages in 2ms

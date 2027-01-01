@@ -1,0 +1,14 @@
+COMMAND: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-vishnu\\.venv-vishnu\\Scripts\\python.exe', '-I', '-m', 'vishnu.offline', '--root', 'fixture']
+EXIT: 1
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-vishnu\.venv-vishnu\Lib\site-packages\vishnu\offline.py", line 92, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-vishnu\.venv-vishnu\Lib\site-packages\vishnu\offline.py", line 88, in main
+    print(json.dumps(run_synthetic_review(args.root), sort_keys=True, indent=2))
+                     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-vishnu\.venv-vishnu\Lib\site-packages\vishnu\offline.py", line 44, in run_synthetic_review
+    raise ValueError("synthetic dataset and feature integrity must pass before research")
+ValueError: synthetic dataset and feature integrity must pass before research

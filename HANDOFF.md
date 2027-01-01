@@ -103,6 +103,139 @@ Real provider authentication, calibrated clocks/freshness, terminable provider
 isolation, cross-workstream supervision and Linux/operational qualification
 remain open. No activation, push, merge or phase promotion is authorized.
 
+## Final owner acceptance and freeze - 2026-12-27
+
+The owner accepted and froze the **VISHNU V1-V8 scoped offline implementation**
+at `7e688eb4511978be6eac5b3ee399818f99e7d0bf` on
+`feature/vishnu-strategy-qualification`. This acceptance supersedes the pending
+offline-review stop statements below and the offline-review portion of G1 in
+`VISHNU_REMAINING_INTEGRATION_GATES.md`. Operational integration and later phase
+promotion remain separately gated. The development session is closed; further
+implementation requires new owner authorization.
+
+Frozen V11 remains `16150c3154144ebf5f742bc2393002f19b0be392` (`16150c3`).
+The accepted candidate includes canonical session-gap/resolved-job experiment
+identity and the independently achievable synthetic V7-V8 workflow. Acceptance
+is of this bounded offline implementation, not an individual strategy approval,
+historical certification, production readiness or activation authority.
+
+Retained qualification at the accepted revision: CPython 3.14.11, **373 source
+tests and 143 installed-wheel tests passed**, strict mypy (19 VISHNU files),
+Ruff, locked dependency/lock/boundary checks, byte-identical offline wheels and
+installed CLI/checkpoint reopen. These are prior executed results, not reruns
+for this documentation-only freeze. Source comparison confirms frozen research,
+Night Backtester, TRISHUL runtime and dependency pins remain unchanged.
+
+The accepted review package and sidecars remain unchanged at the frozen revision:
+`TRISHUL_V2_VISHNU_Independent_Review.zip`, 103 verified members, SHA-256
+`7f09f8ebfb63bff0e1bc22539b79a701c74d5cc3487e1131b890c8093a17910d`.
+This later documentation-only acceptance record is outside that preserved ZIP.
+
+Remaining operational gates:
+
+- Authoritative data/calendar provenance, real-cost calibration, separately
+  authorized historical/locked-holdout/forward evidence and acceptance thresholds.
+- Frozen V11 real bar-open timing parity; no engine change is authorized.
+- Complete daily/trailing/reset drawdown semantics and account-specific rule
+  fixtures, permitted deployment accounts and trusted production reviewers.
+- Authenticated/signed approvals, durable registry/revocation evidence, schema
+  and mixed-version migration/recovery; old experiment IDs remain historical.
+- Separately reviewed A24 handover/activation, Night Backtester orchestration,
+  Dashboard/Launcher/Notification wiring; Kaggle stays optional and disabled.
+- Linux qualification, physical durability, resource/process isolation,
+  authenticated feed/venue integration and existing P7.7 production gates.
+
+Research approval remains distinct from activation and risk admission;
+VISHNU grants no broker dispatch authority. Protective authority remains in
+the unchanged Guardian/SHIVA paths. No further implementation, push, merge,
+historical execution or strategy activation is authorized by this freeze.
+Changed files for close-out: HANDOFF.md and docs/PROJECT_STATUS.md only. The
+local documentation commit carrying this acceptance follows the frozen head
+in Git history; it does not replace the accepted implementation revision.
+
+## Current VISHNU follow-up from 40426da
+
+Local correction/evidence commit: `af062a1`. The following documentation/package
+close-out is recorded in Git history and the ZIP sidecars. The package records
+both the original review baseline and this follow-up's `40426da` resume baseline.
+
+Corrected the remaining session-gap omission in `v11_adapter.py`. Canonical,
+validated gap evidence now binds both experiment identity and the actual frozen
+job. The identity also binds the resolved frozen `ResearchJob.to_record()` plan,
+including economic defaults, validation windows, replay budget and source/scope
+digests. Job/window IDs and checkpoint locations are storage routing only.
+
+Behavioral reproduction before correction: 6 failures / 14 passes. After: all
+20 new regressions pass. Full CPython 3.14.11 qualification reran every prior
+353 source and 123 installed-wheel test: **373 source / 143 installed-wheel
+tests passed**. Strict mypy, Ruff, dependency/lock/boundary checks, identical
+offline wheels, installed CLI and checkpoint reopen passed. Changed-gap attempts
+cannot reuse the original checkpoint; original plan/outcome rows are retained.
+Canonical reordered evidence resumes correctly; separately named changed-gap
+jobs have independent checkpoints and identities.
+
+Experiment schema is now `vishnu.experiment.v2`; old identities/artifacts must not
+be relabeled. Existing differently ordered gap checkpoints can fail closed;
+no migration or reset was attempted. Frozen V11 at `16150c3`, its checkpoint
+format and all earlier production/owner gates remain unchanged. Read
+`VISHNU_EXPERIMENT_IDENTITY_CORRECTION_REPORT.md` and the updated qualification
+matrix. The review ZIP and integrity sidecars have been regenerated with the
+new source, evidence and qualified wheel. Stop: final independent offline review;
+no archive access, engine changes, activation, push, merge or other-worktree changes.
+
+## Prior VISHNU independent review — 2026-12-27
+
+Resumed the dedicated VISHNU worktree at `cfe0303` on
+`feature/vishnu-strategy-qualification` under owner authorization for V1–V6
+review/corrections and independently achievable V7–V8 offline qualification.
+This current section supersedes the historical VISHNU stop and Python deviation
+below. No acceptance or operational activation is implied.
+
+Corrected payload/provenance/partition identity, exact feature semantics and
+availability, frozen-source verification, screening/validation evidence,
+partial rule compatibility, artifact snapshot integrity and research-approval
+scope/time boundaries. Raw starting reproduction had 23 failures while all
+68 original tests passed; additional equivalent bypasses and partial-evidence
+promotion failures were reproduced and corrected. Existing tests were retained
+and strengthened for corrected contracts.
+
+Final dedicated CPython 3.14.11 qualification: **353 source tests passed**, including
+**123 VISHNU tests**, all research/backtesting regressions, A24 registry and
+import-boundary tests. **123 installed-wheel VISHNU tests passed**. Strict mypy
+(19 VISHNU files), Ruff, exact locked dependency versions, hash-required offline
+dependency installation, pip check, frozen lock check and existing boundaries
+passed. Two offline wheels were byte-identical. Installed CLI and same-checkpoint
+reopen passed. Logs: `evidence/independent-review/`.
+
+The synthetic command is `python -I -m vishnu.offline --root <disposable-root>`
+from the installed wheel. It uses one SYNTH candidate and 60 bars; Kaggle remains
+optional/disabled, Night Backtester orchestration separate, approval unrequested,
+activation unavailable. Local JSON evidence is content-addressed and create-only.
+The fixture's abstract event timestamps are not real market bar-open timestamps.
+Frozen V11 refuses contiguous open-timestamp data available exactly at close;
+the engine is unchanged and that timing-parity gate remains open.
+
+Daily/trailing rule semantics, trusted production reviewers, permitted account
+scope, acceptance thresholds, real-data/holdout/forward evidence, production
+identity/signing, durable approval storage, old-store migration and actual
+A24/Night Backtester/dashboard/notification wiring remain owner/integration gates.
+Partial drawdown evidence remains unverified for full compatibility. No strategy
+was approved or activated by this task; synthetic approval tests confer no
+dispatch authority. Existing protective authority paths are unchanged.
+
+Read `VISHNU_INDEPENDENT_REVIEW_REPORT.md`, `VISHNU_FINAL_ACCEPTANCE_MATRIX.md`
+and `VISHNU_REMAINING_INTEGRATION_GATES.md`. Review package:
+`TRISHUL_V2_VISHNU_Independent_Review.zip` with SHA-256 sidecar and per-member
+manifest. Earlier ZIPs and reports are historical evidence. Next gate: final
+independent owner review; no automatic phase promotion, push or merge.
+
+Local implementation/evidence commit: `9a0029f`. The following documentation
+and package close-out commit is identifiable in `git log`. The new ZIP records
+the implementation commit, exact member hashes, final review documents and
+the qualified wheel; its `.sha256` and `.verification.json` sidecars record
+package integrity. The root design `SHA256SUMS` was refreshed for the current
+plan notice; embedded manifests in the preserved older ZIPs are unchanged.
+
 ## Current status - accepted synthetic offline baseline
 
 The owner accepted [PR #25](https://github.com/parthmotwani784-lang/Trishul-v2/pull/25)
@@ -137,41 +270,6 @@ physical durability, external notification idempotency and uncertain-effect
 reconciliation, and production resource and process isolation. The fixture
 checks qualify synthetic behavior. Live trading, real broker connectivity,
 production deployment and strategy promotion remain outside the approval.
-
-## BRAHMA B1–B6 offline implementation (in progress, worktree `TRISHUL-V2-brahma`)
-
-Branch: `feature/brahma-market-data-readiness` from baseline `eb60f493d304a03419e8dfd3364adc8162a50f59`.
-All work is offline, synthetic-provider only; no real market-data, MT5, broker,
-demo/live orders, or historical archive access. No existing files modified.
-
-Completed checkpoint commits (local only, no push/merge):
-- `987215a` feat(brahma): B1 contracts, configuration, and provider ports
-- `e9ea1cc` feat(brahma): B2 ingestion, normalization, and validation
-- `cf2965a` feat(brahma): B3 freshness, clock integrity, and gap detection
-- `dca7ad2` feat(brahma): B4 feed lifecycle, reconnection, and resource controls
-- `b3d6974` feat(brahma): B5 readiness reporting, notification and integration interfaces
-
-Test results: 162 BRAHMA tests passed, 515 affected-regression tests passed
-(677 total, 0 failures, 0 skips) under CPython 3.14.11 against the noneditable
-installed wheel (wheel SHA-256:
-ac2f49be17cc53c68d49a2004940e30e7ac9592b06f3ddcacad2cf577c03ee0a).
-ruff check, ruff format, and mypy --strict all clean. pip check: no broken
-requirements. Interpreter: CPython 3.14.11 (dedicated `.venv`; source
-interpreter from another workstream read only, unmodified). Original CPython
-3.14.10 evidence preserved separately in
-BRAHMA_OFFLINE_IMPLEMENTATION_REPORT.md sections 3–5 and in
-BRAHMA_CPYTHON_3.14.11_QUALIFICATION_EVIDENCE.md.
-
-Deliverables: 8 B0 design docs preserved untouched; 6 B6 report docs
-(BD01–BD12 corrections, offline implementation report, safety & recovery
-qualification, configuration field inventory, integration readiness matrix,
-final acceptance matrix); regenerated `TRISHUL_V2_BRAHMA_Implementation_Review.zip`
-with SHA-256 manifest.
-
-Stop point: independent BRAHMA offline implementation review gate. No
-operational integration or production promotion authorized. B7 (actual provider
-read-only qualification) and B8 (integrated operational qualification) remain
-separately gated.
 
 The next gate is owner selection and authorization of a bounded workstream.
 The recommended order is P7.7 safety and performance evidence, then
@@ -286,3 +384,41 @@ and the [project status](docs/PROJECT_STATUS.md) for executed checks and remaini
 gates. Roll back the baseline as a wheel plus a compatible fixture
 store copy and reconcile outstanding original effects before resuming. The
 frozen branches remain reproducible review anchors.
+
+## VISHNU V1–V6 offline implementation (stopped at review gate)
+
+The independent VISHNU workstream implemented strategy qualification stages
+V1–V6 offline in sibling worktree `C:\Users\motwa\Downloads\TradingProjects\TRISHUL-V2-vishnu`,
+branch `feature/vishnu-strategy-qualification`, from verified baseline
+`eb60f493d304a03419e8dfd3364adc8162a50f59` (baseline unchanged; no frozen
+V11, Night Backtester, TRISHUL, or ROLEX file modified).
+
+Commits:
+- `0776fa3` — preserve VISHNU Stage V0 design evidence (11 design documents +
+  SHA256SUMS + `TRISHUL_V2_VISHNU_Design_Review.zip`)
+- `6320192` — implement VISHNU V1–V6 offline qualification capability
+  (`src/vishnu/` V1 dataset/feature qualification, V2 frozen-V11 adapter bound
+  to freeze commit `16150c3`, V3 screening/validation, V4 robustness and
+  prop-firm compatibility with the governing 4% drawdown-risk envelope,
+  V5 artifact/approval lifecycle with trusted reviewer ≠ proposer and approval
+  never authorizing broker dispatch, V6 integration-readiness typed interfaces
+  with Night Backtester/Kaggle/A24 explicitly unavailable by default) plus
+  `tests/vishnu/` and `mypy.ini`
+
+Verification: pytest tests/vishnu **68 passed, 0 failed**; ruff **all checks
+passed**; mypy --strict **no issues in 17 src/vishnu files** (verification ran
+against installed CPython 3.14.10 with locked dependencies; `.python-version`
+requires 3.14.11 — deviation documented).
+
+Scope honored: V1–V6 offline only; synthetic datasets only (max 10,000 rows);
+no historical archive access; no Kaggle; no broker connections/credentials/
+orders; no strategy activation; no new dependencies; no push/merge/rebase.
+Universal profitability thresholds were not invented; unknown prop-firm rule
+compatibility is unverified (None); account-specific limits may be stricter.
+
+Stopped at the independent VISHNU V1–V6 offline implementation review gate per
+assignment section 18. Deliverable reports and
+`TRISHUL_V2_VISHNU_Implementation_Review.zip` + `SHA256SUMS` are in the
+VISHNU worktree root. No automatic phase promotion; owner approval required
+before V7–V8 or operational integration.
+

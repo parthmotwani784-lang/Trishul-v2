@@ -1,0 +1,215 @@
+COMMAND: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-vishnu\\.venv-vishnu\\Scripts\\python.exe', '-m', 'pytest', 'tests/vishnu', 'research/backtesting', 'tests/unit/test_a24_registry.py', 'tests/contract/test_import_boundary.py', '-q']
+EXIT: 1
+........................................................................ [ 20%]
+..................FF...........................F........................ [ 41%]
+........................................................................ [ 61%]
+........................................................................ [ 82%]
+..............................................................           [100%]
+================================== FAILURES ===================================
+_________ test_synthetic_review_reopens_without_external_dependencies _________
+
+tmp_path = WindowsPath('C:/Users/motwa/AppData/Local/Temp/pytest-of-motwa/pytest-2074/test_synthetic_review_reopens_0')
+
+    def test_synthetic_review_reopens_without_external_dependencies(tmp_path):
+>       first = run_synthetic_review(tmp_path)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\vishnu\test_offline_review.py:6: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\vishnu\offline.py:52: in run_synthetic_review
+    results = engine.run_qualification_job(
+src\vishnu\adapters\v11_adapter.py:308: in run_qualification_job
+    for result in self._engine._research_job.run_research_job(v11_job):
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+research\backtesting\research_job.py:171: in run_research_job
+    tape = FeatureTape(
+research\backtesting\scalable_screen.py:104: in __init__
+    validate_completed_batch(bars, timeframe, session_gaps=session_gaps)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+bars = (Bar(event_at=datetime.datetime(2026, 1, 1, 0, 0, tzinfo=datetime.timezone.utc), available_at=datetime.datetime(2026, ...32'), low=Decimal('100.23'), close=Decimal('100.30'), timeframe='M5', volume=Decimal('1005'), volume_kind='real'), ...)
+timeframe = 'M5', session_gaps = ()
+
+    def validate_completed_batch(
+        bars: tuple[Bar, ...], timeframe: str, *, session_gaps: tuple[SessionGap, ...] = ()
+    ):
+        """Fail closed on mixed or missing synthetic completed-bar intervals."""
+        minutes = timeframe_minutes(timeframe)
+        period = timedelta(minutes=minutes)
+        if not bars:
+            raise ValueError("empty timeframe batch")
+        if len({bar.volume_kind for bar in bars}) > 1:
+            raise ValueError("mixed volume provenance in completed-bar batch")
+        gaps = {(gap.previous_at, gap.next_at) for gap in session_gaps}
+        if len(gaps) != len(session_gaps) or len(gaps) > 64:
+            raise ValueError("duplicate or unbounded market-session gaps")
+        for bar in bars:
+            if (
+                bar.timeframe is not None
+                and bar.timeframe != timeframe
+                or (bar.event_at.hour * 60 + bar.event_at.minute) % minutes
+                or bar.event_at.second
+                or bar.event_at.microsecond
+            ):
+                raise ValueError("mixed or misaligned timeframe batch")
+        for left, right in zip(bars, bars[1:], strict=False):
+            elapsed = right.event_at - left.event_at
+            if elapsed != period and (
+                elapsed <= period
+                or elapsed % period != timedelta(0)
+                or (left.event_at, right.event_at) not in gaps
+            ):
+                raise ValueError("missing or mixed timeframe interval")
+            if left.available_at >= right.event_at:
+>               raise ValueError("noncausal timeframe availability")
+E               ValueError: noncausal timeframe availability
+
+research\backtesting\pipeline_v6.py:58: ValueError
+_____________ test_corrupted_review_evidence_is_never_overwritten _____________
+
+tmp_path = WindowsPath('C:/Users/motwa/AppData/Local/Temp/pytest-of-motwa/pytest-2074/test_corrupted_review_evidence0')
+
+    def test_corrupted_review_evidence_is_never_overwritten(tmp_path):
+        import pytest
+>       result = run_synthetic_review(tmp_path)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\vishnu\test_offline_review.py:20: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\vishnu\offline.py:52: in run_synthetic_review
+    results = engine.run_qualification_job(
+src\vishnu\adapters\v11_adapter.py:308: in run_qualification_job
+    for result in self._engine._research_job.run_research_job(v11_job):
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+research\backtesting\research_job.py:171: in run_research_job
+    tape = FeatureTape(
+research\backtesting\scalable_screen.py:104: in __init__
+    validate_completed_batch(bars, timeframe, session_gaps=session_gaps)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+bars = (Bar(event_at=datetime.datetime(2026, 1, 1, 0, 0, tzinfo=datetime.timezone.utc), available_at=datetime.datetime(2026, ...32'), low=Decimal('100.23'), close=Decimal('100.30'), timeframe='M5', volume=Decimal('1005'), volume_kind='real'), ...)
+timeframe = 'M5', session_gaps = ()
+
+    def validate_completed_batch(
+        bars: tuple[Bar, ...], timeframe: str, *, session_gaps: tuple[SessionGap, ...] = ()
+    ):
+        """Fail closed on mixed or missing synthetic completed-bar intervals."""
+        minutes = timeframe_minutes(timeframe)
+        period = timedelta(minutes=minutes)
+        if not bars:
+            raise ValueError("empty timeframe batch")
+        if len({bar.volume_kind for bar in bars}) > 1:
+            raise ValueError("mixed volume provenance in completed-bar batch")
+        gaps = {(gap.previous_at, gap.next_at) for gap in session_gaps}
+        if len(gaps) != len(session_gaps) or len(gaps) > 64:
+            raise ValueError("duplicate or unbounded market-session gaps")
+        for bar in bars:
+            if (
+                bar.timeframe is not None
+                and bar.timeframe != timeframe
+                or (bar.event_at.hour * 60 + bar.event_at.minute) % minutes
+                or bar.event_at.second
+                or bar.event_at.microsecond
+            ):
+                raise ValueError("mixed or misaligned timeframe batch")
+        for left, right in zip(bars, bars[1:], strict=False):
+            elapsed = right.event_at - left.event_at
+            if elapsed != period and (
+                elapsed <= period
+                or elapsed % period != timedelta(0)
+                or (left.event_at, right.event_at) not in gaps
+            ):
+                raise ValueError("missing or mixed timeframe interval")
+            if left.available_at >= right.event_at:
+>               raise ValueError("noncausal timeframe availability")
+E               ValueError: noncausal timeframe availability
+
+research\backtesting\pipeline_v6.py:58: ValueError
+__________________ test_run_qualification_job_with_strategy ___________________
+
+tmp_path = WindowsPath('C:/Users/motwa/AppData/Local/Temp/pytest-of-motwa/pytest-2074/test_run_qualification_job_wit0')
+
+    def test_run_qualification_job_with_strategy(tmp_path):
+        """End-to-end smoke: a single candidate through the frozen V11 adapter."""
+        strategies = tuple(
+            executable_combinations(
+                name="synthetic",
+                instrument="SYNTH",
+                timeframe="M5",
+                variants=(
+                    (
+                        Component("above", "indicator", "close_above_mean", period=14, threshold=Decimal(0)),
+                        Component("below", "indicator", "close_below_mean", period=14, threshold=Decimal(0)),
+                    ),
+                ),
+                limit=1,
+            )
+        )
+        from vishnu.fixtures.synthetic import make_synthetic_bars
+    
+        bars = make_synthetic_bars(count=60, timeframe="M5")
+        engine = V11FrozenEngine(checkpoint_dir=tmp_path / "checkpoints")
+>       results = engine.run_qualification_job(
+            job_id="vishnu-smoke",
+            strategies=list(strategies),
+            bars=bars,
+            instrument="SYNTH",
+            timeframe="M5",
+            config={"spread": "0.0001", "train": 30, "test": 15, "step": 5, "decision_start": 0},
+            seed=0,
+        )
+
+tests\vishnu\test_v11_adapter.py:114: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\vishnu\adapters\v11_adapter.py:308: in run_qualification_job
+    for result in self._engine._research_job.run_research_job(v11_job):
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+research\backtesting\research_job.py:171: in run_research_job
+    tape = FeatureTape(
+research\backtesting\scalable_screen.py:104: in __init__
+    validate_completed_batch(bars, timeframe, session_gaps=session_gaps)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+bars = (Bar(event_at=datetime.datetime(2026, 1, 1, 0, 0, tzinfo=datetime.timezone.utc), available_at=datetime.datetime(2026, ...32'), low=Decimal('100.23'), close=Decimal('100.30'), timeframe='M5', volume=Decimal('1005'), volume_kind='real'), ...)
+timeframe = 'M5', session_gaps = ()
+
+    def validate_completed_batch(
+        bars: tuple[Bar, ...], timeframe: str, *, session_gaps: tuple[SessionGap, ...] = ()
+    ):
+        """Fail closed on mixed or missing synthetic completed-bar intervals."""
+        minutes = timeframe_minutes(timeframe)
+        period = timedelta(minutes=minutes)
+        if not bars:
+            raise ValueError("empty timeframe batch")
+        if len({bar.volume_kind for bar in bars}) > 1:
+            raise ValueError("mixed volume provenance in completed-bar batch")
+        gaps = {(gap.previous_at, gap.next_at) for gap in session_gaps}
+        if len(gaps) != len(session_gaps) or len(gaps) > 64:
+            raise ValueError("duplicate or unbounded market-session gaps")
+        for bar in bars:
+            if (
+                bar.timeframe is not None
+                and bar.timeframe != timeframe
+                or (bar.event_at.hour * 60 + bar.event_at.minute) % minutes
+                or bar.event_at.second
+                or bar.event_at.microsecond
+            ):
+                raise ValueError("mixed or misaligned timeframe batch")
+        for left, right in zip(bars, bars[1:], strict=False):
+            elapsed = right.event_at - left.event_at
+            if elapsed != period and (
+                elapsed <= period
+                or elapsed % period != timedelta(0)
+                or (left.event_at, right.event_at) not in gaps
+            ):
+                raise ValueError("missing or mixed timeframe interval")
+            if left.available_at >= right.event_at:
+>               raise ValueError("noncausal timeframe availability")
+E               ValueError: noncausal timeframe availability
+
+research\backtesting\pipeline_v6.py:58: ValueError
+=========================== short test summary info ===========================
+FAILED tests/vishnu/test_offline_review.py::test_synthetic_review_reopens_without_external_dependencies
+FAILED tests/vishnu/test_offline_review.py::test_corrupted_review_evidence_is_never_overwritten
+FAILED tests/vishnu/test_v11_adapter.py::test_run_qualification_job_with_strategy
+3 failed, 347 passed in 16.22s

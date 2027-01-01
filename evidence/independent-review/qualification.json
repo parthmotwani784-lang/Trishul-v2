@@ -1,0 +1,54 @@
+[
+  {
+    "name": "source-tests",
+    "exit": 0
+  },
+  {
+    "name": "mypy",
+    "exit": 0
+  },
+  {
+    "name": "ruff",
+    "exit": 0
+  },
+  {
+    "name": "dependency-check",
+    "exit": 0
+  },
+  {
+    "name": "lock-check",
+    "exit": 0
+  },
+  {
+    "name": "boundaries",
+    "exit": 0
+  },
+  {
+    "name": "wheel-build-one",
+    "exit": 0
+  },
+  {
+    "name": "wheel-build-two",
+    "exit": 0
+  },
+  {
+    "name": "wheel-install",
+    "exit": 0
+  },
+  {
+    "name": "installed-imports",
+    "exit": 0
+  },
+  {
+    "name": "installed-tests",
+    "exit": 0
+  },
+  {
+    "name": "installed-cli",
+    "exit": 0
+  },
+  {
+    "name": "installed-cli-resume",
+    "exit": 0
+  }
+]

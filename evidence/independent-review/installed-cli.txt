@@ -1,0 +1,92 @@
+COMMAND: ['C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-vishnu\\.venv-vishnu\\Scripts\\python.exe', '-I', '-m', 'vishnu.offline', '--root', 'fixture-6acd384571f2de81']
+EXIT: 0
+{
+  "digest": "172ab8f38a188fa67f25bde3a82875ee7824448a5c32663b6778d87739ec0144",
+  "report": {
+    "activation": "unavailable",
+    "approval": "not_requested",
+    "candidates": [
+      {
+        "experiment_id": "d56780299d068398c89a6082399f0d95dcbbab50b800653627d4da48d045658d",
+        "id": "9cd3a419805d1dfbda980271fae21476908006abd2b740128a46de1da4419e39",
+        "reason": null,
+        "state": "rejected"
+      }
+    ],
+    "compatibility": "unverified_pending_owner_rules_and_fixtures",
+    "dashboard": {
+      "approvals_recorded": 0,
+      "approvals_revoked": 0,
+      "artifacts_stored": 0,
+      "deferred": 0,
+      "qualified": 0,
+      "rejected": 1,
+      "total_candidates": 1,
+      "unverified": 0
+    },
+    "dataset_manifest_hash": "6e145763c409ba7c98b8fcd1509a18c0b0822467c3b8d912c10b6a17d3d91eb9",
+    "dataset_scope": "synthetic_payload_integrity_only",
+    "engine_provenance": "cb9163d057f1f58aeddcedc2da03af86040ec712e2e364152b3b13cf66b68c5e",
+    "feature_fingerprint": "67f714252fcfe271d8907a1bdfabb05e9a20f2b66f48604c81461ac4ef69e512",
+    "frozen_timing_limit": "contiguous bar-open data available at close is refused by frozen V11",
+    "kaggle": "optional_disabled",
+    "night_backtester_orchestration": "separate",
+    "notification_delivery": "unavailable; local evidence only",
+    "readiness": {
+      "broker_dispatch_authorized": false,
+      "components": [
+        {
+          "missing_authoritative_dependencies": [],
+          "name": "vishnu.dataset_qualification",
+          "note": "synthetic payload integrity only; calendar coverage unverified",
+          "ready": true
+        },
+        {
+          "missing_authoritative_dependencies": [],
+          "name": "vishnu.frozen_v11_integration",
+          "note": "read-only adapter; imported source pins checked for this report",
+          "ready": true
+        },
+        {
+          "missing_authoritative_dependencies": [],
+          "name": "vishnu.screening_validation",
+          "note": "config-driven thresholds; no universal profitability thresholds",
+          "ready": true
+        },
+        {
+          "missing_authoritative_dependencies": [],
+          "name": "vishnu.robustness_compatibility",
+          "note": "unknown rule compatibility reported as unverified",
+          "ready": true
+        },
+        {
+          "missing_authoritative_dependencies": [],
+          "name": "vishnu.artifact_approval_lifecycle",
+          "note": "approval never authorizes broker dispatch",
+          "ready": true
+        },
+        {
+          "missing_authoritative_dependencies": [
+            "night_backtester.research_interface"
+          ],
+          "name": "vishnu.night_backtester_integration",
+          "note": "caller-reported availability only; integration not verified",
+          "ready": false
+        },
+        {
+          "missing_authoritative_dependencies": [
+            "a24.strategy_registry"
+          ],
+          "name": "vishnu.a24_registry_handover",
+          "note": "typed interface only; registry integration is a separate gate",
+          "ready": false
+        }
+      ],
+      "kaggle_available": false,
+      "night_backtester_available": false,
+      "vishnu_ready": true
+    },
+    "schema": "vishnu-offline-review-v1",
+    "timestamp_basis": "abstract synthetic completed events; not market bar-open timestamps"
+  }
+}

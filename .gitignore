@@ -34,6 +34,7 @@ mt5_credentials.*
 
 # Local environments and generated build artifacts
 .venv/
+.venv-vishnu/
 venv/
 env/
 virtualenv/

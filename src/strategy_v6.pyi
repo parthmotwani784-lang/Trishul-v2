@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import datetime, time
 from decimal import Decimal
 from fractions import Fraction
 from typing import Any, Literal
@@ -7,6 +7,49 @@ from typing import Any, Literal
 from research_factory import Bar
 from shared_features import FeatureSpec, SharedFeatureFactory
 from strategy_v5 import Approval
+
+Kind = Literal[
+    "entry",
+    "exit",
+    "indicator",
+    "trend",
+    "momentum",
+    "volatility",
+    "price_action",
+    "market_structure",
+    "regime",
+    "session",
+    "risk",
+]
+
+class Component:
+    key: str
+    category: Kind
+    operation: str
+    period: int
+    threshold: Decimal
+    source_timeframe: str | None
+    session_start: time | None
+    session_end: time | None
+    feature: FeatureSpec | None
+    other_feature: FeatureSpec | None
+    lookback: int
+    sequence_length: int
+    def __init__(
+        self,
+        key: str,
+        category: Kind,
+        operation: str,
+        period: int = ...,
+        threshold: Decimal = ...,
+        source_timeframe: str | None = ...,
+        session_start: time | None = ...,
+        session_end: time | None = ...,
+        feature: FeatureSpec | None = ...,
+        other_feature: FeatureSpec | None = ...,
+        lookback: int = ...,
+        sequence_length: int = ...,
+    ) -> None: ...
 
 class ComposedStrategy:
     name: str
@@ -86,4 +129,12 @@ def feature_combinations(
     stop_distance: Decimal = ...,
     take_distance: Decimal = ...,
     quantity: Decimal = ...,
+) -> Iterator[ComposedStrategy]: ...
+def executable_combinations(
+    *,
+    name: str,
+    instrument: str,
+    timeframe: str,
+    variants: tuple[tuple[Component, ...], ...],
+    limit: int = ...,
 ) -> Iterator[ComposedStrategy]: ...

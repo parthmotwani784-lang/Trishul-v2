@@ -1,0 +1,8 @@
+COMMAND: ['uv', 'pip', 'install', '--offline', '--no-deps', '--reinstall', '--python', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-vishnu\\.venv-vishnu\\Scripts\\python.exe', 'C:\\Users\\motwa\\Downloads\\TradingProjects\\TRISHUL-V2-vishnu\\.foundation\\vishnu-wheel-one\\trishul_v2-0.1.0-py3-none-any.whl']
+EXIT: 0
+Using Python 3.14.11 environment at: .venv-vishnu
+Resolved 1 package in 40ms
+Prepared 1 package in 628ms
+Uninstalled 1 package in 203ms
+Installed 1 package in 211ms
+ ~ trishul-v2==0.1.0 (from file:///C:/Users/motwa/Downloads/TradingProjects/TRISHUL-V2-vishnu/.foundation/vishnu-wheel-one/trishul_v2-0.1.0-py3-none-any.whl)
