@@ -1,0 +1,1023 @@
+{
+  "workload": "10 warmups, 200 alternating sequential HTML/API GETs, one reviewer; cached immutable snapshot; no execution writer load",
+  "summary": {
+    "html": {
+      "count": 100,
+      "p50_ms": 7.717599999999948,
+      "p95_ms": 18.26480000000015,
+      "p99_ms": 40.45460000000003,
+      "max_ms": 40.79899999999998,
+      "max_bytes": 22094
+    },
+    "api/v1/snapshot": {
+      "count": 100,
+      "p50_ms": 7.248999999999796,
+      "p95_ms": 14.910900000000083,
+      "p99_ms": 22.47680000000014,
+      "max_ms": 37.512899999999945,
+      "max_bytes": 2964
+    }
+  },
+  "samples": [
+    {
+      "endpoint": "html",
+      "ms": 8.694900000000075,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.8086000000000695,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.927899999999909,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.899500000000103,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.231899999999996,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.56269999999995,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.947800000000029,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.704599999999914,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.703899999999976,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 8.321800000000053,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.2806000000000495,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 10.316800000000057,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.054300000000012,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.2771999999999935,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.413299999999936,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.1843000000000075,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 5.179399999999987,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.0434999999999945,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 4.993200000000002,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 4.600500000000011,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 5.5113999999999805,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 4.396099999999933,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 4.733999999999924,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.445799999999963,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 5.1133000000002085,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.176200000000108,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 5.399400000000014,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 4.9103000000000065,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 4.945799999999963,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.117399999999861,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.142700000000104,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.019800000000032,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 5.180299999999988,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.110699999999952,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 5.017999999999802,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.459700000000112,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 5.499900000000025,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 4.735200000000077,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 5.363800000000083,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 4.8137000000001535,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 5.049200000000155,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 4.557099999999991,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 5.443700000000035,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 4.461700000000064,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 4.744599999999991,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.242000000000189,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.50630000000001,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.739299999999957,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 9.335000000000036,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.839899999999943,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.033699999999953,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 8.900900000000092,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 40.79899999999998,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 14.910900000000083,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 29.212800000000016,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 37.512899999999945,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 40.45460000000003,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 22.47680000000014,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 14.944700000000012,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 9.420900000000074,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 10.692299999999932,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 19.59590000000003,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 24.918899999999894,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 12.023899999999912,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 10.34699999999998,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 9.304499999999962,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 9.032799999999952,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 9.374099999999999,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 17.336000000000013,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 17.49890000000005,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 13.701600000000099,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 10.284099999999853,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 16.306400000000167,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 14.326999999999998,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 18.26480000000015,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 13.17190000000005,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 16.539399999999887,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 11.451800000000048,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.715200000000095,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 12.83680000000004,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 13.23980000000006,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 9.47349999999983,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 12.066699999999855,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 11.227399999999989,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 14.757500000000164,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 16.824499999999944,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 35.92530000000011,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 9.555499999999938,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 9.799099999999953,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 9.451099999999997,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 9.633399999999938,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 10.090599999999995,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 10.030699999999797,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 8.373000000000047,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.209800000000087,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 9.214199999999892,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.717599999999948,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.5224000000000615,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 10.705900000000156,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 8.800600000000031,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.807599999999866,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 8.524200000000064,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 9.442000000000007,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 8.50200000000018,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.405199999999923,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 9.277900000000045,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 9.294300000000021,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 9.856000000000222,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 10.29280000000017,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 8.084099999999808,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 10.259900000000016,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.492699999999786,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.570900000000165,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.5900000000001455,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.002300000000105,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.941100000000006,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 9.548600000000079,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 9.068199999999706,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 10.384500000000116,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 8.739199999999983,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.523699999999735,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.750800000000254,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.383900000000267,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.9833999999996195,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.0945999999999,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.568000000000211,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.086800000000039,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.15079999999989,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.4728000000000065,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.55639999999994,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.827800000000025,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.286000000000058,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.053099999999631,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.115600000000086,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.649300000000039,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.840700000000197,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.158799999999701,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.419100000000071,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.038700000000063,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.924199999999928,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.099100000000362,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.085299999999734,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.830300000000079,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.827900000000227,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 5.731899999999769,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.401100000000042,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.27139999999963,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.247299999999996,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.541299999999865,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.402100000000246,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.258800000000065,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.2896999999998116,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.904500000000098,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.61409999999978,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.1896999999999025,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.511500000000069,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.558500000000095,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.9288000000001375,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.1611000000002605,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.372399999999743,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.830699999999979,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.416299999999865,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.679900000000089,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.4529999999999745,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.340700000000197,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.491500000000087,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 11.569899999999961,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.248999999999796,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.954600000000028,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.2409999999999854,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.880799999999908,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.215199999999641,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.224499999999807,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.650700000000143,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 9.215099999999893,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.654999999999745,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.95029999999997,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.0090000000000146,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 8.538600000000315,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.926500000000033,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.98680000000013,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.951999999999771,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.1172999999998865,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.811700000000201,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.329299999999876,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 8.365099999999984,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.672399999999925,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.755400000000009,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 4.998299999999745,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.54970000000003,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.236300000000028,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.472699999999804,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.997600000000148,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 5.75610000000006,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.420600000000377,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 6.732199999999921,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 6.865500000000338,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.789600000000064,
+      "bytes": 2964
+    },
+    {
+      "endpoint": "html",
+      "ms": 7.487799999999879,
+      "bytes": 22094
+    },
+    {
+      "endpoint": "api/v1/snapshot",
+      "ms": 7.380200000000059,
+      "bytes": 2964
+    }
+  ]
+}

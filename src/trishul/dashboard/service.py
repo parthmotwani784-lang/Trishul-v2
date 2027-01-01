@@ -23,6 +23,7 @@ Scope = Literal[
     "coverage",
     "performance",
     "audit",
+    "notifications",
 ]
 ALL_SCOPES: frozenset[Scope] = frozenset(
     (
@@ -38,6 +39,7 @@ ALL_SCOPES: frozenset[Scope] = frozenset(
         "coverage",
         "performance",
         "audit",
+        "notifications",
     )
 )
 
@@ -92,6 +94,13 @@ class DashboardService:
                         "exposure_risk": account.exposure_risk
                         if "risk" in principal.scopes
                         else None,
+                        "exposure_currency": account.exposure_currency
+                        if "risk" in principal.scopes
+                        else None,
+                        "reservation_count": account.reservation_count
+                        if "risk" in principal.scopes
+                        else None,
+                        "drawdowns": account.drawdowns if "risk" in principal.scopes else (),
                     }
                 )
                 for account in accounts
@@ -129,6 +138,9 @@ class DashboardService:
                     update={
                         "freshness": "stale",
                         "exposure_risk": None,
+                        "exposure_currency": None,
+                        "position_count": None,
+                        "reservation_count": None,
                     }
                 )
                 for item in accounts
@@ -171,5 +183,26 @@ class DashboardService:
                     }
                 ),
                 "audit": audit if "audit" in principal.scopes else (),
+                "account_history": tuple(
+                    point
+                    if "risk" in principal.scopes
+                    else point.model_copy(update={"drawdown": None})
+                    for point in snapshot.account_history
+                    if visible(point.account_key)
+                )
+                if "accounts" in principal.scopes
+                else (),
+                "executions": tuple(
+                    event for event in snapshot.executions if visible(event.account_key)
+                )
+                if "execution" in principal.scopes
+                else (),
+                "notifications": tuple(
+                    event
+                    for event in snapshot.notifications
+                    if event.account_key is None or visible(event.account_key)
+                )
+                if "notifications" in principal.scopes
+                else (),
             }
         )

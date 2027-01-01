@@ -1,0 +1,11 @@
+﻿{
+    "server_pid":  9172,
+    "mode":  "runtime",
+    "elapsed_seconds":  3.4546341,
+    "server_cpu_seconds":  0.625,
+    "mean_one_core_cpu_percent":  18.091641022127352,
+    "working_set_before_bytes":  80076800,
+    "working_set_after_bytes":  80117760,
+    "peak_working_set_bytes":  80117760,
+    "limits":  "Single process CPU and Windows working set; one reviewer, 200 sequential requests, no execution writer workload. Host background load uncontrolled; not P7.7 qualification."
+}

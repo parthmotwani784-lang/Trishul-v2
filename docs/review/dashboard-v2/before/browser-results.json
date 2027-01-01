@@ -1,0 +1,336 @@
+{
+  "url": "file:///C:/Users/motwa/Downloads/TradingProjects/TRISHUL-dashboard-v2/.dashboard-v2/before/index.html",
+  "pages": [
+    "overview",
+    "accounts",
+    "risk",
+    "brahma",
+    "vishnu",
+    "night",
+    "shiva",
+    "rules",
+    "data",
+    "system",
+    "audit"
+  ],
+  "results": [
+    {
+      "page": "overview",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "accounts",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "risk",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "brahma",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "vishnu",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "night",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "shiva",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "rules",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "data",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "system",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "audit",
+      "width": 1920,
+      "height": 1080,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "overview",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "accounts",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "risk",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "brahma",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "vishnu",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "night",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "shiva",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "rules",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "data",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "system",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "audit",
+      "width": 1440,
+      "height": 900,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "overview",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "accounts",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "risk",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "brahma",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "vishnu",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "night",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "shiva",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "rules",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "data",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "system",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "audit",
+      "width": 1366,
+      "height": 768,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "overview",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "accounts",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "risk",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "brahma",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "vishnu",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "night",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "shiva",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "rules",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "data",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "system",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "page": "audit",
+      "width": 390,
+      "height": 844,
+      "visible": true,
+      "overflow": false
+    },
+    {
+      "check": "search-hides-unmatched-rows",
+      "passed": true
+    },
+    {
+      "check": "keyboard-focus",
+      "passed": true
+    }
+  ],
+  "errors": [],
+  "external": []
+}

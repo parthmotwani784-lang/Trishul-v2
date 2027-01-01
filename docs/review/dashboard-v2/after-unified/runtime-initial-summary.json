@@ -1,0 +1,11 @@
+{
+  "pid": 12372,
+  "port": 8878,
+  "source_mode": "synthetic_runtime",
+  "read_freshness": "fresh",
+  "accounts": 1,
+  "executions": 2,
+  "notifications": 2,
+  "research_jobs": 1,
+  "fixture_at": "2026-01-05T12:00:00+00:00"
+}

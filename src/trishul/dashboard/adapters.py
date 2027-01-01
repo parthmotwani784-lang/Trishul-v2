@@ -69,6 +69,13 @@ def project_account(
         else None,
         available_margin=snapshot.available_margin if known else None,
         exposure_risk=exposure_risk,
+        exposure_currency=exposure.currency if exposure_risk is not None and exposure else None,
+        position_count=sum(member.kind == "position" for member in exposure.members)
+        if exposure_risk is not None and exposure
+        else None,
+        reservation_count=sum(member.kind == "reservation" for member in exposure.members)
+        if exposure_risk is not None and exposure
+        else None,
         drawdowns=drawdowns,
         guardian_mode=guardian_mode,
         risk_state=risk_state if known else None,

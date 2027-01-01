@@ -13,7 +13,9 @@ from .models import (
     DrawdownView,
     ExecutionView,
     FirmRuleView,
+    HistoryPoint,
     ModuleView,
+    NotificationView,
     PerformanceView,
     ResearchJobView,
     StrategyView,
@@ -24,6 +26,8 @@ class SyntheticSource:
     def read_snapshot(self, at: datetime) -> DashboardSnapshot:
         return DashboardSnapshot(
             generated_at=at,
+            evidence_as_of=at,
+            read_freshness="fresh",
             modules=(
                 ModuleView(
                     name="Control Plane",
@@ -35,13 +39,13 @@ class SyntheticSource:
                 ModuleView(
                     name="Risk Authority",
                     health="unavailable",
-                    detail="Live adapter not connected",
+                    detail="Standalone fixture; process heartbeat unavailable",
                     provenance="unavailable",
                 ),
                 ModuleView(
                     name="Guardian",
                     health="unavailable",
-                    detail="Live adapter not connected",
+                    detail="Account fixture state is separate from process heartbeat evidence",
                     provenance="unavailable",
                 ),
                 ModuleView(
@@ -53,13 +57,19 @@ class SyntheticSource:
                 ModuleView(
                     name="Night Backtester",
                     health="unavailable",
-                    detail="External job adapter pending",
+                    detail="Illustrative fixture jobs; no running worker evidence",
                     provenance="unavailable",
                 ),
                 ModuleView(
                     name="SHIVA",
-                    health="planned",
-                    detail="Monitoring placeholder only",
+                    health="unavailable",
+                    detail="Offline execution implementation accepted; standalone fixture has no receipts",
+                    provenance="unavailable",
+                ),
+                ModuleView(
+                    name="BRAHMA",
+                    health="unavailable",
+                    detail="A24 market-data coordination and rule context; no feed evidence in this fixture",
                     provenance="unavailable",
                 ),
             ),
@@ -74,6 +84,7 @@ class SyntheticSource:
                     net_pnl=Decimal("10.25"),
                     available_margin=Decimal("8890"),
                     exposure_risk=Decimal("120"),
+                    exposure_currency="USD",
                     drawdowns=(
                         DrawdownView(
                             rule_key="synthetic-daily",
@@ -98,6 +109,7 @@ class SyntheticSource:
                     net_pnl=Decimal("-120"),
                     available_margin=Decimal("7500"),
                     exposure_risk=Decimal("80"),
+                    exposure_currency="USD",
                     drawdowns=(
                         DrawdownView(
                             rule_key="synthetic-overall",
@@ -114,6 +126,35 @@ class SyntheticSource:
                 ),
             ),
             portfolio_exposure_risk=Decimal("200"),
+            account_history=tuple(
+                HistoryPoint(
+                    account_key=alias,
+                    at=at - timedelta(hours=23 - index),
+                    currency="USD",
+                    balance=balance,
+                    equity=balance + (delta * Decimal(index) / Decimal(23)),
+                    drawdown=-delta * Decimal(index) / Decimal(23),
+                    provenance="synthetic_fixture",
+                )
+                for alias, balance, delta in (
+                    ("synthetic-alpha", Decimal("10000"), Decimal("-24.75")),
+                    ("synthetic-beta", Decimal("8000"), Decimal("-100")),
+                )
+                for index in range(24)
+            ),
+            notifications=(
+                NotificationView(
+                    event_key="synthetic-notification-1",
+                    at=at - timedelta(minutes=2),
+                    account_key="synthetic-beta",
+                    category="account_hold",
+                    severity="P1",
+                    state="delivered",
+                    module="Guardian",
+                    attempt_count=1,
+                    provenance="synthetic_fixture",
+                ),
+            ),
             rules=(
                 FirmRuleView(
                     label="Synthetic firm",

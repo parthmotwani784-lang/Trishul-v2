@@ -1,61 +1,26 @@
-"""Read-only terminal presentation for an already scoped dashboard snapshot."""
+"""Dependency-free read-only terminal over an authorized, bounded snapshot."""
 
 from __future__ import annotations
 
 import base64
 import hashlib
+import json
+from datetime import datetime
 from decimal import Decimal
 from html import escape
 
 from .models import DashboardSnapshot
+from .terminal_assets import CSS, SCRIPT
 
-SCRIPT = """(() => {
-const views = [...document.querySelectorAll('[data-view]')];
-const links = [...document.querySelectorAll('[data-target]')];
-function show(id) {
-  if (!views.some(v => v.dataset.view === id)) id = 'overview';
-  views.forEach(v => { v.hidden = v.dataset.view !== id; });
-  links.forEach(a => { a.classList.toggle('active', a.dataset.target === id); a.setAttribute('aria-current', a.dataset.target === id ? 'page' : 'false'); });
-  document.getElementById('view-title').textContent = document.querySelector('[data-target="' + id + '"]').dataset.title;
-}
-links.forEach(a => a.addEventListener('click', () => show(a.dataset.target)));
-window.addEventListener('hashchange', () => show(location.hash.slice(1)));
-show(location.hash.slice(1));
-document.querySelectorAll('[data-filter]').forEach(input => input.addEventListener('input', () => {
-  const section = input.closest('[data-view]');
-  const query = input.value.toLocaleLowerCase().trim();
-  section.querySelectorAll('[data-row]').forEach(row => { row.hidden = !row.textContent.toLocaleLowerCase().includes(query); });
-}));
-const refresh = document.getElementById('refresh');
-const options = ['off', '15', '30', '60'];
-let timer;
-function schedule() {
-  clearTimeout(timer);
-  const choice = options.includes(refresh.value) ? refresh.value : 'off';
-  try { sessionStorage.setItem('trishul-refresh', choice); } catch (_) {}
-  if (choice !== 'off') timer = setTimeout(() => location.reload(), Number(choice) * 1000);
-}
-try { const saved = sessionStorage.getItem('trishul-refresh'); if (options.includes(saved)) refresh.value = saved; } catch (_) {}
-refresh.addEventListener('change', schedule); schedule();
-})();"""
 SCRIPT_HASH = base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode()
-
-CSS = """
-:root{color-scheme:dark;--bg:#080d16;--surface:#0e1725;--card:#111d2d;--line:#233349;--muted:#8c9bb0;--text:#e4edf8;--cyan:#55d7db;--amber:#ffc36a;--green:#77dfae}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}a{color:inherit;text-decoration:none}[hidden]{display:none!important}
-.shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}.sidebar{background:#0a121e;border-right:1px solid var(--line);padding:24px 12px;position:sticky;top:0;height:100vh;overflow:auto}.brand{padding:0 12px 25px}.brand strong{font-size:20px;letter-spacing:.1em}.brand small,.eyebrow{display:block;color:var(--cyan);font-size:10px;letter-spacing:.15em;text-transform:uppercase}.nav-label{padding:12px;color:#708197;font-size:10px;letter-spacing:.16em}.nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;color:#9aaac0;border-radius:6px;margin:2px 0}.nav a:hover,.nav a.active{background:#183044;color:#d8fcfb}.nav .icon{width:20px;text-align:center;color:var(--cyan);font-size:12px}.sidebar-foot{margin:26px 12px;color:#8495aa;font-size:11px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px}.workspace{min-width:0}.topbar{height:66px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;gap:12px;background:#0b1320}.topbar h1{margin:0;font-size:17px;font-weight:650}.top-actions{display:flex;align-items:center;gap:12px;color:var(--muted)}select,input{background:#0b1421;color:var(--text);border:1px solid #304156;border-radius:5px;padding:7px 9px;font:inherit}main{padding:24px 28px 45px;max-width:1800px;margin:auto}.intro{display:flex;justify-content:space-between;align-items:end;gap:15px;margin-bottom:20px}.intro h2{font-size:24px;letter-spacing:-.025em;margin:4px 0}.intro p,.muted{color:var(--muted);margin:0}.badge{display:inline-flex;align-items:center;border:1px solid #35546a;color:#a9dce0;background:#132938;padding:3px 8px;border-radius:4px;font-size:10px;letter-spacing:.06em;text-transform:uppercase}.badge.warn{border-color:#725535;color:#ffcd83;background:#302419}.badge.good{border-color:#326952;color:#9de5ba;background:#163025}.grid{display:grid;gap:12px}.kpis{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}.card,.panel{background:var(--surface);border:1px solid var(--line);border-radius:7px}.card{padding:17px}.label{color:var(--muted);font-size:10px;letter-spacing:.1em;text-transform:uppercase}.metric{font-size:24px;font-weight:650;letter-spacing:-.03em;margin:8px 0 3px;font-variant-numeric:tabular-nums}.sub{color:var(--muted);font-size:11px}.split{grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr)}.equal{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{margin-bottom:12px;overflow:hidden}.panel-head{padding:15px 17px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}.panel-head h3{margin:0;font-size:13px;font-weight:650}.panel-body{padding:16px}.empty-chart{height:220px;display:grid;place-items:center;text-align:center;color:var(--muted);background:repeating-linear-gradient(to bottom,transparent 0,transparent 43px,#1a293a 44px);font-size:12px}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}th{color:#8294a9;text-transform:uppercase;letter-spacing:.08em;font-size:10px;font-weight:600;text-align:left}td,th{padding:11px 15px;border-bottom:1px solid #1b2b3b}tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#142335}.status{display:inline-flex;align-items:center;gap:6px}.status:before{content:'';width:6px;height:6px;background:#e3ab5f;border-radius:50%}.status.healthy:before,.status.fresh:before,.status.completed:before{background:var(--green)}.status.unavailable:before,.status.stale:before,.status.hold:before{background:#ef8f7f}.status.planned:before{background:#7c92ab}.filter{min-width:180px}.gauges{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.gauge{padding:15px;border:1px solid var(--line);border-radius:6px;background:#0b1522}.bar{height:6px;background:#273648;border-radius:8px;margin:12px 0;overflow:hidden}.bar span{height:100%;display:block;background:var(--cyan)}.notice{padding:14px 16px;background:#152333;border-left:2px solid var(--cyan);color:#b7c8d9;margin:0 0 16px}.report{padding:14px 0;border-bottom:1px solid var(--line)}.report:last-child{border:0}.report strong{display:block;margin-bottom:4px}.mono{font:11px ui-monospace,Consolas,monospace;overflow-wrap:anywhere}.footer{color:#6f8197;font-size:11px;margin-top:20px}
-@media(max-width:1000px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}}@media(max-width:700px){.shell{display:block}.sidebar{height:auto;position:static;padding:12px}.brand{padding:4px 8px 12px}.nav-label,.sidebar-foot{display:none}.nav{display:flex;overflow-x:auto}.nav a{white-space:nowrap}.topbar{padding:0 14px}.top-actions .context{display:none}main{padding:18px 14px}.equal{grid-template-columns:1fr}.intro{align-items:start;flex-direction:column}}@media(max-width:400px){.kpis{grid-template-columns:1fr}}
-.grid>*{min-width:0}.metric{overflow-wrap:anywhere}.panel-head{flex-wrap:wrap}.filter{max-width:100%;min-width:0}.topbar h1{min-width:0;overflow-wrap:anywhere}.top-actions{flex-shrink:0}.nav a{flex-shrink:0}
-.status.degraded:before,.status.running:before{background:var(--amber)}.status.blocked:before,.status.failed:before{background:#ef8f7f}.status.unknown:before{background:#7c92ab}
-"""
 
 
 def value(item: object) -> str:
-    return "Unknown" if item is None else escape(str(item))
+    return "Unknown" if item is None else escape(str(item), quote=True)
 
 
 def financial(item: Decimal | None, currency: str | None = None) -> str:
-    """Group exact source decimals without rounding or assuming a currency."""
+    """Group exact decimals, preserving zero, precision and source currency."""
     if item is None:
         return "Unknown"
     amount = format(item, ",f")
@@ -85,21 +50,22 @@ def status(item: str | None) -> str:
     return f"<span class='status {style}'>{value(label)}</span>"
 
 
-def table(headers: tuple[str, ...], rows: tuple[tuple[object, ...], ...]) -> str:
-    head = "".join(f"<th scope='col'>{value(h)}</th>" for h in headers)
-    body = (
-        "".join(
-            "<tr data-row>"
-            + "".join(
-                f"<td>{status(c) if h in {'Health', 'Guardian', 'Freshness', 'Watcher', 'Source health', 'Status'} and (isinstance(c, str) or c is None) else value(c)}</td>"
-                for h, c in zip(headers, row, strict=True)
-            )
-            + "</tr>"
-            for row in rows
-        )
-        or f"<tr><td colspan='{len(headers)}'>No authorized data</td></tr>"
-    )
-    return f"<div class='table-wrap'><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>"
+def stamp(at: datetime | None) -> str:
+    if at is None:
+        return "Unknown"
+    return f"<time datetime='{value(at.isoformat())}' title='{value(at.isoformat())}'>{value(at.strftime('%d %b %Y %H:%M:%S UTC'))}</time>"
+
+
+def digest(reference: str | None) -> str:
+    if reference is None:
+        return "Unknown"
+    if len(reference) <= 18:
+        return value(reference)
+    return f"<details class='evidence'><summary class='mono'>{value(reference[:12])}…</summary><p class='mono'>{value(reference)}</p></details>"
+
+
+def empty(title: str, reason: str) -> str:
+    return f"<div class='empty-state'><span>{value(title)}</span><details class='evidence'><summary>Evidence</summary><p>{value(reason)}</p></details></div>"
 
 
 def panel(title: str, content: str, detail: str = "") -> str:
@@ -107,22 +73,164 @@ def panel(title: str, content: str, detail: str = "") -> str:
 
 
 def metric(label: str, amount: object, detail: str) -> str:
-    return f"<div class='card'><div class='label'>{value(label)}</div><div class='metric'>{value(amount)}</div><div class='sub'>{value(detail)}</div></div>"
+    tone = " negative" if isinstance(amount, str) and amount.startswith("-") else ""
+    return f"<div class='card'><div class='label' title='{value(detail)}'>{value(label)}</div><div class='metric{tone}'>{value(amount)}</div></div>"
+
+
+def table(
+    headers: tuple[str, ...],
+    rows: tuple[tuple[object, ...], ...],
+    *,
+    account_column: int | None = None,
+    time_column: int | None = None,
+) -> str:
+    technical = {
+        "Event",
+        "Source",
+        "Provenance",
+        "As of",
+        "Diagnostic",
+        "Correlation",
+        "Exposure unit",
+        "Currency",
+        "Free margin",
+        "Exposure",
+        "Risk",
+        "Strategy",
+        "Direction",
+        "Protective",
+        "Module",
+        "Attempts",
+        "Next retry",
+        "Detail",
+        "Report digest",
+        "Evidence digest",
+    }
+    # Risk tables keep their financial exposure and risk state as primary values.
+    if "Account alias" in headers and "Balance" not in headers:
+        technical -= {"Exposure", "Exposure unit", "Risk"}
+    if "Health" in headers:
+        technical.discard("Module")
+    if "Research" in headers:
+        technical.discard("Strategy")
+    primary = [i for i, h in enumerate(headers) if h not in technical]
+    metadata = [i for i, h in enumerate(headers) if h in technical]
+    head = "".join(
+        f"<th scope='col' aria-sort='none'><button type='button' title='Sort by {value(headers[i])}'>{value(headers[i])}</button></th>"
+        for i in primary
+    ) + ("<th scope='col'>Evidence</th>" if metadata else "")
+
+    def cell(h: str, c: object) -> str:
+        if isinstance(c, datetime):
+            return stamp(c)
+        if h in {
+            "Health",
+            "Guardian",
+            "Freshness",
+            "Watcher",
+            "Source health",
+            "Status",
+            "State",
+        } and (isinstance(c, str) or c is None):
+            return status(c)
+        if ("digest" in h.lower() or h in {"Job", "Event", "Correlation", "Strategy"}) and (
+            isinstance(c, str) or c is None
+        ):
+            return digest(c)
+        return value(c)
+
+    body = []
+    for row in rows:
+        alias = (row[account_column] or "global") if account_column is not None else "global"
+        at = row[time_column] if time_column is not None else None
+        when = f" data-at='{value(at.isoformat())}'" if isinstance(at, datetime) else ""
+        cells = []
+        for i in primary:
+            h, c = headers[i], row[i]
+            text = cell(h, c)
+            sort = c.isoformat() if isinstance(c, datetime) else c
+            if h in {"Balance", "Equity", "Net P&L", "Free margin", "Exposure"} and isinstance(
+                c, str
+            ):
+                sort = c.split()[0].replace(",", "")
+            cells.append(f"<td data-label='{value(h)}' data-sort='{value(sort)}'>{text}</td>")
+        if metadata:
+            details = "".join(
+                f"<dt>{value(headers[i])}</dt><dd>{cell(headers[i], row[i])}</dd>" for i in metadata
+            )
+            cells.append(
+                f"<td class='evidence-cell' data-label='Evidence'><details class='evidence'><summary>Details</summary><dl>{details}</dl></details></td>"
+            )
+        body.append(f"<tr data-row data-account='{value(alias)}'{when}>" + "".join(cells) + "</tr>")
+    no_match = f"<tr data-no-match><td colspan='{len(primary) + bool(metadata)}'>No matching authorized evidence in this snapshot.</td></tr>"
+    dated = " data-dated" if time_column is not None else ""
+    sort_options = "".join(
+        f"<option value='{position}:{direction}'>{value(headers[index])} ({label})</option>"
+        for position, index in enumerate(primary)
+        for direction, label in (("asc", "ascending"), ("desc", "descending"))
+    )
+    return f"<div data-table{dated}><label class='mobile-sort'{' hidden' if len(rows) < 2 else ''}>Sort <select data-mobile-sort aria-label='Sort rows'><option value=''>Choose column</option>{sort_options}</select></label><div class='table-wrap'><table><thead><tr>{head}</tr></thead><tbody>{''.join(body)}{no_match}</tbody></table></div><div class='pagination'{' hidden' if len(rows) <= 10 else ''}><span data-page>{len(rows)} rows</span><button data-prev type='button' aria-label='Previous page'>Previous</button><button data-next type='button' aria-label='Next page'>Next</button></div></div>"
 
 
 def account_total(snapshot: DashboardSnapshot, field: str) -> Decimal | None:
-    # A scoped or partial account list is not an authoritative portfolio total.
+    # Preserve baseline authorization semantics: partial scope has no portfolio totals.
     if not snapshot.accounts or snapshot.portfolio_exposure_risk is None:
         return None
-    values = [getattr(account, field) for account in snapshot.accounts]
+    amounts = [getattr(account, field) for account in snapshot.accounts]
     currencies = {account.currency for account in snapshot.accounts}
-    if None in values or len(currencies) != 1 or None in currencies:
+    if None in amounts or len(currencies) != 1 or None in currencies:
         return None
-    return sum(values, Decimal(0))
+    return sum(amounts, Decimal(0))
+
+
+def history(snapshot: DashboardSnapshot, field: str, title: str) -> str:
+    """Render individual currency-labelled series; never aggregate or interpolate gaps."""
+    charts = []
+    for account in snapshot.accounts:
+        points = [p for p in snapshot.account_history if p.account_key == account.key]
+        currencies = {p.currency for p in points}
+        amounts = [getattr(p, field) for p in points]
+        if len(points) < 2 or len(currencies) != 1 or any(v is None for v in amounts):
+            continue
+        vals = [v for v in amounts if v is not None]
+        low, high = min(vals), max(vals)
+        extent = high - low or Decimal(1)
+        start, end = points[0].at.timestamp(), points[-1].at.timestamp()
+        duration = end - start
+        if duration <= 0:
+            continue
+        coords = " ".join(
+            f"{65 + (p.at.timestamp() - start) * 620 / duration:.2f},{170 - float((v - low) / extent) * 130:.2f}"
+            for p, v in zip(points, vals, strict=True)
+        )
+        detail_rows = "".join(
+            f"<tr><td>{stamp(p.at)}</td><td>{value(financial(v, p.currency))}</td></tr>"
+            for p, v in zip(points, vals, strict=True)
+        )
+        plot_points = value(
+            json.dumps(
+                [(p.at.timestamp(), str(v)) for p, v in zip(points, vals, strict=True)],
+                separators=(",", ":"),
+            )
+        )
+        charts.append(
+            f"<div data-series='{value(account.key)}' data-points='{plot_points}'><div class='series-label'>{value(account.key)} · {value(next(iter(currencies)))}</div><svg class='chart' viewBox='0 0 720 210' role='img' aria-label='{value(title)} for {value(account.key)}'><path class='axis' fill='none' d='M65 25V175H690 M65 105H690 M65 40H690'/><text data-high x='3' y='43'>{value(format(high, ',.2f'))}</text><text data-low x='3' y='172'>{value(format(low, ',.2f'))}</text><polyline points='{coords}' fill='none' stroke='#55d7db' stroke-width='2'/><text data-start x='65' y='199'>{value(points[0].at.strftime('%d %b %H:%M'))}</text><text data-end x='540' y='199'>{value(points[-1].at.strftime('%d %b %H:%M'))} UTC</text></svg><div data-chart-note class='sub'></div><details class='evidence'><summary>{len(points)} source observations · exact values</summary><p>{value(points[0].provenance)}</p><div class='table-wrap'><table><thead><tr><th>UTC observation</th><th>{value(title)}</th></tr></thead><tbody>{detail_rows}</tbody></table></div></details></div>"
+        )
+    return (
+        "<div class='panel-body'><label class='chart-range'>Range <select data-chart-range aria-label='Chart time range'><option value='all'>Full snapshot</option><option value='6'>Last 6 hours</option><option value='12'>Last 12 hours</option><option value='24'>Last 24 hours</option></select></label>"
+        + "".join(charts)
+        + "<details class='evidence chart-caption'><summary>Chart evidence</summary><p>Individual account observations; no currency conversion or inferred trading permissions. Range ends at latest source observation. Axis labels are approximate; source values above retain their full precision.</p></details></div>"
+        if charts
+        else empty(
+            "Historical series unavailable",
+            f"{title} requires complete, currency-labelled account observations. This source supplies no usable history.",
+        )
+    )
 
 
 def render_dashboard(snapshot: DashboardSnapshot) -> str:
-    """Render only values supplied by the scoped read model, escaping all text."""
+    """All dynamic text is escaped; all records have already passed server scoping."""
+    filters = "<input class='table-filter' data-filter type='search' placeholder='Search this page' aria-label='Search this page'>"
     accounts = table(
         (
             "Account alias",
@@ -130,12 +238,13 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             "Balance",
             "Equity",
             "Net P&L",
-            "Margin",
+            "Free margin",
             "Exposure",
+            "Exposure unit",
             "Guardian",
             "Risk",
             "Freshness",
-            "Source",
+            "As of",
         ),
         tuple(
             (
@@ -146,18 +255,285 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
                 financial(a.net_pnl, a.currency),
                 financial(a.available_margin, a.currency),
                 financial(a.exposure_risk),
+                a.exposure_currency,
                 a.guardian_mode,
                 a.risk_state,
                 a.freshness,
+                a.as_of,
+            )
+            for a in snapshot.accounts
+        ),
+        account_column=0,
+    )
+    risk_accounts = table(
+        (
+            "Account alias",
+            "Guardian",
+            "Risk",
+            "Exposure",
+            "Exposure unit",
+            "Freshness",
+            "As of",
+            "Source",
+        ),
+        tuple(
+            (
+                a.key,
+                a.guardian_mode,
+                a.risk_state,
+                financial(a.exposure_risk),
+                a.exposure_currency,
+                a.freshness,
+                a.as_of,
                 a.provenance,
             )
             for a in snapshot.accounts
         ),
+        account_column=0,
     )
     module_table = table(
         ("Module", "Health", "Detail", "As of", "Source"),
         tuple((m.name, m.health, m.detail, m.as_of, m.provenance) for m in snapshot.modules),
     )
+    audits = table(
+        ("Event", "Time", "Category", "Outcome", "Account alias", "Correlation", "Source"),
+        tuple(
+            (a.event_key, a.at, a.category, a.outcome, a.account_key, a.correlation, a.provenance)
+            for a in snapshot.audit
+        ),
+        account_column=4,
+        time_column=1,
+    )
+    execution_rows = table(
+        (
+            "Event",
+            "Time",
+            "Account alias",
+            "State",
+            "Instrument",
+            "Strategy",
+            "Direction",
+            "Filled quantity",
+            "Fill price",
+            "Protective",
+            "Source",
+        ),
+        tuple(
+            (
+                e.event_key,
+                e.at,
+                e.account_key,
+                e.state,
+                e.instrument,
+                e.strategy_revision,
+                e.side,
+                e.quantity,
+                e.fill_price,
+                e.protective,
+                e.provenance,
+            )
+            for e in snapshot.executions
+        ),
+        account_column=2,
+        time_column=1,
+    )
+    notifications = table(
+        (
+            "Event",
+            "Time",
+            "Account alias",
+            "Severity",
+            "Category",
+            "Module",
+            "State",
+            "Attempts",
+            "Next retry",
+            "Source",
+        ),
+        tuple(
+            (
+                n.event_key,
+                n.at,
+                n.account_key,
+                n.severity,
+                n.category,
+                n.module,
+                n.state,
+                n.attempt_count,
+                n.next_retry_at,
+                n.provenance,
+            )
+            for n in snapshot.notifications
+        ),
+        account_column=2,
+        time_column=1,
+    )
+    gauge_rows = []
+    for a in snapshot.accounts:
+        for d in a.drawdowns:
+            ratio = d.loss * 100 / d.allowance if d.allowance > 0 else None
+            width = max(Decimal(0), min(Decimal(100), ratio)) if ratio is not None else 0
+            fill = f"<span style='width:{width}%'></span>" if ratio is not None else ""
+            gauge_rows.append(
+                f"<div class='gauge' data-account-card='{value(a.key)}'><div class='label'>{value(a.key)} · {value(d.rule_key)}</div><div class='metric'>{value(financial(d.loss, a.currency))} / {value(financial(d.allowance, a.currency))}</div><div class='bar{' breach' if d.breached else ''}'>{fill}</div><div class='gauge-footer'><span class='sub'>Remaining {value(financial(d.allowance - d.loss, a.currency))}</span><details class='evidence'><summary>Evidence</summary><p>Limit used: {value(format(ratio, '.2f') if ratio is not None else None)}% · Breached: {value(d.breached)} · {value(a.provenance)}</p></details></div></div>"
+            )
+    gauges = (
+        "<div class='panel-body grid gauges'>" + "".join(gauge_rows) + "</div>"
+        if gauge_rows
+        else empty(
+            "Risk allowance unavailable",
+            "No authoritative drawdown allowance projection in this snapshot. Account Guardian state appears separately below.",
+        )
+    )
+    cards = []
+    for a in snapshot.accounts:
+        details = "".join(
+            f"<dt>{value(k)}</dt><dd>{value(v)}</dd>"
+            for k, v in (
+                ("Currency", a.currency),
+                ("Realized P&L", financial(a.realized_pnl, a.currency)),
+                ("Equity − balance", financial(a.floating_delta, a.currency)),
+                ("Free margin", financial(a.available_margin, a.currency)),
+                ("Exposure", financial(a.exposure_risk, a.exposure_currency)),
+                ("Exposure unit", a.exposure_currency),
+                ("Open positions", a.position_count),
+                ("Reserved entries", a.reservation_count),
+                ("Risk state", a.risk_state),
+            )
+        )
+        cards.append(
+            f"<details class='evidence account-detail' data-account-card='{value(a.key)}'><summary>{value(a.key)} · Guardian {status(a.guardian_mode)}</summary><dl><dt>Balance</dt><dd>{value(financial(a.balance, a.currency))}</dd><dt>Equity</dt><dd>{value(financial(a.equity, a.currency))}</dd>{details}<dt>Freshness</dt><dd>{status(a.freshness)}</dd><dt>As of</dt><dd>{stamp(a.as_of)}</dd><dt>Provenance</dt><dd>{value(a.provenance)}</dd></dl><p>Firm stage, strategy assignment, trading-day progress and profit target require authoritative account mapping evidence.</p></details>"
+        )
+    currency = snapshot.accounts[0].currency if snapshot.accounts else None
+    kpis = (
+        "<div class='grid kpis' data-aggregate>"
+        + metric(
+            "Visible account equity",
+            financial(account_total(snapshot, "equity"), currency),
+            "Authorized accounts · same currency",
+        )
+        + metric(
+            "Visible account balance",
+            financial(account_total(snapshot, "balance"), currency),
+            "Authorized accounts · same currency",
+        )
+        + metric("Monitored accounts", len(snapshot.accounts), "Only authorized aliases")
+        + metric(
+            "Accounts on hold",
+            sum(a.guardian_mode in {"hold", "killed"} for a in snapshot.accounts)
+            if snapshot.accounts
+            and snapshot.read_freshness == "fresh"
+            and all(
+                a.guardian_mode is not None and a.freshness == "fresh" for a in snapshot.accounts
+            )
+            else None,
+            "Authoritative account state · not process health",
+        )
+        + metric(
+            "Realized P&L",
+            financial(account_total(snapshot, "realized_pnl"), currency),
+            "Complete compatible source values only",
+        )
+        + metric(
+            "Net P&L",
+            financial(account_total(snapshot, "net_pnl"), currency),
+            "No missing value substituted with zero",
+        )
+        + metric(
+            "Equity minus balance",
+            financial(account_total(snapshot, "floating_delta"), currency),
+            "Snapshot delta; not an inferred trade result",
+        )
+        + metric(
+            "Open positions",
+            sum(a.position_count for a in snapshot.accounts if a.position_count is not None)
+            if snapshot.accounts
+            and snapshot.read_freshness == "fresh"
+            and all(
+                a.position_count is not None and a.freshness == "fresh" for a in snapshot.accounts
+            )
+            else None,
+            "Count only when every authorized account supplies evidence",
+        )
+        + "</div>"
+    )
+    risk = (
+        panel("Account risk gauges", gauges)
+        + panel("Guardian & risk states", risk_accounts, filters)
+        + panel("Drawdown history", history(snapshot, "drawdown", "Drawdown"))
+        + panel(
+            "Risk-event timeline",
+            table(
+                ("Time", "Account alias", "Category", "Outcome", "Correlation"),
+                tuple(
+                    (a.at, a.account_key, a.category, a.outcome, a.correlation)
+                    for a in snapshot.audit
+                    if any(term in a.category.lower() for term in ("risk", "guardian", "protect"))
+                ),
+                account_column=1,
+                time_column=0,
+            ),
+        )
+        + empty(
+            "Process evidence is separate",
+            "Account Guardian state does not establish Guardian or Risk Authority process health. No warning thresholds or trading permissions are calculated here.",
+        )
+    )
+    execution_status = table(
+        ("Status", "Submission latency ms", "First-last skew ms", "ACK", "Source"),
+        (
+            (
+                "unavailable"
+                if snapshot.execution.status == "planned"
+                else snapshot.execution.status,
+                snapshot.execution.submission_latency_ms,
+                snapshot.execution.first_last_skew_ms,
+                snapshot.execution.acknowledgement_state,
+                snapshot.execution.provenance,
+            ),
+        ),
+    )
+    strategies = table(
+        ("Strategy", "Revision", "Research", "Review", "Evidence digest", "Source"),
+        tuple(
+            (
+                s.key,
+                s.revision,
+                s.research_status,
+                s.approval_status,
+                s.evidence_digest,
+                s.provenance,
+            )
+            for s in snapshot.strategies
+        ),
+    )
+    jobs = table(
+        ("Job", "Status", "Completed", "Total", "As of", "Diagnostic", "Report digest", "Source"),
+        tuple(
+            (
+                j.key,
+                j.status,
+                j.completed,
+                j.total,
+                j.as_of,
+                j.diagnostic,
+                j.morning_report_digest,
+                j.provenance,
+            )
+            for j in snapshot.research_jobs
+        ),
+    )
+    reports = []
+    for j in snapshot.research_jobs:
+        job_ratio = j.completed * 100 / j.total if j.total else None
+        progress = (
+            f"<div class='bar'><span style='width:{job_ratio}%'></span></div>"
+            if job_ratio is not None
+            else ""
+        )
+        reports.append(
+            f"<div class='report'><div class='report-heading'>{digest(j.key)}{status(j.status)}</div><div class='sub'>{value(j.completed)} / {value(j.total)} evaluated</div>{progress}<details class='evidence'><summary>Report evidence</summary>{digest(j.morning_report_digest)}<p>{value(j.diagnostic)}</p><p>{value(j.provenance)}</p><p>Ranked candidates, report body, ETA, worker resource usage and robustness metrics require a bounded reviewed report projection.</p></details></div>"
+        )
     rules = table(
         ("Firm", "Revision", "Daily", "Overall", "Reset", "Watcher", "Source health", "Provenance"),
         tuple(
@@ -174,258 +550,388 @@ def render_dashboard(snapshot: DashboardSnapshot) -> str:
             for r in snapshot.rules
         ),
     )
-    strategies = table(
-        ("Strategy", "Revision", "Research", "Review", "Evidence", "Source"),
-        tuple(
-            (
-                s.key,
-                s.revision,
-                s.research_status,
-                s.approval_status,
-                s.evidence_digest,
-                s.provenance,
-            )
-            for s in snapshot.strategies
-        ),
-    )
     coverage = table(
         ("Dataset", "Timeframe", "Start", "End", "Completeness", "Source"),
         tuple(
-            (c.dataset, c.timeframe, c.start, c.end, c.completeness, c.provenance)
+            (
+                c.dataset,
+                c.timeframe,
+                c.start,
+                c.end,
+                f"{c.completeness * 100:f}%" if c.completeness is not None else None,
+                c.provenance,
+            )
             for c in snapshot.coverage
         ),
     )
-    audits = table(
-        ("Event", "Time", "Category", "Outcome", "Account alias", "Correlation", "Source"),
-        tuple(
-            (a.event_key, a.at, a.category, a.outcome, a.account_key, a.correlation, a.provenance)
-            for a in snapshot.audit
-        ),
-    )
-    job_rows = table(
-        ("Job", "Status", "Completed", "Total", "Report digest", "Source"),
-        tuple(
-            (j.key, j.status, j.completed, j.total, j.morning_report_digest, j.provenance)
-            for j in snapshot.research_jobs
-        ),
-    )
-    gauges = []
-    for account in snapshot.accounts:
-        for drawdown in account.drawdowns:
-            ratio = (
-                max(Decimal(0), min(Decimal(100), drawdown.loss * 100 / drawdown.allowance))
-                if drawdown.allowance > 0
-                else None
+    completeness = (
+        "<div class='panel-body'>"
+        + "".join(
+            f"<div class='report'><strong>{value(c.dataset)} · {value(c.timeframe)}</strong><div class='sub'>{stamp(c.start)} → {stamp(c.end)}</div>"
+            + (
+                f"<div class='bar'><span style='width:{c.completeness * 100}%'></span></div><span class='sub'>{value(c.completeness * 100)}% · {value(c.provenance)}</span>"
+                if c.completeness is not None
+                else "<p class='muted'>Completeness unknown</p>"
             )
-            width = (
-                f"<div class='bar'><span style='width:{ratio}%'></span></div>"
-                if ratio is not None
-                else "<div class='bar'></div>"
-            )
-            gauges.append(
-                f"<div class='gauge'><div class='label'>{value(account.key)} · {value(drawdown.rule_key)}</div><div class='metric'>{value(financial(drawdown.loss, account.currency))} / {value(financial(drawdown.allowance, account.currency))}</div>{width}<div class='sub'>Limit used: {value(ratio)}% · Breached: {value(drawdown.breached)} · {value(account.provenance)}</div></div>"
-            )
-    gauge_body = (
-        "".join(gauges) or "<div class='muted'>No authorized drawdown evidence available.</div>"
-    )
-    equity_rows = []
-    for account in snapshot.accounts:
-        if (
-            account.balance is None
-            or account.equity is None
-            or account.balance <= 0
-            or account.equity < 0
-        ):
-            continue
-        scale = max(account.balance, account.equity)
-        equity_width = account.equity * 100 / scale
-        balance_width = account.balance * 100 / scale
-        equity_rows.append(
-            f"<div class='report'><strong>{value(account.key)} · {value(account.currency)}</strong>"
-            f"<div class='sub'>Equity {value(financial(account.equity, account.currency))}</div><div class='bar'><span style='width:{equity_width}%'></span></div>"
-            f"<div class='sub'>Balance {value(financial(account.balance, account.currency))}</div><div class='bar'><span style='width:{balance_width}%'></span></div>"
-            f"<div class='sub'>Current snapshot · {value(account.provenance)}</div></div>"
+            + "</div>"
+            for c in snapshot.coverage
         )
-    equity_chart = (
-        "".join(equity_rows)
-        or "<p class='muted'>No comparable authorized equity and balance values.</p>"
-    )
-    jobs = []
-    for job in snapshot.research_jobs:
-        pct = Decimal(job.completed) * 100 / Decimal(job.total) if job.total else None
-        bar = (
-            f"<div class='bar'><span style='width:{pct}%'></span></div>"
-            if pct is not None
-            else "<div class='bar'></div>"
-        )
-        jobs.append(
-            f"<div class='report'><strong>{value(job.key)} · {status(job.status)}</strong><span class='sub'>{value(job.completed)} / {value(job.total)} · {value(job.provenance)}</span>{bar}<span class='sub'>Report digest: </span><span class='mono'>{value(job.morning_report_digest)}</span></div>"
-        )
-    reports = "".join(jobs) or "<p class='muted'>No authorized research reports available.</p>"
-    filters = "<input class='filter' data-filter type='search' placeholder='Filter visible rows' aria-label='Filter visible rows'>"
-    placeholder = "<div class='empty-chart'><div><strong>Historical series unavailable</strong><br>Current snapshot has no time-series evidence.</div></div>"
-    empty_report = "<div class='notice'>No connected read-only evidence source. Unknown values remain unknown.</div>"
-    equity = account_total(snapshot, "equity")
-    balance = account_total(snapshot, "balance")
-    overview = (
-        "<div class='grid kpis'>"
-        + metric(
-            "Visible account equity",
-            financial(equity, snapshot.accounts[0].currency if equity is not None else None),
-            "Authorized accounts · same currency",
-        )
-        + metric(
-            "Visible account balance",
-            financial(balance, snapshot.accounts[0].currency if balance is not None else None),
-            "Authorized accounts · same currency",
-        )
-        + metric(
-            "Portfolio risk exposure",
-            financial(snapshot.portfolio_exposure_risk),
-            "Scoped snapshot · currency unspecified",
-        )
-        + metric("Visible accounts", len(snapshot.accounts), "Authorized account aliases")
         + "</div>"
-        + "<div class='grid split'>"
-        + panel("Equity history", placeholder, "<span class='badge warn'>No history</span>")
-        + panel("System status", module_table, "<span class='badge'>Read only</span>")
-        + "</div>"
-        + panel("Current equity vs balance", "<div class='panel-body'>" + equity_chart + "</div>")
-        + panel("Multi-account monitoring", accounts)
-    )
-    risk = (
-        panel("Account risk gauges", "<div class='panel-body grid gauges'>" + gauge_body + "</div>")
-        + panel("Drawdown history", placeholder, "<span class='badge warn'>No history</span>")
-        + panel("Guardian & risk states", accounts, filters)
-    )
-    execution = table(
-        ("Status", "Submission latency ms", "First-last skew ms", "ACK", "Source"),
-        (
-            (
-                snapshot.execution.status,
-                snapshot.execution.submission_latency_ms,
-                snapshot.execution.first_last_skew_ms,
-                snapshot.execution.acknowledgement_state,
-                snapshot.execution.provenance,
-            ),
-        ),
     )
     p = snapshot.performance
-    perf = table(
+    performance = table(
         ("CPU %", "RAM bytes", "Disk bytes", "p95 ms", "As of", "Source"),
         ((p.cpu_percent, p.ram_bytes, p.disk_bytes, p.p95_ms, p.as_of, p.provenance),),
+    )
+    workflow = "".join(
+        panel(
+            title,
+            "<div class='panel-body'><div class='flow-grid'>"
+            + "".join(
+                f"<a class='flow-node' href='#{target}'><strong>{value(name)}</strong><span>{value(detail)}</span></a>"
+                for name, target, detail in nodes
+            )
+            + f"</div><details class='evidence flow-line'><summary>Evidence</summary><p>{value(path)}</p></details></div>",
+        )
+        for title, nodes, path in (
+            (
+                "Research",
+                (
+                    ("Data Factory", "data", "Versioned data and provenance"),
+                    (
+                        "VISHNU / Night Backtester",
+                        "vishnu",
+                        "Candidates, validation and research reports",
+                    ),
+                    (
+                        "Lifecycle & independent review",
+                        "vishnu",
+                        "Research approval is not execution authorization",
+                    ),
+                ),
+                "Data → causal features → candidate evaluation → validation → independent review. Execution promotion remains a separate owner gate.",
+            ),
+            (
+                "Execution & protection",
+                (
+                    (
+                        "BRAHMA / A24",
+                        "brahma",
+                        "Data coordination → shared features → approved immutable strategy signals",
+                    ),
+                    (
+                        "Risk Authority / Guardian",
+                        "risk",
+                        "Decision Engine → account eligibility → atomic risk reservation and durable intent",
+                    ),
+                    (
+                        "SHIVA / reconciliation",
+                        "shiva",
+                        "Fixture execution → authenticated fixture witness → reconciled feedback",
+                    ),
+                ),
+                "Guardian retains the separate reviewed protective path. Reconciliation updates account strategy state; the original strategy version retains position and exit ownership.",
+            ),
+            (
+                "Monitoring",
+                (
+                    (
+                        "Notification System",
+                        "notifications",
+                        "Committed events → durable local delivery evidence",
+                    ),
+                    ("Dashboard", "overview", "Scoped snapshots; read-only monitoring"),
+                    (
+                        "A24 integrated runtime",
+                        "system",
+                        "Offline supervision and independent observer refresh",
+                    ),
+                ),
+                "Runtime evidence → monitoring projections and notifications. Dashboard requests do not authorize risk, orders, protection or strategy promotion.",
+            ),
+        )
+    )
+    brahma = (
+        empty(
+            "Feed telemetry unavailable",
+            "Instrument coverage, spread, feed heartbeat, session metadata and account-rule mappings require bounded source-specific projections. Accepted module implementation does not prove a connected feed.",
+        )
+        + "<details class='evidence panel-body'><summary>BRAHMA evidence</summary><p>A24: market-data coordination, sequencing, normalization, freshness and account-rule information. BRAHMA has no independent prediction or execution authority. Process evidence is available on System Health.</p></details>"
+    )
+    journal = panel("Trade Journal · execution evidence", execution_rows, filters) + empty(
+        "Closed-trade analytics unavailable",
+        "Fill receipts do not establish complete entry/exit pairing, realized P&L, fees or reasons. Win rate, profit factor and expectancy are withheld until a complete account-scoped trade journal contract exists.",
+    )
+    overview = (
+        kpis
+        + panel("Accounts", accounts)
+        + "<div class='grid split'><div>"
+        + panel("Drawdown & remaining allowance", gauges)
+        + panel("Recent executions", execution_rows)
+        + panel("Recent notifications", notifications)
+        + "</div><div>"
+        + panel("System status", module_table)
+        + panel("Research jobs", jobs)
+        + "</div></div>"
+        + "<details class='panel history-details'><summary>Equity history</summary>"
+        + history(snapshot, "equity", "Equity")
+        + "</details>"
     )
     views = (
         (
             "overview",
             "Overview",
-            "01",
+            "◈",
+            "Command Centre",
             "Portfolio overview",
-            "A scoped snapshot of account health and available evidence.",
+            "Account health, risk evidence and research operations in one scoped view.",
             overview,
+        ),
+        (
+            "workflow",
+            "System Workflow",
+            "⌘",
+            "Command Centre",
+            "System workflow",
+            "Accepted source relationships, lifecycle gates and monitoring boundaries.",
+            workflow,
+        ),
+        (
+            "notifications",
+            "Notifications",
+            "◉",
+            "Command Centre",
+            "Notifications centre",
+            "Durable delivery evidence with recipient-safe summaries.",
+            panel("Notification events", notifications, filters)
+            + empty(
+                "Delivery state is observational",
+                "Resend, acknowledge, dismiss and cancel operations are unavailable. Unknown effects retain their existing reconciliation requirements.",
+            ),
         ),
         (
             "accounts",
             "Accounts",
-            "02",
+            "▣",
+            "Trading Operations",
             "Multi-account monitoring",
-            "Read-only account aliases and current snapshot values.",
-            panel("Accounts", accounts, filters),
+            "Compare authorized account snapshots and open account details.",
+            panel("Account comparison", accounts, filters)
+            + panel("Account details", "".join(cards))
+            + "<div class='grid equal'>"
+            + panel("Account equity history", history(snapshot, "equity", "Equity"))
+            + panel("Balance history", history(snapshot, "balance", "Balance"))
+            + "</div>",
         ),
         (
             "risk",
             "Risk / Guardian",
-            "03",
+            "◇",
+            "Trading Operations",
             "Risk and Guardian",
-            "Drawdown consumption, current state, and evidence freshness.",
+            "Authoritative account states, drawdown utilization and independent protection.",
             risk,
-        ),
-        (
-            "brahma",
-            "BRAHMA",
-            "04",
-            "BRAHMA",
-            "Research orchestration evidence is not connected.",
-            empty_report,
-        ),
-        (
-            "vishnu",
-            "VISHNU",
-            "05",
-            "VISHNU research",
-            "Strategy research status and review evidence.",
-            panel("Strategy review", strategies, filters),
-        ),
-        (
-            "night",
-            "Night Backtester",
-            "06",
-            "Night Backtester",
-            "Research progress and available report references.",
-            panel("Research progress & reports", "<div class='panel-body'>" + reports + "</div>")
-            + panel("Job inventory", job_rows, filters),
         ),
         (
             "shiva",
             "SHIVA",
-            "07",
+            "⇄",
+            "Trading Operations",
             "SHIVA execution",
-            "Monitoring placeholder; no execution controls.",
-            panel("Execution evidence", execution),
+            "Read-only execution receipts, uncertainty and reconciliation evidence.",
+            panel("Execution outcomes", execution_rows, filters)
+            + "<details class='panel history-details' data-aggregate><summary>Execution source evidence · all authorized accounts</summary>"
+            + execution_status
+            + "</details>"
+            + empty(
+                "Execution analytics require measured evidence",
+                "Order inventory, pending effects, latency percentiles, slippage and reconciliation detail remain unavailable without complete scoped projections. Fixture measurements never qualify production performance.",
+            ),
+        ),
+        (
+            "journal",
+            "Trade Journal",
+            "≡",
+            "Trading Operations",
+            "Trade Journal",
+            "Account-scoped receipt explorer; complete trade outcomes require matched evidence.",
+            journal,
+        ),
+        (
+            "brahma",
+            "BRAHMA",
+            "⌁",
+            "Intelligence & Research",
+            "BRAHMA",
+            "Market-data coordination and account-rule context under A24.",
+            brahma,
+        ),
+        (
+            "vishnu",
+            "VISHNU",
+            "⋈",
+            "Intelligence & Research",
+            "VISHNU research",
+            "Candidate inventory, immutable revisions and research review status.",
+            panel("Strategy review", strategies, filters)
+            + empty(
+                "Validation analytics awaiting evidence",
+                "Out-of-sample, walk-forward, robustness and return/drawdown distributions require reviewed candidate metrics. Research approval never activates execution.",
+            ),
+        ),
+        (
+            "night",
+            "Night Backtester",
+            "☾",
+            "Intelligence & Research",
+            "Night Backtester",
+            "Bounded job observations and morning research report references.",
+            panel("Research jobs", jobs, filters)
+            + "<details class='panel history-details'><summary>Progress & report evidence</summary><div class='panel-body'>"
+            + ("".join(reports) or "No research evidence supplied.")
+            + "</div></details>"
+            + empty(
+                "Worker connectivity is separate",
+                "Fixture running/completed job states are synthetic examples. Worker connectivity follows module evidence; resource utilization and ETA are unknown unless projected.",
+            ),
+        ),
+        (
+            "simulator",
+            "Prop Firm Simulator",
+            "▧",
+            "Intelligence & Research",
+            "Prop Firm Simulator",
+            "Future integration · independent owner approval required.",
+            empty(
+                "Independent workstream",
+                "No simulator implementation or results are integrated. Future presentation: challenge pass rates, failure reasons, time to pass, funded survival, payouts and firm/strategy comparisons, all with versioned rules and provenance.",
+            ),
         ),
         (
             "rules",
             "Firm Rules",
-            "08",
+            "⊞",
+            "Infrastructure",
             "Prop firm rules and RulesWatcher",
-            "Review source health and known rule limits.",
-            panel("Rule inventory", rules, filters),
+            "Known immutable revisions and their source verification state.",
+            panel("Rule inventory", rules, filters)
+            + empty(
+                "Additional restrictions require evidence",
+                "Profit targets, trading days, news/weekend restrictions, reset countdowns and account mappings are shown only when authoritative contracts provide them. An unavailable rule is not permission.",
+            ),
         ),
         (
             "data",
             "Data Factory",
-            "09",
+            "▤",
+            "Infrastructure",
             "Historical data coverage",
-            "Coverage comes from the scoped snapshot only.",
-            panel("Coverage inventory", coverage, filters),
+            "Verified inventory evidence only; no archive scanning during refresh.",
+            panel("Coverage inventory", coverage, filters)
+            + "<details class='panel history-details'><summary>Coverage evidence</summary>"
+            + completeness
+            + "</details>"
+            + empty(
+                "Period-level inventory unavailable",
+                "Monthly heatmaps, missing periods, duplicate counts and storage charts require verified period manifests. Intended forex/XAUUSD acquisition targets do not establish coverage.",
+            ),
         ),
         (
             "system",
             "System Health",
-            "10",
+            "⌗",
+            "Infrastructure",
             "System performance",
-            "Module health and available process metrics.",
-            panel("Module health", module_table) + panel("Performance metrics", perf),
+            "Implemented modules, evidence sources and process telemetry are distinct.",
+            panel("Module health", module_table, filters)
+            + panel("Performance metrics", performance)
+            + empty(
+                "Process history unavailable",
+                "CPU/RAM time series, worker heartbeats, queue rates, restart counts and saturation are unknown without an isolated telemetry source. No unrestricted process enumeration occurs.",
+            ),
         ),
         (
             "audit",
             "Audit Logs",
-            "11",
+            "⌕",
+            "Infrastructure",
             "Audit log",
-            "Read-only, account-scoped events.",
-            panel("Audit events", audits, filters),
+            "Bounded account-scoped events; search includes category, outcome and correlation.",
+            panel("Audit events", audits, filters)
+            + empty(
+                "Bounded snapshot window",
+                "Only the latest authorized source window is loaded. Search and pagination operate within that window; complete historical retrieval requires a separate bounded query contract.",
+            ),
         ),
     )
+    nav_order = (
+        "overview",
+        "accounts",
+        "risk",
+        "shiva",
+        "journal",
+        "brahma",
+        "vishnu",
+        "night",
+        "rules",
+        "data",
+        "system",
+        "notifications",
+        "audit",
+        "workflow",
+        "simulator",
+    )
     nav = "".join(
-        f"<a href='#{key}' data-target='{key}' data-title='{value(label)}'><span class='icon'>{icon}</span>{value(label)}</a>"
-        for key, label, icon, _, _, _ in views
+        f"<a href='#{key}' data-target='{key}' data-title='{value(label)}' title='{value(label)}'><span class='nav-text'>{value(label)}{(' ' + str(len(snapshot.notifications))) if key == 'notifications' and snapshot.notifications else (' Unknown' if key == 'notifications' else '')}</span></a>"
+        for key, label, _, _, _, _, _ in sorted(views, key=lambda view: nav_order.index(view[0]))
     )
     sections = "".join(
-        f"<section data-view='{key}'{' hidden' if key != 'overview' else ''}><div class='intro'><div><span class='eyebrow'>TRISHUL / {value(label)}</span><h2>{value(title)}</h2><p>{value(description)}</p></div><span class='badge'>Read only · {value(snapshot.read_freshness)}</span></div>{content}</section>"
-        for key, label, _, title, description, content in views
+        f"<section data-view='{key}' aria-label='{value(title)}'{' hidden' if key != 'overview' else ''}>{content}</section>"
+        for key, _, _, _, title, _, content in views
+    )
+    options = "".join(
+        f"<option value='{value(a.key)}'>{value(a.key)}</option>" for a in snapshot.accounts
+    )
+    source = (
+        "Synthetic runtime-generated evidence"
+        if snapshot.source_mode == "synthetic_runtime"
+        else "Synthetic fixture data"
+    )
+    mode = (
+        "Synthetic runtime" if snapshot.source_mode == "synthetic_runtime" else "Synthetic fixtures"
+    )
+    header_evidence = (
+        "<details class='header-options' id='header-evidence'><summary>Evidence</summary><div class='options-body'>"
+        "<dl><dt>Source</dt><dd>"
+        + value(source)
+        + "</dd><dt>Snapshot</dt><dd>"
+        + stamp(snapshot.generated_at)
+        + " · <span id='snapshot-age' data-at='"
+        + value(snapshot.generated_at.isoformat())
+        + "'>Unknown</span> old</dd><dt>Source evidence as of</dt><dd>"
+        + stamp(snapshot.evidence_as_of)
+        + "</dd></dl><div class='toolbar'><label for='refresh'>Refresh</label><select id='refresh'><option value='off'>Off</option><option value='15'>15 sec</option><option value='30'>30 sec</option><option value='60'>60 sec</option></select><label for='timezone'>Time</label><select id='timezone'><option value='local'>Local</option><option value='utc'>UTC</option></select></div><div id='clock'></div><p>Only authorized evidence is displayed. Unknown is not zero. Financial totals require complete, compatible currencies and portfolio scope. Hold and position counts require fresh evidence from every visible account. Equity minus balance is a snapshot delta, not an inferred trade result.</p></div></details>"
     )
     return (
-        "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-        "<title>TRISHUL V2 · Control Terminal</title><style>"
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>TRISHUL V2 Dashboard</title><style>"
         + CSS
-        + "</style></head><body><div class='shell'>"
-        "<aside class='sidebar'><div class='brand'><strong>TRISHUL<span style='color:#55d7db'>.</span></strong><small>Control terminal / v2</small></div><div class='nav-label'>WORKSPACE</div><nav class='nav' aria-label='Modules'>"
+        + "</style></head><body><a class='skip' href='#main'>Skip to monitoring content</a><div class='shell'><aside class='sidebar'><div class='brand'><strong>TRISHUL.</strong><button class='close-nav' id='close-nav' type='button'>Close</button></div><nav class='nav' aria-label='Modules'>"
         + nav
-        + "</nav><div class='sidebar-foot'><span class='dot'></span>LOCAL REVIEW<br>Read-only monitoring</div></aside>"
-        "<div class='workspace'><header class='topbar'><h1 id='view-title'>Overview</h1><div class='top-actions'><span class='context'>SYNTHETIC / OFFLINE</span><label for='refresh'>Refresh</label><select id='refresh'><option value='off'>Off</option><option value='15'>15 sec</option><option value='30'>30 sec</option><option value='60'>60 sec</option></select></div></header><main>"
-        + "<div class='notice'>Synthetic fixture data · Read-only monitoring · Unknown values are not zero.</div>"
+        + "</nav></aside><div class='workspace'><header class='topbar'><div class='heading'><button id='collapse-nav' type='button' aria-label='Toggle navigation' aria-expanded='true'>Menu</button><h1 id='view-title'>Overview</h1><span class='environment "
+        + value(snapshot.read_freshness)
+        + "' title='Read-only monitoring · Read only · "
+        + value(snapshot.read_freshness)
+        + "'>"
+        + value(mode)
+        + " / Offline / Read-only · <span id='connection-state' role='status'>"
+        + value(snapshot.read_freshness)
+        + "</span></span></div><div class='top-actions'><label for='account-select'>Account</label><select id='account-select' aria-label='Account'><option value='*'>All authorized accounts</option>"
+        + options
+        + "</select><button id='manual-refresh' type='button'>Refresh</button><button id='pause-refresh' type='button'>Pause</button>"
+        + header_evidence
+        + "</div></header><main id='main'><div id='event-filters' class='event-filters' hidden><span>Event dates (UTC)</span><label for='date-from'>From</label><input id='date-from' type='date'><label for='date-to'>to</label><input id='date-to' type='date'></div>"
         + sections
-        + f"<div class='footer'>Snapshot {value(snapshot.generated_at)} · {value(snapshot.read_freshness)} · Synthetic or source provenance shown per record.</div></main></div></div><script>"
+        + "</main></div></div><script>"
         + SCRIPT
         + "</script></body></html>"
     )

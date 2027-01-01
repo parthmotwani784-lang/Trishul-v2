@@ -1,0 +1,11 @@
+﻿{
+    "server_pid":  2340,
+    "mode":  "fixture",
+    "elapsed_seconds":  5.8055645,
+    "server_cpu_seconds":  2.40625,
+    "mean_one_core_cpu_percent":  41.447304564439861,
+    "working_set_before_bytes":  60420096,
+    "working_set_after_bytes":  62062592,
+    "peak_working_set_bytes":  62357504,
+    "limits":  "Single process CPU and Windows working set; one reviewer, 200 sequential requests, no execution writer workload. Host background load uncontrolled; not P7.7 qualification."
+}
