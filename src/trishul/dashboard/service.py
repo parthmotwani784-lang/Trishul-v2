@@ -23,6 +23,7 @@ Scope = Literal[
     "coverage",
     "performance",
     "audit",
+    "notifications",
 ]
 ALL_SCOPES: frozenset[Scope] = frozenset(
     (
@@ -38,6 +39,7 @@ ALL_SCOPES: frozenset[Scope] = frozenset(
         "coverage",
         "performance",
         "audit",
+        "notifications",
     )
 )
 
